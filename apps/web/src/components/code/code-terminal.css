@@ -2,29 +2,29 @@
  * A code session's terminal (ADR 0215, `TerminalPane`): xterm.js in the app's theme, on the page's own ground. The
  * terminal reads its colors from these properties when it opens and again when the theme changes; its face is the
  * app's mono. The sixteen colors programs ask for by number (`--code-term-0` to `-15`: black, red, green, yellow,
- * blue, magenta, cyan, white, then their bright ones) are a set for each ground, each readable on it.
+ * blue, magenta, cyan, white, then their bright ones) are the theme's (`--ansi-*` in tokens.css), each readable on it.
  */
 .code-term {
   --code-term-bg: var(--bg);
   --code-term-ink: var(--ink);
   --code-term-cursor: var(--ink);
-  --code-term-selection: rgba(60, 110, 220, 0.24);
-  --code-term-0: #24292f;
-  --code-term-1: #c5221f;
-  --code-term-2: #116329;
-  --code-term-3: #8a5a00;
-  --code-term-4: #0b5fd0;
-  --code-term-5: #7a3fd1;
-  --code-term-6: #1b7c83;
-  --code-term-7: #6e7781;
-  --code-term-8: #57606a;
-  --code-term-9: #a40e26;
-  --code-term-10: #1a7f37;
-  --code-term-11: #6b4500;
-  --code-term-12: #1a6fe0;
-  --code-term-13: #8b5cf0;
-  --code-term-14: #2a8d99;
-  --code-term-15: #3d444d;
+  --code-term-selection: var(--term-selection);
+  --code-term-0: var(--ansi-black);
+  --code-term-1: var(--ansi-red);
+  --code-term-2: var(--ansi-green);
+  --code-term-3: var(--ansi-yellow);
+  --code-term-4: var(--ansi-blue);
+  --code-term-5: var(--ansi-magenta);
+  --code-term-6: var(--ansi-cyan);
+  --code-term-7: var(--ansi-white);
+  --code-term-8: var(--ansi-bright-black);
+  --code-term-9: var(--ansi-bright-red);
+  --code-term-10: var(--ansi-bright-green);
+  --code-term-11: var(--ansi-bright-yellow);
+  --code-term-12: var(--ansi-bright-blue);
+  --code-term-13: var(--ansi-bright-magenta);
+  --code-term-14: var(--ansi-bright-cyan);
+  --code-term-15: var(--ansi-bright-white);
   position: relative;
   flex: 1;
   height: 100%;
@@ -32,25 +32,6 @@
   display: flex;
   flex-direction: column;
   background: var(--code-term-bg);
-}
-[data-theme="dark"] .code-term {
-  --code-term-selection: rgba(120, 165, 255, 0.3);
-  --code-term-0: #484f58;
-  --code-term-1: #ff7b72;
-  --code-term-2: #3fb950;
-  --code-term-3: #d29922;
-  --code-term-4: #58a6ff;
-  --code-term-5: #bc8cff;
-  --code-term-6: #39c5cf;
-  --code-term-7: #b1bac4;
-  --code-term-8: #6e7681;
-  --code-term-9: #ffa198;
-  --code-term-10: #56d364;
-  --code-term-11: #e3b341;
-  --code-term-12: #79c0ff;
-  --code-term-13: #d2a8ff;
-  --code-term-14: #56d4dd;
-  --code-term-15: #f0f6fc;
 }
 .code-term__screen {
   position: relative;

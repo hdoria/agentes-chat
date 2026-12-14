@@ -191,6 +191,7 @@
         "@agenteschat/client": "workspace:*",
         "@agenteschat/i18n": "workspace:*",
         "@agenteschat/live": "workspace:*",
+        "@agenteschat/tokens": "workspace:*",
         "@agenteschat/ui": "workspace:*",
         "@codemirror/commands": "6.11.1",
         "@codemirror/language": "6.13.1",

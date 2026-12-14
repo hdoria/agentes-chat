@@ -8,7 +8,7 @@
  * Order, last wins: the design system, then the theme's `colors` (both modes), then its `light` or `dark`. A
  * workspace's accent (ADR 0193) still paints the agent family over all of them.
  */
-import { accentTokensOn, contrastRatio } from "./accent";
+import { accentTokensOn, contrastRatio, readableOn } from "./accent";
 import { alpha, isHex, mix } from "./color";
 import { dark, light } from "./generated";
 import { RESERVED_THEME_IDS } from "./themes";
@@ -51,6 +51,27 @@ export const THEME_ROLES = [
   "neutral",
   "scrim",
   "chosen-bg",
+  "code-keyword",
+  "code-string",
+  "code-number",
+  "code-function",
+  "term-selection",
+  "ansi-black",
+  "ansi-red",
+  "ansi-green",
+  "ansi-yellow",
+  "ansi-blue",
+  "ansi-magenta",
+  "ansi-cyan",
+  "ansi-white",
+  "ansi-bright-black",
+  "ansi-bright-red",
+  "ansi-bright-green",
+  "ansi-bright-yellow",
+  "ansi-bright-blue",
+  "ansi-bright-magenta",
+  "ansi-bright-cyan",
+  "ansi-bright-white",
 ] as const;
 export type ThemeRole = (typeof THEME_ROLES)[number];
 export type ThemeColors = Partial<Record<ThemeRole, string>>;
@@ -97,6 +118,14 @@ const readable =
     return get("ink");
   };
 
+/** A syntax color the theme leaves out: the design system's, moved in lightness until it reads on the theme's pages. */
+const code = (role: ThemeRole, scheme: ThemeScheme): Derivation => ({
+  from: PAGES,
+  derive: (get) => readableOn(SYSTEM[scheme][camel(role)] ?? "", scheme, PAGES.map(get)),
+});
+const CODE_ROLES = ["code-keyword", "code-string", "code-number", "code-function"] as const;
+const codeOf = (scheme: ThemeScheme) => Object.fromEntries(CODE_ROLES.map((role) => [role, code(role, scheme)]));
+
 /**
  * How a role follows its seeds when a theme moves a seed and leaves the role out. The shares give back the design
  * system's own steps from its own seeds (within 4 per channel; the amber's quiet surface within 12, a hand-picked
@@ -118,6 +147,7 @@ export const DERIVED: Record<ThemeScheme, Partial<Record<ThemeRole, Derivation>>
     muted: { from: ["bg", "ink"], derive: readable(65) },
     faint: { from: ["bg", "ink"], derive: readable(57) },
     "warn-soft": { from: ["warn"], derive: toward("bg", "warn", 12) },
+    ...codeOf("light"),
   },
   dark: {
     raised: { from: ["bg", "ink"], derive: toward("bg", "ink", 7) },
@@ -135,6 +165,7 @@ export const DERIVED: Record<ThemeScheme, Partial<Record<ThemeRole, Derivation>>
     faint: { from: ["bg", "ink"], derive: readable(65) },
     "warn-soft": { from: ["warn"], derive: toward("bg", "warn", 15) },
     "chosen-bg": { from: ["bg", "ink"], derive: toward("bg", "ink", 14) },
+    ...codeOf("dark"),
   },
 };
 

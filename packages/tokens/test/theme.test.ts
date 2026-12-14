@@ -169,7 +169,7 @@ describe("themeVars", () => {
 
 describe("the themes the app ships", () => {
   for (const theme of BUILT_IN_THEMES)
-    test(`${theme.id}: every color is plain, and its words read on its pages in both modes`, () => {
+    test(`${theme.id}: every color is plain, and its words and code read on its pages in both modes`, () => {
       for (const scheme of ["light", "dark"] as const) {
         const vars = themeVars(theme, scheme);
         expect(Object.values(vars).filter((v) => !isHex(v))).toEqual([]);
@@ -181,6 +181,10 @@ describe("the themes the app ships", () => {
             ["muted", 4.5],
             ["faint", 4.5],
             ["agent", 4.5],
+            ["code-keyword", 4.5],
+            ["code-string", 4.5],
+            ["code-number", 4.5],
+            ["code-function", 4.5],
           ] as const)
             expect({ scheme, page, words, readable: contrastRatio(color(words), color(page)) >= floor }).toEqual({
               scheme,

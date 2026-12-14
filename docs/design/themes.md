@@ -60,6 +60,10 @@ A theme may set any of these (`THEME_ROLES`), by its CSS name without the `--`:
 - Words: `ink`, `ink2`, `muted`, `faint`.
 - The agent color: `agent`, `agent2`, `agent-soft`, `on-agent`.
 - States: `ok`, `warn`, `warn-soft`, `on-warn`, `danger`, `info`.
+- Code: `code-keyword`, `code-string`, `code-number`, `code-function`. Left out, each keeps the design system's hue
+  and moves in lightness until it reads at 4.5:1 on the theme's pages.
+- Terminal: `term-selection` and the sixteen ANSI colors, `ansi-black` to `ansi-white` and `ansi-bright-black` to
+  `ansi-bright-white`. The web terminal and the phone's read them.
 
 Shadows and pressed states are not colors a theme sets: they stay the design system's.
 

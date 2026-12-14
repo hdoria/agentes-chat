@@ -47,6 +47,28 @@ export interface ThemeColors {
   shade: string;
   shine: string;
   neutral: string;
+  /** Syntax colors, a terminal's selection and its sixteen ANSI colors. */
+  codeKeyword: string;
+  codeString: string;
+  codeNumber: string;
+  codeFunction: string;
+  termSelection: string;
+  ansiBlack: string;
+  ansiRed: string;
+  ansiGreen: string;
+  ansiYellow: string;
+  ansiBlue: string;
+  ansiMagenta: string;
+  ansiCyan: string;
+  ansiWhite: string;
+  ansiBrightBlack: string;
+  ansiBrightRed: string;
+  ansiBrightGreen: string;
+  ansiBrightYellow: string;
+  ansiBrightBlue: string;
+  ansiBrightMagenta: string;
+  ansiBrightCyan: string;
+  ansiBrightWhite: string;
   scrim: string;
   /** Names from v1 (aliases that follow the theme). */
   surface: string;

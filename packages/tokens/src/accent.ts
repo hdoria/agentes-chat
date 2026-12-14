@@ -118,6 +118,21 @@ export function accentPalette(hex: string): AccentPalette {
   return { light: tokensFor(color, light), dark: tokensFor(color, dark) };
 }
 
+/**
+ * A "#rrggbb" that reads at 4.5:1 on every one of `grounds`: the same hue and saturation, moved in lightness only,
+ * as little as needed (toward white in the dark theme, toward black in the light one), as the agent color is.
+ */
+export function readableOn(hex: string, scheme: "light" | "dark", grounds: readonly string[]): string {
+  const [h, s, l0] = toHsl(hex);
+  let l = l0;
+  let color = hex;
+  while (grounds.some((g) => contrastRatio(color, g) < AA) && (scheme === "dark" ? l < 1 : l > 0)) {
+    l = scheme === "dark" ? Math.min(1, l + 0.005) : Math.max(0, l - 0.005);
+    color = fromHsl(h, s, l);
+  }
+  return color;
+}
+
 /** The four agent tokens of one theme for a "#rrggbb" read on a page of `ground` ("#rrggbb"), as a theme sets them. */
 export function accentTokensOn(hex: string, scheme: "light" | "dark", ground: string): AccentTokens {
   const theme = scheme === "dark" ? dark : light;

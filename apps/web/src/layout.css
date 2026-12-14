@@ -2947,18 +2947,6 @@ html:not([data-pointer]) .table-card__more:focus-visible {
     transition: none;
   }
 }
-:root {
-  --code-keyword: #7a3fd1;
-  --code-string: #1f7a45;
-  --code-number: #b05a00;
-  --code-function: #0b62c9;
-}
-[data-theme="dark"] {
-  --code-keyword: #c29bff;
-  --code-string: #7fd4a0;
-  --code-number: #f0b35a;
-  --code-function: #79b8ff;
-}
 
 /* ── Drive: pages/drive.css. The previews (the agent's Arquivos tab) and the selection bar
  * (Threads too) stay here. ── */

@@ -33,7 +33,7 @@ import { useToast } from "@/lib/toast";
 /**
  * Configurações › Aparência (ADR 0159 addendum of 2026-12-13): every choice of how the app and conversations look to
  * me, in one place, one control each, as the phone's Você › Aparência. What this device keeps for itself (theme, the
- * faces and icons of ADR 0310, the app icon of ADR 0179, the desktop app's menus), its sounds, then how conversations
+ * faces and icons of ADR 0312, the app icon of ADR 0179, the desktop app's menus), its sounds, then how conversations
  * read on every device, then the sidebar's list.
  */
 export function AppearanceSection() {
@@ -72,7 +72,7 @@ function DeviceLook() {
             ]}
           />
         </SettingRow>
-        {/* The faces and the icons (ADR 0310): the app's own unless picked here, on this device. */}
+        {/* The faces and the icons (ADR 0312): the app's own unless picked here, on this device. */}
         <SettingRow id="look-typeface" title={t("shell.typeface")}>
           <Segmented
             size="sm"

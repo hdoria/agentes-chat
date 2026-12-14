@@ -33,7 +33,7 @@ function bootWith(stored: Record<string, string>) {
   return html.dataset;
 }
 
-describe("the faces and the icons picked in Settings › Appearance (ADR 0310)", () => {
+describe("the faces and the icons picked in Settings › Appearance (ADR 0312)", () => {
   test("the boot script keeps the app's own unless one was picked", () => {
     expect(bootWith({})).toEqual({ theme: "light" });
     expect(bootWith({ [STORAGE_KEYS.typeface]: "inter", [STORAGE_KEYS.iconSet]: "phosphor" })).toEqual({

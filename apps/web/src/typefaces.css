@@ -1,6 +1,6 @@
 /*
  * Typefaces: the app's words and code in another set of faces, picked in Settings › Appearance (lib/theme.tsx) and
- * laid on by `data-typeface` on <html> before the first paint (index.html, ADR 0310). Without the attribute the app
+ * laid on by `data-typeface` on <html> before the first paint (index.html, ADR 0312). Without the attribute the app
  * reads in its own faces (styles.css): these rules only add.
  *
  * "inter": Inter for words and titles, IBM Plex Mono for code in a conversation, JetBrains Mono in the code editor and

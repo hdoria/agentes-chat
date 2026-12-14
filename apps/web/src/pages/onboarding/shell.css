@@ -565,8 +565,8 @@ html:not([data-pointer]) .onbx__back:focus-visible {
   height: calc(var(--shown) * 46px + (var(--shown) - 1) * 10px + 20px);
   overflow: hidden;
   background:
-    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, #3f88f5 16%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in srgb, #3f88f5 7%, var(--surface-raised)), var(--surface-raised));
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--agent) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--agent) 7%, var(--surface-raised)), var(--surface-raised));
 }
 .onb-wall__rows {
   --fade: 16%;
@@ -615,7 +615,7 @@ html:not([data-pointer]) .onbx__back:focus-visible {
 }
 /* An agent's tile takes a breath of the sky behind it, so the faces read as the team among the apps. */
 .onb-wall__tile--agent {
-  background: color-mix(in srgb, #3f88f5 9%, var(--surface-raised));
+  background: color-mix(in srgb, var(--agent) 9%, var(--surface-raised));
 }
 /* A face that wears something on its head (`--reach`) sits a little lower in its tile, so a tall hat rising out of it
    stays 8 under the box's edge. */

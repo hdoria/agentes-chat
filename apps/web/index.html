@@ -163,8 +163,8 @@
     </script>
     <style>
       /* Before the app's CSS: the theme's own colour, never white (packages/ui tokens.css --side). */
-      html { background: #f6f9fd; }
-      html[data-theme="dark"] { background: #0b0d11; }
+      html { background: var(--side, #f6f9fd); }
+      html[data-theme="dark"] { background: var(--side, #0b0d11); }
       /* Only when the app takes long (first open, slow network): the boot sky (BootSplash) with the mark.
          Opening from the browser's cache renders the app before it shows. React replaces it. */
       .boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #0a3f9c;

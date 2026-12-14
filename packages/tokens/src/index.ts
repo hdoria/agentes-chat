@@ -39,6 +39,7 @@ export interface ThemeColors {
   warn: string;
   warnSoft: string;
   onWarn: string;
+  onOk: string;
   danger: string;
   info: string;
   plate: string;

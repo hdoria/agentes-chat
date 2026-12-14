@@ -42,7 +42,7 @@
 .onb-next__row[data-done] .onb-next__n {
   background: var(--ok);
   box-shadow: none;
-  color: var(--on-dark);
+  color: var(--on-ok);
 }
 /* On its way: the working sign in the number's column, as tall as the first line and on it, however many lines its
    words and the line under them wrap to. */

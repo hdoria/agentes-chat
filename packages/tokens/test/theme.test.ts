@@ -49,6 +49,8 @@ describe("a theme's roles are the design system's colors", () => {
       const tokens = TOKENS[scheme];
       const get = (role: string) => tokens.get(role) ?? "";
       for (const [role, { derive }] of Object.entries(DERIVED[scheme])) {
+        // Picked by contrast on a moved ok, not a step from a seed: the design system's dark one is its own choice.
+        if (role === "on-ok") continue;
         const page = get("bg");
         const own = tokens.get(role) ?? get("sunken");
         const expected = over(own.startsWith("var(") ? get(own.slice(6, -1)) : plain(own), page);

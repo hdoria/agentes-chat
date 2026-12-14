@@ -13,6 +13,7 @@ import {
   switchThemeColors,
   themeScheme,
   themeStylesheet,
+  tokenColor,
 } from "@agenteschat/ui";
 import { setSkyColors } from "@agenteschat/ui/agent/engine";
 import {
@@ -135,6 +136,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useLayoutEffect(() => paintColors(colors), [colors]);
+  // The browser's bar and an installed app's title bar: the sidebar's color, as painted now.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the mode and the theme repaint the sidebar it reads
+  useEffect(() => {
+    const side = tokenColor(document.documentElement, "--side", "");
+    if (!side) return;
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute("content", side);
+  }, [resolved, colors]);
 
   const pickColors = useCallback((id: string) => {
     setColorsId(id);

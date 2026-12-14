@@ -21,7 +21,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DRAWINGS } from "./fixed-colors";
+import { DRAWINGS, FIXED } from "./fixed-colors";
 import { workingTree } from "./ui-counters";
 
 const ROOT = join(import.meta.dir, "..");
@@ -54,11 +54,17 @@ export const FIXES: Record<string, [string, string][]> = {
   ],
   // A slider's knob: white, a touch darker at its foot.
   "apps/web/src/components/chat-wallpaper.css": [
-    ["background: linear-gradient(180deg, #fff, #f1f1ee);", "background: linear-gradient(180deg, var(--shine), color-mix(in srgb, var(--shine) 94%, var(--shade)));"],
+    [
+      "background: linear-gradient(180deg, #fff, #f1f1ee);",
+      "background: linear-gradient(180deg, var(--shine), color-mix(in srgb, var(--shine) 94%, var(--shade)));",
+    ],
     ["background: #fff;", "background: var(--shine);"],
   ],
   "apps/web/src/components/blocks/spec-block.css": [
-    ["background: linear-gradient(180deg, #fff, #f1f1ee);", "background: linear-gradient(180deg, var(--shine), color-mix(in srgb, var(--shine) 94%, var(--shade)));"],
+    [
+      "background: linear-gradient(180deg, #fff, #f1f1ee);",
+      "background: linear-gradient(180deg, var(--shine), color-mix(in srgb, var(--shine) 94%, var(--shade)));",
+    ],
     ["background: #fff;", "background: var(--shine);"],
   ],
   // The canvas's selection handles.
@@ -69,16 +75,50 @@ export const FIXES: Record<string, [string, string][]> = {
   ],
   // An editor's current line and selection, as the terminal's.
   "apps/web/src/components/code/code.css": [
-    ["--code-editor-line: rgba(127, 127, 120, 0.08);", "--code-editor-line: color-mix(in srgb, var(--neutral) 8%, transparent);"],
+    [
+      "--code-editor-line: rgba(127, 127, 120, 0.08);",
+      "--code-editor-line: color-mix(in srgb, var(--neutral) 8%, transparent);",
+    ],
     ["--code-editor-sel: rgba(90, 140, 240, 0.24);", "--code-editor-sel: var(--term-selection);"],
   ],
   // A loading page's placeholder lines: the ink, see-through.
   "apps/web/src/components/browser/browser.css": [
     ["background: rgba(20, 22, 30, 0.07);", "background: color-mix(in srgb, var(--ink) 7%, transparent);"],
   ],
+  // Words on a state's color take that state's on-color.
+  "apps/web/src/components/arrival/arrival.css": [
+    ["background: var(--attention);\n  color: #fff;", "background: var(--attention);\n  color: var(--on-warn);"],
+  ],
+  "apps/web/src/components/arrival/welcome-wizard.css": [
+    [
+      "background: var(--ok);\n  box-shadow: none;\n  color: #fff;",
+      "background: var(--ok);\n  box-shadow: none;\n  color: var(--on-ok);",
+    ],
+  ],
+  "apps/web/src/pages/onboarding/celebrate-step.css": [
+    [
+      "background: var(--ok);\n  box-shadow: none;\n  color: var(--on-dark);",
+      "background: var(--ok);\n  box-shadow: none;\n  color: var(--on-ok);",
+    ],
+  ],
+  // The welcome's wall: a panel tinted with the agent color, as the theme has it.
+  "apps/web/src/pages/onboarding/shell.css": [
+    ["color-mix(in srgb, #3f88f5 16%, transparent)", "color-mix(in srgb, var(--agent) 16%, transparent)"],
+    [
+      "color-mix(in srgb, #3f88f5 7%, var(--surface-raised))",
+      "color-mix(in srgb, var(--agent) 7%, var(--surface-raised))",
+    ],
+    [
+      "color-mix(in srgb, #3f88f5 9%, var(--surface-raised))",
+      "color-mix(in srgb, var(--agent) 9%, var(--surface-raised))",
+    ],
+  ],
   // Fallbacks for properties no sheet sets: online and done are the state's green.
   "apps/web/src/components/people-usage.css": [["var(--online, #2f8f4e)", "var(--ok)"]],
-  "apps/web/src/components/new-agent/new-agent-card.css": [["var(--ok, #1f8a4c)", "var(--ok)"]],
+  "apps/web/src/components/new-agent/new-agent-card.css": [
+    ["var(--ok, #1f8a4c)", "var(--ok)"],
+    ["background: var(--ok);\n  color: var(--on-dark);", "background: var(--ok);\n  color: var(--on-ok);"],
+  ],
 };
 
 /** Declarations whose colors are arithmetic, not looks: a color picker's pure black, white and hues. */
@@ -202,9 +242,17 @@ function insideMix(before: string): boolean {
 }
 
 /** One sheet with its literal colors made tokens where a rule (or a fix) decides; the same sheet again is unchanged. */
-export function rewrite(file: string, css: string, tokens: Record<"light" | "dark", Map<string, string>>) {
+export function rewrite(file: string, source: string, tokens: Record<"light" | "dark", Map<string, string>>) {
   let out = "";
   let changed = 0;
+  // The decisions first, so a rule never reaches what a fix names.
+  let css = source;
+  for (const [from, to] of FIXES[file] ?? []) {
+    if (css.includes(from)) {
+      css = css.replace(from, to);
+      changed++;
+    }
+  }
   const stack: { selector: string; at: boolean }[] = [];
   let i = 0;
   let start = 0;
@@ -213,7 +261,10 @@ export function rewrite(file: string, css: string, tokens: Record<"light" | "dar
     const colon = text.indexOf(":");
     const property = colon > 0 ? text.slice(0, colon).trim().toLowerCase() : "";
     const inRule = stack.length > 0 && !stack[stack.length - 1]?.at;
-    if (!inRule || colon < 0 || MASK.test(text) || KEEP.some((k) => k.test(text))) {
+    // With its terminator: a fixed line's text ends in ";".
+    const whole = css.slice(start, end + 1);
+    const fixed = FIXED.some((f) => f.file === file && whole.includes(f.text));
+    if (!inRule || colon < 0 || fixed || MASK.test(text) || KEEP.some((k) => k.test(text))) {
       out += text;
       return;
     }
@@ -256,12 +307,6 @@ export function rewrite(file: string, css: string, tokens: Record<"light" | "dar
     i++;
   }
   out += css.slice(start);
-  for (const [from, to] of FIXES[file] ?? []) {
-    if (out.includes(from)) {
-      out = out.replace(from, to);
-      changed++;
-    }
-  }
   return { css: out, changed };
 }
 

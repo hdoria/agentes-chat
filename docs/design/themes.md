@@ -59,7 +59,8 @@ A theme may set any of these (`THEME_ROLES`), by its CSS name without the `--`:
 - Lines: `line`, `line2`, `line-strong`.
 - Words: `ink`, `ink2`, `muted`, `faint`.
 - The agent color: `agent`, `agent2`, `agent-soft`, `on-agent`.
-- States: `ok`, `warn`, `warn-soft`, `on-warn`, `danger`, `info`.
+- States: `ok`, `on-ok`, `warn`, `warn-soft`, `on-warn`, `danger`, `info`. Left out, `on-ok` follows a moved `ok`:
+  white, the page or the ink, whichever reads best on it.
 - Code: `code-keyword`, `code-string`, `code-number`, `code-function`. Left out, each keeps the design system's hue
   and moves in lightness until it reads at 4.5:1 on the theme's pages.
 - Terminal: `term-selection` and the sixteen ANSI colors, `ansi-black` to `ansi-white` and `ansi-bright-black` to

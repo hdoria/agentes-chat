@@ -1239,7 +1239,7 @@
   height: 16px;
   border-radius: 6px;
   background: var(--ok);
-  color: var(--on-dark);
+  color: var(--on-ok);
 }
 .nac-band__check .ac-icon {
   width: 10px;

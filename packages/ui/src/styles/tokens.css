@@ -33,6 +33,8 @@
   --warn: #9a5b00;
   --warn-soft: #fbeed5;
   --on-warn: #ffffff;
+  /* Words and marks on the ok green (a done check). */
+  --on-ok: #ffffff;
   --danger: #b42a20;
   --info: #0a6f9e;
   --plate: rgba(127, 127, 127, 0.1);
@@ -114,6 +116,7 @@
   --warn: #e0a84a;
   --warn-soft: #33260e;
   --on-warn: #2a1c00;
+  --on-ok: #ffffff;
   --danger: #f08a80;
   --info: #5cc4ea;
   --plate: rgba(127, 127, 127, 0.14);

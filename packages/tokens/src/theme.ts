@@ -42,6 +42,7 @@ export const THEME_ROLES = [
   "warn",
   "warn-soft",
   "on-warn",
+  "on-ok",
   "danger",
   "info",
   "plate",
@@ -123,6 +124,14 @@ const code = (role: ThemeRole, scheme: ThemeScheme): Derivation => ({
   from: PAGES,
   derive: (get) => readableOn(SYSTEM[scheme][camel(role)] ?? "", scheme, PAGES.map(get)),
 });
+/** The words on the ok green when a theme moves it: white, the page or the ink, whichever reads best on it. */
+const onOk: Derivation = {
+  from: ["ok"],
+  derive: (get) =>
+    ["#ffffff", get("bg"), get("ink")].reduce((best, c) =>
+      contrastRatio(c, get("ok")) > contrastRatio(best, get("ok")) ? c : best,
+    ),
+};
 const CODE_ROLES = ["code-keyword", "code-string", "code-number", "code-function"] as const;
 const codeOf = (scheme: ThemeScheme) => Object.fromEntries(CODE_ROLES.map((role) => [role, code(role, scheme)]));
 
@@ -147,6 +156,7 @@ export const DERIVED: Record<ThemeScheme, Partial<Record<ThemeRole, Derivation>>
     muted: { from: ["bg", "ink"], derive: readable(65) },
     faint: { from: ["bg", "ink"], derive: readable(57) },
     "warn-soft": { from: ["warn"], derive: toward("bg", "warn", 12) },
+    "on-ok": onOk,
     ...codeOf("light"),
   },
   dark: {
@@ -165,6 +175,7 @@ export const DERIVED: Record<ThemeScheme, Partial<Record<ThemeRole, Derivation>>
     faint: { from: ["bg", "ink"], derive: readable(65) },
     "warn-soft": { from: ["warn"], derive: toward("bg", "warn", 15) },
     "chosen-bg": { from: ["bg", "ink"], derive: toward("bg", "ink", 14) },
+    "on-ok": onOk,
     ...codeOf("dark"),
   },
 };

@@ -14,6 +14,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
 import { ChatLookSettings } from "@/components/ChatLookSettings";
+import { ThemeColorsRow } from "@/components/ThemeColors";
 import { useOrg } from "@/components/org-context";
 import { picksAppIcon } from "@/lib/app-icon";
 import { type MenuLook, menuLook, onMenuLookChange, setMenuLook } from "@/lib/context-menu";
@@ -72,6 +73,7 @@ function DeviceLook() {
             ]}
           />
         </SettingRow>
+        <ThemeColorsRow />
         {picksAppIcon() && (
           <SettingRow
             id="look-app-icon"

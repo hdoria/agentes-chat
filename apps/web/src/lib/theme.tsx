@@ -1,4 +1,18 @@
-import { ACCENT_ATTR, type AccentTokens, accentPalette, accentSky, isAccentHex, switchTheme } from "@agenteschat/ui";
+import {
+  ACCENT_ATTR,
+  type AccentTokens,
+  accentPalette,
+  accentSky,
+  BUILT_IN_THEMES,
+  type ColorTheme,
+  DEFAULT_THEME,
+  isAccentHex,
+  ownColors,
+  parseTheme,
+  switchTheme,
+  switchThemeColors,
+  themeStylesheet,
+} from "@agenteschat/ui";
 import { setSkyColors } from "@agenteschat/ui/agent/engine";
 import {
   createContext,
@@ -18,6 +32,14 @@ interface ThemeContextValue {
   preference: ThemePreference;
   resolved: "light" | "dark";
   setPreference: (value: ThemePreference) => void;
+  /** The theme whose colors lie over the design system's (`@agenteschat/tokens/theme`). */
+  colors: ColorTheme;
+  /** The themes the app ships, then the ones this browser added. */
+  themes: readonly ColorTheme[];
+  pickColors: (id: string) => void;
+  /** Adds a theme, or replaces the one with its id, and picks it. */
+  addColors: (theme: ColorTheme) => void;
+  removeColors: (id: string) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -29,9 +51,55 @@ function readPreference(): ThemePreference {
   return saved === "light" || saved === "dark" ? saved : "system";
 }
 
-/** Light/dark via `data-theme` on <html> (tokens.css), following the system unless the person picks one. */
+function readMyThemes(): ColorTheme[] {
+  try {
+    const list: unknown = JSON.parse(storage.get(STORAGE_KEYS.myThemes) ?? "[]");
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((file) => {
+      const parsed = parseTheme(file);
+      return parsed.ok ? [parsed.theme] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+const saveMyThemes = (themes: ColorTheme[]) =>
+  storage.set(STORAGE_KEYS.myThemes, JSON.stringify(themes.map((t) => ({ version: 1, ...t }))));
+
+/** The agent color a theme gives the agents' engine (`sky`) when the workspace has no accent: its light mode's. */
+let themeAgent: string | null = null;
+
+/** The engine's `sky` and <html>'s `data-accent` for an accent, or the theme's agent color, or the default. */
+function paintSky(color: string | null) {
+  const sky = color ?? themeAgent;
+  setSkyColors(sky ? accentSky(sky) : null);
+  const root = document.documentElement;
+  if (color) root.setAttribute(ACCENT_ATTR, color);
+  else root.removeAttribute(ACCENT_ATTR);
+}
+
+/** Lays the theme's colors over the tokens and keeps them for index.html's boot script, so the next load opens in them. */
+function paintColors(theme: ColorTheme) {
+  const css = themeStylesheet(theme);
+  const boot = css && `${css}\nhtml:root { background: var(--side); }`;
+  const agent = ownColors(theme, "light").agent;
+  themeAgent = agent && isAccentHex(agent) ? agent.toLowerCase() : null;
+  if (!document.documentElement.hasAttribute(ACCENT_ATTR)) paintSky(null);
+  switchThemeColors(theme.id, boot);
+  if (boot) storage.set(STORAGE_KEYS.themeCss, boot);
+  else storage.remove(STORAGE_KEYS.themeCss);
+}
+
+/**
+ * Light/dark via `data-theme` on <html> (tokens.css), following the system unless the person picks one, and the
+ * colors of a theme laid over both (`themeStylesheet`), the design system's own until one is picked. Both are this
+ * browser's.
+ */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(readPreference);
+  const [mine, setMine] = useState<ColorTheme[]>(readMyThemes);
+  const [colorsId, setColorsId] = useState(() => storage.get(STORAGE_KEYS.themeId) ?? DEFAULT_THEME.id);
   const [systemDark, setSystemDark] = useState(() => media()?.matches ?? false);
 
   useEffect(() => {
@@ -53,7 +121,42 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     else storage.set(STORAGE_KEYS.theme, value);
   }, []);
 
-  const value = useMemo(() => ({ preference, resolved, setPreference }), [preference, resolved, setPreference]);
+  const themes = useMemo(() => [...BUILT_IN_THEMES, ...mine], [mine]);
+  const colors = themes.find((t) => t.id === colorsId) ?? DEFAULT_THEME;
+  useLayoutEffect(() => paintColors(colors), [colors]);
+
+  const pickColors = useCallback((id: string) => {
+    setColorsId(id);
+    if (id === DEFAULT_THEME.id) storage.remove(STORAGE_KEYS.themeId);
+    else storage.set(STORAGE_KEYS.themeId, id);
+  }, []);
+  const addColors = useCallback(
+    (theme: ColorTheme) => {
+      setMine((list) => {
+        const next = [...list.filter((t) => t.id !== theme.id), theme];
+        saveMyThemes(next);
+        return next;
+      });
+      pickColors(theme.id);
+    },
+    [pickColors],
+  );
+  const removeColors = useCallback(
+    (id: string) => {
+      setMine((list) => {
+        const next = list.filter((t) => t.id !== id);
+        saveMyThemes(next);
+        return next;
+      });
+      if (colorsId === id) pickColors(DEFAULT_THEME.id);
+    },
+    [colorsId, pickColors],
+  );
+
+  const value = useMemo(
+    () => ({ preference, resolved, setPreference, colors, themes, pickColors, addColors, removeColors }),
+    [preference, resolved, setPreference, colors, themes, pickColors, addColors, removeColors],
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
@@ -71,19 +174,12 @@ export const ACCENT_VARS: Record<keyof AccentTokens, string> = {
   onAgent: "--on-agent",
 };
 
-/** The engine's `sky` and <html>'s `data-accent` for an accent, or back to the default with null. */
-function paintSky(color: string | null) {
-  setSkyColors(color ? accentSky(color) : null);
-  const root = document.documentElement;
-  if (color) root.setAttribute(ACCENT_ATTR, color);
-  else root.removeAttribute(ACCENT_ATTR);
-}
-
 /**
  * Paints the workspace's accent (ADR 0193) for the current theme, on <html> so dialogs and menus portaled out of the
  * shell carry it too, and makes it the engine's `sky`, the color of every agent with none of its own and of the sky
  * art. Called by the workspace shell, and by the pages before sign-in with a registered host's accent (ADR 0194), never
- * both at once: leaving either takes the colors away, and no accent sets nothing, so the design system's own blue shows.
+ * both at once: leaving either takes the colors away, and no accent sets nothing, so the theme's agent color, or the design
+ * system's own blue, shows.
  */
 export function useWorkspaceAccent(accent: string | null | undefined) {
   const { resolved } = useTheme();

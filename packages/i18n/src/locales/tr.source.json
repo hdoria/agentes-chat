@@ -5061,6 +5061,63 @@
   "install.scene.settingUp": {
     "value": "Setting up agentes-chat ({{version}}) ..."
   },
+  "themes.title": {
+    "value": "Colors"
+  },
+  "themes.description": {
+    "value": "A theme for the app's colors, on this device. Light and dark follow your choice above."
+  },
+  "themes.mine": {
+    "value": "mine"
+  },
+  "themes.copy": {
+    "value": "Copy theme file"
+  },
+  "themes.copied": {
+    "value": "Theme file copied. Change its colors and add it back here."
+  },
+  "themes.copyFailed": {
+    "value": "Couldn't copy the theme file"
+  },
+  "themes.addOwn": {
+    "value": "Add a theme"
+  },
+  "themes.add": {
+    "value": "Add theme"
+  },
+  "themes.remove": {
+    "value": "Remove this theme"
+  },
+  "themes.fileLabel": {
+    "value": "Theme file"
+  },
+  "themes.filePlaceholder": {
+    "value": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"My theme\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }"
+  },
+  "themes.notJson": {
+    "value": "This isn't a theme file. Paste the JSON of a copied theme."
+  },
+  "themes.names.default": {
+    "value": "Default"
+  },
+  "themes.names.graphite": {
+    "value": "Graphite"
+  },
+  "themes.names.ocean": {
+    "value": "Ocean"
+  },
+  "themes.names.forest": {
+    "value": "Forest"
+  },
+  "themes.names.ember": {
+    "value": "Ember"
+  },
+  "themes.names.paper": {
+    "value": "Paper"
+  },
+  "themes.names.indigo": {
+    "value": "Indigo"
+  },
   "appIcon.title": {
     "value": "App icon"
   },

@@ -16,6 +16,20 @@ export {
   isAccentHex,
 } from "@agenteschat/tokens/accent";
 export {
+  ownColors,
+  parseTheme,
+  THEME_ROLES,
+  type Theme as ColorTheme,
+  type ThemeColors,
+  type ThemeParse,
+  type ThemeRole,
+  themeFile,
+  themeStylesheet,
+  themeSwatch,
+  themeVars,
+} from "@agenteschat/tokens/theme";
+export { BUILT_IN_THEMES, DEFAULT_THEME } from "@agenteschat/tokens/themes";
+export {
   ACCESSORIES,
   ACCESSORY_REACH,
   AGENT_GRADIENTS,
@@ -611,6 +625,9 @@ export {
   onThemeChange,
   PAINT_ATTRS,
   switchTheme,
+  switchThemeColors,
+  THEME_ID_ATTR,
+  THEME_STYLE_ID,
   THEME_SWITCHING_ATTR,
   type Theme,
 } from "./theme";

@@ -2062,6 +2062,29 @@
       "settingUp": "agentes-chat ({{version}}) wird eingerichtet …"
     }
   },
+  "themes": {
+    "title": "Farben",
+    "description": "Ein Theme für die Farben der App, auf diesem Gerät. Hell und Dunkel folgen deiner Wahl oben.",
+    "mine": "meins",
+    "copy": "Theme-Datei kopieren",
+    "copied": "Theme-Datei kopiert. Ändere die Farben und füge sie hier wieder hinzu.",
+    "copyFailed": "Die Theme-Datei konnte nicht kopiert werden",
+    "addOwn": "Theme hinzufügen",
+    "add": "Theme hinzufügen",
+    "remove": "Dieses Theme entfernen",
+    "fileLabel": "Theme-Datei",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Mein Theme\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "Das ist keine Theme-Datei. Füge das JSON eines kopierten Themes ein.",
+    "names": {
+      "default": "Standard",
+      "graphite": "Graphit",
+      "ocean": "Ozean",
+      "forest": "Wald",
+      "ember": "Glut",
+      "paper": "Papier",
+      "indigo": "Indigo"
+    }
+  },
   "appIcon": {
     "title": "App-Symbol",
     "hintWeb": "Das Symbol in den Tabs dieses Browsers.",

@@ -1987,6 +1987,29 @@
       "settingUp": "agentes-chat ({{version}}) を設定しています ..."
     }
   },
+  "themes": {
+    "title": "カラー",
+    "description": "この端末でのアプリの色のテーマ。ライトとダークは上の選択に従います。",
+    "mine": "自分用",
+    "copy": "テーマファイルをコピー",
+    "copied": "テーマファイルをコピーしました。色を変えて、ここに追加し直してください。",
+    "copyFailed": "テーマファイルをコピーできませんでした",
+    "addOwn": "テーマを追加",
+    "add": "テーマを追加",
+    "remove": "このテーマを削除",
+    "fileLabel": "テーマファイル",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"マイテーマ\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "テーマファイルではありません。コピーしたテーマのJSONを貼り付けてください。",
+    "names": {
+      "default": "デフォルト",
+      "graphite": "グラファイト",
+      "ocean": "オーシャン",
+      "forest": "フォレスト",
+      "ember": "エンバー",
+      "paper": "ペーパー",
+      "indigo": "インディゴ"
+    }
+  },
   "appIcon": {
     "title": "アプリのアイコン",
     "hintWeb": "このブラウザのタブに表示されるアイコン。",

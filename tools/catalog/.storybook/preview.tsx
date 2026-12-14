@@ -2,7 +2,9 @@ import "../../../apps/web/src/styles.css";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { forgetStorage } from "../../../apps/web/stories/fresh";
 import { LOCALE_CODES } from "../../../packages/i18n/src/locale";
-import { switchTheme } from "../../../packages/ui/src/theme";
+import { themeStylesheet } from "../../../packages/tokens/src/theme";
+import { BUILT_IN_THEMES } from "../../../packages/tokens/src/themes";
+import { switchTheme, switchThemeColors } from "../../../packages/ui/src/theme";
 
 // Here, before any story's file loads: some of the app's modules read what the browser kept as they load (whether the
 // sidebar is folded), and the capture opens each story in a browser the stories before it wrote to. A story's own
@@ -20,6 +22,11 @@ const preview: Preview = {
       description: "Theme",
       toolbar: { title: "Theme", icon: "mirror", items: ["light", "dark"], dynamicTitle: true },
     },
+    // The colors laid over the design system (@agenteschat/tokens/themes): every story in any theme the app ships.
+    colors: {
+      description: "Theme colors",
+      toolbar: { title: "Colors", icon: "paintbrush", items: BUILT_IN_THEMES.map((t) => t.id), dynamicTitle: true },
+    },
     // Read by the web app's screens (apps/web/stories/app.tsx); the capture sets it for a `long-text` story.
     locale: {
       description: "Language of the app's screens",
@@ -27,7 +34,7 @@ const preview: Preview = {
     },
   },
   // `pseudo` is the addon's own global: Storybook drops an update to a global it was not given.
-  initialGlobals: { theme: "light", locale: "en", pseudo: false },
+  initialGlobals: { theme: "light", colors: "default", locale: "en", pseudo: false },
   loaders: [
     async ({ parameters }) => {
       if (parameters.pseudo && !pseudoState) {
@@ -39,6 +46,12 @@ const preview: Preview = {
     (Story, context) => (context.parameters.pseudo && pseudoState ? pseudoState(Story, context) : <Story />),
     (Story, { globals }) => {
       switchTheme(globals.theme === "dark" ? "dark" : "light");
+      // Kept where the web app's ThemeProvider reads it too, or a screen would lay its own (none) over the pick.
+      const colors = BUILT_IN_THEMES.find((t) => t.id === globals.colors) ?? BUILT_IN_THEMES[0];
+      if (colors) {
+        localStorage.setItem("agentes.themeId", colors.id);
+        switchThemeColors(colors.id, themeStylesheet(colors));
+      }
       return <Story />;
     },
   ],

@@ -1987,6 +1987,29 @@
       "settingUp": "Menyiapkan agentes-chat ({{version}}) ..."
     }
   },
+  "themes": {
+    "title": "Warna",
+    "description": "Tema untuk warna aplikasi, di perangkat ini. Terang dan gelap mengikuti pilihan di atas.",
+    "mine": "milikku",
+    "copy": "Salin file tema",
+    "copied": "File tema disalin. Ubah warnanya lalu tambahkan lagi di sini.",
+    "copyFailed": "Tidak bisa menyalin file tema",
+    "addOwn": "Tambahkan tema",
+    "add": "Tambah tema",
+    "remove": "Hapus tema ini",
+    "fileLabel": "File tema",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Tema saya\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "Ini bukan file tema. Tempel JSON dari tema yang disalin.",
+    "names": {
+      "default": "Bawaan",
+      "graphite": "Grafit",
+      "ocean": "Samudra",
+      "forest": "Hutan",
+      "ember": "Bara",
+      "paper": "Kertas",
+      "indigo": "Nila"
+    }
+  },
   "appIcon": {
     "title": "Ikon aplikasi",
     "hintWeb": "Ikon di tab browser ini.",

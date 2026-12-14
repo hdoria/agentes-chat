@@ -2058,6 +2058,29 @@
       "settingUp": "agentes-chat ({{version}}) ayarlanıyor ..."
     }
   },
+  "themes": {
+    "title": "Renkler",
+    "description": "Bu cihazda uygulamanın renkleri için bir tema. Açık ve koyu, yukarıdaki seçimini izler.",
+    "mine": "benim",
+    "copy": "Tema dosyasını kopyala",
+    "copied": "Tema dosyası kopyalandı. Renklerini değiştir ve buraya geri ekle.",
+    "copyFailed": "Tema dosyası kopyalanamadı",
+    "addOwn": "Bir tema ekle",
+    "add": "Tema ekle",
+    "remove": "Bu temayı kaldır",
+    "fileLabel": "Tema dosyası",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Temam\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "Bu bir tema dosyası değil. Kopyalanmış bir temanın JSON'unu yapıştır.",
+    "names": {
+      "default": "Varsayılan",
+      "graphite": "Grafit",
+      "ocean": "Okyanus",
+      "forest": "Orman",
+      "ember": "Kor",
+      "paper": "Kâğıt",
+      "indigo": "Çivit"
+    }
+  },
   "appIcon": {
     "title": "Uygulama simgesi",
     "hintWeb": "Bu tarayıcının sekmelerindeki simge.",

@@ -2059,6 +2059,29 @@
       "settingUp": "agentes-chat ({{version}}) wordt ingesteld ..."
     }
   },
+  "themes": {
+    "title": "Kleuren",
+    "description": "Een thema voor de kleuren van de app, op dit apparaat. Licht en donker volgen je keuze hierboven.",
+    "mine": "van mij",
+    "copy": "Themabestand kopiëren",
+    "copied": "Themabestand gekopieerd. Pas de kleuren aan en voeg het hier weer toe.",
+    "copyFailed": "Het themabestand kon niet worden gekopieerd",
+    "addOwn": "Een thema toevoegen",
+    "add": "Thema toevoegen",
+    "remove": "Dit thema verwijderen",
+    "fileLabel": "Themabestand",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Mijn thema\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "Dit is geen themabestand. Plak de JSON van een gekopieerd thema.",
+    "names": {
+      "default": "Standaard",
+      "graphite": "Grafiet",
+      "ocean": "Oceaan",
+      "forest": "Bos",
+      "ember": "Gloed",
+      "paper": "Papier",
+      "indigo": "Indigo"
+    }
+  },
   "appIcon": {
     "title": "App-icoon",
     "hintWeb": "Het icoon op de tabbladen van deze browser.",

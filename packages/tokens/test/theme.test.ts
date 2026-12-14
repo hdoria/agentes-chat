@@ -98,7 +98,7 @@ describe("parseTheme", () => {
       "name: between 1 and 48 characters",
       "accent: not a theme field",
       'colors.bg: not a hex color ("#rrggbb" or "#rrggbbaa")',
-      "colors.backgound: not a role (see THEME_ROLES)",
+      "colors.backgound: not a role (docs/design/themes.md lists them)",
       'colors.ink: not a hex color ("#rrggbb" or "#rrggbbaa")',
       'light.agent: not a hex color ("#rrggbb" or "#rrggbbaa")',
       "dark: an object of roles and colors",

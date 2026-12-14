@@ -20,6 +20,7 @@ const meta = {
         "components/OpenOnPhone.tsx",
         "components/WallpaperDialog.tsx",
         "components/StorageSettings.tsx",
+        "components/ThemeColors.tsx",
       ],
     },
   },
@@ -68,6 +69,26 @@ export const AddPassword: StoryObj = rowDialog("Add a password", (s) => {
 
 /** Appearance › This device's app icon: the icons, then the workspace's agents drawn as one. */
 export const AppIcon: StoryObj = rowDialog("App icon", undefined, APPEARANCE);
+
+/** Appearance › Colors: every theme the app ships, each a small window in its own colors, the one in use marked. */
+export const ThemeColors: StoryObj = rowDialog("Colors", undefined, APPEARANCE);
+
+/** A theme file with mistakes: every one listed at once, by its field, and nothing changes until it reads. */
+export const ThemeColorsWrongFile: StoryObj = settingsScreen(APPEARANCE, {
+  play: async () => {
+    await openRow("Colors");
+    await dialogOpen();
+    await press("Add a theme");
+    const body = within(document.body);
+    const [file] = await body.findAllByRole("textbox", {}, { timeout: 5000 });
+    await userEvent.type(
+      file as HTMLElement,
+      '{{ "version": 1, "id": "ocean", "name": "Sea", "light": {{ "bg": "blue", "backgound": "#fff" } }',
+    );
+    await press("Add theme");
+  },
+});
+ThemeColorsWrongFile.name = "Colors, a theme file with mistakes";
 
 /** Delete account, from its fold at the end of Your account. */
 export const DeleteAccount: StoryObj = settingsScreen(ACCOUNT, {

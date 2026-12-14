@@ -39,6 +39,16 @@
         var t = localStorage.getItem("agentes.theme");
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.dataset.theme = t;
+        // The picked theme's colors (STORAGE_KEYS.themeCss, lib/theme.tsx), before the first paint too.
+        var css = localStorage.getItem("agentes.themeCss");
+        var id = localStorage.getItem("agentes.themeId");
+        if (css && id) {
+          var style = document.createElement("style");
+          style.id = "ac-theme";
+          style.textContent = css;
+          document.head.appendChild(style);
+          document.documentElement.setAttribute("data-theme-id", id);
+        }
       } catch (e) {}
     </script>
     <script>

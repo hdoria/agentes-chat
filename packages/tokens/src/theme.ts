@@ -132,12 +132,8 @@ export const ownColors = (theme: Theme, scheme: ThemeScheme): ThemeColors => ({
   ...theme[scheme],
 });
 
-/**
- * Every role the theme changes in one mode, by custom property, each a plain color. A seed brings what is derived from
- * it; a role the theme names wins over its derivation. The agent family follows the agent color as a workspace's
- * accent does (`accentTokensOn`: 4.5:1 on the theme's page and with its on-color).
- */
-export function themeVars(theme: Theme, scheme: ThemeScheme): Record<string, string> {
+/** One mode of a theme: each role's color (the theme's, derived, or the design system's) and the roles it changes. */
+function resolve(theme: Theme, scheme: ThemeScheme) {
   const own = ownColors(theme, scheme);
   const moved = (role: ThemeRole) => role in own;
   const family = own.agent ? accentTokensOn(own.agent, scheme, own.bg ?? "") : undefined;
@@ -162,7 +158,30 @@ export function themeVars(theme: Theme, scheme: ThemeScheme): Record<string, str
   const changed = THEME_ROLES.filter(
     (role) => moved(role) || role in fromFamily || DERIVED[scheme][role]?.from.some(moved),
   );
+  return { get, changed };
+}
+
+/**
+ * Every role the theme changes in one mode, by custom property, each a plain color. A seed brings what is derived from
+ * it; a role the theme names wins over its derivation. The agent family follows the agent color as a workspace's
+ * accent does (`accentTokensOn`: 4.5:1 on the theme's page and with its on-color).
+ */
+export function themeVars(theme: Theme, scheme: ThemeScheme): Record<string, string> {
+  const { get, changed } = resolve(theme, scheme);
   return Object.fromEntries(changed.map((role) => [`--${role}`, get(role)]));
+}
+
+/** The colors a picture of the theme shows in one mode (a window: its sidebar, page, card, words, line and agent). */
+export function themeSwatch(theme: Theme, scheme: ThemeScheme) {
+  const { get } = resolve(theme, scheme);
+  return {
+    side: get("side"),
+    bg: get("bg"),
+    raised: get("raised"),
+    ink: get("ink"),
+    muted: get("muted"),
+    agent: get("agent"),
+  };
 }
 
 /**
@@ -231,7 +250,7 @@ export function parseTheme(input: unknown): ThemeParse {
     const colors: ThemeColors = {};
     for (const [role, color] of Object.entries(value)) {
       const hex = themeColor(color);
-      if (!ROLE_SET.has(role)) errors.push(`${group}.${role}: not a role (see THEME_ROLES)`);
+      if (!ROLE_SET.has(role)) errors.push(`${group}.${role}: not a role (docs/design/themes.md lists them)`);
       else if (!hex) errors.push(`${group}.${role}: not a hex color ("#rrggbb" or "#rrggbbaa")`);
       else colors[role as ThemeRole] = hex;
     }

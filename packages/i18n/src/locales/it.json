@@ -2131,6 +2131,29 @@
       "settingUp": "Configurazione di agentes-chat ({{version}}) ..."
     }
   },
+  "themes": {
+    "title": "Colori",
+    "description": "Un tema per i colori dell'app, su questo dispositivo. Chiaro e scuro seguono la scelta qui sopra.",
+    "mine": "mio",
+    "copy": "Copia il file del tema",
+    "copied": "File del tema copiato. Cambia i colori e aggiungilo di nuovo qui.",
+    "copyFailed": "Non è stato possibile copiare il file del tema",
+    "addOwn": "Aggiungi un tema",
+    "add": "Aggiungi tema",
+    "remove": "Rimuovi questo tema",
+    "fileLabel": "File del tema",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Il mio tema\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "Questo non è un file di tema. Incolla il JSON di un tema copiato.",
+    "names": {
+      "default": "Predefinito",
+      "graphite": "Grafite",
+      "ocean": "Oceano",
+      "forest": "Foresta",
+      "ember": "Brace",
+      "paper": "Carta",
+      "indigo": "Indaco"
+    }
+  },
   "appIcon": {
     "title": "Icona dell'app",
     "hintWeb": "L'icona nelle schede di questo browser.",

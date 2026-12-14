@@ -2204,6 +2204,29 @@
       "settingUp": "Konfigurowanie pakietu agentes-chat ({{version}}) ..."
     }
   },
+  "themes": {
+    "title": "Kolory",
+    "description": "Motyw kolorów aplikacji na tym urządzeniu. Jasny i ciemny tryb idą za wyborem powyżej.",
+    "mine": "mój",
+    "copy": "Kopiuj plik motywu",
+    "copied": "Skopiowano plik motywu. Zmień kolory i dodaj go tu z powrotem.",
+    "copyFailed": "Nie udało się skopiować pliku motywu",
+    "addOwn": "Dodaj motyw",
+    "add": "Dodaj motyw",
+    "remove": "Usuń ten motyw",
+    "fileLabel": "Plik motywu",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Mój motyw\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "To nie jest plik motywu. Wklej JSON skopiowanego motywu.",
+    "names": {
+      "default": "Domyślny",
+      "graphite": "Grafit",
+      "ocean": "Ocean",
+      "forest": "Las",
+      "ember": "Żar",
+      "paper": "Papier",
+      "indigo": "Indygo"
+    }
+  },
   "appIcon": {
     "title": "Ikona aplikacji",
     "hintWeb": "Ikona na kartach tej przeglądarki.",

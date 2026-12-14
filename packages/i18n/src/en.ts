@@ -2302,6 +2302,33 @@ export const en = {
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
+  themes: {
+    /** Configurações › Aparência: the row and the dialog where the app's colors are picked (ThemeColors.tsx). */
+    title: "Colors",
+    description: "A theme for the app's colors, on this device. Light and dark follow your choice above.",
+    /** After a copied built-in theme's name, in its file: "Ocean (mine)". */
+    mine: "mine",
+    copy: "Copy theme file",
+    copied: "Theme file copied. Change its colors and add it back here.",
+    copyFailed: "Couldn't copy the theme file",
+    addOwn: "Add a theme",
+    add: "Add theme",
+    remove: "Remove this theme",
+    fileLabel: "Theme file",
+    filePlaceholder:
+      '{ "version": 1, "id": "my-theme", "name": "My theme", "light": { "bg": "#f7f7f6", "agent": "#5450d6" } }',
+    notJson: "This isn't a theme file. Paste the JSON of a copied theme.",
+    /** The themes the app ships (@agenteschat/tokens/themes), by id. */
+    names: {
+      default: "Default",
+      graphite: "Graphite",
+      ocean: "Ocean",
+      forest: "Forest",
+      ember: "Ember",
+      paper: "Paper",
+      indigo: "Indigo",
+    },
+  },
   appIcon: {
     title: "App icon",
     /** In a browser: the pick changes this browser's tab icon. */

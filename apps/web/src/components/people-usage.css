@@ -202,7 +202,7 @@ th.pu-num .pu-sort {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--online, #2f8f4e);
+  background: var(--ok);
 }
 .pu-live__list {
   display: flex;

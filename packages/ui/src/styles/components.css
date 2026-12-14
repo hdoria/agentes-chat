@@ -6742,8 +6742,8 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
      darker than a row's hover or chosen plate it sits on, so it never melts into it. */
   --chip-fill: color-mix(in srgb, var(--ink) 6%, transparent);
   --agent-eye: #ffffff;
-  --person-a: #e9e9e5;
-  --person-b: #d9d9d4;
+  --person-a: color-mix(in srgb, var(--ink) 10%, var(--raised));
+  --person-b: color-mix(in srgb, var(--ink) 17%, var(--raised));
   --person-ink: var(--ink2);
   /*
    * Button faces: one color each, a few percent lighter at the top, and nothing outside the button (no shadow, no
@@ -6790,7 +6790,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --card-shadow-hover: 0 0 0 1px color-mix(in srgb, var(--shade) 18%, transparent);
   --card-key-bottom: var(--surface-raised);
   --card-key: none;
-  --card-well: #f6f6f3;
+  --card-well: color-mix(in srgb, var(--sunken) 75%, var(--raised));
   --card-well-shadow:
     inset 0 1px 2px color-mix(in srgb, var(--shade) 7%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--shade) 5%, transparent), 0 1px 0 var(--shine);
@@ -6808,15 +6808,15 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   /* A box of words left on the sunken tone (a note, a banner, a quote) keeps its shape here by a hairline, as a notice
      does; light's needs none (`box-shadow: var(--sunken-edge, none)`). */
   --sunken-edge: inset 0 0 0 1px var(--line);
-  --person-a: #3a3a37;
-  --person-b: #2a2a28;
+  --person-a: color-mix(in srgb, var(--ink) 14%, var(--raised));
+  --person-b: color-mix(in srgb, var(--ink) 7%, var(--raised));
   --person-ink: var(--ink);
   /* Light from the top here too: the bone b1 darkens toward its foot, the plates lighten toward their top. */
   --b1-ground: color-mix(in srgb, var(--ink) 90%, var(--bg));
   --b2-ground: color-mix(in srgb, var(--ink) 7.5%, var(--raised));
   --danger-ground: color-mix(in srgb, var(--danger) 9%, var(--raised));
   --b1-face: linear-gradient(180deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 90%, var(--bg)) 100%);
-  --b1-face-hover: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--ink) 96%, var(--bg)) 100%);
+  --b1-face-hover: linear-gradient(180deg, var(--shine) 0%, color-mix(in srgb, var(--ink) 96%, var(--bg)) 100%);
   --b2-face: linear-gradient(
     180deg,
     color-mix(in srgb, var(--ink) 11%, var(--raised)) 0%,
@@ -6844,7 +6844,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --card-shadow-hover: 0 0 0 1px var(--line2);
   --card-key-bottom: var(--surface-raised);
   --card-key: none;
-  --card-well: #121211;
+  --card-well: color-mix(in srgb, var(--bg) 77%, var(--raised));
   /* Its rim is the hairline: the dark press alone leaves a well's edge a shade off the card. */
   --card-well-shadow:
     inset 0 1px 3px color-mix(in srgb, var(--shade) 60%, transparent), inset 0 0 0 1px var(--line),
@@ -8894,7 +8894,7 @@ article.ac-msg[data-bubble-face]:is([data-run="end"], [data-run="solo"]) {
 }
 /* Match the role preview for members with a role color. Otherwise the name uses plain ink. */
 .ac-msg__bubble-head .ac-msg__author {
-  color: color-mix(in oklab, var(--msg-name, var(--byline-ink, var(--ink))) 70%, black);
+  color: color-mix(in oklab, var(--msg-name, var(--byline-ink, var(--ink))) 70%, var(--shade));
 }
 [data-theme="dark"] .ac-msg__bubble-head .ac-msg__author {
   color: color-mix(in oklab, var(--msg-name-dark, var(--byline-ink, var(--ink))) 85%, var(--on-dark));
@@ -9303,8 +9303,12 @@ html:not([data-pointer]) .ac-react:focus-visible {
   /* The buttons' face, and send: a key in the ink with something to send, a quiet circle without. */
   --composer-face: color-mix(in srgb, var(--shade) 5%, transparent);
   --composer-face-hover: color-mix(in srgb, var(--shade) 9%, transparent);
-  --composer-key: linear-gradient(180deg, #2c2c29 0%, #1a1a18 100%);
-  --composer-key-ink: #fbfbfa;
+  --composer-key: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 90%, var(--shine)) 0%,
+    color-mix(in srgb, var(--ink) 98%, var(--shine)) 100%
+  );
+  --composer-key-ink: var(--bg);
   --composer-key-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.18), 0 3px 8px -3px rgba(0, 0, 0, 0.25);
   --composer-rest: rgba(23, 23, 22, 0.06);

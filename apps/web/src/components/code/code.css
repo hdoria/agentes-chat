@@ -33,7 +33,7 @@
   border-radius: 14px 14px 14px 4px;
 }
 [data-theme="light"] :is(.code-list, .code-pane, .code-home) {
-  box-shadow: 0 1px 3px rgba(9, 20, 34, 0.05);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--shade) 5%, transparent);
 }
 .code-main {
   min-width: 0;
@@ -256,6 +256,42 @@
   --del-side-b: #371612;
   --del-ink: #f2a79f;
 }
+/* Under a theme of its own (docs/design/themes.md) the blocks follow its ok and danger, in the steps the design
+   system's hand-picked tints take from its own. */
+:root[data-theme-id]:not([data-theme-id="default"]) .code-title {
+  --add-a: color-mix(in srgb, var(--ok) 19%, var(--raised));
+  --add-b: color-mix(in srgb, var(--ok) 13%, var(--raised));
+  --add-top-a: color-mix(in srgb, var(--ok) 7%, var(--raised));
+  --add-top-b: color-mix(in srgb, var(--ok) 2%, var(--raised));
+  --add-side-a: color-mix(in srgb, var(--ok) 52%, var(--raised));
+  --add-side-b: color-mix(in srgb, var(--ok) 44%, var(--raised));
+  --add-ink: var(--ink);
+  --add-sig: var(--ok);
+  --del-a: color-mix(in srgb, var(--danger) 21%, var(--raised));
+  --del-b: color-mix(in srgb, var(--danger) 14%, var(--raised));
+  --del-top-a: color-mix(in srgb, var(--danger) 9%, var(--raised));
+  --del-top-b: color-mix(in srgb, var(--danger) 4%, var(--raised));
+  --del-side-a: color-mix(in srgb, var(--danger) 55%, var(--raised));
+  --del-side-b: color-mix(in srgb, var(--danger) 46%, var(--raised));
+  --del-ink: var(--danger);
+}
+:root[data-theme-id]:not([data-theme-id="default"])[data-theme="dark"] .code-title {
+  --add-a: color-mix(in srgb, var(--ok) 29%, var(--shade));
+  --add-b: color-mix(in srgb, var(--ok) 35%, var(--shade));
+  --add-top-a: color-mix(in srgb, var(--ok) 50%, var(--shade));
+  --add-top-b: color-mix(in srgb, var(--ok) 58%, var(--shade));
+  --add-side-a: color-mix(in srgb, var(--ok) 18%, var(--shade));
+  --add-side-b: color-mix(in srgb, var(--ok) 22%, var(--shade));
+  --add-ink: color-mix(in srgb, var(--ok) 11%, var(--shine));
+  --add-sig: var(--ok);
+  --del-a: color-mix(in srgb, var(--danger) 25%, var(--shade));
+  --del-b: color-mix(in srgb, var(--danger) 30%, var(--shade));
+  --del-top-a: color-mix(in srgb, var(--danger) 43%, var(--shade));
+  --del-top-b: color-mix(in srgb, var(--danger) 48%, var(--shade));
+  --del-side-a: color-mix(in srgb, var(--danger) 14%, var(--shade));
+  --del-side-b: color-mix(in srgb, var(--danger) 18%, var(--shade));
+  --del-ink: var(--danger);
+}
 .code-block {
   position: relative;
   display: inline-flex;
@@ -422,7 +458,7 @@
   width: 0;
   height: 0;
   pointer-events: none;
-  --cursor-shadow: rgba(10, 20, 40, 0.38);
+  --cursor-shadow: color-mix(in srgb, var(--shade) 38%, transparent);
 }
 .code-agent__art {
   position: absolute;
@@ -872,8 +908,8 @@ html:not([data-pointer]) .code-tabs :is(.code-tabs__tab, .code-tabs__open):focus
   min-height: 0;
   display: flex;
   flex-direction: column;
-  --code-editor-line: rgba(127, 127, 120, 0.08);
-  --code-editor-sel: rgba(90, 140, 240, 0.24);
+  --code-editor-line: color-mix(in srgb, var(--neutral) 8%, transparent);
+  --code-editor-sel: var(--term-selection);
 }
 .code-editor {
   flex: 1;

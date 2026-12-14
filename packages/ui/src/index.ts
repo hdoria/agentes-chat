@@ -631,6 +631,7 @@ export {
   THEME_STYLE_ID,
   THEME_SWITCHING_ATTR,
   type Theme,
+  tokenColor,
 } from "./theme";
 export {
   allZones,

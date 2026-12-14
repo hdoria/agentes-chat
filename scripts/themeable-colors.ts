@@ -21,25 +21,65 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DRAWINGS } from "./fixed-colors";
 import { workingTree } from "./ui-counters";
 
 const ROOT = join(import.meta.dir, "..");
 const TOKENS_CSS = "packages/ui/src/styles/tokens.css";
 
-/** Sheets that draw a picture of something else (a Mac's desktop, the welcome's art, the boot sky): their colors stay. */
-export const DRAWINGS = [
-  "apps/web/src/components/install/install.css",
-  "apps/web/src/components/arrival/welcome-art.css",
-  "apps/web/src/components/arrival/arrival.css",
-  "apps/web/src/components/arrival/welcome-wizard.css",
-  "apps/desktop/src/cover/cover.css",
-  "apps/desktop/src/layer/first-run/first-run.css",
-  "apps/web/src/components/lodi-cursor/lodi-cursor.css",
-  "apps/web/src/components/browser/agent-cursor.css",
-];
-
 /** What a rule can't decide, by file: [the declaration's text as it is, what it becomes]. */
-export const FIXES: Record<string, [string, string][]> = {};
+export const FIXES: Record<string, [string, string][]> = {
+  "packages/ui/src/styles/components.css": [
+    // A field is a card on the page; a card's well sits between the page's well and the card.
+    ["--field-bg: #ffffff;", "--field-bg: var(--raised);"],
+    ["--card-well: #f6f6f3;", "--card-well: color-mix(in srgb, var(--sunken) 75%, var(--raised));"],
+    ["--card-well: #121211;", "--card-well: color-mix(in srgb, var(--bg) 77%, var(--raised));"],
+    // A person's plate without a photo: the card, a step toward the ink.
+    ["--person-a: #e9e9e5;", "--person-a: color-mix(in srgb, var(--ink) 10%, var(--raised));"],
+    ["--person-b: #d9d9d4;", "--person-b: color-mix(in srgb, var(--ink) 17%, var(--raised));"],
+    ["--person-a: #3a3a37;", "--person-a: color-mix(in srgb, var(--ink) 14%, var(--raised));"],
+    ["--person-b: #2a2a28;", "--person-b: color-mix(in srgb, var(--ink) 7%, var(--raised));"],
+    ["--b1-face-hover: linear-gradient(180deg, #fff 0%,", "--b1-face-hover: linear-gradient(180deg, var(--shine) 0%,"],
+    // The composer's keys are the ink's color, their letters the page's: dark keys in light, light keys in dark.
+    [
+      "--composer-key: linear-gradient(180deg, #2c2c29 0%, #1a1a18 100%);",
+      "--composer-key: linear-gradient(180deg, color-mix(in srgb, var(--ink) 90%, var(--shine)) 0%, color-mix(in srgb, var(--ink) 98%, var(--shine)) 100%);",
+    ],
+    ["--composer-key-ink: #fbfbfa;", "--composer-key-ink: var(--bg);"],
+    [
+      "--composer-key: linear-gradient(180deg, #fbfbf9 0%, #e4e4e0 100%);",
+      "--composer-key: linear-gradient(180deg, color-mix(in srgb, var(--ink) 25%, var(--shine)) 0%, color-mix(in srgb, var(--ink) 95%, var(--shade)) 100%);",
+    ],
+    ["--composer-key-ink: #151514;", "--composer-key-ink: var(--bg);"],
+  ],
+  // A slider's knob: white, a touch darker at its foot.
+  "apps/web/src/components/chat-wallpaper.css": [
+    ["background: linear-gradient(180deg, #fff, #f1f1ee);", "background: linear-gradient(180deg, var(--shine), color-mix(in srgb, var(--shine) 94%, var(--shade)));"],
+    ["background: #fff;", "background: var(--shine);"],
+  ],
+  "apps/web/src/components/blocks/spec-block.css": [
+    ["background: linear-gradient(180deg, #fff, #f1f1ee);", "background: linear-gradient(180deg, var(--shine), color-mix(in srgb, var(--shine) 94%, var(--shade)));"],
+    ["background: #fff;", "background: var(--shine);"],
+  ],
+  // The canvas's selection handles.
+  "apps/web/src/components/live/canvas/canvas.css": [
+    ["background: #fff;", "background: var(--shine);"],
+    ["background: #fff;", "background: var(--shine);"],
+    ["background: #fff;", "background: var(--shine);"],
+  ],
+  // An editor's current line and selection, as the terminal's.
+  "apps/web/src/components/code/code.css": [
+    ["--code-editor-line: rgba(127, 127, 120, 0.08);", "--code-editor-line: color-mix(in srgb, var(--neutral) 8%, transparent);"],
+    ["--code-editor-sel: rgba(90, 140, 240, 0.24);", "--code-editor-sel: var(--term-selection);"],
+  ],
+  // A loading page's placeholder lines: the ink, see-through.
+  "apps/web/src/components/browser/browser.css": [
+    ["background: rgba(20, 22, 30, 0.07);", "background: color-mix(in srgb, var(--ink) 7%, transparent);"],
+  ],
+  // Fallbacks for properties no sheet sets: online and done are the state's green.
+  "apps/web/src/components/people-usage.css": [["var(--online, #2f8f4e)", "var(--ok)"]],
+  "apps/web/src/components/new-agent/new-agent-card.css": [["var(--ok, #1f8a4c)", "var(--ok)"]],
+};
 
 /** Declarations whose colors are arithmetic, not looks: a color picker's pure black, white and hues. */
 const KEEP = [/var\(--hue\)/, /#f00\b/];
@@ -121,6 +161,8 @@ export function themeable(
   }
   const black = near(color, [0, 0, 0]);
   const warmBlack = near(color, [23, 23, 22]) || near(color, [21, 21, 20]);
+  // A see-through near-black in a shadow (a cool `rgba(9, 20, 34, 0.05)`) is a shadow all the same.
+  const shadowBlack = shadow && a < 1 && Math.max(r, g, b) <= 40;
   const white = near(color, [255, 255, 255]);
   const gray = near(color, [127, 127, 127]);
   if (!shadow && !ctx.inMix && a < 1) {
@@ -137,7 +179,7 @@ export function themeable(
     return null;
   }
   if (a >= 1 && warmBlack && !shadow) return null;
-  if (black || warmBlack) return see("shade", a);
+  if (black || warmBlack || shadowBlack) return see("shade", a);
   if (white) return see("shine", a);
   if (gray) return see("neutral", a);
   return null;
@@ -145,6 +187,19 @@ export function themeable(
 
 const LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\([^()]*\)|(?<![\w-])(?:white|black)(?![\w-])/gi;
 const MASK = /^\s*(?:-webkit-)?mask(?:-image)?\s*:/;
+
+/** Whether the text ends inside a color-mix()'s parentheses, however deep its var()s nest. */
+function insideMix(before: string): boolean {
+  let depth = 0;
+  for (let i = before.length - 1; i >= 0; i--) {
+    if (before[i] === ")") depth++;
+    else if (before[i] === "(") {
+      if (depth === 0) return before.slice(0, i).endsWith("color-mix");
+      depth--;
+    }
+  }
+  return false;
+}
 
 /** One sheet with its literal colors made tokens where a rule (or a fix) decides; the same sheet again is unchanged. */
 export function rewrite(file: string, css: string, tokens: Record<"light" | "dark", Map<string, string>>) {
@@ -173,7 +228,7 @@ export function rewrite(file: string, css: string, tokens: Record<"light" | "dar
     const next = value.replace(LITERAL, (literal, at: number) => {
       if (comments.some(([from, to]) => at >= from && at < to)) return literal;
       const before = value.slice(0, at);
-      const inMix = /color-mix\([^()]*$/.test(before) || /color-mix\((?:[^()]|\([^()]*\))*$/.test(before);
+      const inMix = insideMix(before);
       const made = themeable(literal, { mode, property, inMix, tokens });
       if (made) changed++;
       return made ?? literal;

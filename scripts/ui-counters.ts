@@ -10,9 +10,11 @@
  * passes. A deliberate rise (reverting a cleanup) passes when a commit in `<rev>..HEAD` has a line of its own
  * `ui-counters-accept: <counter id>`.
  */
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { jsxTags } from "../apps/web/test/jsx-scan";
+import { withoutFixed } from "./fixed-colors";
 import { lineAt, withoutComments } from "./ui-check";
 
 export type Hit = { file: string; line: number; text: string };
@@ -42,6 +44,8 @@ type Counter = {
   files: string[];
   /** Where each hit starts in a file's text. */
   find: (source: string) => number[];
+  /** The hits that count, of all a tree has (`color-raw` leaves out the colors fixed on purpose). */
+  counts?: <T extends Hit>(hits: T[]) => T[];
   many: string;
   fix: string;
 };
@@ -156,7 +160,8 @@ export const COUNTERS: Counter[] = [
     id: "color-raw",
     files: SHEETS,
     find: rawColors,
-    many: "literal colors (hex, rgb(), hsl(), oklch(), white or black) outside tokens.css",
+    counts: withoutFixed,
+    many: "literal colors (hex, rgb(), hsl(), oklch(), white or black) outside tokens.css and fixed-colors.ts",
     fix: "Use a color token from tokens.css, or color-mix() of tokens, so a theme can change it.",
   },
 ];
@@ -174,7 +179,7 @@ export function count(tree: Tree): Record<string, Hit[]> {
         hits.push({ file, line, text: (lines[line - 1] ?? "").trim().slice(0, 160) });
       }
     }
-    out[counter.id] = hits;
+    out[counter.id] = counter.counts ? counter.counts(hits) : hits;
   }
   return out;
 }

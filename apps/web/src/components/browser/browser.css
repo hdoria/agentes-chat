@@ -707,7 +707,7 @@ html:not([data-pointer]) .brw-ac__page.is-control:focus-visible {
   display: block;
   height: 12px;
   border-radius: 6px;
-  background: rgba(20, 22, 30, 0.07);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   animation: brw-pulse 1.4s ease-in-out infinite;
 }
 .brw-skel .brw-skel__field {

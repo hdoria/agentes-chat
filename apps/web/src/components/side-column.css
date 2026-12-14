@@ -312,7 +312,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
   [data-theme="light"] .shell__work > .shell__pages > .members-side {
     box-shadow:
       0 0 0 1px var(--line),
-      0 1px 3px rgba(9, 20, 34, 0.05);
+      0 1px 3px color-mix(in srgb, var(--shade) 5%, transparent);
   }
   .shell__work > .shell__pages > .members-side {
     margin-left: var(--space-2);

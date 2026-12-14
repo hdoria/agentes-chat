@@ -57,3 +57,42 @@ export function onThemeChange(redraw: () => void): () => void {
   watch.observe(document.documentElement, { attributes: true, attributeFilter: PAINT_ATTRS });
   return () => watch.disconnect();
 }
+
+/**
+ * A color token as the browser paints it under `el`, as "#rrggbb": its var()s and color-mix()es worked out, which a
+ * canvas or a raw `getPropertyValue` can't do. `fallback` when the token is unset.
+ */
+export function tokenColor(el: Element, token: string, fallback: string): string {
+  const doc = el.ownerDocument;
+  const probe = doc.createElement("span");
+  probe.style.display = "none";
+  probe.style.color = `var(${token}, ${fallback})`;
+  el.appendChild(probe);
+  const painted: unknown = getComputedStyle(probe).color;
+  probe.remove();
+  // Where nothing paints (a test's DOM), the token as written, as before.
+  return hexOf(painted) ?? (getComputedStyle(el).getPropertyValue(token).trim() || fallback);
+}
+
+/** "rgb(r g b)", "rgba(…)" or "color(srgb r g b)" (how a mix computes) as "#rrggbb"; anything else, null. */
+export function hexOf(color: unknown): string | null {
+  if (typeof color !== "string") return null;
+  const byte = (n: number) =>
+    Math.round(Math.min(255, Math.max(0, n)))
+      .toString(16)
+      .padStart(2, "0");
+  const srgb = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(color);
+  if (srgb)
+    return `#${srgb
+      .slice(1, 4)
+      .map((c) => byte(Number(c) * 255))
+      .join("")}`;
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(color);
+  if (rgb)
+    return `#${rgb
+      .slice(1, 4)
+      .map((c) => byte(Number(c)))
+      .join("")}`;
+  const hex = /^#[0-9a-f]{6}$/i.exec(color.trim());
+  return hex ? hex[0].toLowerCase() : null;
+}

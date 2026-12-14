@@ -582,7 +582,7 @@ html:not([data-pointer]) .cnv__plane:focus-visible {
   margin: -4px 0 0 -4px;
   border: 1px solid var(--ink);
   border-radius: 2px;
-  background: #fff;
+  background: var(--shine);
   pointer-events: auto;
 }
 /* A bigger target than it looks, for a finger and a quick mouse. */
@@ -642,7 +642,7 @@ html:not([data-pointer]) .cnv__plane:focus-visible {
   margin-left: -5px;
   border: 1px solid var(--ink);
   border-radius: 50%;
-  background: #fff;
+  background: var(--shine);
   pointer-events: auto;
   cursor: grab;
 }
@@ -652,7 +652,7 @@ html:not([data-pointer]) .cnv__plane:focus-visible {
   margin: -5px 0 0 -5px;
   border: 1px solid var(--ink);
   border-radius: 50%;
-  background: #fff;
+  background: var(--shine);
   pointer-events: auto;
   cursor: move;
 }

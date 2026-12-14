@@ -1238,7 +1238,7 @@
   width: 16px;
   height: 16px;
   border-radius: 6px;
-  background: var(--ok, #1f8a4c);
+  background: var(--ok);
   color: var(--on-dark);
 }
 .nac-band__check .ac-icon {

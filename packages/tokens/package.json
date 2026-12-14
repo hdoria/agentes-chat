@@ -19,7 +19,9 @@
     "./message-links": "./src/message-links.ts",
     "./names": "./src/names.ts",
     "./routines": "./src/routines.ts",
-    "./skills": "./src/skills.ts"
+    "./skills": "./src/skills.ts",
+    "./theme": "./src/theme.ts",
+    "./themes": "./src/themes.ts"
   },
   "scripts": {
     "tokens": "bun scripts/generate.ts",

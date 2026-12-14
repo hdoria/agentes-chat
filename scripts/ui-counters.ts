@@ -48,6 +48,24 @@ type Counter = {
 
 const KIT_CLASS = /\.ac-[\w-]/;
 
+/** A color written as a value: hex, a color function, or white and black by name. */
+const RAW_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|(?<![\w-])(?:white|black)(?![\w-])/gi;
+/** A mask's colors are its alpha, never seen: `linear-gradient(#000, transparent)` there is not a color. */
+const MASK_PROPERTY = /^\s*(?:-webkit-)?mask(?:-image)?\s*:/;
+
+/** Where each literal color starts in a sheet, outside comments and masks. */
+export function rawColors(source: string) {
+  const css = withoutComments(source, false);
+  const out: number[] = [];
+  let start = 0;
+  for (const end of [...css.matchAll(/[;{}]/g)].map((m) => m.index).concat(css.length)) {
+    const declaration = css.slice(start, end);
+    if (!MASK_PROPERTY.test(declaration)) for (const m of declaration.matchAll(RAW_COLOR)) out.push(start + m.index);
+    start = end + 1;
+  }
+  return out;
+}
+
 /**
  * Whether a selector styles a kit element: its last compound names an .ac-* class, or is a bare element or attribute
  * under one (`.ac-btn svg`, the kit's insides). An app element merely placed in a kit part (`.ac-msg .artifact-cards`)
@@ -133,6 +151,13 @@ export const COUNTERS: Counter[] = [
         .map((m) => m.index),
     many: "width queries off the documented breakpoints",
     fix: "Use 640, 760 or 1199 (641, 761 or 1200 as a lower bound) from responsive.css instead.",
+  },
+  {
+    id: "color-raw",
+    files: SHEETS,
+    find: rawColors,
+    many: "literal colors (hex, rgb(), hsl(), oklch(), white or black) outside tokens.css",
+    fix: "Use a color token from tokens.css, or color-mix() of tokens, so a theme can change it.",
   },
 ];
 

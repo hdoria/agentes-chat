@@ -23,6 +23,37 @@ export const DRAWINGS = [
   "apps/web/src/components/browser/agent-cursor.css",
   // "Send a report": a light card over the cover's sky, before the app and its theme load.
   "apps/desktop/src/report/report.css",
+  // Brands: services' and countries' own colors.
+  "packages/ui/src/brand/flags.ts",
+  "packages/ui/src/brand/marks.ts",
+  "apps/web/src/components/SocialButtons.tsx",
+  "apps/web/src/components/wiki/ObsidianMark.tsx",
+  // The agents' sky and its pixel art (ADR 0193 paints it only with a workspace's accent).
+  "packages/ui/src/sky/math.ts",
+  "packages/ui/src/sky/workspace.ts",
+  "packages/ui/src/sky/team.ts",
+  "packages/ui/src/sky/wallpaper.ts",
+  "packages/ui/src/sky/chart.ts",
+  "packages/ui/src/sky/burst.ts",
+  "packages/ui/src/sky/avatar.ts",
+  "packages/ui/src/components/RunPixels.tsx",
+  "packages/ui/src/components/ToolPixels.tsx",
+  "packages/ui/src/components/SearchPixels.tsx",
+  "packages/ui/src/components/AutonomyPixels.tsx",
+  "packages/ui/src/components/PixelSpinner.tsx",
+  "packages/ui/src/components/JourneyScene.tsx",
+  "apps/web/src/components/install/scenes.tsx",
+  "apps/web/src/components/code/agent-voxel.ts",
+  "apps/web/src/pages/onboarding/team-photo.ts",
+  "apps/web/src/lib/agent-app-icon.ts",
+  "apps/desktop/src/layer/first-run/marks.tsx",
+  // A QR code: dark on white, or a camera can't read it.
+  "packages/ui/src/components/QrCode.tsx",
+  // Colors a person picks for what they make (text, highlights, shapes, slides): the same for everyone who opens it.
+  "apps/web/src/components/live/type/TypeMenus.tsx",
+  "apps/web/src/components/live/slides/pickers.tsx",
+  "apps/web/src/components/live/canvas/palette.ts",
+  "apps/web/src/components/live/canvas/tools.ts",
 ];
 
 export type Fixed = { file: string; text: string; why: string; times: number };
@@ -34,6 +65,7 @@ const MASK = "a mask's black: how much shows, not a color";
 const PAPER = "a page of a document: paper is white in every theme";
 const SKY = "the agents' sky, fixed like the pixel agents (ADR 0193 paints it only with a workspace's accent)";
 const LOGO = "the plate behind a logo, picked by the logo's own ink";
+const BRAND = "a service's brand color";
 const QR = "a QR code: dark on white, or a camera can't read it";
 const PICKER = "a color picker's arithmetic: pure black, white and hues";
 
@@ -176,6 +208,74 @@ export const FIXED: Fixed[] = [
     ],
   ),
   ...lines("apps/desktop/src/styles.css", "Tailscale's mark", ["fill: #1e1e1f;", "fill: #fff;"]),
+  // Scripts.
+  ...lines("apps/web/src/pages/onboarding/Shell.tsx", "confetti over the sky", [
+    'const CONFETTI = ["#f472b6", "#fbbf24", "#34d399", "#2dd4bf", "#a78bfa", "#ffffff", "#60a5fa"];',
+    'color: CONFETTI[i % CONFETTI.length] ?? "#ffffff",',
+  ]),
+  ...lines("apps/web/src/pages/onboarding/AgentStep.tsx", BRAND, ['brandColor: "#EA4335"']),
+  ...lines("apps/web/src/components/StorageSettings.tsx", BRAND, [
+    'brandColor: "#F38020"',
+    'brandColor: "#569A31"',
+    'brandColor: "#E21E29"',
+  ]),
+  ...lines("apps/web/src/components/ConnectorCatalog.tsx", BRAND, [
+    'c === "gmail" ? "#EA4335" : c === "icloud" ? "#3693F3"',
+  ]),
+  ...lines("apps/web/src/components/ChatNotices.tsx", "a reminder's tile, red as reminders are everywhere", [
+    'const REMINDER_TILE = "#e0453a";',
+  ]),
+  ...lines("apps/web/src/components/BrandArt.tsx", "a service's brand art", [
+    'return hex(tokenColor(el, token, "#1e1e1e"));',
+    'dark ? "rgba(255,255,255,0.2)"',
+  ]),
+  ...lines("apps/web/src/components/AgentSetup.tsx", SKY, ['const tones = [top, bottom, "#ffffff", "#ffd36b"];']),
+  ...lines("apps/web/src/components/Sky.tsx", SKY, [
+    'const NIGHT_NAVY = "#040818";',
+    'mix(top, "#ffffff", 0.5), "#ffffff"]',
+  ]),
+  ...lines("apps/web/src/components/Sky.tsx", "the greeting's clouds by day and stars by night, drawn over its sky", [
+    'ink.bright = pixelOf(hour === "day" ? "#ffffff" : "#fff6d6");',
+    'ink.dim = pixelOf(mix(deep, "#ffffff", 0.55));',
+  ]),
+  ...lines("apps/web/src/components/new-agent/SetupBand.tsx", SKY, ['gradientOf(color)[1] : "#fff"']),
+  ...lines("apps/web/src/components/lodi-cursor/runner.ts", SKY, [
+    'pixelBurst(at, [...tones, "#ffffff"], tones[0] ?? "#ffffff");',
+  ]),
+  ...lines("packages/ui/src/sky/engine.ts", SKY, [
+    'const WHITE = pixelOf("#ffffff");',
+    'tokenColor(canvas, o.surface ?? "--bg", "#808080")',
+  ]),
+  ...lines("packages/ui/src/components/PixelSky.tsx", SKY, ['const WHITE = pixelOf("#ffffff");']),
+  ...lines("packages/ui/src/agent/aura.ts", SKY, ['head: "#ffffff"']),
+  ...lines("packages/ui/src/agent/stickers.ts", "a sticker's own shadow, drawn with it", [
+    'ctx.fillStyle = "rgba(0, 0, 0, 0.14)";',
+  ]),
+  ...lines("packages/ui/src/icons/data.ts", "an icon's own ink when its data names none", ['color : "#0e1a2b"']),
+  ...lines("apps/web/src/components/arrival/FeedbackDialog.tsx", "pixel art", [
+    'fill={cell === "#" ? "#151514" : "#fff"}',
+  ]),
+  ...lines("apps/web/src/components/live/peers.tsx", "the words on a collaborator's own color", [
+    'const TAG_INKS = ["#ffffff", "#10141a"] as const;',
+  ]),
+  ...lines("apps/web/src/components/live/media/marks.ts", "a mark drawn over a picture: white with a dark edge", [
+    'g.strokeStyle = "rgba(0,0,0,0.55)";',
+    'g.strokeStyle = "#ffffff";',
+  ]),
+  ...lines("apps/web/src/components/live/rich/schema.ts", "a document's own black and white, read as no color", [
+    'return hex === "#000000" || hex === "#000" || hex === "#ffffff" || hex === "#fff" ? null : hex;',
+  ]),
+  ...lines("apps/web/src/components/live/document/schema.ts", "a document's own black and white, read as no color", [
+    'return hex === "#000000" || hex === "#ffffff" ? null : hex;',
+  ]),
+  ...lines("apps/web/src/components/artifacts/HtmlFrame.tsx", "inside an artifact's own page, not the app's", [
+    "::-webkit-scrollbar-thumb{border:2px solid transparent;",
+    "::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{",
+    "@supports not selector(::-webkit-scrollbar){",
+  ]),
+  ...lines("packages/ui/src/org-logo.ts", LOGO, [
+    'export const LOGO_PLATES = { darkInk: "#ffffff", lightInk: "#1c1c1b" } as const;',
+  ]),
   ...lines("apps/desktop/src/styles.css", "the Mac's notch: hardware, black in every theme", [
     ["color: #f2f2ef;", 3],
     ["color: #7c7c77;", 2],

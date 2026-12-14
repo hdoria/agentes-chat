@@ -200,7 +200,7 @@ jobs:
         run: bun test scripts/bundle-budget.test.ts
       - name: UI check's own test
         if: success() || failure()
-        run: bun test scripts/ui-check.test.ts scripts/ui-counters.test.ts
+        run: bun test scripts/ui-check.test.ts scripts/ui-counters.test.ts scripts/fixed-colors.test.ts
       # A pull request is counted against the commit it sits on: the checked-out merge commit's first parent, main as
       # it was when this run started. A push only lists the totals, so main is never held to a number and cannot turn
       # red from this. A commit line `ui-counters-accept: <counter id>` lets a deliberate rise through.

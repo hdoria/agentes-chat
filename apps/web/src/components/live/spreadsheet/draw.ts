@@ -5,6 +5,7 @@
  * what is on screen is read and drawn, so a sheet of 100,000 cells scrolls as fast as an empty one.
  */
 import { colName } from "@agenteschat/live/spreadsheet";
+import { dark, light } from "@agenteschat/tokens";
 import {
   type Axis,
   type CellPos,
@@ -164,7 +165,7 @@ export function textColorOf(cell: DrawCell, theme: GridTheme): string {
     const fore = luminance(ink);
     return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
   };
-  return contrastOn("#151514") >= contrastOn("#f4f4f1") ? "#151514" : "#f4f4f1";
+  return contrastOn(light.ink) >= contrastOn(dark.ink) ? light.ink : dark.ink;
 }
 
 // ── Text ──────────────────────────────────────────────────────────────────────────────────────────────────────────

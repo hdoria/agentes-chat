@@ -91,13 +91,22 @@ Read this file, then write the JSON above. Use seeds only unless asked for more.
 `@agenteschat/tokens/theme` and keep every value hex. Never write CSS for a theme: the app builds the stylesheet
 (`themeStylesheet`) from the file.
 
-## Where a color can't follow yet
+## Colors that don't follow a theme
 
-A color written in a component's stylesheet instead of a token can't follow a theme. The UI counter `color-raw`
-(`scripts/ui-counters.ts`) counts them and only lets the count go down. Drawings that are pictures of something else
-(the Mac's menus, a site's page, the agents' pixel art) keep their own colors on purpose.
+A color written in a stylesheet or a script instead of a token can't follow a theme. Two UI counters
+(`scripts/ui-counters.ts`) count them and only let the count go down: `color-raw` for stylesheets, `color-raw-script`
+for the apps' and the kit's scripts. Both are 0.
 
-`scripts/themeable-colors.ts` turns those colors into tokens by rules (a value equal to a token of its mode, black,
-white and a plate's gray, see-through ink). Run it with `--write` after a stylesheet changes: it changes only the
-new colors, and a second run changes nothing. What it leaves is for a person to judge, file by file
-(`FIXES` in the script), or stays a drawing (`DRAWINGS`).
+What stays literal on purpose is listed in `scripts/fixed-colors.ts`, each with why: whole files that draw something
+else (`DRAWINGS`: the agents' sky and its pixel art, brands and flags, install scenes, the palettes a person picks
+for their own text and shapes) and single lines (`FIXED`: paper is white, a QR code is dark on white, a mask's
+black, the Mac's notch, a logo's plate). Each line says how many times its text appears, so one more line with it
+still counts; `scripts/fixed-colors.test.ts` checks the list against the code.
+
+`scripts/themeable-colors.ts` turns new literal colors into tokens by rules (a value equal to a token of its mode,
+black, white and a plate's gray, see-through ink, shadows). Run it with `--write` after a stylesheet changes: it changes
+only the new colors, and a second run changes nothing. What its rules can't decide goes in its
+`FIXES`, or, when the color means itself, in `fixed-colors.ts`.
+
+A drawing in script reads a token with `tokenColor` (`@agenteschat/ui`): the color as the browser paints it, mixes
+worked out, as "#rrggbb". A raw `getPropertyValue` gives the mix's text, which a canvas can't paint.

@@ -77,9 +77,9 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** xterm's theme for the app's look. */
 export function terminalTheme(look: TerminalLook) {
-  const background = COLOR.test(look.background) ? look.background : look.dark ? "#000000" : "#ffffff";
-  const foreground = COLOR.test(look.foreground) ? look.foreground : look.dark ? "#f0f6fc" : "#24292f";
   const set = look.dark ? dark : light;
+  const background = COLOR.test(look.background) ? look.background : set.bg;
+  const foreground = COLOR.test(look.foreground) ? look.foreground : set.ink;
   return {
     background,
     foreground,

@@ -25,14 +25,24 @@ const APP_CSS = ["apps/web/src/**/*.css", "apps/desktop/src/**/*.css"];
 // tokens.css is left out below: it is the sheet that defines the type scale.
 const SHEETS = [...APP_CSS, "packages/ui/src/styles/*.css"];
 const APP_TSX = ["apps/web/src/**/*.tsx", "apps/desktop/src/**/*.tsx"];
-const DIRS = ["apps/web/src", "apps/desktop/src", "packages/ui/src/styles"];
+// The scripts that paint: the apps' and the kit's, tests, stories and declarations left out below.
+const SCRIPTS = [
+  "apps/web/src/**/*.ts",
+  "apps/web/src/**/*.tsx",
+  "apps/desktop/src/**/*.ts",
+  "apps/desktop/src/**/*.tsx",
+  "packages/ui/src/**/*.ts",
+  "packages/ui/src/**/*.tsx",
+];
+const DIRS = ["apps/web/src", "apps/desktop/src", "packages/ui/src"];
 
-const globs = new Map([...SHEETS, ...APP_TSX].map((g) => [g, new Bun.Glob(g)]));
+const globs = new Map([...SHEETS, ...APP_TSX, ...SCRIPTS].map((g) => [g, new Bun.Glob(g)]));
 const matches = (patterns: string[], path: string) => patterns.some((g) => globs.get(g)?.match(path));
 const wanted = (path: string) =>
   !path.includes("node_modules") &&
   path !== "packages/ui/src/styles/tokens.css" &&
-  matches([...SHEETS, ...APP_TSX], path);
+  !/\.(?:test|stories)\.tsx?$|\.d\.ts$/.test(path) &&
+  matches([...SHEETS, ...APP_TSX, ...SCRIPTS], path);
 
 /** The documented widths (responsive.css): 640, 760 and 1199, and the first px past each. em and rem are always off. */
 const BREAKPOINTS = new Set(["640px", "641px", "760px", "761px", "1199px", "1200px"]);
@@ -69,6 +79,19 @@ export function rawColors(source: string) {
   }
   return out;
 }
+
+/**
+ * Where each literal color starts in a script, outside comments: a hex in a string or after a space, comma, colon or
+ * parenthesis ("#151514", "0 1px #fff"), and rgb() or hsl() with numbers. A `#` that names a fragment or a private
+ * field is not one: it has to stand alone and be 3, 4, 6 or 8 hex digits.
+ */
+export function scriptColors(source: string) {
+  const code = source.replace(/\/\*[\s\S]*?\*\/|(?<![:"'`\\])\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, " "));
+  return [...code.matchAll(SCRIPT_COLOR)]
+    .filter((m) => !m[0].startsWith("#") || /["'`\s(,:=]/.test(code[m.index - 1] ?? ""))
+    .map((m) => m.index);
+}
+const SCRIPT_COLOR = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\brgba?\(\s*\d|\bhsla?\(\s*\d/g;
 
 /**
  * Whether a selector styles a kit element: its last compound names an .ac-* class, or is a bare element or attribute
@@ -162,6 +185,14 @@ export const COUNTERS: Counter[] = [
     find: rawColors,
     counts: withoutFixed,
     many: "literal colors (hex, rgb(), hsl(), oklch(), white or black) outside tokens.css and fixed-colors.ts",
+    fix: "Use a color token from tokens.css, or color-mix() of tokens, so a theme can change it.",
+  },
+  {
+    id: "color-raw-script",
+    files: SCRIPTS,
+    find: scriptColors,
+    counts: withoutFixed,
+    many: "literal colors in scripts, outside fixed-colors.ts",
     fix: "Use a color token from tokens.css, or color-mix() of tokens, so a theme can change it.",
   },
 ];

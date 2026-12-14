@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { dark as darkTokens, light as lightTokens } from "@agenteschat/tokens";
 import {
   type Shell,
   type TerminalEvent,
@@ -192,10 +193,10 @@ describe("a code session's terminal page for the phone (ADR 0215)", () => {
     expect(sockets[1]?.closedWith).toBe(1000);
   });
 
-  test("the theme takes only colors as the app writes them", () => {
+  test("the theme takes only colors as the app writes them; else the design system's page and ink", () => {
     const dark = terminalTheme({ dark: true, background: "#101010", foreground: "url(x)" });
     expect(dark.background).toBe("#101010");
-    expect(dark.foreground).toBe("#f0f6fc");
-    expect(terminalTheme({ dark: false, background: "", foreground: "#222222" }).background).toBe("#ffffff");
+    expect(dark.foreground).toBe(darkTokens.ink);
+    expect(terminalTheme({ dark: false, background: "", foreground: "#222222" }).background).toBe(lightTokens.bg);
   });
 });

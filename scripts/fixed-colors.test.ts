@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DRAWINGS, FIXED, withoutFixed } from "./fixed-colors";
-import { rawColors, workingTree } from "./ui-counters";
 import { lineAt } from "./ui-check";
+import { rawColors, scriptColors, workingTree } from "./ui-counters";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -20,7 +20,8 @@ test("every fixed text matches exactly as many lines with a literal color as its
     const [file = "", text = ""] = key.split("\n");
     const source = tree.get(file) ?? "";
     const lines = source.split("\n");
-    const withColor = new Set(rawColors(source).map((at) => lineAt(source, at)));
+    const find = /\.tsx?$/.test(file) ? scriptColors : rawColors;
+    const withColor = new Set(find(source).map((at) => lineAt(source, at)));
     found.set(key, [...withColor].filter((n) => (lines[n - 1] ?? "").includes(text)).length);
   }
   expect(Object.fromEntries(found)).toEqual(Object.fromEntries(expected));

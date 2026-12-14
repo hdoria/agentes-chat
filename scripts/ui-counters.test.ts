@@ -228,3 +228,16 @@ test("a head that adds as many hits as it removes passes and still lists the new
   expect(out).toContain("kit-boundary: new lines, with the total not higher (for information).");
   expect(out).toContain("apps/web/src/page.css:2  .page .ac-btn { gap: 0; }");
 });
+
+test("color-raw-script: a hex or rgb() in a script's code, never in a comment, a fragment or a private field", () => {
+  const tsx = [
+    'const tile = "#e0453a";',
+    "// a #ffffff in a comment",
+    "/* and #000 here */",
+    'const shadow = "0 1px 2px rgba(0, 0, 0, 0.2)";',
+    'const link = "/settings#appearance";',
+    "class A { #count = 0; }",
+  ].join("\n");
+  const tree: Tree = new Map([["apps/web/src/lib/sample.ts", tsx]]);
+  expect(where(tree)["color-raw-script"]).toEqual(["apps/web/src/lib/sample.ts:1", "apps/web/src/lib/sample.ts:4"]);
+});

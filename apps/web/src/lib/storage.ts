@@ -45,6 +45,8 @@ export const STORAGE_KEYS = {
   themeId: "agentes.themeId",
   /** The chosen theme's stylesheet, laid on before the first paint by index.html's boot script. */
   themeCss: "agentes.themeCss",
+  /** The mode the chosen theme draws when it draws one only (`appearance`): the boot script opens the app in it. */
+  themeAppearance: "agentes.themeAppearance",
   /** JSON list of the themes this browser added (`parseTheme` files). */
   myThemes: "agentes.myThemes",
   /** The support chat's conversation token, with whose it is (`@agenteschat/client/lib/support-chat`). */

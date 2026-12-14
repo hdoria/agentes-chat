@@ -38,6 +38,9 @@
       try {
         var t = localStorage.getItem("agentes.theme");
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        // A theme of one mode (STORAGE_KEYS.themeAppearance, lib/theme.tsx) shows that mode whatever was chosen.
+        var a = localStorage.getItem("agentes.themeAppearance");
+        if (a === "light" || a === "dark") t = a;
         document.documentElement.dataset.theme = t;
         // The picked theme's colors (STORAGE_KEYS.themeCss, lib/theme.tsx), before the first paint too.
         var css = localStorage.getItem("agentes.themeCss");

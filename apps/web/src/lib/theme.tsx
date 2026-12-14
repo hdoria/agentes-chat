@@ -11,6 +11,7 @@ import {
   parseTheme,
   switchTheme,
   switchThemeColors,
+  themeScheme,
   themeStylesheet,
 } from "@agenteschat/ui";
 import { setSkyColors } from "@agenteschat/ui/agent/engine";
@@ -30,7 +31,10 @@ export type ThemePreference = "light" | "dark" | "system";
 
 interface ThemeContextValue {
   preference: ThemePreference;
+  /** The mode showing: the person's choice, or the picked theme's own when it draws one mode only (`appearance`). */
   resolved: "light" | "dark";
+  /** The mode the person's choice gives, before any theme of one mode: what the other themes would show. */
+  chosen: "light" | "dark";
   setPreference: (value: ThemePreference) => void;
   /** The theme whose colors lie over the design system's (`@agenteschat/tokens/theme`). */
   colors: ColorTheme;
@@ -67,7 +71,10 @@ function readMyThemes(): ColorTheme[] {
 const saveMyThemes = (themes: ColorTheme[]) =>
   storage.set(STORAGE_KEYS.myThemes, JSON.stringify(themes.map((t) => ({ version: 1, ...t }))));
 
-/** The agent color a theme gives the agents' engine (`sky`) when the workspace has no accent: its light mode's. */
+/**
+ * The agent color a theme gives the agents' engine (`sky`) when the workspace has no accent: its light mode's, or its
+ * one mode's.
+ */
 let themeAgent: string | null = null;
 
 /** The engine's `sky` and <html>'s `data-accent` for an accent, or the theme's agent color, or the default. */
@@ -83,17 +90,20 @@ function paintSky(color: string | null) {
 function paintColors(theme: ColorTheme) {
   const css = themeStylesheet(theme);
   const boot = css && `${css}\nhtml:root { background: var(--side); }`;
-  const agent = ownColors(theme, "light").agent;
+  const agent = ownColors(theme, theme.appearance ?? "light").agent;
   themeAgent = agent && isAccentHex(agent) ? agent.toLowerCase() : null;
   if (!document.documentElement.hasAttribute(ACCENT_ATTR)) paintSky(null);
   switchThemeColors(theme.id, boot);
   if (boot) storage.set(STORAGE_KEYS.themeCss, boot);
   else storage.remove(STORAGE_KEYS.themeCss);
+  if (theme.appearance) storage.set(STORAGE_KEYS.themeAppearance, theme.appearance);
+  else storage.remove(STORAGE_KEYS.themeAppearance);
 }
 
 /**
  * Light/dark via `data-theme` on <html> (tokens.css), following the system unless the person picks one, and the
- * colors of a theme laid over both (`themeStylesheet`), the design system's own until one is picked. Both are this
+ * colors of a theme laid over both (`themeStylesheet`), the design system's own until one is picked. A theme of one
+ * mode (`appearance`) shows that mode while picked; the person's choice comes back with the next theme. Both are this
  * browser's.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -110,7 +120,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => query.removeEventListener("change", onChange);
   }, []);
 
-  const resolved = preference === "system" ? (systemDark ? "dark" : "light") : preference;
+  const themes = useMemo(() => [...BUILT_IN_THEMES, ...mine], [mine]);
+  const colors = themes.find((t) => t.id === colorsId) ?? DEFAULT_THEME;
+  const chosen = preference === "system" ? (systemDark ? "dark" : "light") : preference;
+  const resolved = themeScheme(colors, chosen);
   useEffect(() => {
     switchTheme(resolved);
   }, [resolved]);
@@ -121,8 +134,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     else storage.set(STORAGE_KEYS.theme, value);
   }, []);
 
-  const themes = useMemo(() => [...BUILT_IN_THEMES, ...mine], [mine]);
-  const colors = themes.find((t) => t.id === colorsId) ?? DEFAULT_THEME;
   useLayoutEffect(() => paintColors(colors), [colors]);
 
   const pickColors = useCallback((id: string) => {
@@ -154,8 +165,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ preference, resolved, setPreference, colors, themes, pickColors, addColors, removeColors }),
-    [preference, resolved, setPreference, colors, themes, pickColors, addColors, removeColors],
+    () => ({ preference, resolved, chosen, setPreference, colors, themes, pickColors, addColors, removeColors }),
+    [preference, resolved, chosen, setPreference, colors, themes, pickColors, addColors, removeColors],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

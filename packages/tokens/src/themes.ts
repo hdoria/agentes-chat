@@ -1,6 +1,7 @@
 /**
- * The themes the apps ship (`theme.ts`), each a pair: a light mode and a dark one. Each names its seeds (the page,
- * the words, the agent color) and the few roles where a derived step would read wrong; the rest follows the seeds.
+ * The themes the apps ship (`theme.ts`), most a pair: a light mode and a dark one; a few draw one mode only
+ * (`appearance`). Each names its seeds (the page, the words, the agent color) and the roles its source sets apart;
+ * the rest follows the seeds.
  * Their ids are reserved: a theme of one's own can't take them.
  */
 import type { Theme } from "./theme";
@@ -45,6 +46,51 @@ export const BUILT_IN_THEMES: readonly Theme[] = [
     name: "Indigo",
     light: { bg: "#f7f7fc", ink: "#161629", agent: "#5450d6" },
     dark: { bg: "#0e0e19", ink: "#e7e7f4", agent: "#9895f7" },
+  },
+  // The Dracula palette as the T3 Code theme of that name draws it: purple for what acts, the sidebar a step darker.
+  {
+    id: "dracula",
+    name: "Dracula",
+    appearance: "dark",
+    dark: {
+      bg: "#282a36",
+      raised: "#343746",
+      "raised-2": "#44475a",
+      sunken: "#21222c",
+      side: "#21222c",
+      "side-hover": "#313341",
+      "side-chosen": "#44475a",
+      line: "#44475a",
+      ink: "#f8f8f2",
+      muted: "#c8d0e8",
+      agent: "#bd93f9",
+      "on-agent": "#282a36",
+      warn: "#ffb86c",
+      danger: "#ff5555",
+      info: "#8be9fd",
+    },
+  },
+  // Tokyo Night as T3 Code's Tokyo Codex draws it: lavender words on ink-blue, lines and rows barely apart. Its
+  // muted grays are left to derive: the source's own read below 4.5:1.
+  {
+    id: "tokyo",
+    name: "Tokyo",
+    appearance: "dark",
+    dark: {
+      bg: "#1a1b26",
+      raised: "#232533",
+      "raised-2": "#292c39",
+      sunken: "#16161e",
+      side: "#1d1d27",
+      "side-hover": "#222330",
+      "side-chosen": "#2c2f41",
+      line: "#2d303c",
+      ink: "#a9b1d6",
+      agent: "#c0caf5",
+      "on-agent": "#1a1b26",
+      warn: "#e0af68",
+      danger: "#fb414a",
+    },
   },
 ];
 

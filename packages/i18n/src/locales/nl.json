@@ -2061,7 +2061,7 @@
   },
   "themes": {
     "title": "Kleuren",
-    "description": "Een thema voor de kleuren van de app, op dit apparaat. Licht en donker volgen je keuze hierboven.",
+    "description": "Een thema voor de kleuren van de app, op dit apparaat.",
     "mine": "van mij",
     "copy": "Themabestand kopiëren",
     "copied": "Themabestand gekopieerd. Pas de kleuren aan en voeg het hier weer toe.",
@@ -2072,6 +2072,10 @@
     "fileLabel": "Themabestand",
     "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Mijn thema\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
     "notJson": "Dit is geen themabestand. Plak de JSON van een gekopieerd thema.",
+    "oneMode": {
+      "dark": "{{name}} is een donker thema, dus de app blijft donker zolang het gekozen is.",
+      "light": "{{name}} is een licht thema, dus de app blijft licht zolang het gekozen is."
+    },
     "names": {
       "default": "Standaard",
       "graphite": "Grafiet",

@@ -24,6 +24,7 @@ export {
   type ThemeParse,
   type ThemeRole,
   themeFile,
+  themeScheme,
   themeStylesheet,
   themeSwatch,
   themeVars,

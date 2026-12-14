@@ -2133,7 +2133,7 @@
   },
   "themes": {
     "title": "Colori",
-    "description": "Un tema per i colori dell'app, su questo dispositivo. Chiaro e scuro seguono la scelta qui sopra.",
+    "description": "Un tema per i colori dell'app, su questo dispositivo.",
     "mine": "mio",
     "copy": "Copia il file del tema",
     "copied": "File del tema copiato. Cambia i colori e aggiungilo di nuovo qui.",
@@ -2144,6 +2144,10 @@
     "fileLabel": "File del tema",
     "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Il mio tema\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
     "notJson": "Questo non è un file di tema. Incolla il JSON di un tema copiato.",
+    "oneMode": {
+      "dark": "{{name}} è un tema scuro, quindi l'app resta scura finché è selezionato.",
+      "light": "{{name}} è un tema chiaro, quindi l'app resta chiara finché è selezionato."
+    },
     "names": {
       "default": "Predefinito",
       "graphite": "Grafite",

@@ -5065,7 +5065,7 @@
     "value": "Colors"
   },
   "themes.description": {
-    "value": "A theme for the app's colors, on this device. Light and dark follow your choice above."
+    "value": "A theme for the app's colors, on this device."
   },
   "themes.mine": {
     "value": "mine"
@@ -5096,6 +5096,12 @@
   },
   "themes.notJson": {
     "value": "This isn't a theme file. Paste the JSON of a copied theme."
+  },
+  "themes.oneMode.dark": {
+    "value": "{{name}} is a dark theme, so the app stays dark while it's picked."
+  },
+  "themes.oneMode.light": {
+    "value": "{{name}} is a light theme, so the app stays light while it's picked."
   },
   "themes.names.default": {
     "value": "Default"

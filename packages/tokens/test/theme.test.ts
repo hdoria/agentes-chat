@@ -7,6 +7,7 @@ import {
   THEME_ROLES,
   type Theme,
   type ThemeScheme,
+  themeScheme,
   themeStylesheet,
   themeVars,
 } from "../src/theme";
@@ -108,6 +109,23 @@ describe("parseTheme", () => {
   test("a theme the app ships keeps its id", () => {
     const parsed = parseTheme({ version: 1, id: "ocean", name: "Mine" });
     expect(parsed.ok ? [] : parsed.errors).toEqual(['id: "ocean" is a theme the app ships; pick another']);
+  });
+
+  test("a theme of one mode names it, and has no colors for the other", () => {
+    const dark = parseTheme({ version: 1, id: "night", name: "Night", appearance: "dark", dark: { bg: "#111" } });
+    expect(dark.ok && dark.theme).toEqual({ id: "night", name: "Night", appearance: "dark", dark: { bg: "#111111" } });
+    const wrong = parseTheme({ version: 1, id: "night", name: "Night", appearance: "dark", light: { bg: "#fff" } });
+    expect(wrong.ok ? [] : wrong.errors).toEqual(['light: a dark theme has no light mode; put its colors in "dark"']);
+    const unknown = parseTheme({ version: 1, id: "night", name: "Night", appearance: "dim" });
+    expect(unknown.ok ? [] : unknown.errors).toEqual(['appearance: "light" or "dark"']);
+  });
+});
+
+describe("themeScheme", () => {
+  test("a theme of one mode shows it whatever the person chose; one of both follows their choice", () => {
+    const dracula = BUILT_IN_THEMES.find((t) => t.id === "dracula");
+    expect(dracula && themeScheme(dracula, "light")).toBe("dark");
+    expect(themeScheme({ id: "ocean", name: "Ocean" }, "light")).toBe("light");
   });
 });
 

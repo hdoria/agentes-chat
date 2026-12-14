@@ -2,7 +2,7 @@ import "../../../apps/web/src/styles.css";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { forgetStorage } from "../../../apps/web/stories/fresh";
 import { LOCALE_CODES } from "../../../packages/i18n/src/locale";
-import { themeStylesheet } from "../../../packages/tokens/src/theme";
+import { themeScheme, themeStylesheet } from "../../../packages/tokens/src/theme";
 import { BUILT_IN_THEMES } from "../../../packages/tokens/src/themes";
 import { switchTheme, switchThemeColors } from "../../../packages/ui/src/theme";
 
@@ -45,9 +45,11 @@ const preview: Preview = {
   decorators: [
     (Story, context) => (context.parameters.pseudo && pseudoState ? pseudoState(Story, context) : <Story />),
     (Story, { globals }) => {
-      switchTheme(globals.theme === "dark" ? "dark" : "light");
-      // Kept where the web app's ThemeProvider reads it too, or a screen would lay its own (none) over the pick.
+      // Kept where the web app's ThemeProvider reads it too, or a screen would lay its own (none) over the pick. A theme
+      // of one mode (Dracula) shows it whatever the toolbar says, as the app does.
       const colors = BUILT_IN_THEMES.find((t) => t.id === globals.colors) ?? BUILT_IN_THEMES[0];
+      const chosen = globals.theme === "dark" ? "dark" : "light";
+      switchTheme(colors ? themeScheme(colors, chosen) : chosen);
       if (colors) {
         localStorage.setItem("agentes.themeId", colors.id);
         switchThemeColors(colors.id, themeStylesheet(colors));

@@ -12,6 +12,7 @@ import {
   SettingRow,
   Textarea,
   themeFile,
+  themeScheme,
   themeSwatch,
 } from "@agenteschat/ui";
 import { type CSSProperties, useState } from "react";
@@ -35,7 +36,7 @@ const NAME_KEYS = {
 const nameKey = (id: string) => (id in NAME_KEYS ? NAME_KEYS[id as keyof typeof NAME_KEYS] : undefined);
 
 /** A theme's name: the app's own in the person's language, one added as its file names it. */
-function useThemeName() {
+export function useThemeName() {
   const { t } = useTranslation();
   return (theme: ColorTheme): string => {
     const key = nameKey(theme.id);
@@ -43,10 +44,13 @@ function useThemeName() {
   };
 }
 
-/** A small window in the theme's colors, in the mode showing now: its sidebar, its page with a card, words and an agent. */
+/**
+ * A small window in the theme's colors, in the mode it would show now (its own when it draws one only): its sidebar,
+ * its page with a card, words and an agent.
+ */
 function ThemePicture({ theme, className }: { theme: ColorTheme; className?: string }) {
-  const { resolved } = useTheme();
-  const swatch = themeSwatch(theme, resolved);
+  const { chosen } = useTheme();
+  const swatch = themeSwatch(theme, themeScheme(theme, chosen));
   const style = {
     "--tp-side": swatch.side,
     "--tp-bg": swatch.bg,

@@ -59,11 +59,19 @@ export interface Theme {
   /** Stable, lower-case: `^[a-z0-9][a-z0-9-]{0,47}$`. */
   id: string;
   name: string;
+  /**
+   * The one mode a theme draws, when it draws one only (a dark theme, like Dracula): while it is picked the app shows
+   * that mode, whatever light or dark the person chose. Left out, the theme draws both and follows their choice.
+   */
+  appearance?: ThemeScheme;
   /** Both modes. */
   colors?: ThemeColors;
   light?: ThemeColors;
   dark?: ThemeColors;
 }
+
+/** The mode the app shows with a theme picked: the theme's own when it has one only, else the person's choice. */
+export const themeScheme = (theme: Theme, chosen: ThemeScheme): ThemeScheme => theme.appearance ?? chosen;
 
 /** A role's color in one mode: the theme's, else derived, else the design system's. */
 type Get = (role: ThemeRole) => string;
@@ -72,18 +80,22 @@ type Derivation = { from: readonly ThemeRole[]; derive: (get: Get) => string };
 /** The pages words sit on: a derived gray keeps 4.5:1 on each (`readable`). */
 const PAGES: readonly ThemeRole[] = ["bg", "raised", "pane", "side"];
 const AA = 4.5;
+/** The ink's second step reads as the ink does: 7:1 (AAA). */
+const AAA = 7;
 
 const toward = (base: ThemeRole, other: ThemeRole | "white" | "black", share: number) => (get: Get) =>
   mix(get(base), other === "white" ? "#ffffff" : other === "black" ? "#000000" : get(other), share);
 
-/** Words between the page and the ink: `share` of the ink, more if that is what 4.5:1 on every page takes. */
-const readable = (share: number) => (get: Get) => {
-  for (let s = share; s < 100; s++) {
-    const color = mix(get("bg"), get("ink"), s);
-    if (PAGES.every((page) => contrastRatio(color, get(page)) >= AA)) return color;
-  }
-  return get("ink");
-};
+/** Words between the page and the ink: `share` of the ink, more if that is what `floor` on every page takes. */
+const readable =
+  (share: number, floor = AA) =>
+  (get: Get) => {
+    for (let s = share; s < 100; s++) {
+      const color = mix(get("bg"), get("ink"), s);
+      if (PAGES.every((page) => contrastRatio(color, get(page)) >= floor)) return color;
+    }
+    return get("ink");
+  };
 
 /**
  * How a role follows its seeds when a theme moves a seed and leaves the role out. The shares give back the design
@@ -102,7 +114,7 @@ export const DERIVED: Record<ThemeScheme, Partial<Record<ThemeRole, Derivation>>
     line: { from: ["ink"], derive: (get) => alpha(get("ink"), 7) },
     line2: { from: ["ink"], derive: (get) => alpha(get("ink"), 12) },
     "line-strong": { from: ["bg", "ink"], derive: toward("bg", "ink", 49) },
-    ink2: { from: ["bg", "ink"], derive: toward("bg", "ink", 89) },
+    ink2: { from: ["bg", "ink"], derive: readable(89, AAA) },
     muted: { from: ["bg", "ink"], derive: readable(65) },
     faint: { from: ["bg", "ink"], derive: readable(57) },
     "warn-soft": { from: ["warn"], derive: toward("bg", "warn", 12) },
@@ -118,7 +130,7 @@ export const DERIVED: Record<ThemeScheme, Partial<Record<ThemeRole, Derivation>>
     line: { from: ["ink"], derive: (get) => alpha(get("ink"), 14) },
     line2: { from: ["ink"], derive: (get) => alpha(get("ink"), 22) },
     "line-strong": { from: ["bg", "ink"], derive: toward("bg", "ink", 51) },
-    ink2: { from: ["bg", "ink"], derive: toward("bg", "ink", 90) },
+    ink2: { from: ["bg", "ink"], derive: readable(90, AAA) },
     muted: { from: ["bg", "ink"], derive: readable(72) },
     faint: { from: ["bg", "ink"], derive: readable(65) },
     "warn-soft": { from: ["warn"], derive: toward("bg", "warn", 15) },
@@ -225,7 +237,8 @@ export function themeColor(value: unknown): string | undefined {
 export type ThemeParse = { ok: true; theme: Theme } | { ok: false; errors: string[] };
 
 /**
- * A theme from a file or a paste (`{ "version": 1, "id", "name", "colors"?, "light"?, "dark"? }`): every error at once,
+ * A theme from a file or a paste (`{ "version": 1, "id", "name", "appearance"?, "colors"?, "light"?, "dark"? }`): every
+ * error at once,
  * each naming its field, so the person fixes the file in one go. Unknown roles are errors, not skipped: a typo would
  * otherwise change nothing in silence. Colors are hex only, so a theme from anywhere is only colors.
  */
@@ -241,8 +254,18 @@ export function parseTheme(input: unknown): ThemeParse {
   if (typeof raw.name !== "string" || !raw.name.trim() || raw.name.length > 48)
     errors.push("name: between 1 and 48 characters");
   for (const key of Object.keys(raw))
-    if (!["version", "id", "name", "colors", "light", "dark"].includes(key)) errors.push(`${key}: not a theme field`);
+    if (!["version", "id", "name", "appearance", "colors", "light", "dark"].includes(key))
+      errors.push(`${key}: not a theme field`);
   const theme: Theme = { id: String(raw.id ?? ""), name: String(raw.name ?? "").trim() };
+  if (raw.appearance !== undefined) {
+    if (raw.appearance !== "light" && raw.appearance !== "dark") errors.push('appearance: "light" or "dark"');
+    else {
+      theme.appearance = raw.appearance;
+      const other = raw.appearance === "dark" ? "light" : "dark";
+      if (raw[other] !== undefined)
+        errors.push(`${other}: a ${raw.appearance} theme has no ${other} mode; put its colors in "${raw.appearance}"`);
+    }
+  }
   for (const group of ["colors", "light", "dark"] as const) {
     const value = raw[group];
     if (value === undefined) continue;

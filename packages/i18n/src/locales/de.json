@@ -2064,7 +2064,7 @@
   },
   "themes": {
     "title": "Farben",
-    "description": "Ein Theme für die Farben der App, auf diesem Gerät. Hell und Dunkel folgen deiner Wahl oben.",
+    "description": "Ein Theme für die Farben der App, auf diesem Gerät.",
     "mine": "meins",
     "copy": "Theme-Datei kopieren",
     "copied": "Theme-Datei kopiert. Ändere die Farben und füge sie hier wieder hinzu.",
@@ -2075,6 +2075,10 @@
     "fileLabel": "Theme-Datei",
     "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Mein Theme\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
     "notJson": "Das ist keine Theme-Datei. Füge das JSON eines kopierten Themes ein.",
+    "oneMode": {
+      "dark": "{{name}} ist ein dunkles Theme, daher bleibt die App dunkel, solange es gewählt ist.",
+      "light": "{{name}} ist ein helles Theme, daher bleibt die App hell, solange es gewählt ist."
+    },
     "names": {
       "default": "Standard",
       "graphite": "Graphit",

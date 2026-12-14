@@ -23,6 +23,9 @@ and picks it in Settings › Appearance › Colors (`apps/web/src/components/The
 - `id`: lower-case letters, digits and hyphens, at most 48. The ids of the themes the app ships are taken.
 - `name`: what the picker shows, at most 48 characters.
 - `colors`: both modes. `light` and `dark`: one mode each, over `colors`.
+- `appearance` (optional): `"dark"` or `"light"` for a theme that draws one mode only, like Dracula and Tokyo. While
+  it is picked the app shows that mode and Settings › Appearance holds the light and dark choice, which comes back
+  with the next theme. Its colors go in that mode's block (or `colors`); the other mode's block is a mistake.
 - Every value is hex: `#rgb`, `#rrggbb`, or `#rrggbbaa` for a see-through color.
 
 The order is fixed, the last wins: the design system, `colors`, then `light` or `dark`. A workspace's accent (ADR 0193)
@@ -59,6 +62,15 @@ A theme may set any of these (`THEME_ROLES`), by its CSS name without the `--`:
 - States: `ok`, `warn`, `warn-soft`, `on-warn`, `danger`, `info`.
 
 Shadows and pressed states are not colors a theme sets: they stay the design system's.
+
+## From a T3 Code theme
+
+T3 Code's theme files name surfaces differently and in OKLCH; ours are hex. Convert each color to hex and map:
+`canvas` → `bg`, `surface` → `raised`, `surfaceRaised` → `raised-2`, `terminalBackground` or `codeBackground` →
+`sunken`, `sidebar` → `side`, `sidebarRowHover` → `side-hover`, `sidebarRowSelected` → `side-chosen`, `border` →
+`line`, `text` → `ink`, `textMuted` → `muted`, `accent` (or `messageAction` when the accent is a gray) → `agent` with
+its foreground as `on-agent`, `error` → `danger`, `warning` → `warn`, `update` → `info`; `appearance` stays. Leave a
+gray out when it reads below 4.5:1: the derived one keeps it readable. A theme's `css` has no place here.
 
 ## Making one
 

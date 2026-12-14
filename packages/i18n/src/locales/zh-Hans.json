@@ -1989,7 +1989,7 @@
   },
   "themes": {
     "title": "颜色",
-    "description": "此设备上应用颜色的主题。浅色和深色跟随上方的选择。",
+    "description": "此设备上应用颜色的主题。",
     "mine": "我的",
     "copy": "复制主题文件",
     "copied": "已复制主题文件。修改颜色后在这里重新添加。",
@@ -2000,6 +2000,10 @@
     "fileLabel": "主题文件",
     "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"我的主题\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
     "notJson": "这不是主题文件。请粘贴复制的主题的 JSON。",
+    "oneMode": {
+      "dark": "{{name}} 是深色主题，选中期间应用保持深色。",
+      "light": "{{name}} 是浅色主题，选中期间应用保持浅色。"
+    },
     "names": {
       "default": "默认",
       "graphite": "石墨",

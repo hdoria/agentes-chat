@@ -2060,7 +2060,7 @@
   },
   "themes": {
     "title": "Renkler",
-    "description": "Bu cihazda uygulamanın renkleri için bir tema. Açık ve koyu, yukarıdaki seçimini izler.",
+    "description": "Bu cihazda uygulamanın renkleri için bir tema.",
     "mine": "benim",
     "copy": "Tema dosyasını kopyala",
     "copied": "Tema dosyası kopyalandı. Renklerini değiştir ve buraya geri ekle.",
@@ -2071,6 +2071,10 @@
     "fileLabel": "Tema dosyası",
     "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"Temam\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
     "notJson": "Bu bir tema dosyası değil. Kopyalanmış bir temanın JSON'unu yapıştır.",
+    "oneMode": {
+      "dark": "{{name}} koyu bir tema, bu yüzden seçili olduğu sürece uygulama koyu kalır.",
+      "light": "{{name}} açık bir tema, bu yüzden seçili olduğu sürece uygulama açık kalır."
+    },
     "names": {
       "default": "Varsayılan",
       "graphite": "Grafit",

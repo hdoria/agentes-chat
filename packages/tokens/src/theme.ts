@@ -46,6 +46,9 @@ export const THEME_ROLES = [
   "info",
   "plate",
   "plate-soft",
+  "shade",
+  "shine",
+  "neutral",
   "scrim",
   "chosen-bg",
 ] as const;

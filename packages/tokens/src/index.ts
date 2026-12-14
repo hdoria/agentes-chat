@@ -43,6 +43,10 @@ export interface ThemeColors {
   info: string;
   plate: string;
   plateSoft: string;
+  /** What components mix their shadows, highlights and gray plates from. */
+  shade: string;
+  shine: string;
+  neutral: string;
   scrim: string;
   /** Names from v1 (aliases that follow the theme). */
   surface: string;

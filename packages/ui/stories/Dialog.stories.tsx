@@ -45,6 +45,28 @@ export const Medium: Story = { args: { size: "md" } };
 export const Large: Story = { args: { size: "lg" } };
 export const ExtraLarge: Story = { name: "Extra large", args: { size: "xl" } };
 export const Full: Story = { args: { size: "full" } };
+/** A page of the app over the page it opens from (Settings): one size whatever it shows, the whole screen on a phone. */
+export const Page: Story = {
+  args: {
+    size: "page",
+    title: "Settings",
+    children: (
+      <DialogSections
+        label="Settings"
+        value="general"
+        onValueChange={fn()}
+        sections={[
+          { value: "general", label: "General" },
+          { value: "members", label: "Members" },
+        ]}
+      >
+        <Field label="Workspace name">
+          <Input defaultValue="Acme" />
+        </Field>
+      </DialogSections>
+    ),
+  },
+};
 export const FooterNote: Story = {
   name: "Footer with a note",
   args: {

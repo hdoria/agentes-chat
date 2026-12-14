@@ -39,6 +39,7 @@ import { MailConnectFlow, type MailFlowState, mailChoices } from "@/components/M
 import { useOrg } from "@/components/org-context";
 import { PluginFlow, type PluginFlowState } from "@/components/plugins/PluginFlow";
 import { useDirectory } from "@/hooks/useDirectory";
+import { settingsOpen } from "@/pages/settings-modal";
 
 /** Each category's mark in the store's list, as a shelf's sign. */
 const CATEGORY_ICONS: Record<StoreTab, IconName> = {
@@ -79,6 +80,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   const { org, me } = useOrg();
   const admin = can(org, "manage_connectors");
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const settings = useRouterState({ select: (s) => settingsOpen(s.location.search as Record<string, unknown>) });
   const catalog = useCatalog();
   const connections = useConnections(org.id);
   const servers = useCustomServers(org.id);
@@ -256,7 +258,12 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
         onClose={() => setApp(null)}
         onOpenKey={(key) => setApp(key)}
       />
-      <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} returnTo={appStoreReturn(pathname)} />
+      <ConnectFlow
+        flow={flow}
+        onChange={setFlow}
+        onClose={() => setFlow(null)}
+        returnTo={appStoreReturn(pathname, settings)}
+      />
       <MailConnectFlow flow={mailFlow} onChange={setMailFlow} onClose={() => setMailFlow(null)} />
       <DatabaseConnectFlow flow={dbFlow} onChange={setDbFlow} onClose={() => setDbFlow(null)} />
       <PluginFlow

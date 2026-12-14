@@ -15,7 +15,7 @@ import { fileSaver } from "@/components/artifacts/fileSaver";
 import { createI18n } from "@/i18n";
 import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { hintOf, shownText } from "./hint";
-import { onScreen, renderApp, screen, settle, showIn } from "./render";
+import { onScreen, renderApp, screen, settingsPath, settle, showIn } from "./render";
 
 const saved: { url: string; name: string }[] = [];
 const realSave = fileSaver.save;
@@ -504,7 +504,7 @@ describe("Configurações → Dispositivos (self-host)", () => {
 
   test("one section: one lead line, the devices and Connect a device", async () => {
     const { router } = await go();
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices`);
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
     const links = within(nav)
       .getAllByRole("link")
@@ -724,7 +724,7 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect(r.querySelector(".dv-row__people [hidden]")?.textContent).toContain("Walter");
     await click(within(r).getByRole("link", { name: "Escritório" }));
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/${m.id}`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices/${m.id}`);
     expect(screen().getByRole("heading", { name: "Escritório" })).toBeTruthy();
   });
 

@@ -9,7 +9,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { hintOf, shownText } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { dialogs, renderApp, screen, settle } from "./render";
 
 /*
  * Connect for the whole team (ADR 0160, addendum "For the whole team"): who it is for when the right hand is named
@@ -418,7 +418,7 @@ describe("a key: what saving it came to is a screen of its own (ADR 0160, addend
     // An end: no way back to the steps, only Done.
     expect(within(dialog).queryByRole("button", { name: "Voltar" })).toBeNull();
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
-    expect(screen().queryAllByRole("dialog")).toHaveLength(0);
+    expect(dialogs()).toHaveLength(0);
   });
 
   test("refused: the night stays and the trail breaks, why and where to fix it, then Try again on an empty field", async () => {

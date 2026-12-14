@@ -10,7 +10,7 @@ import { setNavigateAway } from "@/lib/navigate";
 import { backToList, connectionLine, openConnection, openStore, pick, service } from "./catalog";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMailOf, ORG_ID, seedState } from "./fake-api";
 import { MAIL_PROVIDERS } from "./fakes/mail";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -404,7 +404,7 @@ describe("Apps → Email", () => {
     };
     await renderApp(`/org/${ORG_ID}/settings/connectors?mail=connected&account=mail-2`, { api });
     await settle(8);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     await act(async () => arrive());
     await settle(8);
     expect(screen().getByRole("dialog", { name: "O que came@example.com faz" })).toBeTruthy();

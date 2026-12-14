@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { PAID_MOMENT_ONCE_MS } from "@/lib/paid-return";
 import { STORAGE_KEYS } from "@/lib/storage";
 import { createFakeApi, type FakeState, fakeMachinesOf, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
-import { renderApp, screen, settle, showIn } from "./render";
+import { renderApp, screen, settle, showIn, topDialog } from "./render";
 
 /*
  * The moment right after a paid Checkout (ADR 0079) where the workspace's pages land: in full on the page the return
@@ -267,7 +267,7 @@ describe("a confirmation that comes later", () => {
     expect(corner.querySelector(".paid-computer")?.textContent).toBe(STARTING_TOLD);
     expect(within(corner).getByRole("button", { name: "Conectar uma IA" })).toBeTruthy();
     // Not a dialog: the page stays as it is.
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("a page left before the card is on screen keeps the moment for the next one, never used up unseen", async () => {

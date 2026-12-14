@@ -17,7 +17,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { generateSecretKeyPair } from "../../../packages/adapters/src/secret-box";
 import { defaultAccess } from "../src/components/vault/lib";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
-import { afterSealing, renderApp, screen, settle } from "./render";
+import { afterSealing, renderApp, screen, settingsTitle, settle, topDialog } from "./render";
 
 /*
  * Settings › Vault and the secret request card's "Save to the Vault" (ADR 0144), against a fake Vault: the lists and
@@ -236,7 +236,7 @@ describe("Settings › Vault (ADR 0144)", () => {
   test("lists the team's items and mine, each view with its count, and the connections", async () => {
     const { t } = await openVault();
     // An entry of its own in the list, no longer a tab of Connectors.
-    expect(document.querySelector(".settings__body h2")?.textContent).toBe(t("settings.section.vault"));
+    expect(settingsTitle()).toBe(t("settings.section.vault"));
     expect(screen().queryByRole("tab", { name: t("settings.section.vault") })).toBeNull();
     const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
     const tab = (key: string) => within(views).getByRole("radio", { name: new RegExp(`^${t(key)}`) });
@@ -483,7 +483,7 @@ describe("many items at once (ADR 0144)", () => {
     expect(access.disabled).toBe(true);
     // A row is its checkbox's label now: a click chooses it, never opens its details.
     await click(rows()[1] as HTMLElement);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     expect(bar.textContent).toContain(t("vault.bulk.selected", { count: 1 }));
     await click(within(bar).getByRole("checkbox", { name: t("vault.bulk.selectAll", { count: 2 }) }));
     expect(bar.textContent).toContain(t("vault.bulk.selected", { count: 2 }));

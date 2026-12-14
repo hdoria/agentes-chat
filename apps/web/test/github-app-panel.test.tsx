@@ -303,7 +303,7 @@ describe("linking when the app lacks this server's callback URL (the server's ad
 
 describe("Conectar GitHub: the agentes.chat app first", () => {
   /** Where installing comes back to: the page the store was over, marked as the store's return. */
-  const STORE = `/org/${ORG_ID}/settings/connectors?apps=back`;
+  const STORE = `/org/${ORG_ID}/home?settings=connectors&apps=back`;
   /** Open the app store, then GitHub's line in it: its dialog. */
   const service = async (state: FakeState) => {
     const r = await go(state);

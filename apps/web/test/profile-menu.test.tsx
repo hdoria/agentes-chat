@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 /* The account button at the foot of the sidebar: a menu right above it, me on top, my status in a menu beside it. */
 
@@ -286,7 +286,7 @@ describe("the account menu", () => {
     const { router } = await go();
     await click(within(await openMenu()).getByRole("menuitem", { name: "Configurações" }));
     await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/account`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/account`);
     expect(screen().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
   });
 

@@ -61,6 +61,7 @@ import {
   overLimit,
   PageHeader,
   ProviderLogo,
+  ScrollArea,
   SettingNote,
   SettingRow,
   SettingRows,
@@ -72,7 +73,7 @@ import {
   useScrollSides,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AboutSection } from "@/components/AboutSettings";
 import { AccessMatrixSection } from "@/components/AccessLevels";
@@ -108,6 +109,7 @@ import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/component
 import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import { RolesSection } from "@/components/roles/RolesSection";
 import { SettingsHeadActions, SettingsHeadSlot } from "@/components/SettingsHead";
+import { SidePanelHost } from "@/components/SidePanel";
 import { StorageSection } from "@/components/StorageSettings";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenThisMacButton, ThisDeviceSettingsGroup, useLocalServerHere } from "@/components/ThisMac";
@@ -122,6 +124,7 @@ import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
 import { InvitesPage } from "./InvitesPage";
 import { MembersPage } from "./MembersPage";
+import { withSettings } from "./settings-modal";
 import {
   isSettingsSection,
   SETTINGS_SECTIONS,
@@ -141,6 +144,25 @@ export function SettingsPage(props: ComponentProps<typeof Settings>) {
   return useAuthConfig().isPending ? null : <Settings {...props} />;
 }
 
+/** How Settings drawn over a page move between their sections and close (`SettingsDialog`). */
+interface SettingsWays {
+  onSection: (section: SettingsSection) => void;
+  onClose: () => void;
+}
+
+/**
+ * Settings over the page the person is on (`?settings=<section>`, `settings-modal.ts`), as T3 Code's: a large dialog,
+ * "Settings / <section>" and the section's own actions on its top bar, the sections' list on its left and the section
+ * scrolling beside it. Its list and tabs change the section in the address, the page staying under it.
+ */
+export function SettingsDialog({
+  onSection,
+  onClose,
+  ...props
+}: Omit<ComponentProps<typeof Settings>, "dialog"> & SettingsWays) {
+  return <SettingsPage {...props} dialog={{ onSection, onClose }} />;
+}
+
 function Settings({
   section,
   connected,
@@ -157,6 +179,7 @@ function Settings({
   tab,
   create,
   service,
+  dialog,
 }: {
   /** The section a link names; none (`/settings`): Geral for who opens it, else their first one. */
   section?: SettingsSection;
@@ -184,6 +207,8 @@ function Settings({
   create?: boolean;
   /** Conectores: the service whose page is open. */
   service?: string;
+  /** Drawn over a page (`SettingsDialog`) instead of as one. */
+  dialog?: SettingsWays;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -220,30 +245,60 @@ function Settings({
   useEffect(() => {
     if (inAdvanced) setOpened(true);
   }, [inAdvanced]);
-  const strip = useRef<HTMLDivElement>(null);
   const compact = useNavDrawer()?.compact ?? false;
   const [headActs, setHeadActs] = useState<HTMLElement | null>(null);
-  useCentreCurrent(strip, marked);
-  const stripMore = useScrollSides(strip);
   const sectionName = (id: SettingsSection) => t(settingsSectionNameKey(org, id));
   // An entry's name in the list (`settingsNavModel`): a team's Workspace, People and Connectors hold more than the
   // section they open on.
   const entryName = (id: SettingsSection) =>
     [...nav.main, ...nav.advanced].find((e) => e.id === id)?.label ?? sectionName(id);
   const navigate = useNavigate();
-  const link = (s: SettingsNavItem) => (
-    <li key={s.id}>
-      <Link
-        to="/org/$orgId/settings/$section"
-        params={{ orgId: org.id, section: s.id }}
-        className="settings__link"
-        aria-current={s.id === marked ? "page" : undefined}
-      >
+  const toSection = (section: SettingsSection) =>
+    dialog
+      ? dialog.onSection(section)
+      : void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } });
+  const link = (s: SettingsNavItem) => {
+    const words = (
+      <>
         {s.id === "account" ? <MyFace size="xs" /> : <Icon name={s.icon} size={18} />}
         {s.label}
-      </Link>
-    </li>
-  );
+      </>
+    );
+    const here = s.id === marked ? "page" : undefined;
+    return (
+      <li key={s.id}>
+        {/* Over a page, a section is a mark on that page's address: the page stays under it. */}
+        {dialog ? (
+          <Link
+            to="."
+            search={((prev: Record<string, unknown>) => withSettings(prev, s.id)) as never}
+            className="settings__link"
+            aria-current={here}
+          >
+            {words}
+          </Link>
+        ) : (
+          <Link
+            to="/org/$orgId/settings/$section"
+            params={{ orgId: org.id, section: s.id }}
+            className="settings__link"
+            aria-current={here}
+          >
+            {words}
+          </Link>
+        )}
+      </li>
+    );
+  };
+  // Over a page the section's column stays while the sections change: each opens at its top, as a page does.
+  const column = useRef<HTMLElement>(null);
+  // A pane a section opens (Auditoria's detail) floats in the dialog, within its focus and clicks (`SidePanelHost`).
+  const [host, setHost] = useState<Element | undefined>(undefined);
+  const hostRef = useCallback((el: HTMLElement | null) => setHost(el?.closest(".settings-dialog") ?? undefined), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each section
+  useEffect(() => {
+    if (dialog) column.current?.scrollTo?.({ top: 0 });
+  }, [current]);
 
   // Plan and billing stands on AI and usage's page: its own address opens that page at it, so the entry the list marks
   // is the page shown.
@@ -301,6 +356,101 @@ function Settings({
     sections
   );
 
+  const groups = (
+    <SettingsGroups marked={marked}>
+      <div className="settings__group">
+        <ul>{nav.main.map(link)}</ul>
+      </div>
+      {nav.advanced.length > 0 && (
+        <div className="settings__group">
+          <ul>
+            <li>
+              <button
+                type="button"
+                className="settings__link"
+                aria-expanded={advanced}
+                onClick={() => setOpened(!advanced)}
+              >
+                <Icon name={advanced ? "chevronDown" : "chevronRight"} size={18} />
+                {t("settings.advanced")}
+              </button>
+            </li>
+            {advanced && nav.advanced.map(link)}
+          </ul>
+        </div>
+      )}
+      {/* In the desktop app with its own settings layer: This {{device}}'s sections, opened there (ADR 0265 §2). */}
+      <ThisDeviceSettingsGroup />
+    </SettingsGroups>
+  );
+  const content = (
+    <>
+      {refused && <Alert tone="neutral">{t("settings.notOpen", { section: sectionName(refused) })}</Alert>}
+      {dialog ? null : (
+        // One header for every entry, its title first and then its tabs, so moving between entries moves neither; a
+        // section's own actions go on it (`SettingsHeadActions`). Over a page, the dialog's top bar is that header.
+        <PageHeader
+          level={2}
+          title={entryName(marked)}
+          actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
+        />
+      )}
+      <SettingsHeadSlot.Provider value={headActs}>
+        {tabs.length > 0 ? (
+          <Tabs
+            value={current}
+            onValueChange={(section) => toSection(section as SettingsSection)}
+            label={entryName(marked)}
+            items={tabs.map((id) => ({
+              value: id,
+              label: id === "account" ? t("settings.tab.account") : sectionName(id),
+              // Convites says how many wait on the person (ADR 0184).
+              count: id === "invites" && waiting > 0 ? waiting : undefined,
+            }))}
+          >
+            <TabPanel value={current}>{body}</TabPanel>
+          </Tabs>
+        ) : (
+          body
+        )}
+      </SettingsHeadSlot.Provider>
+    </>
+  );
+
+  if (dialog) {
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => !open && dialog.onClose()}
+        size="page"
+        className="settings-dialog"
+        title={
+          <span className="settings-dialog__crumbs">
+            {/* Named by its entry, as the page's own title was: its list says these are the settings. */}
+            <span className="settings-dialog__root" aria-hidden="true">
+              {t("settings.title")}
+            </span>
+            <span aria-hidden="true">/</span>
+            <span>{entryName(marked)}</span>
+          </span>
+        }
+        actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
+        closeLabel={t("common.close")}
+      >
+        <div ref={hostRef} className="settings settings--dialog">
+          <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
+            {groups}
+          </nav>
+          <SidePanelHost.Provider value={host}>
+            <ScrollArea ref={column} className="settings__body" data-scroll-restoration-id="settings-section">
+              {content}
+            </ScrollArea>
+          </SidePanelHost.Provider>
+        </div>
+      </Dialog>
+    );
+  }
+
   return (
     <div className="settings page-split">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
@@ -319,63 +469,26 @@ function Settings({
             )
           }
         />
-        <div className="settings__groups" ref={strip} data-more={stripMore}>
-          <div className="settings__group">
-            <ul>{nav.main.map(link)}</ul>
-          </div>
-          {nav.advanced.length > 0 && (
-            <div className="settings__group">
-              <ul>
-                <li>
-                  <button
-                    type="button"
-                    className="settings__link"
-                    aria-expanded={advanced}
-                    onClick={() => setOpened(!advanced)}
-                  >
-                    <Icon name={advanced ? "chevronDown" : "chevronRight"} size={18} />
-                    {t("settings.advanced")}
-                  </button>
-                </li>
-                {advanced && nav.advanced.map(link)}
-              </ul>
-            </div>
-          )}
-          {/* In the desktop app with its own settings layer: This {{device}}'s sections, opened there (ADR 0265 §2). */}
-          <ThisDeviceSettingsGroup />
-        </div>
+        {groups}
       </nav>
       <div className="settings__body" data-scroll-restoration-id="settings-section">
-        {refused && <Alert tone="neutral">{t("settings.notOpen", { section: sectionName(refused) })}</Alert>}
-        {/* One header for every entry, its title first and then its tabs, so moving between entries moves neither;
-            a section's own actions go on it (`SettingsHeadActions`). */}
-        <PageHeader
-          level={2}
-          title={entryName(marked)}
-          actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
-        />
-        <SettingsHeadSlot.Provider value={headActs}>
-          {tabs.length > 0 ? (
-            <Tabs
-              value={current}
-              onValueChange={(section) =>
-                void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } })
-              }
-              label={entryName(marked)}
-              items={tabs.map((id) => ({
-                value: id,
-                label: id === "account" ? t("settings.tab.account") : sectionName(id),
-                // Convites says how many wait on the person (ADR 0184).
-                count: id === "invites" && waiting > 0 ? waiting : undefined,
-              }))}
-            >
-              <TabPanel value={current}>{body}</TabPanel>
-            </Tabs>
-          ) : (
-            body
-          )}
-        </SettingsHeadSlot.Provider>
+        {content}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The list's groups, a strip on a phone that brings the marked entry to its middle. Its own part, so its hooks measure
+ * it once it is there: over a page it comes in with the dialog's content, a moment after the settings themselves.
+ */
+function SettingsGroups({ marked, children }: { marked: SettingsSection; children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  useCentreCurrent(strip, marked);
+  const more = useScrollSides(strip);
+  return (
+    <div className="settings__groups" ref={strip} data-more={more}>
+      {children}
     </div>
   );
 }

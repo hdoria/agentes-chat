@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { declarations, topLevel } from "./built-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { accountsTab, openOrder } from "./plan-rows";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 /*
  * Your plans' limits where the workspace's budget was (ADR 0063 §5): in Sua conta, in the account menu near a limit,
@@ -117,7 +117,7 @@ describe("Sua conta: your plans' limits", () => {
         .map((m) => m.getAttribute("aria-valuenow")),
     ).toEqual(["40"]);
     await click(plan);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/usage`);
   });
 
   test("no window known yet, or no agent thinks with it: no card, never 0%", async () => {
@@ -209,7 +209,7 @@ describe("IA e uso › Contas with many accounts and long names", () => {
 describe("the account menu", () => {
   test("holds no AI account, near its limit or at it: one line each, that plan's state is in Configurações › Uso", async () => {
     for (const usage of [used(12, 79), used(86, 40), used(100, 40)]) {
-      await go("settings", onPlans(), [{ ...TEAM, usage }]);
+      await go("home", onPlans(), [{ ...TEAM, usage }]);
       expect(names(await openMenu())).toEqual(["Definir status", "Editar perfil", "Configurações", "Sair"]);
       cleanup();
     }
@@ -225,7 +225,7 @@ const px = (value: string | undefined) => Number.parseFloat(value ?? "");
 
 describe("the account card", () => {
   test("with a line under the name, the face starts at its capitals; a name alone centres on the face", async () => {
-    await go("settings", seedState());
+    await go("home", seedState());
     expect(account().classList.contains("ac-faceline")).toBe(true);
     expect(account().querySelector(".sidebar__user-name")?.classList.contains("ac-captop")).toBe(true);
     // The name keeps one line, cut where it must: the button says it whole as its label, and its tip when cut (no
@@ -239,7 +239,7 @@ describe("the account card", () => {
     // How you appear isn't known yet: no line under the name.
     const api = createFakeApi(seedState());
     api.orgs.people = () => new Promise<never>(() => {});
-    await renderApp(`/org/${ORG_ID}/settings`, { api });
+    await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(6);
     expect(account().querySelector(".sidebar__user-line")).toBeNull();
     expect(account().classList.contains("ac-faceline")).toBe(false);

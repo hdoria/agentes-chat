@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { messageLink } from "@/components/MessageMore";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { layOutRows } from "./fake-layout";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 let restoreFrames = () => {};
 afterEach(() => {
@@ -162,7 +162,9 @@ describe("a link to another page of the app", () => {
     const open = spyOn(window, "open");
     await act(async () => fireEvent.click(own));
     await settle(6);
-    expect(router.state.location.pathname).toBe(vault);
+    // Settings open over the conversation, which stays under them.
+    expect(settingsPath(router)).toBe(vault);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${GENERAL_ID}`);
     expect(open).not.toHaveBeenCalled();
   });
 

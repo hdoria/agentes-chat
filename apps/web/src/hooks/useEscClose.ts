@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { queryVisible } from "@/lib/activity-dom";
+import { useContext, useEffect, useRef, useState } from "react";
+import { SidePanelHost } from "@/components/SidePanel";
+import { isVisibleInActivity, queryVisible } from "@/lib/activity-dom";
 import { holdsText } from "@/lib/keys";
 
 /** What takes Esc before any panel. */
@@ -10,10 +11,17 @@ const LAYERS = '[role="dialog"], [role="menu"], [role="listbox"], dialog[open], 
  * field holding text (unless `data-esc-free`) or one marked `data-esc-own`. A panel that closes on Esc only from
  * inside itself (a live file's conversation beside the file, ADR 0199) asks this too.
  */
-export function nearerEsc(e: KeyboardEvent): boolean {
-  if (queryVisible(LAYERS)) return true;
+export function nearerEsc(e: KeyboardEvent, host?: Element): boolean {
+  if (layerOver(host)) return true;
   const from = e.target instanceof Element ? e.target : null;
   return Boolean(from?.closest("[data-esc-own]") || (holdsText(from) && !from?.closest("[data-esc-free]")));
+}
+
+/** A layer open that takes Esc, but the dialog a panel floats in (`host`, `SidePanelHost`): it is under the panel. */
+function layerOver(host: Element | undefined): boolean {
+  for (const el of document.querySelectorAll<HTMLElement>(LAYERS))
+    if (el !== host && isVisibleInActivity(el)) return true;
+  return false;
 }
 
 /** The panels open now, the newest last: Esc closes that one alone (a panel can open over another). */
@@ -26,9 +34,11 @@ const open: object[] = [];
  * loses nothing there), a field marked `data-esc-own` (the main composer while Esc there stops an agent, a field whose
  * Esc leaves a step). It listens first, so nothing under the panel acts on that Esc; the conversation's own Esc skips
  * one whose target is in a panel. The focus goes back to what opened the panel, else to the conversation's composer.
- * Undefined `close`: not a panel here (a thread shown as a page).
+ * Undefined `close`: not a panel here (a thread shown as a page). A panel floating in a dialog (`SidePanelHost`) takes
+ * Esc before that dialog.
  */
 export function useEscClose(close: (() => void) | undefined) {
+  const host = useContext(SidePanelHost);
   // Read on the first render, before a field inside takes the focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const latest = useRef(close);
@@ -40,7 +50,7 @@ export function useEscClose(close: (() => void) | undefined) {
     open.push(me);
     let escaped = false;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || open.at(-1) !== me || nearerEsc(e)) return;
+      if (e.key !== "Escape" || e.defaultPrevented || open.at(-1) !== me || nearerEsc(e, host)) return;
       e.preventDefault();
       escaped = true;
       latest.current?.();
@@ -54,5 +64,5 @@ export function useEscClose(close: (() => void) | undefined) {
       if (document.activeElement === document.body)
         queryVisible<HTMLElement>('[id^="composer-"]')?.focus({ preventScroll: true });
     };
-  }, [active, opener]);
+  }, [active, opener, host]);
 }

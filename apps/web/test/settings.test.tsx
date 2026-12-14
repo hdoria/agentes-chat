@@ -1132,7 +1132,8 @@ describe("Geral's cards and header", () => {
     );
     const body = css.split("\n.settings__head .ac-pagehead__meta {")[1]?.split("}")[0] ?? "";
     expect(body).toContain("margin-top: var(--space-1);");
-    await go();
+    // On the settings' own pages (a cargo's), which still stand as a page under the settings' header.
+    await go(seedState(), "settings/roles/everyone");
     expect(document.querySelector(".settings__head .ac-pagehead__meta .settings__org")?.textContent).toContain("Acme");
   });
 });

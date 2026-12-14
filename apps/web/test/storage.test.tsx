@@ -7,7 +7,7 @@ import { keys, type StoragePlatform } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, type FakeState, fakeMachinesOf, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { createMockStorage } from "./fakes/storage";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -526,7 +526,7 @@ describe("Configurações → Armazenamento", () => {
     await click(footer("Ativar"));
     await settle(4);
 
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     expect(document.body.textContent).toContain("Armazenamento trocado para o seu bucket.");
     expect(inUse()).toEqual([]);
     const config = await api.storage.get(ORG_ID);
@@ -561,7 +561,7 @@ describe("Configurações → Armazenamento", () => {
     expect(footer("Salvar bucket")).toBeTruthy();
     await click(footer("Cancelar"));
     await settle(2);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("storage saved before the service was said: named by its address, edited with today's fields", async () => {

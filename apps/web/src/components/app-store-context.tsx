@@ -90,9 +90,11 @@ export const withAppStore = (prev: Record<string, unknown>, app?: string) => ({
 
 /**
  * Where a connect started in the store comes back to: this page, marked, so the store's own return reads it and no
- * other page's does (Settings › Apps reads its own returns, `useConnectorReturn`).
+ * other page's does (Settings › Apps reads its own returns, `useConnectorReturn`). Settings open over it
+ * (`settings`, `settings-modal.ts`) open again.
  */
-export const appStoreReturn = (pathname: string) => `${pathname}?apps=back`;
+export const appStoreReturn = (pathname: string, settings?: string | null) =>
+  `${pathname}?${settings ? `settings=${encodeURIComponent(settings)}&` : ""}apps=back`;
 
 const text = (v: unknown, max: number) => (typeof v === "string" && v && v.length <= max ? v : undefined);
 

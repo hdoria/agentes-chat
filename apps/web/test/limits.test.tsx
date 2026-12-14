@@ -7,7 +7,7 @@ import { ApiError, type JoinRequest, type WorkspaceLimits } from "@agenteschat/c
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { setNavigateAway } from "@/lib/navigate";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -323,7 +323,7 @@ describe("a workspace's limits (ADR 0079)", () => {
     expect(again.textContent).not.toContain("Configurações");
     await click(within(again).getByRole("button", { name: "Conectar um bucket" }));
     await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/storage`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/storage`);
   });
 
   test("an invitation to a full workspace: the person invited reads whom to tell", async () => {

@@ -42,6 +42,7 @@ import { NewAgentProvider } from "@/components/new-agent/new-agent-context";
 import { OrgProvider } from "@/components/org-context";
 import { ReconnectPill } from "@/components/ReconnectPill";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
+import { SettingsOver, settingsReady } from "@/components/SettingsOver";
 import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
 import { DeletingBanner, HoldBanner, SuspendedScreen } from "@/components/Standing";
@@ -59,6 +60,7 @@ import { notePlace } from "@/lib/return-to";
 import { rememberPlace, showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useWorkspaceAccent } from "@/lib/theme";
+import { settingsOpen } from "@/pages/settings-modal";
 import { RealtimeProvider } from "@/realtime/context";
 
 /** A live file's own page (`org.$orgId.drive_.$fileId`): `/org/<org>/drive/<file>`. */
@@ -74,6 +76,8 @@ export const Route = createFileRoute("/org/$orgId")({
     // Back from its plan (`org.$orgId.onboarding.tsx`, ADR 0079) goes on to the onboarding with what it brings back.
     if (membership && settingUp(membership) && location.pathname !== `/org/${params.orgId}/onboarding`)
       throw redirect({ to: "/onboarding" });
+    // Settings over the page on arrival (`?settings=`): their code first, so they are up before what opens over them.
+    if (settingsOpen(location.search as Record<string, unknown>)) await settingsReady(context);
     return { me, membership };
   },
   // The shell's lists start with the page's own reads (`prefetchShell`), not after its code loads.
@@ -234,6 +238,8 @@ function OrgLayout() {
                                           <SupportChatHost />
                                           <ServerUpdateNotice />
                                           <ConversationOutlet orgId={membership.id} />
+                                          {/* Settings over the page (`?settings=<section>`): their old addresses open them so. */}
+                                          <SettingsOver />
                                         </AgentBrainPanelHost>
                                       </DetailsHost>
                                     </ComputerDialogProvider>

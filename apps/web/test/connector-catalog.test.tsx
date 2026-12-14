@@ -6,7 +6,7 @@ setupDom();
 import { type AccessInput, ApiError, type ConnectorDef, keys } from "@agenteschat/client";
 import { connectedSummary } from "@agenteschat/client/lib/connected";
 import { icons } from "@agenteschat/ui";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import { authKind, searchCatalog } from "@/components/ConnectorCatalog";
 import { createI18n } from "@/i18n";
@@ -45,7 +45,7 @@ import {
   whoChosen,
 } from "./catalog";
 import { ADA_ID, ATLAS_ID, CATALOG, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsTitle, settle, topDialog } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -485,7 +485,7 @@ describe("the app store: a dialog", () => {
     expect(state.calls.find((c) => c.method === "connectors.startOAuth")?.args).toEqual([
       ORG_ID,
       "github",
-      { returnTo: `/org/${ORG_ID}/settings/connectors?apps=back`, serverUrl: undefined },
+      { returnTo: `/org/${ORG_ID}/home?settings=connectors&apps=back`, serverUrl: undefined },
     ]);
     expect(left).toHaveLength(1);
     expect(left[0]).toStartWith("https://github.com/login/oauth/authorize");
@@ -626,7 +626,7 @@ describe("the connect flow: straight to the service, one notice with Ajustar, th
     expect(state.calls.find((c) => c.method === "customConnectors.connect")?.args[1]).toMatchObject({
       serverUrl: "https://mcp.linear.app/mcp",
       label: "Linear",
-      returnTo: `/org/${ORG_ID}/settings/connectors?apps=back`,
+      returnTo: `/org/${ORG_ID}/home?settings=connectors&apps=back`,
     });
     expect(screen().getByRole("dialog", { name: "Linear" })).toBe(flow());
     expect(flow().querySelector(".ac-dialog__desc")?.textContent).toBe("mcp.linear.app pede uma chave de API.");
@@ -1178,7 +1178,7 @@ describe("the connect flow: straight to the service, one notice with Ajustar, th
     expect(state.calls.find((c) => c.method === "connectors.startOAuth")?.args).toEqual([
       ORG_ID,
       "github",
-      { returnTo: `/org/${ORG_ID}/settings/connectors?apps=back`, serverUrl: undefined },
+      { returnTo: `/org/${ORG_ID}/home?settings=connectors&apps=back`, serverUrl: undefined },
     ]);
     expect(left[0]).toStartWith("https://github.com/login/oauth/authorize");
   });
@@ -1310,6 +1310,9 @@ describe("the connect flow: straight to the service, one notice with Ajustar, th
     expect(document.querySelector(".settings__body")?.textContent).toContain("Conecte os apps do seu time");
     // The window moves in the page (no reload): the lists read before the sign-in are still cached.
     await act(async () => router.history.push(`/desktop/connector?org=${ORG_ID}&state=s1&code=c1`));
+    // Its settings address opens them over the workspace's page: entering the workspace through that redirect holds
+    // the workspace's loading sky for its least time (half a second), a real wait.
+    await waitFor(() => expect(router.state.status).toBe("idle"));
     await settle(12);
     await finishWho();
     expect(state.calls.find((c) => c.method === "connectors.completeOAuth")?.args[1]).toEqual({
@@ -1448,7 +1451,7 @@ describe("the connect flow: straight to the service, one notice with Ajustar, th
     const api = createFakeApi(state);
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Aplicativos");
+    expect(settingsTitle()).toBe("Aplicativos");
     // No section of its own: one list, and the way in by address under it.
     expect(screen().queryByRole("region", { name: "MCPs" })).toBeNull();
     expect(document.querySelector(".store-foot")?.textContent).toBe(
@@ -1706,7 +1709,7 @@ describe("several accounts of one service", () => {
     });
     await settle(8);
     expect(toasts()).toEqual(["Zapier reconectado."]);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 });
 

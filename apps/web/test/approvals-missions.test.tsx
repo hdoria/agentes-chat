@@ -6,7 +6,7 @@ setupDom();
 import type { AuditRow } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -44,7 +44,7 @@ async function details(state: ReturnType<typeof seedState>) {
   await act(async () => fireEvent.click(within(panel).getByRole("link", { name: "Ver o pedido" })));
   await settle(8);
   // Over the page, which stays where it was.
-  expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/audit`);
+  expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/audit`);
   return document.querySelector(".ap-dialog") as HTMLElement;
 }
 

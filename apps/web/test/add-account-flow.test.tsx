@@ -7,7 +7,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { shownText } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { dialogs, renderApp, screen, settle } from "./render";
 
 /*
  * Add account (Settings › AI accounts) once every agent thinks: one more account in three screens (the maker, its
@@ -163,7 +163,7 @@ describe("Add account: one more account, then another", () => {
     expect(within(dialog).queryByRole("button", { name: "Voltar" })).toBeNull();
     expect(calls(state, "agents.setBrain")).toHaveLength(0);
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
-    expect(screen().queryAllByRole("dialog")).toHaveLength(0);
+    expect(dialogs()).toHaveLength(0);
   });
 
   test("a key its provider refuses: a screen that says why and where to fix it, then Try again on an empty field", async () => {

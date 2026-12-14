@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsTitle, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -33,8 +33,8 @@ describe("Configurações › GIFs e figurinhas (ADR 0091)", () => {
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
     expect(within(nav).getByRole("link", { name: "Workspace" }).getAttribute("aria-current")).toBe("page");
     expect(section().getByRole("tab", { name: "GIFs e figurinhas" }).getAttribute("aria-selected")).toBe("true");
-    // The entry's title over its tabs.
-    expect(section().getByRole("heading", { level: 2, name: "Workspace" })).toBeTruthy();
+    // The entry's title on the Settings' top bar, over its tabs.
+    expect(settingsTitle()).toBe("Workspace");
     expect(section().getByRole("region", { name: "Na conversa" })).toBeTruthy();
     expect(section().getByRole("region", { name: "Agentes" })).toBeTruthy();
   });

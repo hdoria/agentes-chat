@@ -20,7 +20,7 @@ import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ORG_ID, seedRoles, seed
 import { createFakeAuth } from "./fake-auth";
 import { notification } from "./fakes/notifications";
 import { hintOf } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 afterEach(() => {
   setSystemTime();
@@ -825,7 +825,7 @@ describe("People › Convites › Esperando você", () => {
 
   test("the email's links, to Members' old address: Convites opens, Deny's dialog, Approve focused, a gone request said", async () => {
     const { router } = await members("?request=r2&do=deny", {}, "members");
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/invites`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/invites`);
     expect(screen().getByRole("dialog", { name: "Recusar o pedido de Bruno Lima?" })).toBeTruthy();
     cleanup();
 
@@ -1222,13 +1222,13 @@ test("the admins' notice: who asks and Convites under it; open beside the list, 
   expect(open.querySelector("h2.ib-read__title")?.textContent).toBe("Ana Souza e Bruno Lima pedem para entrar");
   await click(within(open).getByRole("button", { name: "Abrir" }));
   await settle(6);
-  expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/invites`);
+  expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/invites`);
   cleanup();
 
   const again = await notice();
   await act(async () => fireEvent.doubleClick(again.row));
   await settle(6);
-  expect(again.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/invites`);
+  expect(settingsPath(again.router)).toBe(`/org/${ORG_ID}/settings/invites`);
 });
 
 test("a screen reader hears who asks to join on the admins' notice", async () => {

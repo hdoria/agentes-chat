@@ -8,6 +8,7 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  type ParsedLocation,
   RouterProvider,
 } from "@tanstack/react-router";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
@@ -63,6 +64,33 @@ export async function settle(times = 3) {
 export const afterSealing = (check: () => void) => waitFor(check, { timeout: 10_000 });
 
 export const screen = () => within(document.body);
+
+/**
+ * Where the router is, Settings over the page counted as their old address: `/org/<org>/settings/<section>` while the
+ * address says `?settings=<section>` (`settings-modal.ts`), else its path.
+ */
+export function settingsPath(router: { state: { location: { pathname: string; search: unknown } } }) {
+  const { pathname, search } = router.state.location;
+  const section = (search as Record<string, unknown>).settings;
+  const org = pathname.match(/^\/org\/[^/]+/)?.[0];
+  return typeof section === "string" && org ? `${org}/settings/${section}` : pathname;
+}
+
+/**
+ * The dialog on top of the page, or null: Settings over the page are the page there, so a dialog they open is the one
+ * on top, and with none they don't count.
+ */
+export const topDialog = () => dialogs().at(-1) ?? null;
+
+/** The title of the entry Settings show over the page: the last words of their dialog's top bar. */
+export const settingsTitle = () =>
+  document.querySelector(".settings-dialog h2 > span > span:last-child")?.textContent ?? null;
+
+/** The dialogs open, Settings over the page left out: they are where the others open, not one of them. */
+export const dialogs = () =>
+  screen()
+    .queryAllByRole("dialog")
+    .filter((d) => !d.classList.contains("settings-dialog"));
 
 /** Opens the ⋯ ("Mais opções") inside `scope` from the keyboard, as Radix menus open in a test, and returns the menu. */
 export async function openMore(scope: HTMLElement) {
@@ -280,7 +308,11 @@ export async function renderApp(
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
-    context: { queryClient: services.queryClient, api: options.api },
+    context: {
+      queryClient: services.queryClient,
+      api: options.api,
+      shown: (): ParsedLocation | undefined => router.state.resolvedLocation,
+    },
   });
   const app = (
     <AppProviders services={services}>

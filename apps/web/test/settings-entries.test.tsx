@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settingsTitle, settle } from "./render";
 
 /* A team's settings: a short list of entries, each a page whose tabs are the sections it holds, the rest under
    Advanced. Every section keeps its address, which opens its entry on that tab. */
@@ -123,7 +123,7 @@ describe("every old address opens its new home", () => {
   for (const [section, entry, tab] of homes)
     test(`/settings/${section} → ${entry}${tab ? ` › ${tab}` : ""}`, async () => {
       const { router } = await go(`settings/${section}`, seedState({ authConfig: { cloud: false } }));
-      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/${section}`);
+      expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/${section}`);
       expect(marked()).toBe(entry);
       expect(chosen()).toBe(tab);
     });
@@ -133,10 +133,10 @@ describe("every old address opens its new home", () => {
     expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do agentes.chat", "Aprovações", "Apps de IA"]);
     await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Notificações" }), { button: 0 }));
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/notifications`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/notifications`);
     expect(marked()).toBe("Sua conta");
     // The entry keeps its title over the tabs: only the tab changes.
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Sua conta");
+    expect(settingsTitle()).toBe("Sua conta");
     expect(screen().getByRole("tab", { name: "Notificações" }).getAttribute("aria-selected")).toBe("true");
   });
 
@@ -170,7 +170,7 @@ describe("every old address opens its new home", () => {
       ["computers", "devices"],
     ]) {
       const { router } = await go(`settings/${old}`);
-      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/${now}`);
+      expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/${now}`);
       cleanup();
     }
   });

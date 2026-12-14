@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settingsTitle, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -46,9 +46,9 @@ describe("finding the settings", () => {
     expect(drawing(apps)).toBe(store);
     await click(apps);
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/connectors`);
     // The entry's title, first in the page, its tabs under it.
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Aplicativos");
+    expect(settingsTitle()).toBe("Aplicativos");
     // Settings' list draws the same icon for it.
     const sections = screen().getByRole("navigation", { name: "Seções das configurações" });
     expect(drawing(within(sections).getByRole("link", { name: /^Aplicativos/ }))).toBe(store);
@@ -65,7 +65,7 @@ describe("finding the settings", () => {
     expect(current?.textContent).toContain("Você está aqui");
     await act(async () => fireEvent.keyDown(dialog, { key: "3" }));
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/connectors`);
     expect(document.documentElement.hasAttribute("data-menu-overlay")).toBe(false);
   });
 
@@ -109,7 +109,7 @@ describe("finding the settings", () => {
     expect(gears.map((g) => g.closest(".sidebar__col") !== null)).toEqual([true]);
   });
 
-  test("every section has its own URL, with the sub-nav marking it", async () => {
+  test("every section has its own URL, opening them over the page, with the sub-nav marking it", async () => {
     // Each with the entry of the list that holds it, whose name titles the page, its tabs under it.
     const sections: [string, string, string][] = [
       ["account", "Sua conta", "account"],
@@ -130,16 +130,18 @@ describe("finding the settings", () => {
       const current = within(nav)
         .getAllByRole("link")
         .find((l) => l.getAttribute("aria-current") === "page");
-      expect(current?.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/${entry}`);
+      // Over the page, an entry is a mark on that page's address.
+      expect(new URL(current?.getAttribute("href") ?? "", "http://x").searchParams.get("settings")).toBe(entry);
       cleanup();
     }
   });
 
+  // The settings' own pages (a cargo's, a computer's) still stand as a page, under the settings' header.
   test("a long workspace name wraps under the nav's title beside its mark, whole, never widening the nav", async () => {
     const state = seedState();
     const name = "Cooperativa Agroindustrial dos Produtores Rurais do Vale do Jequitinhonha";
     if (state.me?.organizations[0]) state.me.organizations[0].name = name;
-    await go("settings/general", state);
+    await go("settings/roles/everyone", state);
     const org = document.querySelector(".settings__org") as HTMLElement;
     expect(org.classList.contains("ac-iconline")).toBe(true);
     expect(org.textContent).toBe(name);
@@ -161,7 +163,7 @@ describe("finding the settings", () => {
         }) as unknown as MediaQueryList,
     );
     try {
-      await go("settings/general");
+      await go("settings/roles/everyone");
       expect(document.querySelector(".shell__bar-name")?.textContent).toBe("Acme");
       expect(document.querySelector(".settings__org")).toBeNull();
       expect(document.querySelector(".settings__head h1")?.textContent).toBe("Configurações");
@@ -266,7 +268,7 @@ describe("finding the settings", () => {
 
   test("an unknown section goes back to Geral", async () => {
     const { router } = await go("settings/nada");
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/general`);
   });
 
   test("Sua conta: Perfil and Fuso horário edit my handle and time zone", async () => {

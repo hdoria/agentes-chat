@@ -17,7 +17,7 @@ import {
   toasts,
 } from "./catalog";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle, showIn } from "./render";
+import { dialogs, renderApp, screen, settle, showIn } from "./render";
 
 afterEach(() => cleanup());
 
@@ -135,7 +135,7 @@ describe("request headers for a server by address", () => {
     ]);
     // Connected: the form closes, who uses it is asked, then one notice says it.
     await finishWho();
-    expect(screen().queryAllByRole("dialog")).toEqual([]);
+    expect(dialogs()).toEqual([]);
     expect(toasts().at(-1)).toStartWith("Suporte conectado.");
   });
 

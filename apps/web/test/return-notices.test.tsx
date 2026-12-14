@@ -8,7 +8,7 @@ import { cleanup } from "@testing-library/react";
 import { createI18n } from "@/i18n";
 import { showReturnNotices } from "@/lib/return-notices";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, settle } from "./render";
+import { renderApp, settingsPath, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -192,7 +192,7 @@ describe("back from a provider's sign-in that didn't connect", () => {
       "Esse link expirou. Comece de novo em Aplicativos.",
     );
     expect(document.body.textContent).not.toContain("invalid or expired");
-    expect(router.state.location.pathname).toBe(CONNECTORS);
+    expect(settingsPath(router)).toBe(CONNECTORS);
   });
 
   test("in the desktop app's window: this server's OAuth app refused, said by its code with the provider it names", async () => {

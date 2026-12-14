@@ -4668,7 +4668,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
   .settings__groups::-webkit-scrollbar {
     display: none;
   }
-  .settings__nav ul {
+  .settings:not(.settings--dialog) .settings__nav ul {
     flex-direction: row;
     gap: 4px;
   }
@@ -4680,6 +4680,80 @@ html:not([data-pointer]) .settings__link:focus-visible {
   html:not([data-pointer]) .settings__link:focus-visible {
     box-shadow: var(--focus-ring-inset);
   }
+}
+/*
+ * Settings over the page (`SettingsDialog`): the sections' list beside the section, each scrolling on its own under the
+ * dialog's top bar. Where the dialog is the whole screen (a phone, 760 and under) the list is the strip over the
+ * section, the page's own (above), and the page's side room is the dialog's, so the strip runs out to its edges.
+ */
+.settings.settings--dialog {
+  --page-x: var(--dialog-pad);
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+  align-items: stretch;
+}
+.settings--dialog .settings__nav {
+  position: static;
+  margin: 0;
+  padding: var(--ring-room) var(--dialog-pad) var(--space-2);
+}
+/* The rest of the dialog, beside the list or under it, and its own scroll. */
+.settings--dialog .settings__body {
+  --bleed: var(--dialog-pad);
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: var(--ring-room) var(--dialog-pad) var(--dialog-pad);
+  overflow-y: auto;
+}
+.settings--dialog .settings__body > * {
+  flex-shrink: 0;
+}
+@media (min-width: 761px) {
+  .settings.settings--dialog {
+    flex-direction: row;
+  }
+  /* The page's list (216 to its links' edge), the dialog's inset on its left and its links' rings' room on its right. */
+  .settings--dialog .settings__nav {
+    flex: 0 0 auto;
+    width: calc(216px + var(--dialog-pad) + var(--ring-room));
+    padding: var(--ring-room) var(--ring-room) var(--dialog-pad) var(--dialog-pad);
+    gap: var(--space-4);
+    overflow-y: auto;
+  }
+  .settings--dialog .settings__groups {
+    flex-direction: column;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .settings--dialog .settings__link {
+    white-space: normal;
+  }
+}
+/* The dialog keeps the page's column of links beside the section; on a phone, the page's strip. */
+@media (max-width: 760px) {
+  .settings--dialog .settings__nav ul {
+    flex-direction: row;
+    gap: var(--space-1);
+  }
+}
+/* A pane a section opens (Auditoria's detail) floats in the dialog (`SidePanelHost`): from its top, at its right. */
+.settings-dialog .thread-panel {
+  top: var(--space-2);
+}
+/* Its top bar's words: "Settings / <section>", the way back to the list in a quieter ink. */
+.settings-dialog__crumbs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+}
+.settings-dialog__root {
+  color: var(--ink-muted);
 }
 /* The settings' strip of sections, and an agent's settings' on a narrow page, when wider than the screen, fade out at
    the side with more past them, so no section shows as a cut word (`data-more` from `useScrollSides`). As wide as a

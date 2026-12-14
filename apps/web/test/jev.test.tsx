@@ -6,7 +6,7 @@ setupDom();
 import type { AiStatus, JevKey } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, OPENROUTER_KEY, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -392,7 +392,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     const state = seedState({ jev: ON });
     const { router } = await renderApp("/?open=jev", { api: createFakeApi(state) });
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/usage`);
     expect(router.state.location.hash).toBe("jev");
     expect(document.activeElement === card()).toBe(true);
   });

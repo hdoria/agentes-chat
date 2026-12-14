@@ -8,7 +8,7 @@ import { ptBR } from "@agenteschat/i18n/pt-BR";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { ADA_ID, createFakeApi, type FakeState, ORG_ID, seedState, withRightHand } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, topDialog } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -32,7 +32,9 @@ const go = async (state: FakeState, path: string) => {
   await settle(8);
   return r;
 };
-const empty = () => document.querySelector(".ac-empty") as HTMLElement;
+// Settings open over the page, whose own empty state is under them: theirs first.
+const empty = () =>
+  (document.querySelector(".settings-dialog .ac-empty") ?? document.querySelector(".ac-empty")) as HTMLElement;
 const title = () => empty().querySelector(".ac-empty__title")?.textContent;
 const buttons = () => within(empty()).queryAllByRole("button");
 
@@ -199,14 +201,14 @@ describe("a head button and a shortcut follow the empty state's gate", () => {
     expect(screen().queryByRole("button", { name: /Novo evento/ })).toBeNull();
     await act(async () => fireEvent.keyDown(window, { key: "n" }));
     await settle(2);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("Tarefas without post: N opens nothing", async () => {
     await go(fresh(["read"]), "issues");
     await act(async () => fireEvent.keyDown(window, { key: "n" }));
     await settle(2);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("Rotinas with routines: no Nova rotina for who can't create one", async () => {

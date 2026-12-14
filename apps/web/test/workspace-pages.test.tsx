@@ -7,7 +7,7 @@ import type { Proposal } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedRoles, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsTitle, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -428,7 +428,7 @@ describe("Memória e propostas (fase 5)", () => {
 describe("Membros", () => {
   test("lists people (you, owner, roles) and agents with budgets", async () => {
     await go("members");
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Pessoas");
+    expect(settingsTitle()).toBe("Pessoas");
     const people = screen().getByRole("region", { name: "Pessoas" });
     expect(people.textContent).toContain("Walter (você)");
     expect(people.textContent).toContain("Ativo agora");

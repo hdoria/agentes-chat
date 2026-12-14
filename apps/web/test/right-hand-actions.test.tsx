@@ -18,7 +18,7 @@ import {
   withRightHand,
 } from "./fake-api";
 import { notification } from "./fakes/notifications";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsPath, settle } from "./render";
 
 /** The right hand's cards for the rest of the app (ADR 0137 §4): approvals, people, and any screen. */
 
@@ -192,7 +192,7 @@ describe("opening a screen", () => {
     expect(offerIn("m-ada").textContent).toContain("Revise as instruções dela.");
     expect(within(offerIn("m-ada")).getByRole("button", { name: "Abrir a página da Ada" })).toBeTruthy();
     await click(button);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/general`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/general`);
     expect(router.state.location.search).toMatchObject({ delete: 1 });
   });
 

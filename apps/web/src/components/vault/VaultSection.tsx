@@ -16,12 +16,13 @@ import {
   Select,
   Toolbar,
 } from "@agenteschat/ui";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { PersonalLock } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { SettingsHeadActions } from "@/components/SettingsHead";
+import { SidePanelHost } from "@/components/SidePanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
@@ -154,6 +155,8 @@ export function VaultSection() {
   const toast = useToast();
   const vault = useVault(org.id);
   const look = useRightHandLook();
+  // Over the page, the bar floats at the foot of the settings' dialog, inside its focus and clicks.
+  const over = useContext(SidePanelHost);
   const [tab, setTab] = useState<Tab | null>(null);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -352,7 +355,7 @@ export function VaultSection() {
                     onToggle: () => setPicked(new Set(chosen.length < shown.length ? shown.map((i) => i.id) : [])),
                   }}
                   clear={{ label: t("vault.bulk.clear"), onClear: () => setPicked(null) }}
-                  container={workArea()}
+                  container={over ?? workArea()}
                 >
                   <Button
                     size="sm"

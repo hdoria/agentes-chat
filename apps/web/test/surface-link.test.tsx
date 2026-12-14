@@ -7,7 +7,7 @@ import { ApiError, keys, type Message, type SurfaceLink } from "@agenteschat/cli
 import { LOCALE_CODES } from "@agenteschat/i18n/locale";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs, withRightHand } from "./fake-api";
-import { renderApp, screen, settle, showIn } from "./render";
+import { renderApp, screen, settle, showIn, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -128,7 +128,7 @@ describe("the outside chat app's row in Notificações", () => {
     const done = dialogOf("Example Chat vinculado");
     expect(done.textContent).toContain("Seu braço direito responde você por lá a partir de agora.");
     await click(within(done).getByRole("button", { name: "Pronto" }));
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     expect(app.router.state.location.search).not.toHaveProperty("link");
 
     // Linked: the sender, with Desvincular.
@@ -424,7 +424,7 @@ describe("the outside chat app's row in Notificações", () => {
     };
     await renderApp(`/org/${ORG_ID}/settings/notifications?pin=1`, { api: createFakeApi(state) });
     await settle(6);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     expect(document.body.textContent).not.toMatch(/\bPINs?\b/);
   });
 
@@ -440,7 +440,7 @@ describe("the outside chat app's row in Notificações", () => {
     expect(within(dialog).getByRole("alert").textContent).toContain("Escolha outro workspace para vincular.");
     expect(within(dialog).queryByRole("button", { name: "Tentar de novo" })).toBeNull();
     await click(within(dialog).getAllByRole("button", { name: "Fechar" }).at(-1) as HTMLElement);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     cleanup();
 
     // One that may pass later: Tentar de novo.
@@ -489,7 +489,7 @@ describe("the outside chat app's row in Notificações", () => {
     expect(within(dialog).getByRole("alert").textContent).toContain("Você não está mais neste workspace.");
     expect(within(dialog).queryByRole("button", { name: "Gerar um novo código" })).toBeNull();
     await click(within(dialog).getAllByRole("button", { name: "Fechar" }).at(-1) as HTMLElement);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("worst case: long names, a display with nothing to break at, right-to-left words, in German", async () => {

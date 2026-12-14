@@ -1,4 +1,13 @@
-import { ACCENT_ATTR, type AccentTokens, accentPalette, accentSky, isAccentHex, switchTheme } from "@agenteschat/ui";
+import {
+  ACCENT_ATTR,
+  type AccentTokens,
+  accentPalette,
+  accentSky,
+  type IconSet,
+  isAccentHex,
+  setIconSet,
+  switchTheme,
+} from "@agenteschat/ui";
 import { setSkyColors } from "@agenteschat/ui/agent/engine";
 import {
   createContext,
@@ -13,11 +22,17 @@ import {
 import { STORAGE_KEYS, storage } from "./storage";
 
 export type ThemePreference = "light" | "dark" | "system";
+/** The faces the app reads in (`typefaces.css`): its own (Source Sans 3), or Inter's set. */
+export type Typeface = "own" | "inter";
 
 interface ThemeContextValue {
   preference: ThemePreference;
   resolved: "light" | "dark";
   setPreference: (value: ThemePreference) => void;
+  typeface: Typeface;
+  setTypeface: (value: Typeface) => void;
+  iconSet: IconSet;
+  setIcons: (value: IconSet) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -33,6 +48,28 @@ function readPreference(): ThemePreference {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(readPreference);
   const [systemDark, setSystemDark] = useState(() => media()?.matches ?? false);
+  // What index.html's boot script laid on <html> from the saved choice; the app's own unless one was picked.
+  const [typeface, setTypefaceState] = useState<Typeface>(() =>
+    document.documentElement.dataset.typeface === "inter" ? "inter" : "own",
+  );
+  const [iconSet, setIconState] = useState<IconSet>(() =>
+    document.documentElement.dataset.icons === "phosphor" ? "phosphor" : "own",
+  );
+  useLayoutEffect(() => {
+    if (typeface === "inter") document.documentElement.dataset.typeface = "inter";
+    else delete document.documentElement.dataset.typeface;
+  }, [typeface]);
+  useLayoutEffect(() => setIconSet(iconSet), [iconSet]);
+  const setTypeface = useCallback((value: Typeface) => {
+    setTypefaceState(value);
+    if (value === "own") storage.remove(STORAGE_KEYS.typeface);
+    else storage.set(STORAGE_KEYS.typeface, value);
+  }, []);
+  const setIcons = useCallback((value: IconSet) => {
+    setIconState(value);
+    if (value === "own") storage.remove(STORAGE_KEYS.iconSet);
+    else storage.set(STORAGE_KEYS.iconSet, value);
+  }, []);
 
   useEffect(() => {
     const query = media();
@@ -53,7 +90,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     else storage.set(STORAGE_KEYS.theme, value);
   }, []);
 
-  const value = useMemo(() => ({ preference, resolved, setPreference }), [preference, resolved, setPreference]);
+  const value = useMemo(
+    () => ({ preference, resolved, setPreference, typeface, setTypeface, iconSet, setIcons }),
+    [preference, resolved, setPreference, typeface, setTypeface, iconSet, setIcons],
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

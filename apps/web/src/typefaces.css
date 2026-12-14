@@ -1,0 +1,30 @@
+/*
+ * Typefaces: the app's words and code in another set of faces, picked in Settings › Appearance (lib/theme.tsx) and
+ * laid on by `data-typeface` on <html> before the first paint (index.html, ADR 0310). Without the attribute the app
+ * reads in its own faces (styles.css): these rules only add.
+ *
+ * "inter": Inter for words and titles, IBM Plex Mono for code in a conversation, JetBrains Mono in the code editor and
+ * the terminal. Inter is drawn at its own size (no size adjustment).
+ */
+:root[data-typeface="inter"] {
+  --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --font-size-adjust: none;
+  /* A dialog title's capitals' middle above its line's middle (600 18px on 24px), measured in Inter: styles.css's 1.19px
+     is Source Sans 3's. */
+  --title-cap-mid: 0.55px;
+}
+:root[data-typeface="inter"] :is(.code-editor, .code-term) {
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+:root[data-typeface="inter"]:lang(ja) {
+  --font-sans:
+    "Inter Variable", "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "Noto Sans JP",
+    system-ui, sans-serif;
+}
+:root[data-typeface="inter"]:lang(ko) {
+  --font-sans: "Inter Variable", "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+}
+:root[data-typeface="inter"]:lang(zh-Hans) {
+  --font-sans: "Inter Variable", "Inter", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
+}

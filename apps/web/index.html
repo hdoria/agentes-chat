@@ -39,6 +39,10 @@
         var t = localStorage.getItem("agentes.theme");
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.dataset.theme = t;
+        // The faces and the icons picked in Settings › Appearance (STORAGE_KEYS.typeface and iconSet, lib/theme.tsx):
+        // the app's own unless one was picked.
+        if (localStorage.getItem("agentes.typeface") === "inter") document.documentElement.dataset.typeface = "inter";
+        if (localStorage.getItem("agentes.iconSet") === "phosphor") document.documentElement.dataset.icons = "phosphor";
       } catch (e) {}
     </script>
     <script>

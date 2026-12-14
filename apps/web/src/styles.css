@@ -11,6 +11,12 @@
 /* Onest: the design system's own default face (`--font-sans` in its tokens). */
 @import "@fontsource-variable/onest/index.css";
 @import "./fonts.css";
+/* The faces one may pick in Settings › Appearance (typefaces.css): Inter, IBM Plex Mono and JetBrains Mono, self-hosted
+   like the rest. A face is downloaded only once a rule uses it, so nobody who keeps the app's own faces loads these. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 @import "@agenteschat/ui/styles.css" layer(base);
 @import "./layout.css" layer(base);
 @import "./responsive.css" layer(base);
@@ -19,6 +25,7 @@
    `html[data-desktop]` ones too). */
 @import "./desktop.css";
 @import "./over-pages.css";
+@import "./typefaces.css";
 
 :root {
   /* The app reads in Source Sans 3, titles too; code in JetBrains Mono. */

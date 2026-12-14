@@ -2441,6 +2441,8 @@
     "soundSky": "Ciel",
     "soundPixel": "Pixel",
     "soundOff": "Désactivés",
+    "typeface": "Police",
+    "iconSet": "Icônes",
     "browserNoticesHint": "Même onglet fermé",
     "browserNoticesBlocked": "Votre navigateur les a bloquées. Pour les autoriser, cliquez sur l'icône à côté de l'adresse du site et activez les notifications.",
     "browserNoticesFailed": "Impossible d'activer les notifications pour l'instant. Réessayez.",

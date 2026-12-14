@@ -2,6 +2,8 @@ import { type CSSProperties, createElement, type SVGProps } from "react";
 import { PixelSpinner } from "../components/PixelSpinner";
 import { cx } from "../cx";
 import { iconShapes } from "./data";
+import { phosphorShapes } from "./phosphor";
+import { useIconSet } from "./set";
 import type { IconShape } from "./types";
 
 export const icons = iconShapes;
@@ -33,6 +35,7 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
  * generic ring. Pass an agent's color with `PixelSpinner` itself.
  */
 export function Icon({ name, size = 20, label, inline, tone, className, style, ...rest }: IconProps) {
+  const set = useIconSet();
   const toned = tone && `ac-icon--${tone}`;
   if (name === "spinner") {
     return (
@@ -40,10 +43,13 @@ export function Icon({ name, size = 20, label, inline, tone, className, style, .
     );
   }
   const sized = size === 20 ? style : { width: size, height: size, ...style };
+  // Phosphor's drawing for this name, when that set is on and it has one; else the kit's own.
+  const phosphor = set === "phosphor" && Object.hasOwn(phosphorShapes, name) ? phosphorShapes[name] : undefined;
+  const shapes = phosphor ?? (Object.hasOwn(icons, name) ? icons[name] : UNKNOWN);
   return (
     <svg
-      viewBox="0 0 20 20"
-      className={cx("ac-icon", inline && "ac-icon--inline", toned, className)}
+      viewBox={phosphor ? "0 0 256 256" : "0 0 20 20"}
+      className={cx("ac-icon", phosphor && "ac-icon--ph", inline && "ac-icon--inline", toned, className)}
       style={inline ? ({ "--glyph": `${size}px`, ...sized } as CSSProperties) : sized}
       aria-hidden={label ? undefined : true}
       role={label ? "img" : undefined}
@@ -51,9 +57,7 @@ export function Icon({ name, size = 20, label, inline, tone, className, style, .
       focusable="false"
       {...rest}
     >
-      {(Object.hasOwn(icons, name) ? icons[name] : UNKNOWN).map(([tag, attrs], i) =>
-        createElement(tag, { key: i, ...attrs }),
-      )}
+      {shapes.map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs }))}
     </svg>
   );
 }

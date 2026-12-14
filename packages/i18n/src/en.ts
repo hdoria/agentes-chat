@@ -2620,6 +2620,9 @@ export const en = {
     soundSky: "Sky",
     soundPixel: "Pixel",
     soundOff: "Off",
+    /** Configurações › Aparência: the faces the app reads in (Source Sans or Inter) and the icons it draws (its own or Phosphor). */
+    typeface: "Font",
+    iconSet: "Icons",
     browserNoticesHint: "Even with the tab closed",
     browserNoticesBlocked:
       "Your browser blocked them. To allow them, click the icon next to the site's address and turn notifications on.",

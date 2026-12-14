@@ -9,7 +9,7 @@ import {
 } from "@agenteschat/client/lib/chat-look";
 import { SOUND_GROUPS, SOUND_VOLUMES, type SoundVolume } from "@agenteschat/client/lib/sounds";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Card, CardHeader, Segmented, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
+import { Card, CardHeader, type IconSet, Segmented, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
@@ -27,14 +27,14 @@ import {
   soundChoice,
   soundPrefs,
 } from "@/lib/sounds";
-import { type ThemePreference, useTheme } from "@/lib/theme";
+import { type ThemePreference, type Typeface, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 
 /**
  * Configurações › Aparência (ADR 0159 addendum of 2026-12-13): every choice of how the app and conversations look to
- * me, in one place, one control each, as the phone's Você › Aparência. What this device keeps for itself (theme, the app
- * icon of ADR 0179, the desktop app's menus), its sounds, then how conversations read on every device, then the
- * sidebar's list.
+ * me, in one place, one control each, as the phone's Você › Aparência. What this device keeps for itself (theme, the
+ * faces and icons of ADR 0310, the app icon of ADR 0179, the desktop app's menus), its sounds, then how conversations
+ * read on every device, then the sidebar's list.
  */
 export function AppearanceSection() {
   return (
@@ -69,6 +69,31 @@ function DeviceLook() {
               { value: "system", label: t("shell.themeSystem") },
               { value: "light", label: t("shell.themeLight") },
               { value: "dark", label: t("shell.themeDark") },
+            ]}
+          />
+        </SettingRow>
+        {/* The faces and the icons (ADR 0310): the app's own unless picked here, on this device. */}
+        <SettingRow id="look-typeface" title={t("shell.typeface")}>
+          <Segmented
+            size="sm"
+            label={t("shell.typeface")}
+            value={theme.typeface}
+            onValueChange={(v) => theme.setTypeface(v as Typeface)}
+            options={[
+              { value: "own", label: "Source Sans" },
+              { value: "inter", label: "Inter" },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow id="look-icons" title={t("shell.iconSet")}>
+          <Segmented
+            size="sm"
+            label={t("shell.iconSet")}
+            value={theme.iconSet}
+            onValueChange={(v) => theme.setIcons(v as IconSet)}
+            options={[
+              { value: "own", label: "agentes.chat" },
+              { value: "phosphor", label: "Phosphor" },
             ]}
           />
         </SettingRow>

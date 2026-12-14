@@ -2290,6 +2290,8 @@
     "soundSky": "スカイ",
     "soundPixel": "ピクセル",
     "soundOff": "オフ",
+    "typeface": "フォント",
+    "iconSet": "アイコン",
     "browserNoticesHint": "タブを閉じていても",
     "browserNoticesBlocked": "ブラウザにブロックされています。許可するには、サイトのアドレスの横にあるアイコンをクリックして通知をオンにしてください。",
     "browserNoticesFailed": "今は通知をオンにできませんでした。もう一度お試しください。",

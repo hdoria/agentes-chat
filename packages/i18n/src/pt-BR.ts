@@ -2511,6 +2511,8 @@ export const ptBR = {
     soundSky: "Céu",
     soundPixel: "Pixel",
     soundOff: "Sem som",
+    typeface: "Fonte",
+    iconSet: "Ícones",
     browserNoticesHint: "Mesmo com a aba fechada",
     browserNoticesBlocked:
       "O navegador bloqueou os avisos. Para permitir, clique no ícone ao lado do endereço do site e ligue as notificações.",

@@ -302,7 +302,7 @@ function Settings({
   );
 
   return (
-    <div className="settings page-split">
+    <div className="settings page-split ac-grouped">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         {/* The pages' own header, as the inbox's list has. Whose settings: the workspace's, by its mark and name; a
             personal workspace's are the person's own and name no workspace (ADR 0159). On a phone the top bar over

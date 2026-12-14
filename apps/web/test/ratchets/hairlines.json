@@ -71,5 +71,6 @@
   "apps/web/src/pages/wiki.css": 3,
   "apps/web/src/responsive.css": 2,
   "packages/ui/src/styles/components.css": 20,
+  "packages/ui/src/styles/grouped.css": 1,
   "packages/ui/src/styles/widgets.css": 4
 }

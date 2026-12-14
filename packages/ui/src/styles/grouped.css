@@ -1,0 +1,69 @@
+/*
+ * `.ac-grouped`: a page of settings drawn as sections over rows in one box (ADR 0310). A card is a section, not a box:
+ * its head is the section's title over the rows, and the rows are the one box, a hairline between each. The page's own
+ * header is a quiet title, not a big one. Set on the page that holds the cards (the web app's Settings).
+ */
+.ac-grouped {
+  --page-top: 20px;
+}
+.ac-grouped .ac-pagehead__title {
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ac-grouped .ac-pagehead {
+  gap: var(--space-2);
+}
+
+/* A card: the section around its rows, with no box of its own. */
+.ac-grouped .ac-card {
+  --card-pad: 0px;
+  gap: var(--space-3);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.ac-grouped .ac-card + .ac-card {
+  margin-top: var(--space-4);
+}
+.ac-grouped .ac-card__heading :is(h2, h3) {
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ac-grouped .ac-card__sub {
+  font-size: var(--text-xs);
+  line-height: 20px;
+}
+
+/* The rows: one box, a hairline between each. The one place the design system's rule of grouping by space (G9,
+   apps/web/test/spacing-ratchet.test.ts) gives way, on purpose (ADR 0310): a long list of rows of the same kind, each a
+   label and its control, reads row by row along a line, where space alone lets a label drift from its control on a
+   wide page. apps/web/test/ratchets/hairlines.json counts it. */
+.ac-grouped .ac-setrows {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+}
+.ac-grouped .ac-setrows > :is(.ac-setrow, .ac-grouphead) {
+  padding: var(--space-3) var(--space-4);
+}
+.ac-grouped .ac-setrows > .ac-setrow--nested {
+  padding-inline-start: calc(var(--space-4) + var(--space-6));
+}
+.ac-grouped .ac-setrows > * + * {
+  border-top: 1px solid var(--line);
+}
+.ac-grouped .ac-setrow__title {
+  font-weight: 500;
+}
+.ac-grouped :is(.ac-setrow__sub, .ac-setrow__status) {
+  font-size: var(--text-xs);
+  line-height: 20px;
+}

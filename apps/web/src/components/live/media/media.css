@@ -157,7 +157,7 @@
 .mf-box--video {
   border-radius: 12px 12px 12px 4px;
   overflow: hidden;
-  background: #000;
+  background: var(--media-bg);
 }
 .mf-box--video > .ac-video {
   position: absolute;
@@ -293,7 +293,7 @@
 /* The element under the pointer while marking: what a click comments on. */
 .mf-area--hover {
   border-style: dashed;
-  background: rgb(255 255 255 / 0.06);
+  background: color-mix(in srgb, var(--shine) 6%, transparent);
 }
 
 .mf-pages-now {

@@ -31,7 +31,7 @@
   background-size: cover;
 }
 .chat-wallpaper__dim {
-  background: rgb(0 0 0);
+  background: var(--media-bg);
 }
 
 /* ── In the conversation ── */
@@ -220,7 +220,7 @@ html:not([data-pointer]) .wallpaper-tile[aria-pressed="true"]:focus-visible {
   bottom: 20px;
   width: 58%;
   background: var(--wallpaper-lift);
-  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--shade) 8%, transparent);
 }
 .wallpaper-tile__bubble--mine {
   right: 5px;
@@ -337,9 +337,9 @@ html:not([data-pointer]) .wallpaper-tile[aria-pressed="true"]:focus-visible {
   border-radius: 7px 7px 7px 3px;
   background: linear-gradient(180deg, #fff, #f1f1ee);
   box-shadow:
-    0 0 0 1px rgba(23, 23, 22, 0.14),
-    0 2px 5px rgba(23, 23, 22, 0.2),
-    inset 0 1px 0 #fff;
+    0 0 0 1px color-mix(in srgb, var(--shade) 14%, transparent),
+    0 2px 5px color-mix(in srgb, var(--shade) 20%, transparent),
+    inset 0 1px 0 var(--shine);
 }
 .wallpaper-dialog__dim input[type="range"]::-moz-range-thumb {
   width: 20px;
@@ -348,8 +348,8 @@ html:not([data-pointer]) .wallpaper-tile[aria-pressed="true"]:focus-visible {
   border-radius: 7px 7px 7px 3px;
   background: #fff;
   box-shadow:
-    0 0 0 1px rgba(23, 23, 22, 0.14),
-    0 2px 5px rgba(23, 23, 22, 0.2);
+    0 0 0 1px color-mix(in srgb, var(--shade) 14%, transparent),
+    0 2px 5px color-mix(in srgb, var(--shade) 20%, transparent);
 }
 html:not([data-pointer]) .wallpaper-dialog__dim input[type="range"]:focus-visible {
   outline: none;

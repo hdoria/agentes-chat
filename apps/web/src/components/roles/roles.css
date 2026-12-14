@@ -728,7 +728,7 @@ html:not([data-pointer]) .roles-names__more:focus-visible {
   overflow-wrap: anywhere;
 }
 [data-theme="dark"] .roles-preview__name {
-  color: color-mix(in oklab, var(--msg-name-dark, var(--ink)) 85%, white);
+  color: color-mix(in oklab, var(--msg-name-dark, var(--ink)) 85%, var(--on-dark));
 }
 .roles-preview__where {
   font-size: 13px;

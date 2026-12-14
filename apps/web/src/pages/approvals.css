@@ -344,7 +344,7 @@ html:not([data-pointer]) .ap-conn-mark:focus-visible {
   background: var(--raised);
   box-shadow:
     inset 0 0 0 1px var(--line2),
-    inset 0 1px 2px rgba(0, 0, 0, 0.04);
+    inset 0 1px 2px color-mix(in srgb, var(--shade) 4%, transparent);
   color: var(--ink);
   font: inherit;
   font-size: 14px;

@@ -1338,13 +1338,13 @@ textarea.ac-input:not(:hover, :focus-visible) {
   fill: var(--presence);
 }
 .ac-presence__light {
-  fill: color-mix(in srgb, var(--presence) 60%, #ffffff);
+  fill: color-mix(in srgb, var(--presence) 60%, var(--shine));
 }
 .ac-presence__deep {
-  fill: color-mix(in srgb, var(--presence) 75%, #000000);
+  fill: color-mix(in srgb, var(--presence) 75%, var(--shade));
 }
 .ac-presence__mark {
-  fill: #ffffff;
+  fill: var(--on-dark);
 }
 .ac-presence__ring {
   fill: var(--presence-ring, var(--raised));
@@ -1399,7 +1399,7 @@ textarea.ac-input:not(:hover, :focus-visible) {
   place-items: center;
   border-radius: inherit;
   background: rgba(10, 10, 10, 0.5);
-  color: #ffffff;
+  color: var(--on-dark);
   opacity: 0;
   pointer-events: none;
   transition: opacity 150ms var(--out);
@@ -2774,7 +2774,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
 }
 /* Eyes are white on every agent, in both themes. */
 .ac-logo__eyes {
-  fill: #ffffff;
+  fill: var(--on-dark);
 }
 .ac-logo__tld {
   color: var(--ink-muted);
@@ -3803,8 +3803,8 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 ) {
   --glyph-air: 0px;
   border-radius: 999px;
-  color: #fff;
-  background: rgb(0 0 0 / 0.32);
+  color: var(--on-dark);
+  background: color-mix(in srgb, var(--shade) 32%, transparent);
   backdrop-filter: blur(6px);
 }
 :is(
@@ -3812,8 +3812,8 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   .ac-dialog:has(> .ac-dialog__cover) .ac-dialog__lead > .ac-btn--icon,
   .ac-btn--glyph.ac-close--glass
 ):hover {
-  color: #fff;
-  background: rgb(0 0 0 / 0.48);
+  color: var(--on-dark);
+  background: color-mix(in srgb, var(--shade) 48%, transparent);
 }
 /* Off, the glass and its × fade together: its white would otherwise hide that it can't be pressed. */
 :is(.ac-dialog:has(> .ac-dialog__cover) .ac-dialog__close > .ac-btn--glyph, .ac-btn--glyph.ac-close--glass):disabled {
@@ -5423,8 +5423,8 @@ html:not([data-pointer]) .ac-receipt__action:focus-visible {
   width: var(--thumb);
   height: var(--thumb);
   border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--on-dark);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shade) 35%, transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -5442,17 +5442,17 @@ html:not([data-pointer]) .ac-receipt__action:focus-visible {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid #fff;
+  border: 2px solid var(--on-dark);
   background: transparent;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shade) 35%, transparent);
 }
 .ac-color__hue::-moz-range-thumb {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  border: 2px solid #fff;
+  border: 2px solid var(--on-dark);
   background: transparent;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shade) 35%, transparent);
 }
 .ac-color__foot {
   display: flex;
@@ -5464,7 +5464,7 @@ html:not([data-pointer]) .ac-receipt__action:focus-visible {
   width: 34px;
   height: 34px;
   border-radius: var(--radius-agent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shine) 30%, transparent);
 }
 .ac-color__hex {
   font-family: var(--font-mono);
@@ -6744,7 +6744,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --agent-eye: #ffffff;
   --person-a: #e9e9e5;
   --person-b: #d9d9d4;
-  --person-ink: #2a2a28;
+  --person-ink: var(--ink2);
   /*
    * Button faces: one color each, a few percent lighter at the top, and nothing outside the button (no shadow, no
    * ring, no edge lines). b1 is the ink, b2 a gray plate, danger a plate of its color. Hovered, a face takes one step
@@ -6755,11 +6755,11 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --b1-ground: var(--ink);
   --b2-ground: color-mix(in srgb, var(--ink) 7.5%, var(--raised));
   --danger-ground: color-mix(in srgb, var(--danger) 12%, var(--raised));
-  --b1-face: linear-gradient(180deg, color-mix(in srgb, var(--ink) 89%, #fff) 0%, var(--ink) 100%);
+  --b1-face: linear-gradient(180deg, color-mix(in srgb, var(--ink) 89%, var(--shine)) 0%, var(--ink) 100%);
   --b1-face-hover: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ink) 83%, #fff) 0%,
-    color-mix(in srgb, var(--ink) 92%, #fff) 100%
+    color-mix(in srgb, var(--ink) 83%, var(--shine)) 0%,
+    color-mix(in srgb, var(--ink) 92%, var(--shine)) 100%
   );
   --b2-face: linear-gradient(
     180deg,
@@ -6786,12 +6786,14 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   /* Cards: flat on the white page, a hairline and the cut corner, no shadow.
      Keys (the head icon) are a bare icon, no frame; the well is pressed in. */
   --card-face-top: var(--surface-raised);
-  --card-shadow: 0 0 0 1px rgba(23, 23, 22, 0.1);
-  --card-shadow-hover: 0 0 0 1px rgba(23, 23, 22, 0.18);
+  --card-shadow: 0 0 0 1px color-mix(in srgb, var(--shade) 10%, transparent);
+  --card-shadow-hover: 0 0 0 1px color-mix(in srgb, var(--shade) 18%, transparent);
   --card-key-bottom: var(--surface-raised);
   --card-key: none;
   --card-well: #f6f6f3;
-  --card-well-shadow: inset 0 1px 2px rgba(23, 23, 22, 0.07), inset 0 0 0 1px rgba(23, 23, 22, 0.05), 0 1px 0 #ffffff;
+  --card-well-shadow:
+    inset 0 1px 2px color-mix(in srgb, var(--shade) 7%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--shade) 5%, transparent), 0 1px 0 var(--shine);
   /* A well in a message (code, a table's band): a tint over the row, so the row's hover plate darkens it too. */
   --msg-well: var(--plate-soft);
 }
@@ -6808,7 +6810,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --sunken-edge: inset 0 0 0 1px var(--line);
   --person-a: #3a3a37;
   --person-b: #2a2a28;
-  --person-ink: #efefec;
+  --person-ink: var(--ink);
   /* Light from the top here too: the bone b1 darkens toward its foot, the plates lighten toward their top. */
   --b1-ground: color-mix(in srgb, var(--ink) 90%, var(--bg));
   --b2-ground: color-mix(in srgb, var(--ink) 7.5%, var(--raised));
@@ -6845,7 +6847,8 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --card-well: #121211;
   /* Its rim is the hairline: the dark press alone leaves a well's edge a shade off the card. */
   --card-well-shadow:
-    inset 0 1px 3px rgba(0, 0, 0, 0.6), inset 0 0 0 1px var(--line), 0 1px 0 rgba(255, 255, 255, 0.05);
+    inset 0 1px 3px color-mix(in srgb, var(--shade) 60%, transparent), inset 0 0 0 1px var(--line),
+    0 1px 0 color-mix(in srgb, var(--ink) 5%, transparent);
   /* Darker than the row and than its hover plate as it is. */
   --msg-well: var(--sunken);
 }
@@ -6901,7 +6904,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   background: var(--sunken);
   color: var(--ink);
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.08),
+    inset 0 2px 5px color-mix(in srgb, var(--shade) 8%, transparent),
     inset 0 0 0 1px var(--line);
 }
 .ac-btn--ghost[aria-pressed="true"] {
@@ -7114,7 +7117,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
  * them. Words longer than its place (a choice in an agent's own words) wrap, never cut.
  */
 .ac-btn--tint {
-  --btn-tint-hover: color-mix(in srgb, var(--btn-tint) 90%, black);
+  --btn-tint-hover: color-mix(in srgb, var(--btn-tint) 90%, var(--shade));
   height: auto;
   min-height: var(--control-h-md);
   padding: var(--space-2) var(--control-px-md);
@@ -7128,7 +7131,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   box-shadow: none;
 }
 [data-theme="dark"] .ac-btn--tint {
-  --btn-tint-hover: color-mix(in srgb, var(--btn-tint) 90%, white);
+  --btn-tint-hover: color-mix(in srgb, var(--btn-tint) 90%, var(--shine));
 }
 .ac-btn--tint:hover:not(:disabled) {
   background: var(--btn-tint-hover);
@@ -7136,7 +7139,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   filter: none;
 }
 .ac-btn--tint:active:not(:disabled) {
-  background: color-mix(in srgb, var(--btn-tint) 82%, black);
+  background: color-mix(in srgb, var(--btn-tint) 82%, var(--shade));
 }
 .ac-btn--tint.ac-btn--loading:disabled {
   background: var(--btn-tint);
@@ -7513,9 +7516,9 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
   background: var(--raised);
   /* Lifted, not outlined: a half-pixel edge of shadow and a short drop, so the plate reads off the track on its own. */
   box-shadow:
-    0 0 0 0.5px rgba(23, 23, 22, 0.14),
-    0 1px 2px rgba(23, 23, 22, 0.1),
-    0 3px 8px -3px rgba(23, 23, 22, 0.12);
+    0 0 0 0.5px color-mix(in srgb, var(--shade) 14%, transparent),
+    0 1px 2px color-mix(in srgb, var(--shade) 10%, transparent),
+    0 3px 8px -3px color-mix(in srgb, var(--shade) 12%, transparent);
 }
 /* A new choice slides the plate over (the first place is taken at once: the plate appears there). */
 @media (prefers-reduced-motion: no-preference) {
@@ -7535,8 +7538,8 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
 [data-theme="dark"] .ac-seg__pill {
   background: color-mix(in srgb, var(--ink) 20%, var(--raised));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 1px 2px rgba(0, 0, 0, 0.45);
+    inset 0 1px 0 color-mix(in srgb, var(--shine) 6%, transparent),
+    0 1px 2px color-mix(in srgb, var(--shade) 45%, transparent);
 }
 
 /* Tool review pixels: swatch, subject strip, proportion bar, marks. */
@@ -7626,15 +7629,15 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
 .ac-menu__item[data-highlighted],
 .ac-menu__item[data-active],
 .ac-menu__item[data-state="open"] {
-  background: rgba(127, 127, 127, 0.12);
+  background: color-mix(in srgb, var(--neutral) 12%, transparent);
 }
 /* A select's chosen option: its background (the others light only on hover). */
 .ac-menu--select .ac-menu__item:hover,
 .ac-menu--select .ac-menu__item[data-highlighted] {
-  background: rgba(127, 127, 127, 0.07);
+  background: color-mix(in srgb, var(--neutral) 7%, transparent);
 }
 .ac-menu--select .ac-menu__item[data-state="checked"] {
-  background: rgba(127, 127, 127, 0.14);
+  background: color-mix(in srgb, var(--neutral) 14%, transparent);
 }
 .ac-menu__heading {
   font-size: 11px;
@@ -8130,10 +8133,10 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   border-radius: 50%;
   background: var(--plate) center / 100% 100% no-repeat;
   image-rendering: pixelated;
-  color: #fff;
+  color: var(--on-dark);
 }
 .ac-rolemark .ac-icon {
-  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.22));
+  filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--shade) 22%, transparent));
 }
 /* A kind (a file's, in the viewer's head): the square tile the head's icon had, in the kind's color. */
 .ac-kindmark {
@@ -8144,7 +8147,7 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   border-radius: 30%;
   font-weight: 650;
   line-height: 1;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--shade) 22%, transparent);
 }
 
 /* People: the tile (a rounded square, radius 30% of the side) in a neutral gradient with initials or a photo; presence badge on the corner */
@@ -8197,14 +8200,14 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   border-radius: inherit;
   box-shadow:
     inset 0 0 0 1px var(--line),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    inset 0 1px 0 color-mix(in srgb, var(--shine) 55%, transparent);
   pointer-events: none;
   z-index: var(--z-raised);
 }
 [data-theme="dark"] .ac-avatar--framed::before {
   box-shadow:
     inset 0 0 0 1px var(--line),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    inset 0 1px 0 color-mix(in srgb, var(--shine) 7%, transparent);
 }
 /* Speaking in a call: on the face itself, so the ring takes its shape (round, a tile, an agent's cut corner). */
 .ac-avatar[data-speaking] {
@@ -8420,7 +8423,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 }
 /* A mention on the bubble: a translucent chip, so it reads on the bubble's gray in both themes. */
 .ac-msg--own .ac-msg__text :is(.ac-mention:not(.ac-mention--agent), code:not(pre code)) {
-  background: rgb(127 127 127 / 0.16);
+  background: color-mix(in srgb, var(--neutral) 16%, transparent);
 }
 /* Not sent: a danger outline, the words kept (sending: half strength, as anyone's, `.ac-msg--pending`). */
 .ac-msg--own.ac-msg--failed .ac-msg__text {
@@ -8654,7 +8657,7 @@ article.ac-msg[data-look="bubbles"] {
   --own-words: var(--on-action);
 }
 .ac-msg[data-look="bubbles"][data-tone="strong"] {
-  --own-bubble: color-mix(in srgb, var(--msg-mine) 82%, black);
+  --own-bubble: color-mix(in srgb, var(--msg-mine) 82%, var(--shade));
   --own-words: var(--on-dark);
 }
 .ac-msg[data-look="bubbles"]:is(:hover, [data-menu-open="true"]) {
@@ -8894,7 +8897,7 @@ article.ac-msg[data-bubble-face]:is([data-run="end"], [data-run="solo"]) {
   color: color-mix(in oklab, var(--msg-name, var(--byline-ink, var(--ink))) 70%, black);
 }
 [data-theme="dark"] .ac-msg__bubble-head .ac-msg__author {
-  color: color-mix(in oklab, var(--msg-name-dark, var(--byline-ink, var(--ink))) 85%, white);
+  color: color-mix(in oklab, var(--msg-name-dark, var(--byline-ink, var(--ink))) 85%, var(--on-dark));
 }
 .ac-msg__bubble-head .ac-msg__time {
   flex: none;
@@ -9256,7 +9259,7 @@ html:not([data-pointer]) .ac-workline__action:focus-visible {
   background: var(--sunken);
   color: var(--ink);
   box-shadow:
-    inset 0 1px 3px rgba(23, 23, 22, 0.12),
+    inset 0 1px 3px color-mix(in srgb, var(--shade) 12%, transparent),
     inset 0 0 0 1px var(--line);
 }
 html:not([data-pointer]) .ac-react:focus-visible {
@@ -9298,8 +9301,8 @@ html:not([data-pointer]) .ac-react:focus-visible {
   --composer-file-r: calc(var(--composer-r) - var(--space-2));
   --composer-file-icon-r: calc(var(--composer-file-r) - 6px);
   /* The buttons' face, and send: a key in the ink with something to send, a quiet circle without. */
-  --composer-face: rgba(23, 23, 22, 0.05);
-  --composer-face-hover: rgba(23, 23, 22, 0.09);
+  --composer-face: color-mix(in srgb, var(--shade) 5%, transparent);
+  --composer-face-hover: color-mix(in srgb, var(--shade) 9%, transparent);
   --composer-key: linear-gradient(180deg, #2c2c29 0%, #1a1a18 100%);
   --composer-key-ink: #fbfbfa;
   --composer-key-shadow:
@@ -9326,9 +9329,11 @@ html:not([data-pointer]) .ac-react:focus-visible {
   --composer-face-hover: rgba(255, 255, 255, 0.12);
   --composer-key: linear-gradient(180deg, #fbfbf9 0%, #e4e4e0 100%);
   --composer-key-ink: #151514;
-  --composer-key-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(0, 0, 0, 0.45);
-  --composer-rest: rgba(255, 255, 255, 0.07);
-  --composer-rest-ink: rgba(255, 255, 255, 0.34);
+  --composer-key-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--shine) 70%, transparent),
+    0 1px 2px color-mix(in srgb, var(--shade) 45%, transparent);
+  --composer-rest: color-mix(in srgb, var(--ink) 7%, transparent);
+  --composer-rest-ink: color-mix(in srgb, var(--ink) 34%, transparent);
 }
 .ac-composer:focus-within {
   box-shadow:
@@ -9956,7 +9961,7 @@ button.ac-voice__play:active {
   display: block;
   overflow: hidden;
   isolation: isolate;
-  background: #000;
+  background: var(--media-bg);
   color: var(--ink);
   outline: none;
   -webkit-user-select: none;
@@ -9967,7 +9972,7 @@ button.ac-voice__play:active {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #000;
+  background: var(--media-bg);
   cursor: pointer;
 }
 /* In the chat: its own proportions, capped like a picture's tile. */
@@ -10030,8 +10035,8 @@ button.ac-voice__play:active {
   color: var(--ink);
   box-shadow:
     var(--top),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.08),
-    0 10px 24px -8px rgba(0, 0, 0, 0.55);
+    inset 0 -2px 0 color-mix(in srgb, var(--shade) 8%, transparent),
+    0 10px 24px -8px color-mix(in srgb, var(--shade) 55%, transparent);
   cursor: pointer;
   transition: transform 0.25s var(--spring);
 }
@@ -10073,8 +10078,8 @@ button.ac-voice__play:active {
   z-index: var(--z-raised);
   padding: 2px 7px;
   border-radius: 7px;
-  background: #000000a6;
-  color: #fff;
+  background: color-mix(in srgb, var(--shade) 65.1%, transparent);
+  color: var(--on-dark);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -10676,7 +10681,7 @@ html:not([data-pointer]) .ac-composer__file-remove:focus-visible {
     opacity 0.15s;
 }
 .ac-emoji__tab:hover {
-  background: rgba(127, 127, 127, 0.12);
+  background: color-mix(in srgb, var(--neutral) 12%, transparent);
   filter: none;
   opacity: 1;
 }
@@ -10722,7 +10727,7 @@ html:not([data-pointer]) .ac-composer__file-remove:focus-visible {
 }
 .ac-emoji__cell:hover,
 .ac-emoji__cell:focus-visible {
-  background: rgba(127, 127, 127, 0.14);
+  background: color-mix(in srgb, var(--neutral) 14%, transparent);
 }
 .ac-emoji__cell:hover {
   transform: scale(1.12);
@@ -10915,7 +10920,7 @@ html:not([data-pointer]) .ac-gifs__cell:focus-visible {
   transition: background-color 0.15s;
 }
 .ac-stickers__cell:hover {
-  background: rgba(127, 127, 127, 0.12);
+  background: color-mix(in srgb, var(--neutral) 12%, transparent);
 }
 html:not([data-pointer]) .ac-stickers__cell:focus-visible {
   outline: none;
@@ -10972,8 +10977,8 @@ html:not([data-pointer]) .ac-gif:focus-visible {
   bottom: 8px;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  background: color-mix(in srgb, var(--shade) 55%, transparent);
+  color: var(--on-dark);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -11977,11 +11982,11 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 }
 /* One choice, so no check column (as `Select`): the chosen option sits on its plate, its name heavier. */
 .ac-search__list .ac-tz__option[aria-selected="true"] {
-  background: rgba(127, 127, 127, 0.14);
+  background: color-mix(in srgb, var(--neutral) 14%, transparent);
   font-weight: 600;
 }
 .ac-search__list .ac-tz__option[data-active]:not([aria-selected="true"]) {
-  background: rgba(127, 127, 127, 0.07);
+  background: color-mix(in srgb, var(--neutral) 7%, transparent);
 }
 /* A searchable list with people, agents or roles in it is an OptionRow list: every row the faces' room around them (6,
    10 on touch), every face and mark the list's one size. */
@@ -13119,7 +13124,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 .ac-hosting__trail i {
   width: 6px;
   height: 6px;
-  background: #ffffff40;
+  background: color-mix(in srgb, var(--shine) 25.1%, transparent);
   transition: background 0.6s var(--out);
 }
 .ac-hosting__trail[data-lit] i {
@@ -13161,7 +13166,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   margin-top: -20px;
 }
 .ac-place__cloud .body {
-  fill: #ffffff;
+  fill: var(--on-dark);
 }
 .ac-place__cloud .under {
   fill: #cfe6ff;

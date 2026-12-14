@@ -52,6 +52,7 @@ A theme may set any of these (`THEME_ROLES`), by its CSS name without the `--`:
 
 - Surfaces: `bg`, `raised`, `raised-2`, `sunken`, `side`, `pane`, `side-hover`, `side-chosen`, `glass`, `glass-solid`,
   `chosen-bg`, `plate`, `plate-soft`, `scrim`.
+- What components mix their own shadows, highlights and gray plates from: `shade`, `shine`, `neutral`.
 - Lines: `line`, `line2`, `line-strong`.
 - Words: `ink`, `ink2`, `muted`, `faint`.
 - The agent color: `agent`, `agent2`, `agent-soft`, `on-agent`.
@@ -79,3 +80,8 @@ Read this file, then write the JSON above. Use seeds only unless asked for more.
 A color written in a component's stylesheet instead of a token can't follow a theme. The UI counter `color-raw`
 (`scripts/ui-counters.ts`) counts them and only lets the count go down. Drawings that are pictures of something else
 (the Mac's menus, a site's page, the agents' pixel art) keep their own colors on purpose.
+
+`scripts/themeable-colors.ts` turns those colors into tokens by rules (a value equal to a token of its mode, black,
+white and a plate's gray, see-through ink). Run it with `--write` after a stylesheet changes: it changes only the
+new colors, and a second run changes nothing. What it leaves is for a person to judge, file by file
+(`FIXES` in the script), or stays a drawing (`DRAWINGS`).

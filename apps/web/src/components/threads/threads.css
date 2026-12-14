@@ -706,7 +706,7 @@ html:not([data-pointer]) .thread-context__link:focus-visible {
     inset 1px 0 0 var(--line),
     inset -1px 0 0 var(--line),
     inset 0 -1px 0 var(--line),
-    0 6px 16px -10px rgba(0, 0, 0, 0.18);
+    0 6px 16px -10px color-mix(in srgb, var(--shade) 18%, transparent);
 }
 .thsel-row.is-in.is-first.is-last {
   box-shadow: inset 0 0 0 1px var(--line);
@@ -825,7 +825,7 @@ html:not([data-pointer]) .thread-context__link:focus-visible {
   background: var(--raised);
   box-shadow:
     inset 0 0 0 1px var(--line2),
-    0 1px 2px rgba(0, 0, 0, 0.06);
+    0 1px 2px color-mix(in srgb, var(--shade) 6%, transparent);
   font: inherit;
   font-size: 11.5px;
   font-weight: 650;

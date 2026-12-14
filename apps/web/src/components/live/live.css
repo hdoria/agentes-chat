@@ -32,10 +32,10 @@
  */
 .lf-page--presenting {
   contain: layout;
-  background: #000;
+  background: var(--media-bg);
 }
 .lf-page:fullscreen {
-  background: #000;
+  background: var(--media-bg);
 }
 
 /* ── Header (ADR 0199): the Wiki's top over a task's title ─────────────────────────────────────────────────────────── */

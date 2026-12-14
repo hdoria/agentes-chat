@@ -603,7 +603,7 @@ html:not([data-pointer]) .sheet-tabs__tab:focus-visible {
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shade) 8%, transparent);
   cursor: pointer;
 }
 .sheet-colors__swatch.is-on {

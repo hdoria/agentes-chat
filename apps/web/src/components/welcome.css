@@ -77,13 +77,13 @@
 }
 .welcome-card__acts > .ac-btn:hover,
 .welcome-card__close.ac-btn:hover {
-  background: rgba(255, 255, 255, 0.86);
+  background: color-mix(in srgb, var(--shine) 86%, transparent);
 }
 html:not([data-pointer]) .welcome-card__acts > .ac-btn:focus-visible,
 html:not([data-pointer]) .welcome-card__close.ac-btn:focus-visible {
   outline: none;
   box-shadow:
-    0 0 0 2px #fff,
+    0 0 0 2px var(--shine),
     0 0 0 4px var(--sky-ink);
 }
 .welcome-card__acts > .ac-btn .ac-avatar {

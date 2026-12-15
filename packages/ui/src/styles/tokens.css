@@ -80,7 +80,7 @@
   --msg-bubble: var(--sunken);
   /* What a request in a bubble holds (its second button, its options) stands on a key: white over the bubble's gray,
      lifted a step off it (ADR 0273, addendum of 2026-12-14, second round). */
-  --msg-key: #ffffff;
+  --msg-key: var(--raised);
   --msg-key-lift: 0 1px 2px rgba(23, 23, 22, 0.08), 0 0 0 1px rgba(23, 23, 22, 0.04);
 }
 [data-theme="dark"] {

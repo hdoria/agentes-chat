@@ -112,7 +112,7 @@ export const FIXED: Fixed[] = [
   ...lines("packages/ui/src/styles/components.css", "the dim over a face being edited: over a picture, not a page", [
     "background: rgba(10, 10, 10, 0.5);",
   ]),
-  ...lines("apps/web/src/layout.css", PAPER, [["background: #fff;", 5]]),
+  ...lines("apps/web/src/layout.css", PAPER, [["background: #fff;", 3]]),
   ...lines("apps/web/src/components/live/covers.css", PAPER, ["background: #fff;"]),
   ...lines("apps/web/src/components/live/media/media.css", PAPER, [["background: #fff;", 2]]),
   ...lines("apps/web/src/layout.css", LOGO, ["background: #1c1c1b;", "background: #ffffff;"]),
@@ -163,11 +163,6 @@ export const FIXED: Fixed[] = [
   ...lines("apps/web/src/layout.css", QR, ["background: #fff;"]),
   ...lines("apps/desktop/src/layer/settings/settings.css", QR, ["background: #fff;"]),
   ...lines("apps/web/src/pages/wiki.css", "Obsidian's brand purple", ["fill: #7c5cff;", "background: #7c5cff;"]),
-  ...lines(
-    "apps/web/src/components/notice-island.css",
-    "the notice island is black in every theme, as a phone's island is",
-    ["--ni-bg: #141413;", "background: #2a2a28;"],
-  ),
   ...lines(
     "apps/web/src/components/live/canvas/canvas.css",
     "sticky notes: colors a person picks for a note, the same for everyone who opens the board",
@@ -236,9 +231,6 @@ export const FIXED: Fixed[] = [
   ]),
   ...lines("apps/web/src/components/ConnectorCatalog.tsx", BRAND, [
     'c === "gmail" ? "#EA4335" : c === "icloud" ? "#3693F3"',
-  ]),
-  ...lines("apps/web/src/components/ChatNotices.tsx", "a reminder's tile, red as reminders are everywhere", [
-    'const REMINDER_TILE = "#e0453a";',
   ]),
   ...lines("apps/web/src/components/BrandArt.tsx", "a service's brand art", [
     'return hex(tokenColor(el, token, "#1e1e1e"));',

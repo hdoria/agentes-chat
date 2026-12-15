@@ -2369,13 +2369,13 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 /* While it shows: the room a list keeps under its last row, and toasts above it. The room outranks a page's own bottom
    padding (`.page`, a lone class in the same layer, later); with no bar the list keeps its own. */
-:root:has(.ac-bulkbar) {
+:root[data-bulkbar] {
   --bulkbar-room: calc(var(--space-6) + var(--control-h-sm) + 2 * var(--action-clear) + var(--space-4));
 }
-:root:has(.ac-bulkbar) .ac-bulkbar-room {
+:root[data-bulkbar] .ac-bulkbar-room {
   padding-bottom: var(--bulkbar-room);
 }
-:root:has(.ac-bulkbar) .ac-toasts {
+:root[data-bulkbar] .ac-toasts {
   bottom: var(--bulkbar-room);
 }
 @media (max-width: 640px) {
@@ -8583,12 +8583,15 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   min-height: 16px;
   line-height: 16px;
 }
-.ac-msg__mark:has(+ :is(.ac-msg__time, .ac-msg__own-time)) .ac-msg__via-label::after {
+/* A head mark always precedes the time. In my foot it stands alone until the last row of the run.
+   Looking ahead from the mark with :has() made WebKit revisit other conversations on every row insertion. */
+.ac-msg__head > .ac-msg__mark .ac-msg__via-label::after,
+.ac-msg__own-foot > .ac-msg__mark:not(:last-child) .ac-msg__via-label::after {
   content: "·";
   padding-inline-start: var(--space-1);
   color: var(--faint);
 }
-.ac-msg__head > .ac-msg__mark:has(+ .ac-msg__time) .ac-msg__via-label::after {
+.ac-msg__head > .ac-msg__mark .ac-msg__via-label::after {
   padding-inline-start: var(--space-2);
 }
 /* A grouped row's gutter is a face wide: the glyph alone there, the words in its tip. */
@@ -8695,7 +8698,6 @@ article.ac-msg[data-look="bubbles"] {
   --own-bubble: color-mix(in srgb, var(--msg-mine) var(--msg-mine-mix), var(--bg));
   --bubble-clear: calc(var(--space-8) + var(--space-2));
   --bubble-w: min(var(--msg-card-w), max(76%, min(460px, 100% - var(--bubble-clear))));
-  container: ac-bubble / inline-size;
   --bubble-x: calc(var(--space-3) + var(--space-1) / 2);
   --bubble-card-y: var(--space-2h);
   --name-face: calc(var(--space-6) - var(--space-1) / 2);
@@ -8740,6 +8742,11 @@ article.ac-msg[data-look="bubbles"] {
       filter 120ms,
       border-radius 180ms var(--out);
   }
+}
+/* Measure these rows even on touch screens. Making every incoming text bubble a query
+   container slows down layout when WebKit reveals a conversation. */
+article.ac-msg[data-look="bubbles"]:has(> .ac-msg__body > :is(.ac-msgcard, .ac-eventpill)) {
+  container: ac-bubble / inline-size;
 }
 /* In a narrow conversation the face already sets the side. Give cards and events with actions enough room for
    a decision or a title beside its disclosure. Keep the ordinary gutter on text bubbles. */
@@ -8806,7 +8813,9 @@ article.ac-msg[data-look="bubbles"] {
   > :is(.ac-msg__text, .ac-msgcard--bubble):not(.ac-msg__text + *, .ac-msgcard--bubble + *) {
   border-top-left-radius: var(--bubble-r);
 }
-.ac-msg[data-look="bubbles"]:not(:has(> .ac-msg__body > :is(.ac-msg__text, .ac-msgcard--bubble)))
+/* Message already marks rows without text. A request or work update can still be a
+   bubble in that row. Only inspect these rows for cards when joining adjacent turns. */
+.ac-msg[data-look="bubbles"][data-bare]:not(:has(> .ac-msg__body > .ac-msgcard--bubble))
   + .ac-msg[data-look="bubbles"]
   > .ac-msg__body
   > :is(.ac-msg__text, .ac-msgcard--bubble):not(.ac-msg__text + *, .ac-msgcard--bubble + *) {
@@ -8834,6 +8843,10 @@ article.ac-msg[data-look="bubbles"] {
    bubble's first line. The room is kept whether a receipt came yet or not, so one coming never rewraps the words. In a
    narrow thread or window, let the text keep the width and lift the bar above the first line. */
 @media not ((hover: none) or (pointer: coarse)) {
+  /* Outgoing text bubbles also use the row width to place receipts and hover actions. */
+  article.ac-msg--own[data-look="bubbles"] {
+    container: ac-bubble / inline-size;
+  }
   @container ac-bubble (min-width: 480px) {
     .ac-msg--own[data-look="bubbles"] > .ac-msg__body {
       --own-max: min(var(--bubble-w), 100% - 156px);
@@ -8912,10 +8925,16 @@ article.ac-msg[data-bubble-face]:is([data-run="end"], [data-run="solo"]) {
 .ac-msg[data-bubble-face] .ac-msg__author {
   font-weight: 500;
 }
-.ac-msg[data-bubble-face]:not(:hover, :focus-within, [data-menu-open="true"], [data-live])
-  .ac-msg__bubble-head
-  .ac-msg__time {
+/* Keep :focus-within on the row itself. Inside :is() or :not() before a descendant combinator,
+   focusing even the composer makes WebKit reconsider clocks throughout the workspace. */
+.ac-msg[data-bubble-face] .ac-msg__bubble-head .ac-msg__time {
   opacity: 0;
+}
+.ac-msg[data-bubble-face]:hover .ac-msg__bubble-head .ac-msg__time,
+.ac-msg[data-bubble-face]:focus-within .ac-msg__bubble-head .ac-msg__time,
+.ac-msg[data-bubble-face][data-menu-open="true"] .ac-msg__bubble-head .ac-msg__time,
+.ac-msg[data-bubble-face][data-live] .ac-msg__bubble-head .ac-msg__time {
+  opacity: 1;
 }
 /* One compact byline above the first bubble, past the work that says itself on it while it is closed. */
 .ac-msg .ac-msg__body > .ac-msg__bubble-head + :is(.ac-msg__text, .ac-eventpill),
@@ -9020,15 +9039,13 @@ article.ac-msg[data-bubble-face]:is([data-run="end"], [data-run="solo"]) {
   width: 14px;
   height: 14px;
 }
-.ac-msg:is(:hover, :focus-within, [data-menu-open="true"]) > .ac-msg__bubble-time,
-.ac-msg--own:is(:hover, :focus-within, [data-menu-open="true"]) .ac-msg__bubble-check,
-.ac-msg:not(.ac-msg--own):is(
-    :has(.ac-msg__text:hover),
-    :hover:not(:has(.ac-msg__text)),
-    :focus-within,
-    [data-menu-open="true"]
-  )
-  .ac-msg__bubble-check,
+.ac-msg:hover > .ac-msg__bubble-time,
+.ac-msg:focus-within > .ac-msg__bubble-time,
+.ac-msg[data-menu-open="true"] > .ac-msg__bubble-time,
+.ac-msg--own:hover .ac-msg__bubble-check,
+.ac-msg:focus-within .ac-msg__bubble-check,
+.ac-msg[data-menu-open="true"] .ac-msg__bubble-check,
+.ac-msg:not(.ac-msg--own):is(:has(.ac-msg__text:hover), :hover[data-bare]) .ac-msg__bubble-check,
 .ac-msg__bubble-check:is(:hover, :has([aria-expanded="true"])) {
   opacity: 1;
   pointer-events: auto;
@@ -11205,7 +11222,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
   flex: none;
 }
 /* With no row leading with a mark, no empty column for one. */
-.ac-palette__list:not(:has(.ac-palette__mark:not(:empty))) .ac-palette__mark {
+.ac-palette__list:not([data-has-marks]) .ac-palette__mark {
   display: none;
 }
 /* The name, then what or where it is, on one line: the place gives way first ("…"), the name only past the row's width,
@@ -16634,6 +16651,11 @@ html:not([data-pointer]) .ac-resize:focus-visible::after {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* An agent's sky (`CallTileSky`): the box its canvas fills and measures. */
+.ac-call-sky {
+  position: relative;
+  display: block;
 }
 .ac-call-tile__face {
   display: grid;

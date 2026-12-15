@@ -121,7 +121,9 @@ import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
+import { fitSplit } from "@/lib/work-area";
 import { InvitesPage } from "./InvitesPage";
 import { MembersPage } from "./MembersPage";
 import { withSettings } from "./settings-modal";
@@ -252,6 +254,8 @@ function Settings({
   // section they open on.
   const entryName = (id: SettingsSection) =>
     [...nav.main, ...nav.advanced].find((e) => e.id === id)?.label ?? sectionName(id);
+  // "Convites · Configurações · Acme": the entry shown, by its tab's name when another of its tabs is open.
+  usePageTitle([current === marked ? entryName(marked) : sectionName(current), t("settings.title")]);
   const navigate = useNavigate();
   const toSection = (section: SettingsSection) =>
     dialog
@@ -452,7 +456,7 @@ function Settings({
   }
 
   return (
-    <div className="settings page-split ac-grouped">
+    <div ref={fitSplit} className="settings page-split ac-grouped">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         {/* The pages' own header, as the inbox's list has. Whose settings: the workspace's, by its mark and name; a
             personal workspace's are the person's own and name no workspace (ADR 0159). On a phone the top bar over

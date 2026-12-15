@@ -2357,12 +2357,16 @@ export function useCachedMessages(
 ): readonly Message[] {
   const cache = useQueryClient().getQueryCache();
   const wanted = ids.join(" ");
+  const hasRefs = Boolean(wanted);
   const hashes = useMemo(
-    () => [
-      hashKey(keys.messages(orgId, channelId)),
-      ...(threadId ? [hashKey(keys.thread(orgId, channelId, threadId))] : []),
-    ],
-    [orgId, channelId, threadId],
+    () =>
+      hasRefs
+        ? [
+            hashKey(keys.messages(orgId, channelId)),
+            ...(threadId ? [hashKey(keys.thread(orgId, channelId, threadId))] : []),
+          ]
+        : [],
+    [orgId, channelId, threadId, hasRefs],
   );
   const subscribe = useCallback(
     (changed: () => void) => {
@@ -6345,6 +6349,8 @@ export const useArtifact = (orgId: string, id: string | null, version?: number) 
     queryKey: keys.artifact(orgId, id ?? "", version),
     queryFn: () => api.artifacts.get(orgId, id ?? "", version),
     enabled: Boolean(id),
+    // Every chat row can show a file. Rows without one have no updates to watch on the shared empty key.
+    subscribed: Boolean(id),
     // Old versions never change; head artifacts are seeded by `messages?include=cards` and invalidated by realtime.
     staleTime: version ? Number.POSITIVE_INFINITY : 30_000,
   });

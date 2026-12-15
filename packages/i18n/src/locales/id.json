@@ -8668,6 +8668,10 @@
       "label": "Baca pesan",
       "description": "Daftar obrolan bot dan baca apa yang orang tulis kepadanya atau di tempat ia berada."
     },
+    "clarity_insights_read": {
+      "label": "Baca dasbor",
+      "description": "Baca angka proyek untuk 1 sampai 3 hari terakhir, menurut browser, perangkat, negara, sumber, kampanye, atau halaman. Clarity mengizinkan 10 pembacaan per hari per proyek."
+    },
     "telegram_messages_write": {
       "label": "Kirim pesan",
       "description": "Kirim, ubah, dan sematkan pesan dan file sebagai bot. Menghapus pesan, memblokir orang, dan tautan undangan meminta persetujuan."
@@ -14576,6 +14580,10 @@
         "1": "Melihat kunjungan, funnel, dan pendapatan",
         "2": "Membuat dan mengedit funnel"
       },
+      "clarity": {
+        "1": "Lihat lalu lintas dan keterlibatan 3 hari terakhir",
+        "2": "Temukan klik marah, klik mati, dan error"
+      },
       "meta_ads": {
         "1": "Melihat kampanye dan hasilnya",
         "2": "Membuat dan menyesuaikan kampanye",
@@ -14966,6 +14974,7 @@
       "mixpanel": "Event, laporan, dan funnel.",
       "amplitude": "Grafik, dashboard, dan eksperimen.",
       "himetrica": "Pengunjung, funnel, pendapatan, dan trafik pencarian.",
+      "clarity": "Lalu lintas, keterlibatan, dan sinyal frustrasi proyek Clarity dalam 3 hari terakhir.",
       "meta_ads": "Kampanye iklan Facebook dan Instagram beserta hasilnya.",
       "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya.",
       "klaviyo": "Kampanye, flow, daftar, dan profil.",
@@ -15882,6 +15891,7 @@
       "ignore_usage_limit": "Abaikan batas penggunaan",
       "send_feedback": "Kirim masukan",
       "offer_feedback": "Tawarkan laporan masalah",
+      "live_insights": "Baca dasbor Clarity",
       "list_chats": "Daftar obrolan",
       "read_messages": "Baca pesan",
       "get_chat": "Lihat obrolan",
@@ -16244,6 +16254,10 @@
         "bitbucket": "Token akses workspace atau repositori dengan izin tulis repositori dan pull request. Dengan token API Anda sendiri, ketik email Atlassian Anda, titik dua, lalu tokennya: you@company.com:TOKEN.",
         "git": "Token yang diterima server sebagai kata sandi git. Jika server meminta nama pengguna, ketik username:token."
       }
+    },
+    "clarity": {
+      "token": "Token API",
+      "steps": "Di Clarity, buka proyek Anda, lalu Settings › Data Export, dan pilih Generate new API token. Salin token dan tempel di sini. Setiap token membaca satu proyek. Clarity mengizinkan 10 pembacaan per hari per proyek."
     },
     "telegram": {
       "token": "Token bot",

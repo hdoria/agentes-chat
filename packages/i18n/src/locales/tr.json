@@ -8931,6 +8931,10 @@
       "label": "Mesajları okuma",
       "description": "Botun sohbetlerini listeler, ona veya bulunduğu yerde yazılanları okur."
     },
+    "clarity_insights_read": {
+      "label": "Panoyu okuma",
+      "description": "Projenin son 1 ila 3 günlük rakamlarını tarayıcıya, cihaza, ülkeye, kaynağa, kampanyaya veya sayfaya göre okuma. Clarity proje başına günde 10 okumaya izin verir."
+    },
     "telegram_messages_write": {
       "label": "Mesaj gönderme",
       "description": "Bot olarak mesaj ve dosya gönderir, düzenler ve sabitler. Mesaj silme, kişi yasaklama ve davet bağlantıları onay ister."
@@ -15041,6 +15045,10 @@
         "1": "Ziyaretleri, hunileri ve geliri görür",
         "2": "Huni oluşturur ve düzenler"
       },
+      "clarity": {
+        "1": "Son 3 günün trafiğini ve etkileşimini görme",
+        "2": "Öfke tıklamalarını, ölü tıklamaları ve hataları bulma"
+      },
       "meta_ads": {
         "1": "Kampanyaları ve sonuçları görür",
         "2": "Kampanya oluşturur ve ayarlar",
@@ -15435,6 +15443,7 @@
       "mixpanel": "Olaylar, raporlar ve huniler.",
       "amplitude": "Grafikler, panolar ve deneyler.",
       "himetrica": "Ziyaretçiler, huniler, gelir ve arama trafiği.",
+      "clarity": "Bir Clarity projesinin son 3 gündeki trafiği, etkileşimi ve hayal kırıklığı sinyalleri.",
       "meta_ads": "Facebook ve Instagram reklam kampanyaları ve sonuçları.",
       "tiktok_ads": "TikTok reklam kampanyaları, reklam grupları, reklamlar ve sonuçları.",
       "klaviyo": "Kampanyalar, akışlar, listeler ve profiller.",
@@ -16351,6 +16360,7 @@
       "ignore_usage_limit": "Kullanım sınırını yok say",
       "send_feedback": "Geri bildirim gönder",
       "offer_feedback": "Sorun bildirmeyi öner",
+      "live_insights": "Clarity panosunu okuma",
       "list_chats": "Sohbetleri listele",
       "read_messages": "Mesajları oku",
       "get_chat": "Sohbeti gör",
@@ -16735,6 +16745,10 @@
         "bitbucket": "Depolara ve pull request’lere yazma izni olan bir çalışma alanı veya depo erişim belirteci. Kendi API belirtecinizle, Atlassian e-postanızı, iki nokta üst üste ve belirteci yazın: you@company.com:TOKEN.",
         "git": "Sunucunun git parolası olarak kabul ettiği belirteç. Kullanıcı adı isterse username:token yazın."
       }
+    },
+    "clarity": {
+      "token": "API belirteci",
+      "steps": "Clarity’de projenizi açın, Settings › Data Export’a gidin ve Generate new API token’ı seçin. Belirteci kopyalayıp buraya yapıştırın. Her belirteç bir projeyi okur. Clarity proje başına günde 10 okumaya izin verir."
     },
     "telegram": {
       "token": "Bot token'ı",

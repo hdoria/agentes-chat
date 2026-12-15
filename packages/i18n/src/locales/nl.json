@@ -9017,6 +9017,10 @@
       "label": "Berichten lezen",
       "description": "De chats van de bot tonen en lezen wat mensen hem schreven of waar hij zit."
     },
+    "clarity_insights_read": {
+      "label": "Dashboard lezen",
+      "description": "De cijfers van het project van de afgelopen 1 tot 3 dagen lezen, per browser, apparaat, land, bron, campagne of pagina. Clarity staat 10 keer lezen per dag per project toe."
+    },
     "telegram_messages_write": {
       "label": "Berichten sturen",
       "description": "Berichten en bestanden als de bot sturen, bewerken en vastzetten. Berichten verwijderen, mensen verbannen en uitnodigingslinks vragen om goedkeuring."
@@ -15180,6 +15184,10 @@
         "1": "Bezoeken, funnels en omzet bekijken",
         "2": "Funnels maken en bewerken"
       },
+      "clarity": {
+        "1": "Verkeer en betrokkenheid van de afgelopen 3 dagen zien",
+        "2": "Woedeklikken, dode klikken en fouten vinden"
+      },
       "meta_ads": {
         "1": "Campagnes en resultaten bekijken",
         "2": "Campagnes maken en bijsturen",
@@ -15574,6 +15582,7 @@
       "mixpanel": "Events, rapporten en funnels.",
       "amplitude": "Grafieken, dashboards en experimenten.",
       "himetrica": "Bezoekers, funnels, omzet en zoekverkeer.",
+      "clarity": "Verkeer, betrokkenheid en frustratiesignalen van een Clarity-project over de afgelopen 3 dagen.",
       "meta_ads": "Advertentiecampagnes en resultaten op Facebook en Instagram.",
       "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten.",
       "klaviyo": "Campagnes, flows, lijsten en profielen.",
@@ -16490,6 +16499,7 @@
       "ignore_usage_limit": "Gebruikslimiet negeren",
       "send_feedback": "Feedback sturen",
       "offer_feedback": "Aanbieden om een probleem te melden",
+      "live_insights": "Clarity-dashboard lezen",
       "list_chats": "Chats tonen",
       "read_messages": "Berichten lezen",
       "get_chat": "Chat bekijken",
@@ -16874,6 +16884,10 @@
         "bitbucket": "Een toegangstoken van de workspace of de repository, met schrijfrechten voor repository's en pull requests. Met je eigen API-token typ je je Atlassian-e-mailadres, een dubbele punt en het token: you@company.com:TOKEN.",
         "git": "Het token dat de server als git-wachtwoord accepteert. Als hij een gebruikersnaam wil, typ je username:token."
       }
+    },
+    "clarity": {
+      "token": "API-token",
+      "steps": "Open in Clarity je project, ga naar Settings › Data Export en kies Generate new API token. Kopieer het token en plak het hier. Elk token leest één project. Clarity staat 10 keer lezen per dag per project toe."
     },
     "telegram": {
       "token": "Bottoken",

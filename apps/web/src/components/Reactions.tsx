@@ -11,7 +11,7 @@ import {
   Reaction,
   Reactions,
 } from "@agenteschat/ui";
-import { useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { AgentAvatar } from "./AgentAvatar";
@@ -36,22 +36,27 @@ export function reactionState(list: ReactionCount[] | undefined, reaction: strin
   return { mine: Boolean(r?.userIds.includes(userId)), count: r?.count ?? 0 };
 }
 
+/** The composer and all reaction pickers in its conversation use the same translations. */
+export const ConversationEmojiLabels = createContext<EmojiPickerLabels | null>(null);
+
 /** The picker's words, translated. */
 export function useEmojiLabels(): EmojiPickerLabels {
   const { t } = useTranslation();
+  const shared = useContext(ConversationEmojiLabels);
   return useMemo(
-    () => ({
-      dialog: t("emoji.dialog"),
-      search: t("emoji.search"),
-      noResults: t("emoji.noResults"),
-      recent: t("emoji.recent"),
-      results: t("emoji.results"),
-      categories: Object.fromEntries(EMOJI_CATEGORIES.map((c) => [c, t(`emoji.categories.${c}`)])) as Record<
-        EmojiCategoryId,
-        string
-      >,
-    }),
-    [t],
+    () =>
+      shared ?? {
+        dialog: t("emoji.dialog"),
+        search: t("emoji.search"),
+        noResults: t("emoji.noResults"),
+        recent: t("emoji.recent"),
+        results: t("emoji.results"),
+        categories: Object.fromEntries(EMOJI_CATEGORIES.map((c) => [c, t(`emoji.categories.${c}`)])) as Record<
+          EmojiCategoryId,
+          string
+        >,
+      },
+    [shared, t],
   );
 }
 

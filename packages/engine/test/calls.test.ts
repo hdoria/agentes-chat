@@ -536,6 +536,34 @@ test("the calls' own model: spoken answers and the recap go to the server's endp
   ]);
   // A spoken answer asks for the least thinking the model allows.
   expect(sent?.request.effort).toBe("none");
+  // The conversation ends on a cache point, and the turn's notes come after it, out of the cached prefix.
+  await voiceReply(
+    withServer,
+    {
+      ...ask,
+      messages: [
+        { role: "user", content: "Ada: How did the deploy go?" },
+        { role: "assistant", content: "It went out at noon." },
+        { role: "user", content: "Ada: And the rollback plan?" },
+      ],
+      notes: "Ada just asked you this out loud.",
+    },
+    () => {},
+  );
+  expect(f.provider.calls.at(-1)?.request).toMatchObject({
+    system: ask.system,
+    messages: [
+      { role: "user", content: "Ada: How did the deploy go?" },
+      { role: "assistant", content: "It went out at noon." },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Ada: And the rollback plan?", cache: true },
+          { type: "text", text: "Ada just asked you this out loud." },
+        ],
+      },
+    ],
+  });
   const voiceRow = await usageRow(reply.usageRecordId);
   expect(voiceRow).toMatchObject({ agentId: f.agent.id, provider: "custom", credentialId: null, model: sentId });
   expect(voiceRow?.costNanoUsd).toBe((voiceRow?.inputTokens ?? 0) * 100 + (voiceRow?.outputTokens ?? 0) * 400);
@@ -589,5 +617,5 @@ test("the calls' own model: spoken answers and the recap go to the server's endp
     }),
   ).rejects.toThrow();
   expect(f.provider.calls.at(-1)?.request.model).toBe(sentId);
-  expect(f.provider.calls.filter((c) => c.apiKey === serverModel.apiKey)).toHaveLength(2);
+  expect(f.provider.calls.filter((c) => c.apiKey === serverModel.apiKey)).toHaveLength(3);
 });

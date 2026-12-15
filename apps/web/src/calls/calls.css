@@ -37,10 +37,6 @@
   aspect-ratio: 16 / 9;
 }
 
-.call-tile-slot__sky {
-  height: 100%;
-}
-
 .call-captions {
   display: flex;
   flex-direction: column;

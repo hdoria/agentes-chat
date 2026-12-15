@@ -92,6 +92,7 @@ import {
 import { fullLook, lookOf } from "@/lib/look";
 import { handleAfterRename, handleProblemText, readBudget, takenHandles, workspaceBudgetText } from "@/lib/new-agent";
 import { agentPanelSearch } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { AccessTab } from "./agent/AccessTab";
 import { ActivityTab } from "./agent/ActivityTab";
@@ -156,6 +157,8 @@ export function AgentPage(props: AgentPageProps) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(props.agentId);
+  // "Lodi · Agentes · Acme" (its DM is "Lodi · Acme"); in the side panel the conversation keeps the tab.
+  usePageTitle(props.onClose ? null : [agent && !hidesAgentPage(agent) && agent.name, t("shell.agents")]);
   // Only the full profile edits, so only it asks before closing; every other view here closes on the request.
   const full = Boolean(agent && !dir.loading && seesDetails(agent));
   const closeRef = useRef(props.onClose);

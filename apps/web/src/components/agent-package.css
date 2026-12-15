@@ -32,7 +32,8 @@
 .agent-package__card + .agent-package__card {
   margin-inline-start: max(calc(-1 * var(--space-8)), -9%);
 }
-.agent-package__hand:has(:nth-child(3)) .agent-package__card + .agent-package__card {
+/* With three cards, the two after the first overlap less. Count only siblings in this hand. */
+.agent-package__card:nth-last-child(n + 3) ~ .agent-package__card {
   margin-inline-start: max(calc(-1 * var(--space-8)), -6%);
 }
 .agent-package__card[data-front="true"] {

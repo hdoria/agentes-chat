@@ -8983,6 +8983,10 @@
       "label": "Nachrichten lesen",
       "description": "Die Chats des Bots auflisten und lesen, was Leute ihm oder dort geschrieben haben, wo er ist."
     },
+    "clarity_insights_read": {
+      "label": "Dashboard lesen",
+      "description": "Die Zahlen des Projekts der letzten 1 bis 3 Tage lesen, nach Browser, Gerät, Land, Quelle, Kampagne oder Seite. Clarity erlaubt 10 Abrufe pro Tag und Projekt."
+    },
     "telegram_messages_write": {
       "label": "Nachrichten senden",
       "description": "Nachrichten und Dateien als Bot senden, bearbeiten und anheften. Nachrichten löschen, Leute sperren und Einladungslinks fragen nach Freigabe."
@@ -15116,6 +15120,10 @@
         "1": "Besuche, Funnels und Umsatz ansehen",
         "2": "Funnels erstellen und bearbeiten"
       },
+      "clarity": {
+        "1": "Traffic und Engagement der letzten 3 Tage sehen",
+        "2": "Wutklicks, tote Klicks und Fehler finden"
+      },
       "meta_ads": {
         "1": "Kampagnen und Ergebnisse ansehen",
         "2": "Kampagnen erstellen und anpassen",
@@ -15510,6 +15518,7 @@
       "mixpanel": "Events, Berichte und Funnels.",
       "amplitude": "Diagramme, Dashboards und Experimente.",
       "himetrica": "Besucher, Funnels, Umsatz und Suchtraffic.",
+      "clarity": "Traffic, Engagement und Frustrationssignale eines Clarity-Projekts der letzten 3 Tage.",
       "meta_ads": "Werbekampagnen auf Facebook und Instagram und ihre Ergebnisse.",
       "tiktok_ads": "TikTok-Werbekampagnen, Anzeigengruppen, Anzeigen und ihre Ergebnisse.",
       "klaviyo": "Kampagnen, Flows, Listen und Profile.",
@@ -16426,6 +16435,7 @@
       "ignore_usage_limit": "Nutzungslimit ignorieren",
       "send_feedback": "Feedback senden",
       "offer_feedback": "Problemmeldung anbieten",
+      "live_insights": "Clarity-Dashboard lesen",
       "list_chats": "Chats auflisten",
       "read_messages": "Nachrichten lesen",
       "get_chat": "Chat ansehen",
@@ -16810,6 +16820,10 @@
         "bitbucket": "Ein Zugriffstoken für Workspace oder Repository mit Schreibrechten für Repositorys und Pull Requests. Mit deinem eigenen API-Token gibst du deine Atlassian-E-Mail, einen Doppelpunkt und das Token ein: you@company.com:TOKEN.",
         "git": "Das Token, das der Server als Git-Passwort annimmt. Wenn er einen Benutzernamen verlangt, gib username:token ein."
       }
+    },
+    "clarity": {
+      "token": "API-Token",
+      "steps": "Öffne in Clarity dein Projekt, dann Settings › Data Export, und wähle Generate new API token. Kopiere das Token und füge es hier ein. Jedes Token liest ein Projekt. Clarity erlaubt 10 Abrufe pro Tag und Projekt."
     },
     "telegram": {
       "token": "Bot-Token",

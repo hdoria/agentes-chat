@@ -490,7 +490,8 @@ html:not([data-pointer]) .drive-table .drive-row:has(.drive-hit:focus-visible) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .drive-group {
+  /* Repainting every preview as the grid fades in can block the next click on a software renderer. */
+  html:not([data-desktop-renderer="cpu"]) .drive-group {
     animation: drive-in 0.3s var(--out) both;
   }
   .drive-dropzone {

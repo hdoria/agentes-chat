@@ -76,6 +76,10 @@ describe("calls in a conversation", () => {
     expect(room.textContent).toContain("Ada");
     expect(room.textContent).not.toContain("Ouvindo");
     expect(room.textContent).toContain("Você");
+    // Ada stands on her own sky, its rings slow while she listens; a person's tile has none.
+    const ada = room.querySelector(`[data-call-identity="a:${ADA_ID}"]`);
+    expect(ada?.querySelector(".ac-call-tile__backdrop > .ac-call-sky")?.getAttribute("data-mode")).toBe("listening");
+    expect(room.querySelector('[data-call-identity^="u:"] .ac-call-sky')).toBeNull();
     const captions = within(room).getByRole("region", { name: "Legendas" });
     expect(captions.textContent).toContain("falhou na migração");
     // Each line leads with its speaker's face, beside the name that says who it is.

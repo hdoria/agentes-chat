@@ -8671,6 +8671,10 @@
       "label": "读取消息",
       "description": "列出机器人的聊天，读取别人发给它或在它所在之处写的内容。"
     },
+    "clarity_insights_read": {
+      "label": "读取仪表板",
+      "description": "按浏览器、设备、国家/地区、来源、营销活动或页面，读取项目最近 1 到 3 天的数据。Clarity 每个项目每天最多允许读取 10 次。"
+    },
     "telegram_messages_write": {
       "label": "发送消息",
       "description": "以机器人身份发送、编辑和置顶消息与文件。删除消息、封禁成员和邀请链接需要审批。"
@@ -14587,6 +14591,10 @@
         "1": "查看访问、漏斗和收入",
         "2": "创建和编辑漏斗"
       },
+      "clarity": {
+        "1": "查看最近 3 天的流量和参与度",
+        "2": "发现愤怒点击、无效点击和错误"
+      },
       "meta_ads": {
         "1": "查看广告系列和效果",
         "2": "创建和调整广告系列",
@@ -14977,6 +14985,7 @@
       "mixpanel": "事件、报表和漏斗。",
       "amplitude": "图表、仪表盘和实验。",
       "himetrica": "访客、漏斗、收入和搜索流量。",
+      "clarity": "Clarity 项目最近 3 天的流量、参与度和挫败信号。",
       "meta_ads": "Facebook 和 Instagram 广告系列及效果。",
       "tiktok_ads": "TikTok 广告系列、广告组、广告及效果。",
       "klaviyo": "营销活动、流程、列表和用户档案。",
@@ -15893,6 +15902,7 @@
       "ignore_usage_limit": "忽略用量上限",
       "send_feedback": "发送反馈",
       "offer_feedback": "提议报告问题",
+      "live_insights": "读取 Clarity 仪表板",
       "list_chats": "列出聊天",
       "read_messages": "读取消息",
       "get_chat": "查看聊天",
@@ -16255,6 +16265,10 @@
         "bitbucket": "具有仓库写入和拉取请求写入权限的工作区或仓库访问令牌。使用你自己的 API 令牌时，请输入你的 Atlassian 邮箱、冒号和令牌：you@company.com:TOKEN。",
         "git": "服务器作为 git 密码接受的令牌。如果需要用户名，请输入 username:token。"
       }
+    },
+    "clarity": {
+      "token": "API 令牌",
+      "steps": "在 Clarity 中打开你的项目，进入 Settings › Data Export，选择 Generate new API token。复制令牌并粘贴到这里。每个令牌读取一个项目。Clarity 每个项目每天最多允许读取 10 次。"
     },
     "telegram": {
       "token": "机器人令牌",

@@ -22,8 +22,9 @@ import type { AppLocale } from "@agenteschat/i18n/locale";
 import { renameSheet, SYSTEM, setValues, sheetIds, sheetLocale, writeDocument } from "@agenteschat/live";
 import { type ExampleWords, exampleWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { macWith, planAccount, used } from "../../web/stories/agents/limits";
-import { bundle, installedStudio, packageStory, studioApps } from "../../web/stories/chat/agent-package";
+import { bundle, installedStudio, largerStudio, packageStory, studioApps } from "../../web/stories/chat/agent-package";
 import { views as landscapes, report } from "../../web/stories/chat/album";
+import { dailySummary } from "../../web/stories/chat/daily-summary";
 import { channelEvents } from "../../web/stories/chat/events";
 import { groupFaces } from "../../web/stories/chat/group-faces";
 import { groupedMessages } from "../../web/stories/chat/grouped";
@@ -1702,7 +1703,9 @@ export const WORLDS: Record<string, World> = {
   },
   stopped: { signedIn: true, state: stoppedReplies },
   team: { signedIn: true, state: team, prepare: teamApi, made: firstFile },
+  "daily-summary": { signedIn: true, state: dailySummary },
   "package-review": { signedIn: true, ...packageStory(bundle) },
+  "package-large": { signedIn: true, ...packageStory(largerStudio) },
   "package-apps": { signedIn: true, ...packageStory(studioApps) },
   "package-installed": { signedIn: true, ...packageStory(installedStudio) },
   "published-file": publishedFile("2027-04-05T15:00:00.000Z"),

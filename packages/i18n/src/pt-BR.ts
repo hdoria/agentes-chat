@@ -3979,9 +3979,9 @@ export const ptBR = {
       done: "Mensagem enviada",
     },
     waiting: {
-      title_one: "{{count}} coisa espera você",
-      title_other: "{{count}} coisas esperam você",
-      line_one: "Esperando desde {{since}}.",
+      title_one: "{{count}} pendência",
+      title_other: "{{count}} pendências",
+      line_one: "Desde {{since}}.",
       line_other: "A mais antiga desde {{since}}.",
       action: "Abrir",
       done: "Nada mais esperando",

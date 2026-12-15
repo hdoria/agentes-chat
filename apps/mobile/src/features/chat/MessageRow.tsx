@@ -69,7 +69,6 @@ import {
 import { viewRefsOf } from "@agenteschat/client/lib/surface-view";
 import { teamChecksOf } from "@agenteschat/client/lib/team-checks";
 import { replyChipsOf } from "@agenteschat/client/lib/team-plan";
-import { teamWeekCardOf } from "@agenteschat/client/lib/team-week";
 import { usagePauseCardOf, usageWaitOf } from "@agenteschat/client/lib/usage-pause";
 import { appAuthor, appVia, askedBy, surfaceVia } from "@agenteschat/client/lib/via";
 import { voiceOf } from "@agenteschat/client/lib/voice";
@@ -1130,10 +1129,15 @@ function RowBody({
   // Opened under the name's line in the looks without bubbles: the name stands as far over its lines as they stand
   // over the words.
   const foldUnderName = workAt === "time" && workFold !== null;
-  // The words, receipts, work updates and requests can occupy several bubbles in this one row. They share a turn
+  // The words, receipts, work updates, summary and requests can occupy several bubbles in this row. They share a turn
   // with the neighbouring rows. Keep file tiles and reaction pills outside that run.
+  const summary = isAgent && actionKind === "team_week";
   const requests = Number(Boolean(approvalId)) + Number(Boolean(question)) + Number(Boolean(secret));
-  const { receipts, work, routines, workIndex, routineIndex, requestIndex, cardCount } = replyCards(m, requests);
+  const { receipts, work, routines, workIndex, routineIndex, summaryIndex, requestIndex, cardCount } = replyCards(
+    m,
+    requests,
+    summary,
+  );
   const hasBubble = inBubble || (bubbled && cardCount > 0);
   const count = Number(inBubble) + cardCount;
   const textShape = inBubble && cardCount ? bubbleCorners(bubbleAt(run, 0, count), false) : shape;
@@ -1413,7 +1417,7 @@ function RowBody({
                   {isAgent && filesTextOnlyOf(meta) ? <FilesTextOnlyFix message={m} /> : null}
                   {isAgent && messageProposalCards(meta).length > 0 ? <InstructionProposals message={m} /> : null}
                   {isAgent && settingsCard ? <SettingsProposals message={m} /> : null}
-                  {isAgent && teamWeekCardOf(meta) ? <TeamWeek message={m} /> : null}
+                  {summary ? cardAt(<TeamWeek message={m} />, summaryIndex) : null}
                   {isAgent && callRecapOf(meta) ? <RecapCard message={m} /> : null}
                   {approvalId
                     ? cardAt(<ApprovalInline approvalId={approvalId} messageId={m.id} />, requestIndex)

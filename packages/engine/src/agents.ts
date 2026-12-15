@@ -1,4 +1,4 @@
-import { holdEvents, type PubSub } from "@agenteschat/adapters";
+import { type BlobStore, holdEvents, type PubSub } from "@agenteschat/adapters";
 import {
   and,
   arrayContains,
@@ -870,7 +870,7 @@ export interface AgentEdit {
  * Nothing at all is a change of no fields, which only who manages it makes.
  */
 export async function editAgent(
-  deps: { db: Database; pubsub?: PubSub },
+  deps: { db: Database; pubsub?: PubSub; blobs?: BlobStore },
   actorId: string,
   orgId: string,
   agentId: string,
@@ -904,7 +904,11 @@ export async function editAgent(
       if (audience) row = await setAgentAudience(tx, actorId, orgId, agentId, audience, mailLossSeen, { checked });
       if (editors) row = await setAgentEditors(tx, actorId, orgId, agentId, editors, { checked });
       if (appearance !== undefined)
-        row = await setAgentAppearance(tx, actorId, orgId, agentId, appearance, { pubsub: events.pubsub, checked });
+        row = await setAgentAppearance(tx, actorId, orgId, agentId, appearance, {
+          pubsub: events.pubsub,
+          checked,
+          ...(deps.blobs ? { blobs: deps.blobs } : {}),
+        });
       return row;
     });
   } finally {

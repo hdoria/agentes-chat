@@ -34,6 +34,7 @@ import { accessRoutes } from "./routes/app/access";
 import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
+import { agentPictureRoutes } from "./routes/app/agent-pictures";
 import { agentProxyRoutes } from "./routes/app/agent-proxies";
 import { agentRoutes } from "./routes/app/agents";
 import { approvalRoutes } from "./routes/app/approvals";
@@ -244,6 +245,7 @@ export function createApp(options: AppOptions) {
     );
     api.route("/app", accessRoutes(deps));
     api.route("/app", agentRoutes(deps));
+    api.route("/app", agentPictureRoutes(deps));
     api.route("/app", chatRoutes(deps));
     api.route("/app", gifRoutes(deps));
     // Link previews (ADR 0278): the card under an address in a message, read by this server.

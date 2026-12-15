@@ -253,6 +253,11 @@ export const FIXED: Fixed[] = [
     'const WHITE = pixelOf("#ffffff");',
     'tokenColor(canvas, o.surface ?? "--bg", "#808080")',
   ]),
+  ...lines("packages/ui/src/sky/night.ts", SKY, ['const FLOOR = "#090a0f";']),
+  ...lines("packages/ui/src/sky/night.ts", "the agent's night: its stars, drawn over its sky", [
+    'bright: pixelOf(mix("#ffffff", top, 0.15))',
+    'mid: pixelOf(mix("#ffffff", top, 0.55))',
+  ]),
   ...lines("packages/ui/src/components/PixelSky.tsx", SKY, ['const WHITE = pixelOf("#ffffff");']),
   ...lines("packages/ui/src/agent/aura.ts", SKY, ['head: "#ffffff"']),
   ...lines("packages/ui/src/agent/stickers.ts", "a sticker's own shadow, drawn with it", [

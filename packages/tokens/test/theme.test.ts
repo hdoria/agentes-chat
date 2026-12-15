@@ -23,9 +23,22 @@ const TOKENS: Record<ThemeScheme, Map<string, string>> = {
   light: block('[data-theme="light"]'),
   dark: block('[data-theme="dark"]'),
 };
-/** Shadows and presses: not one color, so a theme leaves them to the design system. A message's bubble and keys are
- * made of roles (`--sunken`, `--raised`) or a see-through white that holds on any dark page, so a theme leaves them be. */
-const NOT_ROLES = ["e1", "e2", "e3", "top", "chosen-press", "msg-bubble", "msg-key", "msg-key-lift"];
+/** Shadows and presses: not one color, so a theme leaves them to the design system. A message's bubble and keys, and a
+ * field's rim, light and shade, are made of roles (`--sunken`, `--raised`) or a see-through white or black that holds
+ * on any page of their mode, so a theme leaves them be. */
+const NOT_ROLES = [
+  "e1",
+  "e2",
+  "e3",
+  "top",
+  "chosen-press",
+  "msg-bubble",
+  "msg-key",
+  "msg-key-lift",
+  "field-line",
+  "field-highlight",
+  "field-shade",
+];
 /** tokens.css's "rgba(r, g, b, a)" or "#rrggbb" as hex. */
 const plain = (value: string) => {
   const rgba = /^rgba\(([^)]*)\)$/.exec(value)?.[1];

@@ -142,7 +142,7 @@ describe("the popover", () => {
     // Settings open over the agent's page (ADR 0311): its old address lands there with the section to show.
     const { pathname, search } = popover.router.state.location;
     expect(pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
-    expect(new URLSearchParams(search).get("settings")).toBe("usage");
+    expect(search).toMatchObject({ settings: "usage" });
   });
 
   test("Enviar: a dropped image shows first and is kept with Usar esta imagem; anything else is refused", async () => {

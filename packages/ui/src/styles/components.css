@@ -7841,6 +7841,13 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
 .ac-card__head:has(> .ac-card__lead > .ac-card__key) > .ac-card__action {
   margin-inline-start: calc(22px + 10px);
 }
+/* Who took part (a face pile) goes under the words on a phone, where the title's words start, whatever room it has. */
+@media (max-width: 760px) {
+  /* The head's own child: heavier than the action line's "flex: none" for its later items. */
+  .ac-card__head > .ac-card__action:has(> .ac-avatar-stack) {
+    flex: 1 1 100%;
+  }
+}
 /* A switch or a quiet link alone is the head's one small control: it keeps its place at the head's end and the words
    wrap beside it, as in a row of settings. Buttons still go under words too long to share their line. */
 .ac-card__head:has(> .ac-card__action > :is(.ac-switch, .ac-link--action):only-child) {
@@ -16176,10 +16183,31 @@ html:not([data-pointer]) .ac-mediarow--button:focus-visible {
 .ac-mediarow--button:disabled:not([aria-busy]) > .ac-mediarow__head > :is(b, .ac-mediarow__meta) {
   color: var(--muted);
 }
-/* The loader's room is the row's end column, never a third item in the head: a role that wraps can't push it onto a
-   line of its own. */
-.ac-mediarow__busy {
+/* A name and role on one line centre on the face; once they wrap, the first line's capitals start level with the
+   face's top (`captop`). The head centres in the row, so a head taller than the face sets the row's height and starts
+   at its top; the face's box is as tall as the row up to the air above those capitals (in the head's font), and holds
+   the face at its bottom. */
+.ac-mediarow--button > .ac-mediarow__head {
+  position: relative;
+  align-self: center;
+  padding-block-start: 0;
+}
+.ac-mediarow--button > .ac-mediarow__face {
+  height: min(100%, calc(var(--mediarow-face) + 10px - var(--cap-top)));
+  align-items: flex-end;
+  font-size: 14px;
+  line-height: 20px;
+}
+/* The loader's room is the row's end column, as wide as it; the loader stands there on the head's first line, out of
+   the head's flow, so a role that wraps can't push it onto a line of its own. */
+.ac-mediarow--button > .ac-mediarow__end {
   width: 14px;
+}
+.ac-mediarow__busy {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: calc(-1 * (var(--space-3) + 14px));
+  display: flex;
 }
 /* `--beside`: a list's row whose words are a name and a line or two under it (a popover's threads, pins and returns), as
    the sidebar's and the members column's rows: the words stand beside the face, the name with what ends its line, and

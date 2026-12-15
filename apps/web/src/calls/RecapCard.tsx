@@ -150,15 +150,25 @@ function RecapDialog({
 
 /**
  * A call's recap in its conversation (ADR 0297): action items with their owners first, then decisions; Make tasks
- * turns the items into tasks once; Open the recap shows the summary and the transcript.
+ * turns the items into tasks once; Open the recap shows the summary and the transcript. Posted with no sender, its
+ * `time` leads its facts.
  */
-export function RecapCard({ message, card }: { message: Pick<Message, "channelId">; card: CallRecapCard }) {
+export function RecapCard({
+  message,
+  card,
+  time,
+}: {
+  message: Pick<Message, "channelId">;
+  card: CallRecapCard;
+  time?: string;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const make = useMakeRecapTasks(org.id, message.channelId);
   const [open, setOpen] = useState(false);
   const facts = [
+    ...(time ? [time] : []),
     t("callRecap.minutes", { count: minutesOf(card) }),
     t("callRecap.joined", { count: card.participants.length }),
   ].join(" · ");

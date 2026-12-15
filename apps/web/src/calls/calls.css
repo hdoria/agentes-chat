@@ -235,9 +235,9 @@
 }
 
 /*
- * Decline on the left and Answer on the right share the row, Reply (an icon) between them: one row at 320 too, and on a
- * phone too, where a dialog's foot would stack its buttons (a phone's own call screen keeps the two sides). Its own
- * row, at a dialog foot's insets.
+ * Decline on the left and Answer on the right share the row, halves of it: one row at 320 too, and on a phone too, where
+ * a dialog's foot would stack its buttons (a phone's own call screen keeps the two sides). Its own row, at a dialog
+ * foot's insets.
  */
 .call-ring__acts {
   display: flex;
@@ -246,8 +246,7 @@
   padding: var(--dialog-part-end) var(--dialog-pad) var(--dialog-pad);
 }
 
-.call-ring__acts > :first-child,
-.call-ring__acts > :last-child {
+.call-ring__acts > * {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -323,14 +322,17 @@
   list-style: none;
 }
 
+/* The task's number and its due date: quiet facts beside the item's words, in the facts' size. */
 .call-recap__num {
   margin-inline-end: var(--space-1);
   color: var(--muted);
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .call-recap__due {
   margin-inline-start: var(--space-2);
+  white-space: nowrap;
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -366,10 +368,9 @@
 }
 
 /* Invite an agent: the kit's `MediaRowButton`s, their plates reaching out by their padding so the faces line up with
-   the search field over them. */
+   the search field over them. Their padding alone keeps them apart: one plate shows at a time. */
 .call-invite {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   margin-inline: calc(-1 * var(--space-3));
 }

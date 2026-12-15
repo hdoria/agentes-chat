@@ -8108,9 +8108,6 @@
   "phoneCall.decline": {
     "value": "Decline"
   },
-  "phoneCall.reply": {
-    "value": "Message"
-  },
   "phoneCall.answer": {
     "value": "Answer"
   },

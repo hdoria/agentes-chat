@@ -154,6 +154,7 @@ const toInvite = (s: FakeState) => {
 };
 
 const openInvite = async () => {
+  await onPage(".ac-msg");
   await press("Join");
   await press("Invite an agent");
   return dialogOpen("Invite an agent");
@@ -210,7 +211,7 @@ export const DmCall: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   play: async () => press("Call Ada"),
 });
 
-/** Someone calls me: Decline, Reply or Answer. */
+/** Someone calls me: Decline or Answer. */
 export const Ringing: StoryObj = screen(ENG, {
   state: (s) => {
     s.voiceCalls = fakeVoiceCalls();
@@ -352,11 +353,20 @@ const withRecap = (state: CallRecapCard["state"]) => (s: FakeState) => {
   return s;
 };
 
-/** The recap card: action items with owners first, decisions, Make tasks. */
-export const Recap: StoryObj = screen(ENG, { state: withRecap("posted") });
+/** Pictured once the card is on the page: a slow machine draws the conversation late. */
+const recapShown = async () => void (await onPage(".call-recap"));
+
+/**
+ * The recap card, posted with no sender (no face, name or time header over it, its time in its facts): action items
+ * with owners first, decisions, Make tasks. Pictured on the narrowest and the widest phones too.
+ */
+export const Recap: StoryObj = {
+  ...screen(ENG, { state: withRecap("posted"), play: recapShown }),
+  tags: ["phone-widths"],
+};
 
 /** Tasks made: each item names its task. */
-export const RecapTasksMade: StoryObj = screen(ENG, { state: withRecap("tasks_made") });
+export const RecapTasksMade: StoryObj = screen(ENG, { state: withRecap("tasks_made"), play: recapShown });
 
 /**
  * The worst case: a long call name, nine people (six faces then "+3"), a long owner name and long items. The faces go
@@ -391,9 +401,29 @@ export const RecapCrowded: StoryObj = {
       }
       return s;
     },
+    play: recapShown,
   }),
-  tags: ["long-text"],
+  tags: ["long-text", "phone-widths"],
 };
+
+/** A line the workspace posts itself, the month's voice time used up: no sender, its time in the pill. */
+export const VoiceTimeLine: StoryObj = screen(ENG, {
+  state: (s) => {
+    s.messages.push({
+      id: "m-capped",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Voice time for this month is used up.",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      meta: { bodyCode: "call_voice_capped", bodyParams: { date: "2027-01-01" } },
+      createdAt: at(-2),
+    } as Message);
+    return s;
+  },
+  play: async () => void (await onPage('[data-message-id="m-capped"]')),
+});
 
 /** The recap opened whole, on its Transcript tab. */
 export const RecapTranscript: StoryObj = screen(ENG, {

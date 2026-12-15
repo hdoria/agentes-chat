@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import type { CallRecapCard, Message } from "@agenteschat/client";
+import { formatTime } from "@agenteschat/client/lib/format";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
@@ -179,8 +180,10 @@ describe("calls in a conversation", () => {
     const atlas = within(dialog).getByRole("button", { name: /Atlas/ });
     const ada = within(dialog).getByRole("button", { name: /Ada/ });
     const slot = atlas.querySelector(".ac-mediarow__busy");
-    // The row's own end column, not an item in the wrapping head, so a long role can't push it onto a line of its own.
-    expect(slot?.parentElement).toBe(atlas);
+    // On the head's first line, out of its flow, standing in the room the row's end column keeps: a long role can't
+    // push it onto a line of its own.
+    expect(slot?.parentElement?.classList.contains("ac-mediarow__head")).toBe(true);
+    expect(atlas.lastElementChild?.classList.contains("ac-mediarow__end")).toBe(true);
     expect(slot?.childElementCount).toBe(0);
     await click(atlas);
     // The same row, off, its loader in the room it kept; the other rows off with it.
@@ -327,6 +330,36 @@ describe("the call's recap", () => {
     expect((within(card).getByRole("button", { name: "Tarefas criadas" }) as HTMLButtonElement).disabled).toBe(true);
     expect(card.textContent).toContain("#42");
   });
+
+  test("posted with no sender: no face, name or time header over it, its time in its facts", async () => {
+    const state = seedState();
+    state.voiceCalls = fakeVoiceCalls();
+    const m = recapMessage(recap());
+    state.messages.push(m);
+    await open(state);
+    const card = screen().getByRole("region", { name: "Abrir o resumo" });
+    expect(card.closest(".ac-msg")).toBeNull();
+    const row = card.closest("[data-message-id]");
+    expect(row?.getAttribute("data-message-id")).toBe("m-recap");
+    expect(row?.textContent).not.toContain("Atlas");
+    expect(card.querySelector(".ac-card__head")?.textContent).toContain(formatTime("pt-BR", m.createdAt));
+  });
+
+  test("the voice time used up is a line of its own, with no sender", async () => {
+    const state = seedState();
+    state.voiceCalls = fakeVoiceCalls();
+    state.messages.push({
+      ...recapMessage(recap()),
+      id: "m-capped",
+      body: "Voice time for this month is used up.",
+      meta: { bodyCode: "call_voice_capped", bodyParams: { date: "2027-01-01" } },
+    });
+    await open(state);
+    const line = document.querySelector<HTMLElement>('[data-message-id="m-capped"]');
+    expect(line?.classList.contains("ac-eventpill")).toBe(true);
+    expect(line?.closest(".ac-msg")).toBeNull();
+    expect(line?.textContent).not.toContain("Atlas");
+  });
 });
 
 describe("the call's sounds", () => {
@@ -407,7 +440,7 @@ describe("a call ringing me from a DM I don't have yet", () => {
 });
 
 describe("a ring with worst-case data", () => {
-  test("a long name from a long channel wraps, and Decline, Reply and Answer stay on one row", async () => {
+  test("a long name from a long channel wraps, and Decline and Answer are the row's only buttons", async () => {
     const state = withCall(seedState());
     for (const a of state.agents) if (a.id === ATLAS_ID) a.name = "Aleksandra Wiśniewska-Kowalczyk";
     const eng = state.channels.find((c) => c.id === ENG_ID);
@@ -421,8 +454,8 @@ describe("a ring with worst-case data", () => {
     await settle(6);
     const dialog = screen().getByRole("dialog", { name: "Aleksandra Wiśniewska-Kowalczyk está ligando" });
     expect(dialog.textContent).toContain("quarterly-reconciliation-northwind-industries-holdings");
-    for (const name of ["Recusar", "Responder", "Atender"])
-      expect(within(dialog).getByRole("button", { name })).toBeTruthy();
+    const row = dialog.querySelector(".call-ring__acts");
+    expect([...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual(["Recusar", "Atender"]);
   });
 });
 

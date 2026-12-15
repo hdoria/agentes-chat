@@ -48,7 +48,7 @@ import {
   withChatPrefs,
 } from "./fake-api";
 import { type FakeApps, SERVER_URL } from "./fakes/apps";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settingsTitle, settle, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -246,8 +246,8 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
     expect(within(nav).getByRole("link", { name: "Sua conta" }).getAttribute("aria-current")).toBe("page");
     expect(section().getByRole("tab", { name: "Apps de IA" }).getAttribute("aria-selected")).toBe("true");
-    // The entry's title over its tabs.
-    expect(section().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
+    // The entry's title on the settings dialog's top bar, over its tabs.
+    expect(settingsTitle()).toBe("Sua conta");
     const server = section().getByRole("region", { name: "Endereço do servidor" });
     expect(server.textContent).toContain(SERVER_URL);
     await click(within(server).getByRole("button", { name: "Copiar" }));
@@ -482,7 +482,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     expect(copied).toEqual(["agp_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAK"]);
     expect(dialog().getByRole("button", { name: "Já copiei" }).hasAttribute("disabled")).toBe(false);
     await click(dialog().getByRole("button", { name: "Já copiei" }));
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     const tokens = section().getByRole("region", { name: "Tokens pessoais" });
     expect(tokens.textContent).toContain("Script do Blender");
     expect(tokens.textContent).toContain("Só leitura");

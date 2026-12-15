@@ -32,7 +32,7 @@ import {
   seedState,
 } from "./fake-api";
 import { hintOf, shownText } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -496,7 +496,7 @@ describe("Conectar uma IA: one picker, plans first", () => {
     expect(calls(state, "machines.renameAccount")).toHaveLength(0);
     expect(dialog.textContent).toContain("Ada agora pensa com GLM Coding.");
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("the scene over the choice: the team asleep, their computer and the AIs' marks, the picked one alone lit", async () => {

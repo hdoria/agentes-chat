@@ -72,7 +72,8 @@ export interface DialogProps {
   /**
    * One width per kind: `sm` 440 (a confirm, a short form), `md` 600 (a form or a list, the default), `lg` 960 (an
    * editor, a dialog with `DialogSections`), `xl` 1200 (a store of many things beside its sections, the app store),
-   * `full` the window less a margin.
+   * `full` the window less a margin, `page` a page of the app over the page it opens from (Settings): 1100 by 760 at
+   * most, one height whatever it shows, the whole screen on a phone, up in the render that opens it (`atOnce`).
    */
   size?: DialogSize;
   children: ReactNode;
@@ -106,7 +107,7 @@ export interface DialogProps {
   unsaved?: boolean;
 }
 
-export type DialogSize = "sm" | "md" | "lg" | "xl" | "full";
+export type DialogSize = "sm" | "md" | "lg" | "xl" | "full" | "page";
 
 export interface DialogShellProps {
   open: boolean;
@@ -124,6 +125,12 @@ export interface DialogShellProps {
   describedBy?: boolean;
   scrimProps?: { onDoubleClick?: () => void };
   contentProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "style" | "onKeyDown">;
+  /**
+   * Drawn in the render that opens it, not one later (a portal waits for its first mount): a page of the app over the
+   * page (`size="page"`) is up before a dialog the same address opens over it, which then comes on top. Two dialogs
+   * that come up in one go would each hide the other from a screen reader.
+   */
+  atOnce?: boolean;
   children: ReactNode;
 }
 
@@ -145,6 +152,7 @@ export function DialogShell({
   describedBy = true,
   scrimProps,
   contentProps,
+  atOnce = false,
   children,
 }: DialogShellProps) {
   // Controlled dialogs have no Radix Trigger to return focus to, so remember
@@ -176,7 +184,7 @@ export function DialogShell({
   const words = useKitWords();
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
-      <RDialog.Portal>
+      <RDialog.Portal container={atOnce && typeof document !== "undefined" ? document.body : undefined}>
         <RDialog.Overlay className={cx("ac-dialog__scrim", scrimClassName)} {...scrimProps} />
         <RDialog.Content
           className={className}
@@ -287,6 +295,7 @@ export function Dialog({
       open={open}
       onOpenChange={onOpenChange}
       className={cx("ac-dialog", size !== "md" && `ac-dialog--${size}`, className)}
+      atOnce={size === "page"}
       scrimClassName={scrimClassName}
       unsaved={unsaved}
       onEscapeKeyDown={onEscapeKeyDown}

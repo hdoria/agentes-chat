@@ -7,7 +7,7 @@ import type { AuditRow } from "@agenteschat/client";
 import { formatInt, formatShortDate } from "@agenteschat/client/lib/format";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle, showIn } from "./render";
+import { renderApp, screen, settingsPath, settle, showIn } from "./render";
 
 afterEach(() => cleanup());
 
@@ -184,7 +184,7 @@ describe("Configurações → Auditoria", () => {
   });
 
   test("a row opens the thread's panel: the reason, what was sent (secrets hidden), the conversation", async () => {
-    await go();
+    const { r } = await go();
     const refused = [...section().querySelectorAll<HTMLElement>(".audit-row")][1] as HTMLElement;
     await click(refused);
     const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
@@ -201,8 +201,17 @@ describe("Configurações → Auditoria", () => {
     expect(within(panel).getByRole("link", { name: "Abrir conversa" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/c/${GENERAL_ID}`,
     );
-    await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
+    // Esc from where the focus is: the panel first, Settings staying open under it; then the Settings.
+    const esc = () => act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
+    await esc();
+    await settle(2);
     expect(screen().queryByRole("complementary", { name: "Detalhe da auditoria" })).toBeNull();
+    expect(settingsPath(r.router)).toBe(`/org/${ORG_ID}/settings/audit`);
+    expect(document.querySelector(".settings-dialog")).not.toBeNull();
+    await esc();
+    await settle(4);
+    expect(r.router.state.location.search).not.toHaveProperty("settings");
+    expect(document.querySelector(".settings-dialog")).toBeNull();
   });
 
   test("a change's details never list ids, and say each field in words", async () => {
@@ -485,12 +494,13 @@ describe("Configurações → Auditoria", () => {
     expect(panel().querySelector(".audit-panel__sent")).toBeNull();
   });
 
-  test("the panel hangs from <body>, so it stays put while the list scrolls", async () => {
+  // Settings over the page are a dialog: the panel hangs from it, within its focus and clicks, not from the list.
+  test("the panel hangs from the settings' dialog, so it stays put while the list scrolls", async () => {
     await go();
     await click(section().querySelector(".audit-row") as HTMLElement);
     const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
-    expect(panel.closest(".shell__main")).toBeNull();
-    expect(panel.parentElement).toBe(document.body);
+    expect(panel.closest(".settings__body")).toBeNull();
+    expect(panel.parentElement?.classList.contains("settings-dialog")).toBe(true);
   });
 
   test("a waiting call links to its request", async () => {
@@ -510,7 +520,7 @@ describe("Configurações → Auditoria", () => {
     const panel = screen().getByRole("complementary", { name: "Detalhe da auditoria" });
     await click(within(panel).getByRole("link", { name: "Ver o pedido" }));
     await settle(4);
-    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/audit`);
+    expect(settingsPath(r.router)).toBe(`/org/${ORG_ID}/settings/audit`);
     expect(document.querySelector(".ap-dialog")?.textContent).toContain("Fazer um deploy");
     // Escape dismisses the request alone; the row stays open under it.
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));

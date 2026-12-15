@@ -24,10 +24,11 @@ const SECTIONS = new Set(["DialogBody", "DialogFooter", "DialogSearchList", "Dia
 const WRAPPERS = new Set(["form", "Suspense", "Locked", "DialogHeadContext.Provider"]);
 /**
  * Custom sections, each with its own inset on `--dialog-pad`, or full bleed on purpose under a rule (two agents' conversation as a channel's message list and the choice of
- * asked agent above it, the computer dialog's stage that a browser profile's view uses too).
+ * asked agent above it, the computer dialog's stage that a browser profile's view uses too, Settings over the page:
+ * their list and section, each on the dialog's inset).
  */
 const OWN_INSET =
-  /\b(ac-dialog__\w+|cflow__steps|ac-steps|pu-drawer__body|consult-dialog__list|consult-dialog__choice|cmp-body)\b/;
+  /\b(ac-dialog__\w+|cflow__steps|ac-steps|pu-drawer__body|consult-dialog__list|consult-dialog__choice|cmp-body|settings--dialog)\b/;
 /** Components from other files that render sections (checked where they are defined). */
 const SECTION_COMPONENTS = new Set([
   "ConnectFlow",

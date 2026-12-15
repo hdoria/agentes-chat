@@ -37,11 +37,11 @@ export function Arrival() {
   // The value it was asked with, kept once the address drops it; null: nothing to show.
   const [arrival, setArrival] = useState<string | null>(null);
   // A dialog of the person's own open as the plan turns on: the moment comes as the card, under it. The wizard is
-  // this component's, and the moment follows it.
+  // this component's, and the moment follows it. Settings over the page are the page the return lands on, not one.
   const paid = usePaidMoment(
     org.id,
     org.standing,
-    arrival === null && document.querySelector("[role='dialog']") !== null,
+    arrival === null && document.querySelector("[role='dialog']:not(.settings-dialog)") !== null,
   );
   // The paid moment was there as the wizard was asked for: it comes first. One that comes during the wizard waits.
   const [paidFirst, setPaidFirst] = useState(false);

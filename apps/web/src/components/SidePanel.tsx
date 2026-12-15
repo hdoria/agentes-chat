@@ -1,5 +1,5 @@
 import { cx } from "@agenteschat/ui";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { createContext, type ReactNode, type RefObject, useContext, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useModalSheet } from "@/hooks/useModalSheet";
@@ -7,6 +7,13 @@ import { endLanding, leaveAnimated, takeOverLeaving } from "@/lib/leave";
 
 /** How long rows arriving in a pane that just opened still rise in turn (a thread's replies loading after it lands). */
 const LANDING_MS = 1200;
+
+/**
+ * What a side pane opened inside it floats over, when that is a dialog rather than the window: Settings over the page
+ * (`SettingsDialog`), whose focus trap and clicks would leave a pane in <body> out of reach. A section's bulk bar
+ * floats there too.
+ */
+export const SidePanelHost = createContext<Element | undefined>(undefined);
 
 /**
  * Every side pane (a thread, search's results, an agent's page, a task's conversation or steps, Auditoria's details, a
@@ -18,7 +25,8 @@ const LANDING_MS = 1200;
  * `className` sizes it (`thread-panel--wide`, `tm-panel`, `dm-side--float`). `inAddress`: the URL holds it open (a
  * thread's `?thread=`, an agent's `?agent=`), so a history Back closes it by moving the URL (`useBackCloses`).
  * `container`: what it floats over when that is not the window, a dialog it opens from (a file over the viewer): it
- * hangs inside it, which keeps it in the dialog's focus and clicks, and its scrim dims only the dialog.
+ * hangs inside it, which keeps it in the dialog's focus and clicks, and its scrim dims only the dialog; by default the
+ * `SidePanelHost` it opens in, if any.
  */
 export function SidePanel({
   label,
@@ -38,6 +46,7 @@ export function SidePanel({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const host = useContext(SidePanelHost);
   const own = useRef<HTMLElement>(null);
   const ref = panelRef ?? own;
   const scrim = useRef<HTMLButtonElement>(null);
@@ -84,6 +93,6 @@ export function SidePanel({
         {children}
       </aside>
     </>,
-    container ?? document.body,
+    container ?? host ?? document.body,
   );
 }

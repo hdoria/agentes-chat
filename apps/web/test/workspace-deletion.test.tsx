@@ -17,7 +17,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, meAsAdmin, ORG_ID, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
-import { renderApp, renderPage, screen, settle } from "./render";
+import { renderApp, renderPage, screen, settingsPath, settle, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -115,7 +115,7 @@ describe("deleting a workspace (Configurações › Geral)", () => {
       // Not even from the address the phone opens.
       await open(`/org/${ORG_ID}/settings/general?delete=1`, { role: "member", state });
       expect(screen().queryByRole("region", { name: "Apagar workspace" })).toBeNull();
-      expect(screen().queryByRole("dialog")).toBeNull();
+      expect(topDialog()).toBeNull();
     }
   });
 
@@ -152,12 +152,13 @@ describe("deleting a workspace (Configurações › Geral)", () => {
     await click(submit);
     await settle(6);
     expect(state.calls.find((c) => c.method === "orgs.deleteWorkspace")?.args).toEqual([ORG_ID, { code: "482913" }]);
-    // The line on top says so at once, over Geral, which has no way to delete it again.
-    expect(screen().getByRole("region", { name: "Status do workspace" }).textContent).toContain(
+    // The line on top says so at once, on the page under the Settings (out of reach while they are open), and Geral
+    // has no way to delete it again.
+    expect(screen().getByRole("region", { name: "Status do workspace", hidden: true }).textContent).toContain(
       "Ac\u200bme vai ser apagado em",
     );
     expect(screen().queryByRole("region", { name: "Apagar workspace" })).toBeNull();
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     // Out of the address too: restored, Geral doesn't open the dialog again.
     expect(router.state.location.search).not.toHaveProperty("delete");
   });
@@ -219,7 +220,8 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
   const line = () => screen().getByRole("region", { name: "Status do workspace" });
 
   test("its owners read when it goes and who deleted it, and restore it there before the date", async () => {
-    const { state, services } = await open(`/org/${ORG_ID}/settings`, { deletion: deletion(soon(6)) });
+    // On a page of the workspace: Settings over it would cover the line.
+    const { state, services } = await open(`/org/${ORG_ID}`, { deletion: deletion(soon(6)) });
     expect(line().textContent).toMatch(/Acme vai ser apagado em \d+ \w+/);
     expect(line().textContent).toContain("João apagou em");
     expect(line().textContent).not.toContain("Só um dono");
@@ -375,7 +377,7 @@ describe("a plan its payer would lose with the workspace", () => {
 
   test("being deleted, its line offers the move beside Restaurar until the date", async () => {
     const deletion = { dueAt: soon(6), requestedAt: new Date().toISOString(), requestedBy: null };
-    const { state } = await paid(`/org/${ORG_ID}/settings`, { deletion });
+    const { state } = await paid(`/org/${ORG_ID}`, { deletion });
     const line = screen().getByRole("region", { name: "Status do workspace" });
     expect(line.textContent).toContain("Seu plano para de renovar com ele.");
     await click(within(line).getByRole("button", { name: "Mover meu plano para Beta" }));
@@ -727,7 +729,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     // Even from the address: this account's deletion starts in Sua conta.
     cleanup();
     await open(`/org/${ORG_ID}?account=delete`, { standing: { state: "suspended", reason: null } });
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
 
     cleanup();
     const state = seedState();
@@ -766,7 +768,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     await click(within(fold).getByRole("button", { name: "Apagar workspace" }));
     await settle(4);
     expect(screen().getByRole("dialog", { name: /^Apagar Ac/ })).toBeTruthy();
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/general`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/general`);
   });
 
   test("someone who can't delete the workspace gets the account's row alone, under its own name", async () => {
@@ -801,7 +803,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     await click(submit);
     await settle(6);
     expect(state.calls.find((c) => c.method === "orgs.reset")?.args).toEqual([ORG_ID, { code: "482913" }]);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
     const started = within(row).getByRole("button", { name: "Recomeçando Acme…" });
     expect(started.hasAttribute("disabled")).toBe(true);
     // Done (`org.reset` reads `GET /me` again): its owner is on to the onboarding, without a click.
@@ -1181,8 +1183,9 @@ describe("the desktop app's owner on its own server: a sign-in again on this Mac
     await click(again);
     await settle(2);
     expect(asked).toContainEqual({ kind: "signIn" });
+    // Back where it was: Geral over the page, the dialog open.
     expect(JSON.parse(sessionStorage.getItem("agentes.thisMac.return") ?? "{}").to).toBe(
-      `/org/${ORG_ID}/settings/general?delete=1`,
+      `/org/${ORG_ID}/home?settings=general&delete=1`,
     );
     expect(
       within(dialog)

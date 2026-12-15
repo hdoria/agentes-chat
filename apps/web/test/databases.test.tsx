@@ -7,7 +7,7 @@ import { defaultDatabasePolicy } from "@agenteschat/client/lib/databases";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { connectionLine, openConnection, openStore, pick, service } from "./catalog";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeDatabasesOf, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -408,7 +408,7 @@ describe("Bancos of a connected database: ask before more databases open", () =>
     await settle(4);
     expect(updates()).toHaveLength(1);
     expect(updates()[0]?.args[2]).toEqual({ wholeServer: true, databasePrefix: "" });
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("an archived agent's grant isn't counted", async () => {

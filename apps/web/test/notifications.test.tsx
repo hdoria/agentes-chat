@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { dispatchPushOpen, pushOpenPath } from "../src/lib/push-open";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
-import { moreItems as entriesOf, renderApp, screen, settle } from "./render";
+import { moreItems as entriesOf, renderApp, screen, settingsPath, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -964,7 +964,7 @@ describe("a new computer connected (ADR 0036, admins)", () => {
     expect(row("n-machine").querySelector(".ib-row__sub")?.textContent).toBe("Computador");
     await click(within(read()).getByRole("button", { name: "Abrir" }));
     await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
   });
 });
 
@@ -1207,7 +1207,7 @@ describe("its computer is ready: what comes next", () => {
     const other = await go(seed([ready]));
     await click(within(read()).getByRole("button", { name: "Abrir" }));
     await settle(4);
-    expect(other.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
+    expect(settingsPath(other.router)).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
   });
 
   test("a click on its row opens Connect an AI while no agent has one, marking it read once", async () => {
@@ -1237,7 +1237,7 @@ describe("its computer is ready: what comes next", () => {
     expect(wide.router.state.location.pathname).toBe(`/org/${ORG_ID}/notifications`);
     await act(async () => fireEvent.doubleClick(row("n-ready")));
     await settle(4);
-    expect(wide.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
+    expect(settingsPath(wide.router)).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
   });
 
   test("on a narrow screen a tap shows the item in the list's place, with its menu, Abrir and the way back", async () => {
@@ -1263,7 +1263,7 @@ describe("its computer is ready: what comes next", () => {
       expect(row("n-ready").getAttribute("aria-current")).toBeNull();
       await click(within(await open("n-ready")).getByRole("button", { name: "Abrir" }));
       await settle(4);
-      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
+      expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices/m-9`);
     });
   });
 
@@ -1413,7 +1413,7 @@ describe("Esperando você: what only points somewhere opens beside the list, wit
     expect(state.calls.find((c) => c.method === "notifications.read")?.args).toEqual([ORG_ID, "n-join", true]);
     await click(within(item).getByRole("button", { name: "Abrir" }));
     await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/invites`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/invites`);
   });
 
   test("Lembrar depois and Feito, from the open item's menu, never go where it is answered", async () => {

@@ -218,12 +218,14 @@
      edge, so the plate never runs past the row. */
   --plate-px: var(--space-3);
   /* Dialogs: one inset for every edge, and one width per kind (a confirm, a form or list, a wide editor, a store of
-     many things beside its sections). */
+     many things beside its sections), and a page of the app over the page it opens from (Settings), width and height. */
   --dialog-pad: var(--space-6);
   --dialog-sm: 440px;
   --dialog-md: 600px;
   --dialog-lg: 960px;
   --dialog-xl: 1200px;
+  --dialog-page: 1100px;
+  --dialog-page-h: 760px;
   /* Every card under a message (a receipt, the tools, an approval, a file, a voice message): one width. */
   --msg-card-w: 640px;
   /*

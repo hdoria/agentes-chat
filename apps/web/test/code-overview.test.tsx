@@ -11,7 +11,7 @@ import { emitCodeKey } from "@/components/code/shortcuts";
 import { type OpenMenu, setMenuHost } from "@/lib/context-menu";
 import { codeSession, withCodeSessions } from "./code-session-fixture";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderPage, screen, settle } from "./render";
+import { renderPage, screen, settingsPath, settle } from "./render";
 
 /**
  * A code session's overview (ADR 0215 §4): its sections one under another, each folding to its header with its line,
@@ -490,6 +490,6 @@ describe("'+ Screen'", () => {
       async () => void fireEvent.click(menu.getByRole("menuitem", { name: t("codeSessions.overview.connectPhone") })),
     );
     await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices`);
   });
 });

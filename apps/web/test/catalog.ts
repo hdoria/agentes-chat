@@ -108,6 +108,8 @@ export async function backToList() {
 export const openDialogs = () =>
   screen()
     .queryAllByRole("dialog")
+    // Settings over the page are where these open, not one of them.
+    .filter((d) => !d.classList.contains("settings-dialog"))
     .map((d) =>
       d.classList.contains("app-store") ? "store" : (d.querySelector(".ac-dialog__title")?.textContent ?? "dialog"),
     );

@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { burnMarks } from "../src/components/usage/burn-marks";
 import { createFakeApi, fakeUsageOverview, meWithRole, ORG_ID, seedState } from "./fake-api";
 import { manyUsageRows, usageAtTheLimit } from "./fakes/usage-overview";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, topDialog } from "./render";
 
 /*
  * Configurações › IA e uso › Uso (ADR 0296): the first tab answers whether the agents' AI lasts until it renews, then
@@ -199,7 +199,7 @@ test("each summary stops at five rows and opens its own list, with the chart's o
   expect(text(within(everyModel).getByText("MiniMax M3").closest("li"))).toContain("1% · ≈ US$ 0,77");
   await act(async () => fireEvent.keyDown(everyModel, { key: "Escape" }));
   await settle();
-  expect(screen().queryByRole("dialog")).toBeNull();
+  expect(topDialog()).toBeNull();
   expect(document.activeElement).toBe(byModel);
 
   const byAgent = agents.getByRole("button", { name: /Ver mais.*Por agente/ });
@@ -216,7 +216,7 @@ test("each summary stops at five rows and opens its own list, with the chart's o
   expect(everyAgent.getByText("Nada com esse nome.")).toBeTruthy();
   await act(async () => fireEvent.click(everyAgent.getByRole("button", { name: "Fechar" })));
   await settle();
-  expect(screen().queryByRole("dialog")).toBeNull();
+  expect(topDialog()).toBeNull();
   await act(async () => fireEvent.click(byAgent));
   await settle();
   expect(within(screen().getByRole("dialog")).getAllByRole("listitem")).toHaveLength(11);

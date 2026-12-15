@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { connectionLine, finishWho, openStore, pick, rowMenu, toasts } from "./catalog";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeMailOf, NOW, ORG_ID, seedState } from "./fake-api";
 import { MAIL_PROVIDERS } from "./fakes/mail";
-import { renderApp, screen, settle } from "./render";
+import { dialogs, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -99,7 +99,7 @@ describe("Aplicativos: Equipe | Pessoal", () => {
       expect.objectContaining({ serverUrl: "https://mcp.example.com/mcp", personal: true, apiKey: "[redacted]" }),
     ]);
     // Its tools already work at the levels they came in with (ADR 0016 addendum of 2026-12-09): one notice ends it.
-    expect(screen().queryAllByRole("dialog")).toEqual([]);
+    expect(dialogs()).toEqual([]);
     expect(toasts()).toEqual(["mcp.example.com conectado.Seus agentes só usam quando você pede.Ajustar"]);
     expect(within(tabs).getByRole("radio", { name: /Pessoal/ }).textContent).toContain("1");
     expect(within(connectedList() as HTMLElement).getByRole("button", { name: /mcp\.example\.com/ })).toBeTruthy();

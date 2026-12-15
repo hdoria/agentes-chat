@@ -156,7 +156,9 @@ describe("page column scroll", () => {
 describe("a split's columns name their scroll", () => {
   for (const [path, selector] of [
     ["notifications?filter=proposals", ".ib > *"],
-    ["settings/account", ".page-split > *"],
+    ["settings/roles/everyone", ".page-split > *"],
+    // Settings over the page: their list and their section, in the dialog.
+    ["settings/account", ".settings--dialog > *"],
   ] as const)
     test(path, async () => {
       await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(seedState()) });

@@ -17,7 +17,7 @@ import { setNavigateAway } from "@/lib/navigate";
 import { openService, openStore, service } from "./catalog";
 import { ADA_ID, ATLAS_ID, CATALOG, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { fakeSockets } from "./fake-socket";
-import { renderApp, screen, settle } from "./render";
+import { dialogs, renderApp, screen, settle } from "./render";
 
 /** A PEM block's label, joined at run time: two blocks in one file read as one key to the secret scan. */
 const KEY_LABEL = ["PRIVATE", "KEY"].join(" ");
@@ -221,10 +221,7 @@ async function advance(services: Services, fake: Fake, id: string, patch: Partia
 const installsCalled = (fake: Fake) => fake.calls.filter((c) => c[0] === "install").map((c) => c[1]);
 const dialogNamed = (name: string) => screen().getByRole("dialog", { name });
 /** No dialog over the page but the app store itself, when the flow started there. */
-const noDialog = () =>
-  screen()
-    .queryAllByRole("dialog")
-    .every((d) => d.classList.contains("app-store"));
+const noDialog = () => dialogs().every((d) => d.classList.contains("app-store"));
 /** "Step 2 of 3 · …" under the agent at work. */
 const stepsOf = (box: HTMLElement) => box.querySelector(".plugin-steps .ac-eyebrow")?.textContent ?? null;
 /** The words beside a flow's buttons. */
@@ -786,7 +783,8 @@ describe("the app store: plugins (ADR 0280)", () => {
     expect(flow.textContent).toContain("Entre no X com a conta que o agente vai usar e permita o app.");
     // Not opened again by itself: the person just came back from there.
     expect(left).toEqual([]);
-    expect(router.state.location.search).toEqual({});
+    // The store's address mark is gone; the settings it opened over stay.
+    expect(router.state.location.search as Record<string, unknown>).toEqual({ settings: "connectors" });
     expect(document.querySelector(".store-dialog")).toBeNull();
 
     await advance(services, fake, "pi-x", { status: "ready", step: null, account: "@acme", detail: {} });

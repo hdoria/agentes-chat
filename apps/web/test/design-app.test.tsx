@@ -10,7 +10,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { LiveTools, SavedTools } from "@/components/ToolCalls";
 import { createI18n } from "@/i18n";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, renderPage, screen, settle } from "./render";
+import { renderApp, renderPage, screen, settingsPath, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -330,7 +330,7 @@ describe("⌘K palette", () => {
     expect(within(list).getAllByRole("option")[0]?.textContent).toContain("Aplicativos");
     await act(async () => fireEvent.keyDown(input, { key: "Enter" }));
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/connectors`);
   });
 
   test("the inbox is a destination and Agent improvements is only one of its filters", async () => {

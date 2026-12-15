@@ -4,7 +4,7 @@ import { shownWhole } from "@agenteschat/client/lib/message-length";
 import { isAppLocale } from "@agenteschat/i18n/locale";
 import { redrawSkies, SKY_FRAME_MS, seededRandom, trackInput } from "@agenteschat/ui";
 import type { StoryContext, StoryObj } from "@storybook/react-vite";
-import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRouter, type ParsedLocation, RouterProvider } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import { AppProviders, type AppServices } from "@/app/providers";
 import { createQueryClient } from "@/app/query-client";
@@ -144,7 +144,7 @@ async function startApp(path: string, options: ScreenOptions, globals: StoryCont
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
-    context: { queryClient, api },
+    context: { queryClient, api, shown: (): ParsedLocation | undefined => router.state.resolvedLocation },
   });
   return { services, router, sockets };
 }

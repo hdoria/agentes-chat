@@ -14,7 +14,7 @@ import { EXPORT_PROMPT } from "@/lib/import";
 import { zip } from "./archives";
 import { createFakeApi, fakeAppsOf, ORG_ID, seedState } from "./fake-api";
 import { type FakeApps, SERVER_URL } from "./fakes/apps";
-import { renderApp, renderPage, screen, settle } from "./render";
+import { renderApp, renderPage, screen, settingsPath, settle, topDialog } from "./render";
 
 const realSave = fileSaver.save;
 afterEach(() => {
@@ -48,14 +48,14 @@ const closeSheet = async () => {
 };
 /** "Tenho um arquivo ou link": the sheet with the drop zone, the pickers and the paste field, unless one is open. */
 const openFile = async () => {
-  if (!screen().queryByRole("dialog")) await click(button("Tenho um arquivo ou link"), 4);
+  if (!topDialog()) await click(button("Tenho um arquivo ou link"), 4);
 };
 /**
  * From the sheet's steps to the page's full preview: its × closes it, leaving the plan on the page. A sheet still
  * reading, or saying what went wrong, stays.
  */
 const toPreview = async () => {
-  const sheet = screen().queryByRole("dialog");
+  const sheet = topDialog();
   if (!sheet) return;
   if (sheet.querySelector(".imp-choice") || !sheet.querySelector("input, .imp-reading")) await closeSheet();
 };
@@ -405,7 +405,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(sheet.textContent).not.toContain("Esperando os agentes chegarem…");
     expect(sheet.querySelector(".ac-journey")?.getAttribute("data-journey")).toBe("here");
     // In place: nothing here moved the page.
-    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/import`);
+    expect(settingsPath(r.router)).toBe(`/org/${ORG_ID}/settings/import`);
   });
 
   test("embedded (as onboarding places it): outside the workspace's pages, it never links out or moves the page", async () => {
@@ -1236,7 +1236,7 @@ describe("Configurações → Importar e exportar", () => {
 
       // Closing it leaves the import's own report on the page.
       await click(within(here).getByRole("button", { name: "Ver o que chegou" }), 6);
-      expect(screen().queryByRole("dialog")).toBeNull();
+      expect(topDialog()).toBeNull();
       expect(screen().getByRole("region", { name: "Chegou tudo" })).toBeTruthy();
     });
 
@@ -1250,7 +1250,7 @@ describe("Configurações → Importar e exportar", () => {
       await settle(12);
       await click(within(sheetOf("Quem vem")).getByRole("button", { name: "Continuar" }), 6);
       await closeSheet();
-      expect(screen().queryByRole("dialog")).toBeNull();
+      expect(topDialog()).toBeNull();
       expect(screen().getByRole("checkbox", { name: "Trazer Scout" })).toBeTruthy();
       expect(applies(state).every((a) => a.dryRun)).toBe(true);
     });

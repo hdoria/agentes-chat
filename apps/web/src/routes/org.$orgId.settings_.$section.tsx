@@ -1,9 +1,9 @@
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
-import { Main } from "@/components/Main";
 import { useOrg } from "@/components/org-context";
+import { settingsReady } from "@/components/SettingsOver";
 import { useDirectory } from "@/hooks/useDirectory";
-import { SettingsPage } from "@/pages/SettingsPage";
+import { settingsOver } from "@/pages/settings-modal";
 import {
   isSettingsSection,
   MOVED_SETTINGS_SECTIONS,
@@ -24,10 +24,13 @@ function RightHandRedirect() {
   );
 }
 
-/** One settings section per URL: `/settings/connectors` (OAuth returns here with `?connected`/`?review=1`/`?mail`). */
+/**
+ * One settings section per URL: `/settings/connectors` (OAuth returns here with `?connected`/`?review=1`/`?mail`). It
+ * opens over the page the person was on (`settingsOver`), with what the section reads.
+ */
 export const Route = createFileRoute("/org/$orgId/settings_/$section")({
   validateSearch: settingsSearch,
-  beforeLoad: ({ params, search }) => {
+  beforeLoad: async ({ context, location, params, search }) => {
     // Skills is a page of its own now: its old address (notices, cards, the phone's links) opens it, at the skill.
     if (params.section === "skills")
       throw search.skill
@@ -55,30 +58,13 @@ export const Route = createFileRoute("/org/$orgId/settings_/$section")({
         search: params.section === "keys" ? { ...search, tab: "accounts" as const } : search,
         replace: true,
       });
-    if (params.section !== RIGHT_HAND_SECTION && !isSettingsSection(params.section)) {
+    if (params.section === RIGHT_HAND_SECTION) return;
+    if (!isSettingsSection(params.section)) {
       throw redirect({ to: "/org/$orgId/settings", params: { orgId: params.orgId } });
     }
+    const under = context.shown?.();
+    await settingsReady(context);
+    throw redirect(settingsOver(params.orgId, under, params.section, search, location.hash));
   },
-  component: function SettingsSectionRoute() {
-    const { section } = Route.useParams();
-    const { connected, outcome, review, mail, account, agent, person, tab, create, service } = Route.useSearch();
-    if (section === RIGHT_HAND_SECTION) return <RightHandRedirect />;
-    return (
-      <Main>
-        <SettingsPage
-          section={isSettingsSection(section) ? section : "general"}
-          connected={connected}
-          outcome={outcome}
-          review={review !== undefined}
-          mail={mail}
-          account={account}
-          agent={agent}
-          person={person}
-          usageTab={tab}
-          create={create !== undefined}
-          service={service}
-        />
-      </Main>
-    );
-  },
+  component: RightHandRedirect,
 });

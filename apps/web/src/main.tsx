@@ -1,4 +1,4 @@
-import { createRouter, RouterProvider } from "@tanstack/react-router";
+import { createRouter, type ParsedLocation, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -206,7 +206,7 @@ const pageScroll = pageScrollReset();
 overlayEntries();
 const router = createRouter({
   routeTree,
-  context: { queryClient, api },
+  context: { queryClient, api, shown: (): ParsedLocation | undefined => router.state.resolvedLocation },
   defaultPreload: "intent",
   defaultPreloadStaleTime: 10_000,
   scrollRestoration: true,

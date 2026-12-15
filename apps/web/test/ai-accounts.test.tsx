@@ -8,7 +8,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { shownText } from "./hint";
-import { afterSealing, renderApp, screen, settle } from "./render";
+import { afterSealing, renderApp, screen, settingsPath, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -135,7 +135,7 @@ describe("IA e uso: the viewer's own accounts", () => {
     fakeMachinesOf.get(api)?.setAiAccounts({ accounts: [WORK], computers: [MAC] });
     const { router } = await renderApp(`/org/${ORG_ID}/settings/keys`, { api });
     await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/usage`);
     // One way to add an account: on the page's header, or in its empty state with nothing at all.
     const [connect, ...more] = screen().getAllByRole("button", { name: "Adicionar conta" });
     expect(more).toEqual([]);

@@ -15,7 +15,7 @@ import { deviceTarget } from "@/components/devices/DeviceNotice";
 import { createFakeApi, ENG_ID, fakeDevicesOf, fakeMachinesOf } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { ANA, acmeDevices, acmeState, BUILD_PC, IMAC, IPHONE, LIA, MAC, ORG_ID, PIXEL, RUI } from "./fixtures/devices";
-import { renderApp, screen, settle, showIn } from "./render";
+import { renderApp, screen, settingsPath, settle, showIn, topDialog } from "./render";
 
 let home: string | undefined;
 /** The address this page is open at: the desktop app takes a pair link of an https server only. */
@@ -242,16 +242,16 @@ describe("Settings › Devices", () => {
     expect(calls(state, "devices.removeBrowser")).toHaveLength(0);
     await click(edit.getByRole("button", { name: "Remove" }));
     expect(devices.list().browsers).toEqual([]);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(topDialog()).toBeNull();
   });
 
   test("old Computers links land on Devices, and so does the desktop app's ?open=devices", async () => {
     const { router } = await open(`/org/${ORG_ID}/settings/computers`);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices`);
     const asked = await open("/?open=devices");
-    expect(asked.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices`);
+    expect(settingsPath(asked.router)).toBe(`/org/${ORG_ID}/settings/devices`);
     const old = await open(`/org/${ORG_ID}/settings/computers/${MAC}`);
-    expect(old.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/${MAC}`);
+    expect(settingsPath(old.router)).toBe(`/org/${ORG_ID}/settings/devices/${MAC}`);
   });
 
   test("the list: computers with their phones nested, states with their detail, whose and who can use it", async () => {
@@ -314,7 +314,7 @@ describe("Settings › Devices", () => {
         .map((i) => i.textContent),
     ).toEqual(["Settings", "Rename", "Remove"]);
     await click(within(menu).getByRole("menuitem", { name: "Settings" }));
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/${MAC}`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices/${MAC}`);
     await act(() =>
       router.navigate({ to: "/org/$orgId/settings/$section", params: { orgId: ORG_ID, section: "devices" } }),
     );
@@ -322,7 +322,7 @@ describe("Settings › Devices", () => {
     menu = await openMenu(screen().getByRole("button", { name: "Pixel 8 actions" }));
     expect(within(menu).getAllByRole("menuitem")[0]?.textContent).toBe("Settings");
     await click(within(menu).getByRole("menuitem", { name: "Settings" }));
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/phones/${PIXEL}`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices/phones/${PIXEL}`);
   });
 
   test("a simulator's menu: Start when it's off, Shut down once it runs, and the Mac's refusal in words", async () => {

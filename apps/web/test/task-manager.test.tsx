@@ -36,7 +36,7 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { renderApp, screen, settle, showIn } from "./render";
+import { renderApp, screen, settingsPath, settle, showIn } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -1572,7 +1572,7 @@ describe("what holds the waiting work", () => {
     expect(wait?.getAttribute("title")).toBe("Ver uso");
     await act(async () => fireEvent.click(wait as Element));
     await settle(4);
-    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
+    expect(settingsPath(r.router)).toBe(`/org/${ORG_ID}/settings/usage`);
   });
 
   test("a plan's return is its wait's, when the work goes on, even where my usage meter reads another time", async () => {
@@ -1609,7 +1609,7 @@ describe("what holds the waiting work", () => {
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(3);
     await click(within(region).getByRole("button", { name: "Ver uso: Plano do Claude no limite" }));
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/usage`);
   });
 
   test("a plan that isn't mine says the same words; a person's ok opens its conversation", async () => {

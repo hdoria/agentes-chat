@@ -8,6 +8,11 @@ export interface AgentLookInput {
   accessory?: string;
   /** Optional: keeps this agent's idle life out of step with the others. */
   id?: string;
+  /**
+   * A picture shown in place of its symbol (ADR 0313): the address of its large file on this server
+   * (`appearance.picture`). While it can't load, the symbol in the rest of the look.
+   */
+  picture?: string;
 }
 
 /**
@@ -17,7 +22,14 @@ export interface AgentLookInput {
 const looks = new Map<string, AgentLookInput>();
 
 export function rememberAgentLooks(list: Iterable<{ id: string } & AgentLookInput>): void {
-  for (const a of list) looks.set(a.id, { color: a.color, eyes: a.eyes, accessory: a.accessory, id: a.id });
+  for (const a of list)
+    looks.set(a.id, {
+      color: a.color,
+      eyes: a.eyes,
+      accessory: a.accessory,
+      id: a.id,
+      ...(a.picture ? { picture: a.picture } : {}),
+    });
 }
 
 export const lookOf = (id: string): AgentLookInput | undefined => looks.get(id);

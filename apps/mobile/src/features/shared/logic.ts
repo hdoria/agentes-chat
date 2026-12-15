@@ -6,6 +6,7 @@
 
 import { isFeminineName } from "@agenteschat/client/lib/grammar";
 import { plainLine } from "@agenteschat/client/lib/markdown";
+import { agentPictureOf } from "@agenteschat/tokens/look";
 import { type AgentColorName, isHexColor } from "@agenteschat/ui/agent/engine";
 
 /** The preset colors; a custom "#rrggbb" ("Personalizar") is a color too. */
@@ -33,6 +34,8 @@ export interface AgentLook {
   color: AgentColor;
   eyes: AgentEyes;
   accessory?: AgentAccessory;
+  /** A picture shown in place of its symbol (ADR 0313): the address of its large file on this server. */
+  picture?: string;
 }
 
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
@@ -47,10 +50,12 @@ export function agentLook(agent: { appearance?: unknown } | null | undefined): A
   const raw = agent?.appearance;
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const accessory = pick(AGENT_ACCESSORIES, o.accessory);
+  const picture = agentPictureOf(raw);
   return {
     color: colorOf(o.color) ?? "sky",
     eyes: pick(AGENT_EYES, o.eyes) ?? "round",
     ...(accessory && accessory !== "none" ? { accessory } : {}),
+    ...(picture ? { picture } : {}),
   };
 }
 

@@ -13139,6 +13139,31 @@
       "scarf": "Sjaal"
     }
   },
+  "agentPicture": {
+    "change": "Afbeelding van {{name}} wijzigen",
+    "title": "Afbeelding van {{name}}",
+    "ways": "Manieren om de afbeelding in te stellen",
+    "look": "Uiterlijk",
+    "generate": "Maken",
+    "upload": "Uploaden",
+    "reset": "Terug naar standaard",
+    "showingPicture": "Er staat een afbeelding in plaats van het symbool.",
+    "useSymbol": "Het symbool gebruiken",
+    "describe": "Beschrijf de afbeelding",
+    "describePlaceholder": "Een vos met een groene sjaal, vlakke illustratie",
+    "generateAction": "Maken",
+    "again": "Probeer een andere",
+    "use": "Deze afbeelding gebruiken",
+    "preview": "De afbeelding zoals die getoond wordt",
+    "madeWith": "Gemaakt door {{model}}. Elke afbeelding telt mee in het budget van {{name}}.",
+    "noModel": "Voor een afbeelding is een sleutel van een beeld-AI nodig: Google Gemini, OpenAI of OpenRouter.",
+    "noModelAsk": "Voor een afbeelding is een sleutel van een beeld-AI nodig: Google Gemini, OpenAI of OpenRouter. Vraag een admin er een toe te voegen.",
+    "addKey": "Sleutel toevoegen",
+    "drop": "Sleep, zet neer of plak een afbeelding",
+    "dropHelp": "Ze wordt bijgesneden tot het middelste vierkant.",
+    "browse": "Bestanden zoeken",
+    "other": "Een andere kiezen"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Wat het bedrijf weet, in gekoppelde pagina's.",
@@ -17474,6 +17499,16 @@
       "digitsWrong": "Dat waren niet de juiste cijfers, dus het verzoek is geannuleerd. Vraag het opnieuw vanuit de chat-app of maak hier een code.",
       "digitsNeeded": "Typ de twee cijfers die de chat-app je toont en bevestig daarna.",
       "digitsShared": "Er wachtte nog een verzoek met dezelfde cijfers, dus de verzoeken zijn geannuleerd. Vraag het opnieuw vanuit de chat-app of maak hier een code."
+    },
+    "agentPicture": {
+      "type": "Gebruik een JPEG- of PNG-afbeelding.",
+      "tooLarge": "De afbeelding mag tot 2 MB zijn.",
+      "tooBig": "De afbeelding mag tot 4096 pixels per zijde zijn.",
+      "unreadable": "Die afbeelding is niet te lezen. Probeer een andere.",
+      "description": "Beschrijf de afbeelding in maximaal 600 tekens.",
+      "noModel": "Voor een afbeelding is een sleutel van een beeld-AI nodig: Google Gemini, OpenAI of OpenRouter.",
+      "blocked": "De beeld-AI weigerde deze beschrijving. Probeer andere woorden.",
+      "rate": "Je vroeg het afgelopen uur veel afbeeldingen. Probeer het zo meteen opnieuw."
     },
     "wallpaper": {
       "notYours": "Die foto is niet van jou.",

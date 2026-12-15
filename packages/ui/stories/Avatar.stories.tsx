@@ -47,6 +47,22 @@ export const Sizes: Story = {
     </div>
   ),
 };
+// A made-up agent picture (ADR 0313), as the server would serve it: a square drawing.
+const picture = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#f3dcb4"/><path d="M12 10l15 15h10l15-15 1 28-21 17-21-17z" fill="#d9622b"/><path d="M19 38l13 17 13-17-13 5z" fill="#fbf3e6"/><circle cx="25" cy="35" r="2" fill="#2d3a2e"/><circle cx="39" cy="35" r="2" fill="#2d3a2e"/></svg>',
+)}`;
+/** An agent given a picture: its tile's shape at every size, its aura while it works. */
+export const AgentPicture: Story = {
+  name: "Agent picture",
+  render: () => (
+    <div style={row}>
+      {(["xs", "sm", "md", "lg", "xl"] as const).map((size) => (
+        <Avatar key={size} kind="agent" size={size} name="Ada" picture={picture} appearance={{ color: "amber" }} />
+      ))}
+      <Avatar kind="agent" size="lg" name="Ada" picture={picture} appearance={{ color: "amber" }} state="thinking" />
+    </div>
+  ),
+};
 export const Fill: Story = {
   render: () => (
     <div style={row}>

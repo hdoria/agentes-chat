@@ -17,6 +17,7 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   type AgentAppearance,
   agentGradient,
+  agentPictureOf,
   Button,
   Card,
   CheckboxPill,
@@ -48,6 +49,7 @@ import {
   RoleTag,
   usd,
 } from "@/components/AgentFields";
+import { AgentPicturePopover } from "@/components/AgentPicture";
 import { AgentSecretsList } from "@/components/AgentSecrets";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -236,7 +238,7 @@ export function SettingsTab({
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const edition = useComputerEdition(org.id);
-  const { agent, g, viewer, draft, set, can, changes, ownerLabel, openWork } = useAgentEdit();
+  const { agent, g, viewer, draft, set, can, changes, ownerLabel, openWork, changeOf, revert } = useAgentEdit();
   const admin = viewer === "admin";
   const groups = useAgentGroups(org.id).data ?? [];
   const inGroup = groupOf(groups, agent.id);
@@ -317,13 +319,41 @@ export function SettingsTab({
                   className="agp-id__look"
                   style={{ "--a": agentGradient(look.color)[0], "--b": agentGradient(look.color)[1] } as CSSProperties}
                 >
-                  <AgentAvatar
-                    size="lg"
-                    framed={false}
-                    ground={agentLightGround(look.color)}
-                    name={draft.name || agent.name}
-                    appearance={look}
-                  />
+                  {/* Its picture (ADR 0313) unless a look being edited would replace it; who may change its look
+                      opens the popover from it, as on the page's hero. */}
+                  {can("look") ? (
+                    <AgentPicturePopover
+                      agent={agent}
+                      onLookSaved={() => revert("look")}
+                      trigger={
+                        <Button
+                          variant="bare"
+                          className="agp-face__edit"
+                          data-symbol={changeOf("look") || !agentPictureOf(agent.appearance) ? "" : undefined}
+                          aria-label={t("agentPicture.change", { name: draft.name || agent.name })}
+                          title={t("agentPicture.change", { name: draft.name || agent.name })}
+                        >
+                          <AgentAvatar
+                            size="lg"
+                            framed={false}
+                            ground={agentLightGround(look.color)}
+                            name={draft.name || agent.name}
+                            appearance={look}
+                            picture={changeOf("look") ? null : agentPictureOf(agent.appearance)}
+                          />
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <AgentAvatar
+                      size="lg"
+                      framed={false}
+                      ground={agentLightGround(look.color)}
+                      name={draft.name || agent.name}
+                      appearance={look}
+                      picture={agentPictureOf(agent.appearance)}
+                    />
+                  )}
                 </span>
                 <div className="agp-id__fields">
                   <IdentityCard />

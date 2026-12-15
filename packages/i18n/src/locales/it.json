@@ -13579,6 +13579,31 @@
       "scarf": "Sciarpa"
     }
   },
+  "agentPicture": {
+    "change": "Cambia l'immagine di {{name}}",
+    "title": "Immagine di {{name}}",
+    "ways": "Modi per impostare l'immagine",
+    "look": "Aspetto",
+    "generate": "Genera",
+    "upload": "Carica",
+    "reset": "Torna al predefinito",
+    "showingPicture": "Al posto del simbolo si vede un'immagine.",
+    "useSymbol": "Usa il simbolo",
+    "describe": "Descrivi l'immagine",
+    "describePlaceholder": "Una volpe con una sciarpa verde, illustrazione piatta",
+    "generateAction": "Genera",
+    "again": "Prova un'altra",
+    "use": "Usa questa immagine",
+    "preview": "L'immagine come apparirà",
+    "madeWith": "Fatta da {{model}}. Ogni immagine conta nel budget di {{name}}.",
+    "noModel": "Per generare un'immagine serve una chiave di un'IA per immagini: Google Gemini, OpenAI o OpenRouter.",
+    "noModelAsk": "Per generare un'immagine serve una chiave di un'IA per immagini: Google Gemini, OpenAI o OpenRouter. Chiedi a un admin di aggiungerne una.",
+    "addKey": "Aggiungi una chiave",
+    "drop": "Trascina, rilascia o incolla un'immagine",
+    "dropHelp": "Viene ritagliata al quadrato centrale.",
+    "browse": "Sfoglia i file",
+    "other": "Scegline un'altra"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Ciò che sa l'azienda, in pagine collegate.",
@@ -18016,6 +18041,16 @@
       "digitsWrong": "Non erano le cifre giuste, quindi la richiesta è stata annullata. Chiedilo di nuovo dall'app di chat oppure crea un codice qui.",
       "digitsNeeded": "Scrivi le due cifre che l'app di chat ti mostra, poi conferma.",
       "digitsShared": "Un'altra richiesta era in attesa con le stesse cifre, quindi le richieste sono state annullate. Chiedilo di nuovo dall'app di chat oppure crea un codice qui."
+    },
+    "agentPicture": {
+      "type": "Usa un'immagine JPEG o PNG.",
+      "tooLarge": "L'immagine può pesare fino a 2 MB.",
+      "tooBig": "L'immagine può avere fino a 4096 pixel per lato.",
+      "unreadable": "Impossibile leggere questa immagine. Provane un'altra.",
+      "description": "Descrivi l'immagine in massimo 600 caratteri.",
+      "noModel": "Per generare un'immagine serve una chiave di un'IA per immagini: Google Gemini, OpenAI o OpenRouter.",
+      "blocked": "L'IA per immagini ha rifiutato questa descrizione. Prova con altre parole.",
+      "rate": "Hai chiesto molte immagini nell'ultima ora. Riprova tra poco."
     },
     "wallpaper": {
       "notYours": "Quella foto non è tua.",

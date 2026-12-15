@@ -13982,6 +13982,33 @@ export const ptBR = {
       scarf: "Cachecol",
     },
   },
+  /** An agent's picture (ADR 0313): the popover under its face on its page, with three ways to set it. */
+  agentPicture: {
+    change: "Mudar a imagem de {{name}}",
+    title: "Imagem de {{name}}",
+    ways: "Formas de definir a imagem",
+    look: "Aparência",
+    generate: "Gerar",
+    upload: "Enviar",
+    reset: "Voltar ao padrão",
+    showingPicture: "Uma imagem aparece no lugar do símbolo.",
+    useSymbol: "Usar o símbolo",
+    describe: "Descreva a imagem",
+    describePlaceholder: "Uma raposa de cachecol verde, ilustração chapada",
+    generateAction: "Gerar",
+    again: "Gerar outra",
+    use: "Usar esta imagem",
+    preview: "A imagem como vai aparecer",
+    madeWith: "Feita por {{model}}. Cada imagem gerada conta no orçamento de {{name}}.",
+    noModel: "Para gerar uma imagem, é preciso uma chave de uma IA de imagens: Google Gemini, OpenAI ou OpenRouter.",
+    noModelAsk:
+      "Para gerar uma imagem, é preciso uma chave de uma IA de imagens: Google Gemini, OpenAI ou OpenRouter. Peça a um admin para adicionar uma.",
+    addKey: "Adicionar chave",
+    drop: "Arraste, solte ou cole uma imagem",
+    dropHelp: "Ela é cortada no quadrado do meio.",
+    browse: "Procurar arquivos",
+    other: "Escolher outra",
+  },
   wiki: {
     title: "Wiki",
     subtitle: "O que a empresa sabe, em páginas ligadas.",
@@ -18122,6 +18149,17 @@ export const ptBR = {
       digitsNeeded: "Digite os dois dígitos que o app de chat mostra e confirme.",
       digitsShared:
         "Outro pedido esperava com os mesmos dígitos, então os pedidos foram cancelados. Peça de novo pelo app de chat ou gere um código aqui.",
+    },
+    /** An agent's picture (ADR 0313). */
+    agentPicture: {
+      type: "Use uma imagem JPEG ou PNG.",
+      tooLarge: "A imagem pode ter até 2 MB.",
+      tooBig: "A imagem pode ter até 4096 pixels de lado.",
+      unreadable: "Não deu para ler essa imagem. Tente outra.",
+      description: "Descreva a imagem em até 600 caracteres.",
+      noModel: "Para gerar uma imagem, é preciso uma chave de uma IA de imagens: Google Gemini, OpenAI ou OpenRouter.",
+      blocked: "A IA de imagens recusou essa descrição. Tente outras palavras.",
+      rate: "Você pediu muitas imagens na última hora. Tente de novo daqui a pouco.",
     },
     wallpaper: {
       notYours: "Essa foto não é sua.",

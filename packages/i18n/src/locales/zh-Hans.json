@@ -12634,6 +12634,31 @@
       "scarf": "围巾"
     }
   },
+  "agentPicture": {
+    "change": "更改{{name}}的图片",
+    "title": "{{name}}的图片",
+    "ways": "设置图片的方式",
+    "look": "外观",
+    "generate": "生成",
+    "upload": "上传",
+    "reset": "恢复默认",
+    "showingPicture": "以图片代替符号显示。",
+    "useSymbol": "使用符号",
+    "describe": "描述这张图片",
+    "describePlaceholder": "一只围着绿色围巾的狐狸，扁平插画",
+    "generateAction": "生成",
+    "again": "换一张",
+    "use": "使用这张图片",
+    "preview": "图片显示的样子",
+    "madeWith": "由 {{model}} 生成。每张图片都计入{{name}}的预算。",
+    "noModel": "生成图片需要一个图像 AI 的密钥：Google Gemini、OpenAI 或 OpenRouter。",
+    "noModelAsk": "生成图片需要一个图像 AI 的密钥：Google Gemini、OpenAI 或 OpenRouter。请让管理员添加一个。",
+    "addKey": "添加密钥",
+    "drop": "拖放或粘贴一张图片",
+    "dropHelp": "会裁剪为中间的正方形。",
+    "browse": "浏览文件",
+    "other": "选择其他"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "公司的知识，以互相链接的页面呈现。",
@@ -16837,6 +16862,16 @@
       "digitsWrong": "数字不正确，请求已取消。请在聊天应用中重新发起请求，或在这里生成代码。",
       "digitsNeeded": "输入聊天应用显示的两位数字，然后确认。",
       "digitsShared": "另一个请求的数字与此相同，请求已全部取消。请在聊天应用中重新发起请求，或在这里生成代码。"
+    },
+    "agentPicture": {
+      "type": "请使用 JPEG 或 PNG 图片。",
+      "tooLarge": "图片最大 2 MB。",
+      "tooBig": "图片每边最多 4096 像素。",
+      "unreadable": "无法读取这张图片。请换一张。",
+      "description": "请用不超过 600 个字符描述图片。",
+      "noModel": "生成图片需要一个图像 AI 的密钥：Google Gemini、OpenAI 或 OpenRouter。",
+      "blocked": "图像 AI 拒绝了这个描述。请换个说法。",
+      "rate": "你在过去一小时内请求了很多图片。请稍后再试。"
     },
     "wallpaper": {
       "notYours": "这张照片不是你的。",

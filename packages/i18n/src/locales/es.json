@@ -13477,6 +13477,31 @@
       "scarf": "Bufanda"
     }
   },
+  "agentPicture": {
+    "change": "Cambiar la imagen de {{name}}",
+    "title": "Imagen de {{name}}",
+    "ways": "Formas de poner la imagen",
+    "look": "Aspecto",
+    "generate": "Generar",
+    "upload": "Subir",
+    "reset": "Volver al predeterminado",
+    "showingPicture": "Se muestra una imagen en lugar del símbolo.",
+    "useSymbol": "Usar el símbolo",
+    "describe": "Describe la imagen",
+    "describePlaceholder": "Un zorro con bufanda verde, ilustración plana",
+    "generateAction": "Generar",
+    "again": "Probar otra",
+    "use": "Usar esta imagen",
+    "preview": "La imagen como se verá",
+    "madeWith": "Hecha por {{model}}. Cada imagen cuenta en el presupuesto de {{name}}.",
+    "noModel": "Para generar una imagen hace falta una clave de una IA de imágenes: Google Gemini, OpenAI u OpenRouter.",
+    "noModelAsk": "Para generar una imagen hace falta una clave de una IA de imágenes: Google Gemini, OpenAI u OpenRouter. Pide a un admin que añada una.",
+    "addKey": "Añadir una clave",
+    "drop": "Arrastra, suelta o pega una imagen",
+    "dropHelp": "Se recorta al cuadrado del centro.",
+    "browse": "Buscar archivos",
+    "other": "Elegir otra"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Lo que sabe la empresa, en páginas enlazadas.",
@@ -17918,6 +17943,16 @@
       "digitsWrong": "Esos no eran los dígitos correctos, así que la solicitud se canceló. Pídelo otra vez desde la app de chat o crea un código aquí.",
       "digitsNeeded": "Escribe los dos dígitos que te muestra la app de chat y confirma.",
       "digitsShared": "Otra solicitud esperaba con los mismos dígitos, así que las solicitudes se cancelaron. Pídelo otra vez desde la app de chat o crea un código aquí."
+    },
+    "agentPicture": {
+      "type": "Usa una imagen JPEG o PNG.",
+      "tooLarge": "La imagen puede tener hasta 2 MB.",
+      "tooBig": "La imagen puede tener hasta 4096 píxeles de lado.",
+      "unreadable": "No se puede leer esa imagen. Prueba otra.",
+      "description": "Describe la imagen en hasta 600 caracteres.",
+      "noModel": "Para generar una imagen hace falta una clave de una IA de imágenes: Google Gemini, OpenAI u OpenRouter.",
+      "blocked": "La IA de imágenes rechazó esta descripción. Prueba con otras palabras.",
+      "rate": "Pediste muchas imágenes en la última hora. Vuelve a intentarlo en un rato."
     },
     "wallpaper": {
       "notYours": "Esa foto no es tuya.",

@@ -2,7 +2,14 @@ import type { Actor } from "@agenteschat/client";
 import { agentStateIn } from "@agenteschat/client";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@agenteschat/client/lib/presence";
 import { splitAtNames } from "@agenteschat/client/lib/text";
-import { type AgentAppearance, type AgentState, Avatar, type AvatarProps, PixelSpinner } from "@agenteschat/ui";
+import {
+  type AgentAppearance,
+  type AgentState,
+  Avatar,
+  type AvatarProps,
+  agentPictureOf,
+  PixelSpinner,
+} from "@agenteschat/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -19,6 +26,11 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
   agent?: { id?: string; appearance?: unknown } | null;
   /** Overrides the look (the customizer's preview and choices). */
   appearance?: AgentAppearance;
+  /**
+   * Its picture in place of the symbol (ADR 0313): by default the one its look carries (`appearance.picture` of the
+   * directory's agent, or of `agent`); null shows the symbol (a look being tried on).
+   */
+  picture?: string | null;
   channelId?: string;
   state?: AgentState;
   /** Shows the "running" halo (a preview without a live run). */
@@ -34,7 +46,7 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
 
 /**
  * The only way `apps/web` draws an agent: the living symbol with the agent's
- * appearance (color, eyes, accessory) and, for a real agent, the live run
+ * appearance (color, eyes, accessory), or the picture it was given (ADR 0313), and, for a real agent, the live run
  * state (looks around while it thinks, dash eyes while words arrive).
  * `channelId` limits the state to one conversation; `state` overrides it.
  */
@@ -43,11 +55,23 @@ export function AgentAvatar(props: AgentAvatarProps) {
   if (id && props.presence === true) return <PresentAgentAvatar {...props} agentId={id} />;
   const given = typeof props.presence === "string" ? props.presence : null;
   if (id) return <LiveAgentAvatar {...props} presence={given} agentId={id} />;
-  const { agent, appearance, state, running, asleep: _s, channelId: _c, agentId: _a, presence: _p, ...rest } = props;
+  const {
+    agent,
+    appearance,
+    picture,
+    state,
+    running,
+    asleep: _s,
+    channelId: _c,
+    agentId: _a,
+    presence: _p,
+    ...rest
+  } = props;
   return (
     <Avatar
       kind="agent"
       appearance={appearance ?? lookOf(agent)}
+      picture={picture === undefined ? agentPictureOf(agent?.appearance) : picture}
       state={state ?? (running ? "thinking" : undefined)}
       presence={given}
       {...rest}
@@ -158,6 +182,7 @@ function LiveAgentAvatar({
   agentId,
   agent,
   appearance,
+  picture,
   channelId,
   state,
   running,
@@ -175,6 +200,7 @@ function LiveAgentAvatar({
       kind="agent"
       state={state ?? (live === "idle" ? idle : live)}
       appearance={appearance ?? lookOf(known ?? agent)}
+      picture={picture === undefined ? agentPictureOf((known ?? agent)?.appearance) : picture}
       initials={dir.agentInitials(agentId)}
       presence={presence}
       {...rest}

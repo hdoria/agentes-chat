@@ -84,6 +84,7 @@ import type {
   AgentHolds,
   AgentInput,
   AgentLineChange,
+  AgentLookInput,
   AgentMailbox,
   AgentMailboxInput,
   AgentOwnMcp,
@@ -267,6 +268,7 @@ import type {
   MachinePause,
   MachineTask,
   MachineTool,
+  MadeAgentPicture,
   MailAccount,
   MailAccountUpdate,
   MailFolder,
@@ -1043,6 +1045,18 @@ export interface ApiClient {
     decideCostly(orgId: string, signalId: string, decision: CostlyDecision): Promise<{ state: CostlyDecision }>;
     /** `aiBefore`: a new owner moved its AI (a plan thinks only for its owner's agents), the setup that puts it back. */
     update(orgId: string, agentId: string, input: Partial<AgentInput>): Promise<Agent & { aiBefore?: AgentSetup }>;
+    /** Shows a picture in place of its symbol (ADR 0313): a JPEG or PNG the server draws again. Its look comes back. */
+    setPicture(
+      orgId: string,
+      agentId: string,
+      image: { imageBase64: string; contentType: string },
+    ): Promise<{ appearance: AgentLookInput | null }>;
+    /** Its symbol again, in the look it had. */
+    removePicture(orgId: string, agentId: string): Promise<{ appearance: AgentLookInput | null }>;
+    /** A picture made from a description by the workspace's image model, to look at before `setPicture`. */
+    generatePicture(orgId: string, agentId: string, description: string): Promise<MadeAgentPicture>;
+    /** The image model its picture would be made with now; null without a key for an image AI. */
+    pictureModel(orgId: string, agentId: string): Promise<{ id: string; label: string } | null>;
     /** Confirms a step of a new agent's setup checklist (ADR 0155 §2): its owner or whoever manages agents. */
     confirmSetup(orgId: string, agentId: string, step: SetupStep): Promise<Agent>;
     /** Closes its setup checklist on its page (its ×), whatever is left; its chat keeps its own. */

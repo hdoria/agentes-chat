@@ -1747,6 +1747,42 @@ export function useUpdateAgent(orgId: string, agentId: string) {
   });
 }
 
+/** The image model an agent's picture would be made with (ADR 0313); null without a key for an image AI. */
+export function useAgentPictureModel(orgId: string, agentId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.pictureModel(orgId),
+    queryFn: () => api.agents.pictureModel(orgId, agentId),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * An agent's picture (ADR 0313): set from an image (an upload, a picture made and kept) or taken away. The saved look
+ * shows in the lists at once; the reads behind follow.
+ */
+export function useAgentPicture(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const saved = ({ appearance }: { appearance: Agent["appearance"] | null }) => {
+    qc.setQueryData<Agent[]>(keys.agents(orgId), (list) =>
+      list?.map((a) => (a.id === agentId ? { ...a, appearance: appearance ?? undefined } : a)),
+    );
+    agentChanged(qc, orgId, agentId);
+  };
+  return {
+    set: useMutation({
+      mutationFn: (image: { imageBase64: string; contentType: string }) => api.agents.setPicture(orgId, agentId, image),
+      onSuccess: saved,
+    }),
+    remove: useMutation({ mutationFn: () => api.agents.removePicture(orgId, agentId), onSuccess: saved }),
+    generate: useMutation({
+      mutationFn: (description: string) => api.agents.generatePicture(orgId, agentId, description),
+    }),
+  };
+}
+
 /** Confirms a step of a new agent's setup checklist (ADR 0155 §2); the agent lists show it at once. */
 export function useConfirmSetup(orgId: string, agentId: string) {
   const api = useApi();

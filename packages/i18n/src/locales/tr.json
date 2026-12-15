@@ -13003,6 +13003,31 @@
       "scarf": "Atkı"
     }
   },
+  "agentPicture": {
+    "change": "{{name}} resmini değiştir",
+    "title": "{{name}} resmi",
+    "ways": "Resmi ayarlama yolları",
+    "look": "Görünüm",
+    "generate": "Oluştur",
+    "upload": "Yükle",
+    "reset": "Varsayılana dön",
+    "showingPicture": "Sembolün yerine bir resim gösteriliyor.",
+    "useSymbol": "Sembolü kullan",
+    "describe": "Resmi tarif et",
+    "describePlaceholder": "Yeşil atkılı bir tilki, düz illüstrasyon",
+    "generateAction": "Oluştur",
+    "again": "Başka dene",
+    "use": "Bu resmi kullan",
+    "preview": "Resim böyle görünecek",
+    "madeWith": "{{model}} ile yapıldı. Her resim {{name}} bütçesinden sayılır.",
+    "noModel": "Resim oluşturmak için bir görsel yapay zekâ anahtarı gerekir: Google Gemini, OpenAI veya OpenRouter.",
+    "noModelAsk": "Resim oluşturmak için bir görsel yapay zekâ anahtarı gerekir: Google Gemini, OpenAI veya OpenRouter. Bir yöneticiden eklemesini iste.",
+    "addKey": "Anahtar ekle",
+    "drop": "Bir resmi sürükle, bırak veya yapıştır",
+    "dropHelp": "Ortadaki kareye kırpılır.",
+    "browse": "Dosyalara göz at",
+    "other": "Başkasını seç"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Şirketin bildikleri, birbirine bağlı sayfalarda.",
@@ -17335,6 +17360,16 @@
       "digitsWrong": "Rakamlar doğru değildi, bu yüzden istek iptal edildi. Sohbet uygulamasından yeniden isteyin ya da burada bir kod oluşturun.",
       "digitsNeeded": "Sohbet uygulamasının gösterdiği iki rakamı yazın, sonra onaylayın.",
       "digitsShared": "Aynı rakamlarla bekleyen başka bir istek vardı, bu yüzden istekler iptal edildi. Sohbet uygulamasından yeniden isteyin ya da burada bir kod oluşturun."
+    },
+    "agentPicture": {
+      "type": "JPEG veya PNG bir resim kullan.",
+      "tooLarge": "Resim en fazla 2 MB olabilir.",
+      "tooBig": "Resim bir kenarda en fazla 4096 piksel olabilir.",
+      "unreadable": "Bu resim okunamıyor. Başka birini dene.",
+      "description": "Resmi en fazla 600 karakterle tarif et.",
+      "noModel": "Resim oluşturmak için bir görsel yapay zekâ anahtarı gerekir: Google Gemini, OpenAI veya OpenRouter.",
+      "blocked": "Görsel yapay zekâ bu tarifi reddetti. Başka kelimeler dene.",
+      "rate": "Son bir saatte çok fazla resim istedin. Biraz sonra tekrar dene."
     },
     "wallpaper": {
       "notYours": "Bu fotoğraf sizin değil.",

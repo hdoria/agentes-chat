@@ -13549,6 +13549,31 @@
       "scarf": "Écharpe"
     }
   },
+  "agentPicture": {
+    "change": "Changer l'image de {{name}}",
+    "title": "Image de {{name}}",
+    "ways": "Façons de définir l'image",
+    "look": "Apparence",
+    "generate": "Générer",
+    "upload": "Importer",
+    "reset": "Revenir au défaut",
+    "showingPicture": "Une image s'affiche à la place du symbole.",
+    "useSymbol": "Utiliser le symbole",
+    "describe": "Décrivez l'image",
+    "describePlaceholder": "Un renard avec une écharpe verte, illustration en aplat",
+    "generateAction": "Générer",
+    "again": "Essayer une autre",
+    "use": "Utiliser cette image",
+    "preview": "L'image telle qu'elle s'affichera",
+    "madeWith": "Faite par {{model}}. Chaque image compte dans le budget de {{name}}.",
+    "noModel": "Pour générer une image, il faut une clé d'une IA d'images : Google Gemini, OpenAI ou OpenRouter.",
+    "noModelAsk": "Pour générer une image, il faut une clé d'une IA d'images : Google Gemini, OpenAI ou OpenRouter. Demandez à un admin d'en ajouter une.",
+    "addKey": "Ajouter une clé",
+    "drop": "Glissez, déposez ou collez une image",
+    "dropHelp": "Elle est recadrée sur le carré du milieu.",
+    "browse": "Parcourir les fichiers",
+    "other": "En choisir une autre"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Ce que sait l'entreprise, en pages liées.",
@@ -17992,6 +18017,16 @@
       "digitsWrong": "Ce n'étaient pas les bons chiffres, la demande a donc été annulée. Refaites la demande depuis l'app de chat ou créez un code ici.",
       "digitsNeeded": "Saisissez les deux chiffres que l'app de chat vous affiche, puis confirmez.",
       "digitsShared": "Une autre demande attendait avec les mêmes chiffres, les demandes ont donc été annulées. Refaites la demande depuis l'app de chat ou créez un code ici."
+    },
+    "agentPicture": {
+      "type": "Utilisez une image JPEG ou PNG.",
+      "tooLarge": "L'image peut faire jusqu'à 2 Mo.",
+      "tooBig": "L'image peut faire jusqu'à 4096 pixels de côté.",
+      "unreadable": "Impossible de lire cette image. Essayez-en une autre.",
+      "description": "Décrivez l'image en 600 caractères maximum.",
+      "noModel": "Pour générer une image, il faut une clé d'une IA d'images : Google Gemini, OpenAI ou OpenRouter.",
+      "blocked": "L'IA d'images a refusé cette description. Essayez d'autres mots.",
+      "rate": "Vous avez demandé beaucoup d'images dans la dernière heure. Réessayez dans un moment."
     },
     "wallpaper": {
       "notYours": "Cette photo n'est pas à vous.",

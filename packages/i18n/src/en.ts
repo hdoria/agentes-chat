@@ -14190,6 +14190,33 @@ export const en = {
       scarf: "Scarf",
     },
   },
+  /** An agent's picture (ADR 0313): the popover under its face on its page, with three ways to set it. */
+  agentPicture: {
+    change: "Change {{name}}'s picture",
+    title: "{{name}}'s picture",
+    ways: "Ways to set the picture",
+    look: "Look",
+    generate: "Generate",
+    upload: "Upload",
+    reset: "Back to default",
+    showingPicture: "A picture shows in place of the symbol.",
+    useSymbol: "Use the symbol",
+    describe: "Describe the picture",
+    describePlaceholder: "A fox in a green scarf, flat illustration",
+    generateAction: "Generate",
+    again: "Try another",
+    use: "Use this picture",
+    preview: "The picture as it will show",
+    madeWith: "Made by {{model}}. Each picture counts toward {{name}}'s budget.",
+    noModel: "Making a picture needs a key for an image AI: Google Gemini, OpenAI or OpenRouter.",
+    noModelAsk:
+      "Making a picture needs a key for an image AI: Google Gemini, OpenAI or OpenRouter. Ask an admin to add one.",
+    addKey: "Add a key",
+    drop: "Drag, drop or paste an image",
+    dropHelp: "It's cropped to the middle square.",
+    browse: "Browse files",
+    other: "Choose another",
+  },
   wiki: {
     title: "Wiki",
     subtitle: "What the company knows, in linked pages.",
@@ -18431,6 +18458,17 @@ export const en = {
       digitsNeeded: "Type the two digits the chat app shows you, then confirm.",
       digitsShared:
         "Another request was waiting with the same digits, so the requests were canceled. Ask again from the chat app, or make a code here.",
+    },
+    /** An agent's picture (ADR 0313). */
+    agentPicture: {
+      type: "Use a JPEG or PNG image.",
+      tooLarge: "The image can be up to 2 MB.",
+      tooBig: "The image can be up to 4096 pixels a side.",
+      unreadable: "That image can't be read. Try another.",
+      description: "Describe the picture in up to 600 characters.",
+      noModel: "Making a picture needs a key for an image AI: Google Gemini, OpenAI or OpenRouter.",
+      blocked: "The image AI refused this description. Try other words.",
+      rate: "You asked for a lot of pictures in the last hour. Try again in a little while.",
     },
     wallpaper: {
       notYours: "That photo isn't yours.",

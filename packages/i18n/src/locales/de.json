@@ -13072,6 +13072,31 @@
       "scarf": "Schal"
     }
   },
+  "agentPicture": {
+    "change": "Bild von {{name}} ändern",
+    "title": "Bild von {{name}}",
+    "ways": "Wege, das Bild festzulegen",
+    "look": "Aussehen",
+    "generate": "Erstellen",
+    "upload": "Hochladen",
+    "reset": "Zurück zum Standard",
+    "showingPicture": "Statt des Symbols wird ein Bild gezeigt.",
+    "useSymbol": "Symbol verwenden",
+    "describe": "Beschreibe das Bild",
+    "describePlaceholder": "Ein Fuchs mit grünem Schal, flache Illustration",
+    "generateAction": "Erstellen",
+    "again": "Noch eins",
+    "use": "Dieses Bild verwenden",
+    "preview": "Das Bild, wie es angezeigt wird",
+    "madeWith": "Erstellt von {{model}}. Jedes Bild zählt zum Budget von {{name}}.",
+    "noModel": "Um ein Bild zu erstellen, braucht es einen Schlüssel für eine Bild-KI: Google Gemini, OpenAI oder OpenRouter.",
+    "noModelAsk": "Um ein Bild zu erstellen, braucht es einen Schlüssel für eine Bild-KI: Google Gemini, OpenAI oder OpenRouter. Bitte einen Admin, einen hinzuzufügen.",
+    "addKey": "Schlüssel hinzufügen",
+    "drop": "Bild ziehen, ablegen oder einfügen",
+    "dropHelp": "Es wird auf das mittlere Quadrat zugeschnitten.",
+    "browse": "Dateien durchsuchen",
+    "other": "Anderes wählen"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Was das Unternehmen weiß, in verlinkten Seiten.",
@@ -17410,6 +17435,16 @@
       "digitsWrong": "Das waren nicht die richtigen Ziffern, deshalb wurde die Anfrage abgebrochen. Frag in der Chat-App noch einmal an oder erstelle hier einen Code.",
       "digitsNeeded": "Gib die zwei Ziffern ein, die die Chat-App dir zeigt, und bestätige dann.",
       "digitsShared": "Eine andere Anfrage wartete mit denselben Ziffern, deshalb wurden die Anfragen abgebrochen. Frag in der Chat-App noch einmal an oder erstelle hier einen Code."
+    },
+    "agentPicture": {
+      "type": "Verwende ein JPEG- oder PNG-Bild.",
+      "tooLarge": "Das Bild darf bis zu 2 MB groß sein.",
+      "tooBig": "Das Bild darf bis zu 4096 Pixel pro Seite haben.",
+      "unreadable": "Dieses Bild lässt sich nicht lesen. Versuch ein anderes.",
+      "description": "Beschreibe das Bild in bis zu 600 Zeichen.",
+      "noModel": "Um ein Bild zu erstellen, braucht es einen Schlüssel für eine Bild-KI: Google Gemini, OpenAI oder OpenRouter.",
+      "blocked": "Die Bild-KI hat diese Beschreibung abgelehnt. Versuch es mit anderen Worten.",
+      "rate": "Du hast in der letzten Stunde viele Bilder angefordert. Versuch es gleich noch mal."
     },
     "wallpaper": {
       "notYours": "Dieses Foto gehört nicht dir.",

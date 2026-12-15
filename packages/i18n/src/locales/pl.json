@@ -14006,6 +14006,31 @@
       "scarf": "Szalik"
     }
   },
+  "agentPicture": {
+    "change": "Zmień obraz agenta {{name}}",
+    "title": "Obraz agenta {{name}}",
+    "ways": "Sposoby ustawienia obrazu",
+    "look": "Wygląd",
+    "generate": "Generuj",
+    "upload": "Prześlij",
+    "reset": "Wróć do domyślnego",
+    "showingPicture": "Zamiast symbolu widać obraz.",
+    "useSymbol": "Użyj symbolu",
+    "describe": "Opisz obraz",
+    "describePlaceholder": "Lis w zielonym szaliku, płaska ilustracja",
+    "generateAction": "Generuj",
+    "again": "Spróbuj innego",
+    "use": "Użyj tego obrazu",
+    "preview": "Obraz tak, jak będzie widoczny",
+    "madeWith": "Wykonany przez {{model}}. Każdy obraz liczy się do budżetu agenta {{name}}.",
+    "noModel": "Do wygenerowania obrazu potrzebny jest klucz do AI obrazów: Google Gemini, OpenAI lub OpenRouter.",
+    "noModelAsk": "Do wygenerowania obrazu potrzebny jest klucz do AI obrazów: Google Gemini, OpenAI lub OpenRouter. Poproś administratora o dodanie go.",
+    "addKey": "Dodaj klucz",
+    "drop": "Przeciągnij, upuść lub wklej obraz",
+    "dropHelp": "Zostanie przycięty do środkowego kwadratu.",
+    "browse": "Przeglądaj pliki",
+    "other": "Wybierz inny"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Co wie firma, na połączonych stronach.",
@@ -18604,6 +18629,16 @@
       "digitsWrong": "To nie były właściwe cyfry, więc prośba została anulowana. Poproś ponownie z aplikacji czatu albo utwórz kod tutaj.",
       "digitsNeeded": "Wpisz dwie cyfry, które pokazuje aplikacja czatu, a potem potwierdź.",
       "digitsShared": "Inna prośba czekała z tymi samymi cyframi, więc prośby zostały anulowane. Poproś ponownie z aplikacji czatu albo utwórz kod tutaj."
+    },
+    "agentPicture": {
+      "type": "Użyj obrazu JPEG lub PNG.",
+      "tooLarge": "Obraz może mieć do 2 MB.",
+      "tooBig": "Obraz może mieć do 4096 pikseli na bok.",
+      "unreadable": "Nie można odczytać tego obrazu. Spróbuj innego.",
+      "description": "Opisz obraz w maksymalnie 600 znakach.",
+      "noModel": "Do wygenerowania obrazu potrzebny jest klucz do AI obrazów: Google Gemini, OpenAI lub OpenRouter.",
+      "blocked": "AI obrazów odrzuciła ten opis. Spróbuj innymi słowami.",
+      "rate": "W ciągu ostatniej godziny poproszono o wiele obrazów. Spróbuj ponownie za chwilę."
     },
     "wallpaper": {
       "notYours": "To zdjęcie nie jest twoje.",

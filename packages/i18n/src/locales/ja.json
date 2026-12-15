@@ -12563,6 +12563,31 @@
       "scarf": "マフラー"
     }
   },
+  "agentPicture": {
+    "change": "{{name}}の画像を変更",
+    "title": "{{name}}の画像",
+    "ways": "画像の設定方法",
+    "look": "見た目",
+    "generate": "生成",
+    "upload": "アップロード",
+    "reset": "デフォルトに戻す",
+    "showingPicture": "シンボルの代わりに画像が表示されます。",
+    "useSymbol": "シンボルを使う",
+    "describe": "画像を説明してください",
+    "describePlaceholder": "緑のマフラーを巻いたキツネ、フラットなイラスト",
+    "generateAction": "生成",
+    "again": "別のものを試す",
+    "use": "この画像を使う",
+    "preview": "表示される画像",
+    "madeWith": "{{model}}で作成。画像ごとに{{name}}の予算に計上されます。",
+    "noModel": "画像を生成するには、画像AIのキーが必要です: Google Gemini、OpenAI、OpenRouter。",
+    "noModelAsk": "画像を生成するには、画像AIのキーが必要です: Google Gemini、OpenAI、OpenRouter。管理者に追加を依頼してください。",
+    "addKey": "キーを追加",
+    "drop": "画像をドラッグ、ドロップ、または貼り付け",
+    "dropHelp": "中央の正方形で切り抜かれます。",
+    "browse": "ファイルを選択",
+    "other": "別のものを選ぶ"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "会社の知識を、リンクでつながったページにまとめます。",
@@ -16769,6 +16794,16 @@
       "digitsWrong": "数字が正しくなかったため、依頼は取り消されました。チャットアプリからもう一度依頼するか、ここでコードを作成してください。",
       "digitsNeeded": "チャットアプリに表示された2桁の数字を入力してから、確認してください。",
       "digitsShared": "同じ数字の依頼がほかにも待っていたため、依頼は取り消されました。チャットアプリからもう一度依頼するか、ここでコードを作成してください。"
+    },
+    "agentPicture": {
+      "type": "JPEGまたはPNGの画像を使ってください。",
+      "tooLarge": "画像は2 MBまでです。",
+      "tooBig": "画像は一辺4096ピクセルまでです。",
+      "unreadable": "その画像は読み込めません。別の画像を試してください。",
+      "description": "画像の説明は600文字以内で書いてください。",
+      "noModel": "画像を生成するには、画像AIのキーが必要です: Google Gemini、OpenAI、OpenRouter。",
+      "blocked": "画像AIがこの説明を拒否しました。別の言葉で試してください。",
+      "rate": "この1時間に多くの画像をリクエストしました。しばらくしてからもう一度お試しください。"
     },
     "wallpaper": {
       "notYours": "その写真はあなたのものではありません。",

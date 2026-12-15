@@ -59,6 +59,7 @@ import type {
   AgentGroup,
   AgentHolds,
   AgentLineChange,
+  AgentLookInput,
   AgentMailbox,
   AgentOwnMcp,
   AgentPerformance,
@@ -199,6 +200,7 @@ import type {
   MachineOutages,
   MachinePause,
   MachineTask,
+  MadeAgentPicture,
   MailAccount,
   MailFolder,
   MailProviders,
@@ -1125,6 +1127,26 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PATCH",
           json: input,
         }),
+      setPicture: (orgId, agentId, image) =>
+        request<{ appearance: AgentLookInput | null }>(`${org(orgId)}/agents/${enc(agentId)}/picture`, {
+          method: "PUT",
+          json: image,
+        }),
+      removePicture: (orgId, agentId) =>
+        request<{ appearance: AgentLookInput | null }>(`${org(orgId)}/agents/${enc(agentId)}/picture`, {
+          method: "DELETE",
+        }),
+      generatePicture: (orgId, agentId, description) =>
+        request<MadeAgentPicture>(`${org(orgId)}/agents/${enc(agentId)}/picture/generate`, {
+          method: "POST",
+          json: { description },
+        }),
+      pictureModel: async (orgId, agentId) =>
+        (
+          await request<{ model: { id: string; label: string } | null }>(
+            `${org(orgId)}/agents/${enc(agentId)}/picture/model`,
+          )
+        ).model,
       confirmSetup: (orgId, agentId, step) =>
         request<Agent>(`${org(orgId)}/agents/${enc(agentId)}/setup/${enc(step)}`, { json: {} }),
       closeSetup: (orgId, agentId) =>

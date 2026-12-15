@@ -1,4 +1,13 @@
-import { createContext, type HTMLAttributes, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import { agentPictureAt } from "@agenteschat/tokens/look";
+import {
+  createContext,
+  type HTMLAttributes,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Expression } from "../agent/engine.js";
 import { addLiveAgent, drawLive, type LiveAgent, wakeLiveAgents } from "../agent/live";
 import { cx } from "../cx";
@@ -33,6 +42,11 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   state?: AgentState;
   /** The agent's look: color, eyes and an accessory (agents only). */
   appearance?: AgentAppearance;
+  /**
+   * Agents only: a picture shown in place of its symbol (ADR 0313), the address of its large file
+   * (`appearance.picture`); the small one loads for the small faces. While it can't load, the symbol in `appearance`.
+   */
+  picture?: string | null;
   /**
    * The presence badge on the corner (ADR 0084): a person's (online, away, busy, hidden to themselves, offline) or
    * an agent's, from its work. Null or left out: none.
@@ -76,6 +90,9 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   /** In a call, while its voice is heard: a ring in the face's own shape (the call bar, a voice channel's roster). */
   speaking?: boolean;
 }
+
+/** How wide each size draws, in CSS pixels: which of a picture's two files it loads (`agentPictureAt`). */
+const SIDE_PX = { xs: 18, sm: 24, md: 36, lg: 56, xl: 112, fill: 112 } as const;
 
 /** Set by `AvatarStack` around its faces. */
 const InStack = createContext(false);
@@ -163,7 +180,8 @@ function AgentBody({
  * body with the cut corner, white eyes and a pixel accessory, turning its
  * head, blinking and now and then making a face (see `state` and
  * `expression`). Unframed (`xs`, `xl`), the agent stands on its own. At work (`thinking`, `writing`) it wears its aura
- * behind it, the one sign of an agent at work everywhere.
+ * behind it, the one sign of an agent at work everywhere. An agent given a picture (ADR 0313) shows it in its tile's
+ * shape instead of the symbol, with the same aura and badge; the symbol comes back if the picture can't load.
  */
 export function Avatar({
   kind = "person",
@@ -174,6 +192,7 @@ export function Avatar({
   running,
   state,
   appearance,
+  picture,
   presence,
   presenceLabel,
   badge,
@@ -189,6 +208,8 @@ export function Avatar({
   style,
   ...rest
 }: AvatarProps) {
+  // A picture that failed to load gives way to the symbol until another one comes.
+  const [lost, setLost] = useState<string | null>(null);
   // In a stack an agent is its own body, as large as a person's tile and solid: its sky inside a tile drew it smaller
   // than the face beside it, and the sky's dither read as the faces showing through each other.
   const stacked = useContext(InStack);
@@ -197,6 +218,9 @@ export function Avatar({
   const agent = kind === "agent";
   const mood: AgentState = state ?? (running ? "thinking" : "idle");
   const working = agent && (mood === "thinking" || mood === "writing");
+  const shown = agent && picture && picture !== lost ? picture : null;
+  const accessory =
+    !shown && appearance?.accessory && appearance.accessory !== "none" ? appearance.accessory : undefined;
   // A photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
   const letters = initials ?? initialsOf(name);
@@ -207,6 +231,7 @@ export function Avatar({
         kind === "agent" && "ac-avatar--agent",
         size !== "md" && `ac-avatar--${size}`,
         tile && "ac-avatar--framed",
+        shown && "ac-avatar--picture",
         working && "ac-avatar--running",
         agent && mood !== "idle" && `ac-avatar--${mood}`,
         className,
@@ -215,15 +240,21 @@ export function Avatar({
       data-kind={kind}
       data-state={agent ? mood : undefined}
       data-speaking={speaking ? "" : undefined}
-      data-accessory={
-        agent && appearance?.accessory && appearance.accessory !== "none" ? appearance.accessory : undefined
-      }
-      data-eyes={agent && appearance?.eyes && appearance.eyes !== "round" ? appearance.eyes : undefined}
+      data-accessory={agent ? accessory : undefined}
+      data-eyes={agent && !shown && appearance?.eyes && appearance.eyes !== "round" ? appearance.eyes : undefined}
       style={agent ? { ...appearanceStyle(appearance), ...style } : style}
       {...rest}
     >
       {working && <AgentAura color={appearance?.color} />}
-      {agent ? (
+      {shown ? (
+        <img
+          className="ac-avatar__picture"
+          src={agentPictureAt(shown, SIDE_PX[size])}
+          alt=""
+          draggable={false}
+          onError={() => setLost(shown)}
+        />
+      ) : agent ? (
         <AgentBody
           appearance={appearance}
           state={mood}

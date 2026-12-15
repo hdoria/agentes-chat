@@ -12619,6 +12619,31 @@
       "scarf": "Syal"
     }
   },
+  "agentPicture": {
+    "change": "Ubah gambar {{name}}",
+    "title": "Gambar {{name}}",
+    "ways": "Cara mengatur gambar",
+    "look": "Tampilan",
+    "generate": "Buat",
+    "upload": "Unggah",
+    "reset": "Kembali ke bawaan",
+    "showingPicture": "Sebuah gambar tampil menggantikan simbol.",
+    "useSymbol": "Gunakan simbol",
+    "describe": "Jelaskan gambarnya",
+    "describePlaceholder": "Seekor rubah bersyal hijau, ilustrasi datar",
+    "generateAction": "Buat",
+    "again": "Coba yang lain",
+    "use": "Gunakan gambar ini",
+    "preview": "Gambar seperti yang akan tampil",
+    "madeWith": "Dibuat oleh {{model}}. Setiap gambar dihitung dalam anggaran {{name}}.",
+    "noModel": "Membuat gambar butuh kunci AI gambar: Google Gemini, OpenAI, atau OpenRouter.",
+    "noModelAsk": "Membuat gambar butuh kunci AI gambar: Google Gemini, OpenAI, atau OpenRouter. Minta admin untuk menambahkannya.",
+    "addKey": "Tambah kunci",
+    "drop": "Seret, lepas, atau tempel gambar",
+    "dropHelp": "Gambar dipotong ke persegi di tengah.",
+    "browse": "Telusuri file",
+    "other": "Pilih yang lain"
+  },
   "wiki": {
     "title": "Wiki",
     "subtitle": "Yang diketahui perusahaan, dalam halaman yang saling terhubung.",
@@ -16826,6 +16851,16 @@
       "digitsWrong": "Angkanya tidak tepat, jadi permintaan dibatalkan. Minta lagi dari aplikasi chat, atau buat kode di sini.",
       "digitsNeeded": "Ketik dua angka yang ditampilkan aplikasi chat, lalu konfirmasi.",
       "digitsShared": "Ada permintaan lain yang menunggu dengan angka yang sama, jadi permintaan-permintaan itu dibatalkan. Minta lagi dari aplikasi chat, atau buat kode di sini."
+    },
+    "agentPicture": {
+      "type": "Gunakan gambar JPEG atau PNG.",
+      "tooLarge": "Gambar bisa sampai 2 MB.",
+      "tooBig": "Gambar bisa sampai 4096 piksel per sisi.",
+      "unreadable": "Gambar itu tidak bisa dibaca. Coba yang lain.",
+      "description": "Jelaskan gambar dalam 600 karakter atau kurang.",
+      "noModel": "Membuat gambar butuh kunci AI gambar: Google Gemini, OpenAI, atau OpenRouter.",
+      "blocked": "AI gambar menolak deskripsi ini. Coba kata-kata lain.",
+      "rate": "Kamu meminta banyak gambar dalam satu jam terakhir. Coba lagi sebentar lagi."
     },
     "wallpaper": {
       "notYours": "Foto itu bukan milikmu.",

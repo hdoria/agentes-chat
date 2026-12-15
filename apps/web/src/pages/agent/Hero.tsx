@@ -6,6 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentPicturePopover } from "@/components/AgentPicture";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { AgentCover } from "@/components/Sky";
@@ -62,7 +63,7 @@ export function AgentHero({
   const { org } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
-  const { agent, draft, viewer, goTo, saved } = useAgentEdit();
+  const { agent, draft, viewer, goTo, saved, changeOf, revert } = useAgentEdit();
   const detail = useAgentDetail(org.id, agent.id);
   const live = useLiveRun(agent.id);
   const busy = Boolean(live && live.status !== "waiting_approval");
@@ -157,8 +158,33 @@ export function AgentHero({
         {/* The face over the cover's bottom edge, cut out by a ring of the page; who it is beside it. */}
         <div className="agp-idrow">
           <span className="agp-face" ref={face}>
-            {/* At work, in its aura (ADR 0084 §26), as its cover's sky moves. */}
-            <AgentAvatar agentId={agent.id} appearance={draft.look} size="xl" name={name} running={busy} />
+            {/* At work, in its aura (ADR 0084 §26), as its cover's sky moves. Its picture (ADR 0313) unless a look being
+                edited would replace it. Who may change its look opens the popover from it. */}
+            {ownsOrManages(viewer) ? (
+              <AgentPicturePopover
+                agent={agent}
+                onLookSaved={() => revert("look")}
+                trigger={
+                  <Button
+                    variant="bare"
+                    className="agp-face__edit"
+                    aria-label={t("agentPicture.change", { name })}
+                    title={t("agentPicture.change", { name })}
+                  >
+                    <AgentAvatar
+                      agentId={agent.id}
+                      appearance={draft.look}
+                      picture={changeOf("look") ? null : undefined}
+                      size="xl"
+                      name={name}
+                      running={busy}
+                    />
+                  </Button>
+                }
+              />
+            ) : (
+              <AgentAvatar agentId={agent.id} appearance={draft.look} size="xl" name={name} running={busy} />
+            )}
           </span>
           <div className="agp-ident">
             <h1 className="agp-name">{name}</h1>

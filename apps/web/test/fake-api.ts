@@ -563,8 +563,22 @@ export function narrowView(view: UsageOverview, key: string): UsageOverview {
 const EMPTY_PAGE: NotebookPage = { content: "", fromOutside: false, updatedAt: null, by: null };
 const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
 
+/** The image model agents' pictures are made with in the fake workspace (ADR 0313). */
+export const FAKE_PICTURE_MODEL = { id: "gemini-nano-banana-2.1", label: "Nano Banana 2.1" };
+/** A picture "made" by the fake image model: one pixel. */
+export const FAKE_PICTURE = {
+  imageBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOI7r32HwAFwwK+B8CVwgAAAABJRU5ErkJggg==",
+  contentType: "image/png",
+};
+
 export interface FakeState {
   me: Me | null;
+  /**
+   * An agent's picture (ADR 0313): the image model `agents.pictureModel` names (default Nano Banana 2.1; null: no key
+   * for an image AI) and the picture `agents.generatePicture` makes (default a 1×1 PNG).
+   */
+  pictureModel?: { id: string; label: string } | null;
+  pictureMade?: { imageBase64: string; contentType: string };
   /** "Ver modelos de time" (`agents.teamTemplates`; default none). */
   teamTemplates?: TeamTemplate[];
   /** What a one-click proposed agent thinks with (default: what its draft suggested). */
@@ -3664,6 +3678,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           return { ...agent, ...withRights(agent, true), aiBefore };
         }
         return { ...agent, ...withRights(agent, true) };
+      },
+      setPicture: async (orgId, agentId, image) => {
+        log("agents.setPicture", orgId, agentId, image.contentType);
+        const agent = state.agents.find((a) => a.id === agentId);
+        if (!agent) throw new ApiError(404, "not_found", "Agent not found");
+        // As the backend: named by its content, kept beside the look it had (the default when it had none).
+        const name = Array.from(image.imageBase64.slice(0, 16), (ch) => (ch.charCodeAt(0) % 16).toString(16)).join("");
+        const { picture: _was, ...look } = agent.appearance ?? { color: "sky", eyes: "round", accessory: "none" };
+        agent.appearance = { ...look, picture: `/api/app/agent-pictures/${orgId}/${agentId}/${name}.png` };
+        return { appearance: agent.appearance };
+      },
+      removePicture: async (orgId, agentId) => {
+        log("agents.removePicture", orgId, agentId);
+        const agent = state.agents.find((a) => a.id === agentId);
+        if (!agent) throw new ApiError(404, "not_found", "Agent not found");
+        if (agent.appearance) {
+          const { picture: _was, ...look } = agent.appearance;
+          agent.appearance = look;
+        }
+        return { appearance: agent.appearance ?? null };
+      },
+      generatePicture: async (orgId, agentId, description) => {
+        log("agents.generatePicture", orgId, agentId, description);
+        const model = state.pictureModel === undefined ? FAKE_PICTURE_MODEL : state.pictureModel;
+        if (!model) throw new ApiError(400, "agent_picture.no_image_model", "No image model");
+        return { ...(state.pictureMade ?? FAKE_PICTURE), model: model.id };
+      },
+      pictureModel: async (orgId, agentId) => {
+        log("agents.pictureModel", orgId, agentId);
+        return state.pictureModel === undefined ? FAKE_PICTURE_MODEL : state.pictureModel;
       },
       confirmSetup: async (orgId, agentId, step) => {
         log("agents.confirmSetup", orgId, agentId, step);

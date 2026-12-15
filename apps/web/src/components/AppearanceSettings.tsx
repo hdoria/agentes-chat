@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
 import { ChatLookSettings } from "@/components/ChatLookSettings";
 import { useOrg } from "@/components/org-context";
+import { ThemeColorsRow, useThemeName } from "@/components/ThemeColors";
 import { picksAppIcon } from "@/lib/app-icon";
 import { type MenuLook, menuLook, onMenuLookChange, setMenuLook } from "@/lib/context-menu";
 import { inDesktopApp } from "@/lib/desktop";
@@ -51,6 +52,9 @@ export function AppearanceSection() {
 function DeviceLook() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const themeName = useThemeName();
+  // A theme of one mode (Dracula) holds the app in it: the choice shows that mode and waits for the next theme.
+  const oneMode = theme.colors.appearance;
   const look = useSyncExternalStore(onMenuLookChange, menuLook, () => "ours" as const);
   const icon = useAppIcon();
   const iconName = useAppIconName(icon);
@@ -59,11 +63,16 @@ function DeviceLook() {
     <Card aria-labelledby="look-device">
       <CardHeader id="look-device" title={t("settings.account.device")} />
       <SettingRows>
-        <SettingRow id="look-theme" title={t("shell.theme")}>
+        <SettingRow
+          id="look-theme"
+          title={t("shell.theme")}
+          hint={oneMode && t(`themes.oneMode.${oneMode}`, { name: themeName(theme.colors) })}
+        >
           <Segmented
             size="sm"
             label={t("shell.theme")}
-            value={theme.preference}
+            disabled={!!oneMode}
+            value={oneMode ?? theme.preference}
             onValueChange={(v) => theme.setPreference(v as ThemePreference)}
             options={[
               { value: "system", label: t("shell.themeSystem") },
@@ -72,6 +81,7 @@ function DeviceLook() {
             ]}
           />
         </SettingRow>
+        <ThemeColorsRow />
         {picksAppIcon() && (
           <SettingRow
             id="look-app-icon"

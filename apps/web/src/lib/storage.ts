@@ -41,6 +41,14 @@ export function storedStrings(key: string): string[] {
 
 export const STORAGE_KEYS = {
   theme: "agentes.theme",
+  /** The id of the theme whose colors lie over the design system (`lib/theme.tsx`); none for the design system's. */
+  themeId: "agentes.themeId",
+  /** The chosen theme's stylesheet, laid on before the first paint by index.html's boot script. */
+  themeCss: "agentes.themeCss",
+  /** The mode the chosen theme draws when it draws one only (`appearance`): the boot script opens the app in it. */
+  themeAppearance: "agentes.themeAppearance",
+  /** JSON list of the themes this browser added (`parseTheme` files). */
+  myThemes: "agentes.myThemes",
   /** The support chat's conversation token, with whose it is (`@agenteschat/client/lib/support-chat`). */
   supportChat: "agentes.supportChat",
   /** JSON list of user ids: who has seen the microphone's first-press dialog where voice doesn't become text yet. */

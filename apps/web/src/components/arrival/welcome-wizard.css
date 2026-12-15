@@ -145,7 +145,7 @@
 .wiz-board li[data-done] .wiz-board__mark {
   background: var(--ok);
   box-shadow: none;
-  color: #fff;
+  color: var(--on-ok);
 }
 /* The first delivery, the list's first row: its agent's face on the first line, a quiet line under it. */
 .wiz-board li.wiz-board__delivery {

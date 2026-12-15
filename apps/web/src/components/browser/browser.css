@@ -223,8 +223,8 @@ html:not([data-pointer]) .brw-site button:focus-visible {
   height: 22px;
   border-radius: 50%;
   box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.9),
-    0 0 0 4px rgba(20, 20, 20, 0.55);
+    0 0 0 2px color-mix(in srgb, var(--shine) 90%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--shade) 55%, transparent);
   pointer-events: none;
   transform: translate(-50%, -50%);
   animation: brw-tap 1.8s ease-out 1;
@@ -356,7 +356,7 @@ html:not([data-pointer]) .brw-site button:focus-visible {
   background: var(--sunken);
   color: var(--ink);
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.08),
+    inset 0 2px 5px color-mix(in srgb, var(--shade) 8%, transparent),
     inset 0 0 0 1px var(--line);
 }
 html:not([data-pointer]) .brw-secure:focus-visible,
@@ -707,7 +707,7 @@ html:not([data-pointer]) .brw-ac__page.is-control:focus-visible {
   display: block;
   height: 12px;
   border-radius: 6px;
-  background: rgba(20, 22, 30, 0.07);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   animation: brw-pulse 1.4s ease-in-out infinite;
 }
 .brw-skel .brw-skel__field {
@@ -1534,7 +1534,7 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   text-overflow: ellipsis;
 }
 .brw-mf__site .brw-ac__path {
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--shine) 72%, transparent);
 }
 .brw-mf__top .ac-pixspin {
   filter: brightness(0) invert(1);
@@ -1547,7 +1547,7 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   min-width: 0;
   max-width: 55%;
   white-space: nowrap;
-  color: rgba(255, 255, 255, 0.92);
+  color: color-mix(in srgb, var(--shine) 92%, transparent);
   border-radius: 8px;
   outline: none;
 }

@@ -1,3 +1,4 @@
+import { dark as darkTokens, light as lightTokens } from "@agenteschat/tokens";
 import { type RefObject, useEffect, useRef } from "react";
 import { HORIZON_CELL as CELL, horizonCrest, horizonHeight, horizonTones, HORIZON_WAVE as WAVE } from "../sky/horizon";
 import { bayerAt } from "../sky/math";
@@ -66,7 +67,7 @@ export function CardHorizon({
       canvas.height = h;
       canvas.style.height = `${h * CELL}px`;
       const dark = document.documentElement.dataset.theme === "dark";
-      const surface = hexOf(getComputedStyle(card).backgroundColor, dark ? "#191918" : "#f6f6f4");
+      const surface = hexOf(getComputedStyle(card).backgroundColor, (dark ? darkTokens : lightTokens).raised);
       const tones = horizonTones(color, surface, dark);
       const last = tones.length - 1;
       ctx.clearRect(0, 0, w, h);

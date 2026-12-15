@@ -317,7 +317,7 @@ html:not([data-pointer]) .bd-line:focus-visible {
 }
 @keyframes bd-lit {
   from {
-    background: #ffffff40;
+    background: color-mix(in srgb, var(--shine) 25.1%, transparent);
     transform: scale(0.6);
   }
 }

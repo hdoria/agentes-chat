@@ -17,7 +17,7 @@
 import { onScreenNow } from "../device";
 import { rng } from "../person/engine.js";
 import { onSight } from "../sight";
-import { PAINT_ATTRS } from "../theme";
+import { PAINT_ATTRS, tokenColor } from "../theme";
 import {
   blobsAt,
   type CalmZone,
@@ -351,10 +351,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
     if (typeof o.palette === "function") {
       if (surfaceAt !== themeVersion) {
         surfaceAt = themeVersion;
-        surface =
-          getComputedStyle(canvas)
-            .getPropertyValue(o.surface ?? "--bg")
-            .trim() || "#808080";
+        surface = tokenColor(canvas, o.surface ?? "--bg", "#808080");
       }
     }
     const list = typeof o.palette === "function" ? o.palette(surface) : o.palette;

@@ -31,7 +31,7 @@
 [data-theme="light"] .viewer-talk {
   box-shadow:
     0 0 0 1px var(--line),
-    0 1px 3px rgba(9, 20, 34, 0.05);
+    0 1px 3px color-mix(in srgb, var(--shade) 5%, transparent);
 }
 .viewer-talk > .thread-panel__chat {
   flex: 1 1 auto;
@@ -157,7 +157,7 @@
 .mf-box--video {
   border-radius: 12px 12px 12px 4px;
   overflow: hidden;
-  background: #000;
+  background: var(--media-bg);
 }
 .mf-box--video > .ac-video {
   position: absolute;
@@ -293,7 +293,7 @@
 /* The element under the pointer while marking: what a click comments on. */
 .mf-area--hover {
   border-style: dashed;
-  background: rgb(255 255 255 / 0.06);
+  background: color-mix(in srgb, var(--shine) 6%, transparent);
 }
 
 .mf-pages-now {

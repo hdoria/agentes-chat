@@ -1,3 +1,4 @@
+import { dark as darkTokens, light as lightTokens } from "@agenteschat/tokens";
 import { onThemeChange } from "@agenteschat/ui";
 import {
   forwardRef,
@@ -132,18 +133,20 @@ function readTheme(el: Element): GridTheme {
   const css = getComputedStyle(el);
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   const dark = document.documentElement.dataset.theme === "dark";
-  const ink = v("--ink", dark ? "#efefec" : "#151514");
+  // Before the stylesheet, the design system's own values (@agenteschat/tokens).
+  const system = dark ? darkTokens : lightTokens;
+  const ink = v("--ink", system.ink);
   return {
     dark,
-    cell: v("--raised", dark ? "#1c1c1b" : "#ffffff"),
-    header: v("--sunken", dark ? "#0a0a09" : "#f3f3f0"),
-    line: v("--line2", dark ? "rgba(255, 255, 255, 0.22)" : "rgba(23, 23, 22, 0.12)"),
-    lineStrong: v("--line-strong", "#82827d"),
+    cell: v("--raised", system.raised),
+    header: v("--sunken", system.sunken),
+    line: v("--line2", system.line2),
+    lineStrong: v("--line-strong", system.lineStrong),
     ink,
-    muted: v("--muted", dark ? "#aaaaa5" : "#5c5c58"),
-    danger: v("--danger", dark ? "#f08a80" : "#b42a20"),
-    selFill: dark ? "rgba(255, 255, 255, 0.08)" : withAlpha(ink, 0.06),
-    headerSel: dark ? "rgba(255, 255, 255, 0.1)" : withAlpha(ink, 0.08),
+    muted: v("--muted", system.muted),
+    danger: v("--danger", system.danger),
+    selFill: withAlpha(ink, dark ? 0.08 : 0.06),
+    headerSel: withAlpha(ink, dark ? 0.1 : 0.08),
     font: v("--font-sans", "system-ui, sans-serif"),
   };
 }

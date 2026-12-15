@@ -85,17 +85,17 @@ html:not([data-pointer]) .mf-pin:focus-visible {
 .mf-area {
   position: absolute;
   z-index: 1;
-  border: 2px solid #fff;
+  border: 2px solid var(--on-dark);
   border-radius: 6px;
   box-shadow:
-    0 0 0 1.5px rgb(0 0 0 / 0.45),
-    inset 0 0 0 1px rgb(0 0 0 / 0.12);
+    0 0 0 1.5px color-mix(in srgb, var(--shade) 45%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--shade) 12%, transparent);
   box-sizing: border-box;
   pointer-events: none;
 }
 .mf-area--draft {
   border-style: dashed;
-  background: rgb(255 255 255 / 0.08);
+  background: color-mix(in srgb, var(--shine) 8%, transparent);
 }
 
 /* A pin's words on hover (the viewer). */

@@ -32,10 +32,10 @@
  */
 .lf-page--presenting {
   contain: layout;
-  background: #000;
+  background: var(--media-bg);
 }
 .lf-page:fullscreen {
-  background: #000;
+  background: var(--media-bg);
 }
 
 /* ── Header (ADR 0199): the Wiki's top over a task's title ─────────────────────────────────────────────────────────── */
@@ -227,7 +227,7 @@
 [data-theme="light"] .thread-panel.lf-talk {
   box-shadow:
     0 0 0 1px var(--line),
-    0 1px 3px rgba(9, 20, 34, 0.05);
+    0 1px 3px color-mix(in srgb, var(--shade) 5%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
   /* It opens with the page's room already made for it: no slide in from the window's edge. */
@@ -323,7 +323,7 @@
 [data-theme="light"] .lf-talk-inline {
   box-shadow:
     0 0 0 1px var(--line),
-    0 1px 3px rgba(9, 20, 34, 0.05);
+    0 1px 3px color-mix(in srgb, var(--shade) 5%, transparent);
 }
 .lf-talk-inline > .thread-panel__chat {
   flex: 1 1 auto;
@@ -641,7 +641,7 @@ html:not([data-pointer]) .lf-stack:focus-visible {
   stroke-linejoin: round;
 }
 .lf-cur__pixels {
-  filter: drop-shadow(1px 1px 0 rgba(10, 20, 40, 0.3));
+  filter: drop-shadow(1px 1px 0 color-mix(in srgb, var(--shade) 30%, transparent));
 }
 .lf-cur__edge {
   fill: var(--pane);

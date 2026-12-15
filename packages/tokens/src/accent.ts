@@ -82,15 +82,13 @@ function fromHsl(h: number, s: number, l: number) {
 
 const AA = 4.5;
 
-function tokensFor(hex: string, theme: typeof light): AccentTokens {
+function tokensFor(hex: string, theme: typeof light, ground = theme.bg): AccentTokens {
   const isDark = theme === dark;
   const [h, s, l0] = toHsl(hex);
   const ons = isDark ? [dark.onAgent, light.onAgent] : [light.onAgent, dark.onAgent];
   const agentSoft = isDark ? fromHsl(h, Math.min(s, 0.58), 0.16) : fromHsl(h, Math.min(s, 0.88), 0.94);
   const readable = (c: string) =>
-    contrastRatio(c, theme.bg) >= AA &&
-    contrastRatio(c, agentSoft) >= AA &&
-    ons.some((on) => contrastRatio(c, on) >= AA);
+    contrastRatio(c, ground) >= AA && contrastRatio(c, agentSoft) >= AA && ons.some((on) => contrastRatio(c, on) >= AA);
   // The default palette's quiet surface in this hue; then `agent` moves in lightness only, as little as needed to
   // read on the page and on that surface: toward white in the dark theme, toward black in the light one.
   let l = l0;
@@ -118,6 +116,27 @@ export function accentPalette(hex: string): AccentPalette {
   const color = hex.toLowerCase();
   if (!isAccentHex(color) || color === DEFAULT_ACCENT) return DEFAULT_ACCENT_PALETTE;
   return { light: tokensFor(color, light), dark: tokensFor(color, dark) };
+}
+
+/**
+ * A "#rrggbb" that reads at 4.5:1 on every one of `grounds`: the same hue and saturation, moved in lightness only,
+ * as little as needed (toward white in the dark theme, toward black in the light one), as the agent color is.
+ */
+export function readableOn(hex: string, scheme: "light" | "dark", grounds: readonly string[]): string {
+  const [h, s, l0] = toHsl(hex);
+  let l = l0;
+  let color = hex;
+  while (grounds.some((g) => contrastRatio(color, g) < AA) && (scheme === "dark" ? l < 1 : l > 0)) {
+    l = scheme === "dark" ? Math.min(1, l + 0.005) : Math.max(0, l - 0.005);
+    color = fromHsl(h, s, l);
+  }
+  return color;
+}
+
+/** The four agent tokens of one theme for a "#rrggbb" read on a page of `ground` ("#rrggbb"), as a theme sets them. */
+export function accentTokensOn(hex: string, scheme: "light" | "dark", ground: string): AccentTokens {
+  const theme = scheme === "dark" ? dark : light;
+  return tokensFor(hex.toLowerCase(), theme, isAccentHex(ground) ? ground.toLowerCase() : theme.bg);
 }
 
 /**

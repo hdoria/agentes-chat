@@ -250,7 +250,7 @@ html:not([data-pointer]) .sv-card:focus-visible {
   width: 26px;
   height: 36px;
   pointer-events: none;
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--shade) 45%, transparent));
 }
 .sv-cursor__art {
   display: block;
@@ -259,7 +259,7 @@ html:not([data-pointer]) .sv-card:focus-visible {
 }
 /* Fixed, whatever the theme: it is drawn over the agent's desktop, never over the app (the phone app's own three). */
 .sv-cursor__art [data-tone="rim"] {
-  fill: rgb(255 255 255);
+  fill: var(--on-dark);
 }
 .sv-cursor__art [data-tone="body"] {
   fill: rgb(63 75 208);

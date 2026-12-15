@@ -2216,6 +2216,34 @@ export const ptBR = {
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
+  themes: {
+    title: "Cores",
+    description: "Um tema para as cores do app, neste aparelho.",
+    mine: "meu",
+    copy: "Copiar arquivo do tema",
+    copied: "Arquivo do tema copiado. Mude as cores e adicione de volta aqui.",
+    copyFailed: "Não deu para copiar o arquivo do tema",
+    addOwn: "Adicionar um tema",
+    add: "Adicionar tema",
+    remove: "Remover este tema",
+    fileLabel: "Arquivo do tema",
+    filePlaceholder:
+      '{ "version": 1, "id": "meu-tema", "name": "Meu tema", "light": { "bg": "#f7f7f6", "agent": "#5450d6" } }',
+    notJson: "Isto não é um arquivo de tema. Cole o JSON de um tema copiado.",
+    oneMode: {
+      dark: "{{name}} é um tema escuro, então o app fica escuro enquanto ele estiver escolhido.",
+      light: "{{name}} é um tema claro, então o app fica claro enquanto ele estiver escolhido.",
+    },
+    names: {
+      default: "Padrão",
+      graphite: "Grafite",
+      ocean: "Oceano",
+      forest: "Floresta",
+      ember: "Brasa",
+      paper: "Papel",
+      indigo: "Índigo",
+    },
+  },
   appIcon: {
     title: "Ícone do app",
     hintWeb: "O ícone nas abas deste navegador.",

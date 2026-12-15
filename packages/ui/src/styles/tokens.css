@@ -33,10 +33,41 @@
   --warn: #9a5b00;
   --warn-soft: #fbeed5;
   --on-warn: #ffffff;
+  /* Words and marks on the ok green (a done check). */
+  --on-ok: #ffffff;
   --danger: #b42a20;
   --info: #0a6f9e;
   --plate: rgba(127, 127, 127, 0.1);
   --plate-soft: rgba(127, 127, 127, 0.06);
+  /* What a component mixes its own shadows, highlights and gray plates from (`color-mix(in srgb, var(--shade) 8%,
+     transparent)`), so a theme can tint them: the dark under a shadow, the light on a top edge, the gray of a plate. */
+  --shade: #171716;
+  --shine: #ffffff;
+  --neutral: #7f7f7f;
+  /* Code: the syntax colors of a code block and an editor (keywords, strings, numbers, functions). */
+  --code-keyword: #7a3fd1;
+  --code-string: #1f7a45;
+  --code-number: #b05a00;
+  --code-function: #0b62c9;
+  /* A terminal's selection and the sixteen colors programs ask for by number (ANSI 0 to 15), each readable on the
+     page. */
+  --term-selection: rgba(60, 110, 220, 0.24);
+  --ansi-black: #24292f;
+  --ansi-red: #c5221f;
+  --ansi-green: #116329;
+  --ansi-yellow: #8a5a00;
+  --ansi-blue: #0b5fd0;
+  --ansi-magenta: #7a3fd1;
+  --ansi-cyan: #1b7c83;
+  --ansi-white: #6e7781;
+  --ansi-bright-black: #57606a;
+  --ansi-bright-red: #a40e26;
+  --ansi-bright-green: #1a7f37;
+  --ansi-bright-yellow: #6b4500;
+  --ansi-bright-blue: #1a6fe0;
+  --ansi-bright-magenta: #8b5cf0;
+  --ansi-bright-cyan: #2a8d99;
+  --ansi-bright-white: #3d444d;
   --e1: 0 1px 1px rgba(23, 23, 22, 0.04), 0 2px 4px -1px rgba(23, 23, 22, 0.05), 0 0 0 1px var(--line);
   --e2: 0 1px 1px rgba(23, 23, 22, 0.04), 0 6px 16px -4px rgba(23, 23, 22, 0.1), 0 0 0 1px var(--line);
   --e3: 0 2px 4px rgba(23, 23, 22, 0.04), 0 24px 56px -16px rgba(23, 23, 22, 0.3), 0 0 0 1px var(--line2);
@@ -49,7 +80,7 @@
   --msg-bubble: var(--sunken);
   /* What a request in a bubble holds (its second button, its options) stands on a key: white over the bubble's gray,
      lifted a step off it (ADR 0273, addendum of 2026-12-14, second round). */
-  --msg-key: #ffffff;
+  --msg-key: var(--raised);
   --msg-key-lift: 0 1px 2px rgba(23, 23, 22, 0.08), 0 0 0 1px rgba(23, 23, 22, 0.04);
 }
 [data-theme="dark"] {
@@ -85,10 +116,35 @@
   --warn: #e0a84a;
   --warn-soft: #33260e;
   --on-warn: #2a1c00;
+  --on-ok: #ffffff;
   --danger: #f08a80;
   --info: #5cc4ea;
   --plate: rgba(127, 127, 127, 0.14);
   --plate-soft: rgba(127, 127, 127, 0.08);
+  --shade: #000000;
+  --shine: #ffffff;
+  --neutral: #7f7f7f;
+  --code-keyword: #c29bff;
+  --code-string: #7fd4a0;
+  --code-number: #f0b35a;
+  --code-function: #79b8ff;
+  --term-selection: rgba(120, 165, 255, 0.3);
+  --ansi-black: #484f58;
+  --ansi-red: #ff7b72;
+  --ansi-green: #3fb950;
+  --ansi-yellow: #d29922;
+  --ansi-blue: #58a6ff;
+  --ansi-magenta: #bc8cff;
+  --ansi-cyan: #39c5cf;
+  --ansi-white: #b1bac4;
+  --ansi-bright-black: #6e7681;
+  --ansi-bright-red: #ffa198;
+  --ansi-bright-green: #56d364;
+  --ansi-bright-yellow: #e3b341;
+  --ansi-bright-blue: #79c0ff;
+  --ansi-bright-magenta: #d2a8ff;
+  --ansi-bright-cyan: #56d4dd;
+  --ansi-bright-white: #f0f6fc;
   --e1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
   --e2: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--line);
   --e3: 0 28px 64px -16px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--line2);
@@ -259,6 +315,8 @@
   --mac-accent: #2f7cf6;
   --mac-accent-ink: #fff;
   --screen-bg: #1f2128;
+  /* A picture's or a video's own black: behind it while it loads, and around it where it doesn't fill its box. */
+  --media-bg: #000;
   --frame-ink: #fff;
   --frame-control-a: #3a3a3c;
   --frame-control-b: #1c1c1e;

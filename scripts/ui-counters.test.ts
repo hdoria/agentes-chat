@@ -82,6 +82,27 @@ test("type-raw: font-size and the font shorthand in px or rem, in app CSS and th
   ]);
 });
 
+test("color-raw: each literal color in app CSS and the kit's sheets, masks, comments and tokens.css left out", () => {
+  const css = [
+    ".a { color: #fff; background: rgba(0, 0, 0, 0.5); }",
+    ".b { border-color: color-mix(in srgb, var(--ink) 10%, white); }",
+    ".c { color: var(--ink); white-space: nowrap; }",
+    ".d { mask-image: linear-gradient(#000, transparent); -webkit-mask: linear-gradient(black 0 0); }",
+    "/* #123456 in prose */",
+    ".e { fill: oklch(70% 0.1 250); }",
+  ].join("\n");
+  const tree = new Map([
+    ["apps/web/src/a.css", css],
+    ["packages/ui/src/styles/tokens.css", css],
+  ]);
+  expect(where(tree)["color-raw"]).toEqual([
+    "apps/web/src/a.css:1",
+    "apps/web/src/a.css:1",
+    "apps/web/src/a.css:2",
+    "apps/web/src/a.css:6",
+  ]);
+});
+
 test("breakpoints: a width query off 640/760/1199 (or 641/761/1200), both bounds of a range, em and rem always off", () => {
   const css = [
     "@media (max-width: 640px) { .a { gap: 0; } }",
@@ -206,4 +227,17 @@ test("a head that adds as many hits as it removes passes and still lists the new
   expect(code).toBe(0);
   expect(out).toContain("kit-boundary: new lines, with the total not higher (for information).");
   expect(out).toContain("apps/web/src/page.css:2  .page .ac-btn { gap: 0; }");
+});
+
+test("color-raw-script: a hex or rgb() in a script's code, never in a comment, a fragment or a private field", () => {
+  const tsx = [
+    'const tile = "#e0453a";',
+    "// a #ffffff in a comment",
+    "/* and #000 here */",
+    'const shadow = "0 1px 2px rgba(0, 0, 0, 0.2)";',
+    'const link = "/settings#appearance";',
+    "class A { #count = 0; }",
+  ].join("\n");
+  const tree: Tree = new Map([["apps/web/src/lib/sample.ts", tsx]]);
+  expect(where(tree)["color-raw-script"]).toEqual(["apps/web/src/lib/sample.ts:1", "apps/web/src/lib/sample.ts:4"]);
 });

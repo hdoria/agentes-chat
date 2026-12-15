@@ -1254,7 +1254,9 @@
       "usageOverview.chart.budgetMoney",
       "settings.sounds.style",
       "settings.sounds.volume",
-      "settings.sounds.volumeNormal"
+      "settings.sounds.volumeNormal",
+      "themes.names.graphite",
+      "themes.names.indigo"
     ],
     "de": [
       "call.voiceWords.warm",
@@ -1810,7 +1812,8 @@
       "agentPage.tabs.access",
       "newAgent.steps.tools.name",
       "newAgent.steps.tools.title",
-      "settings.sounds.volumeNormal"
+      "settings.sounds.volumeNormal",
+      "themes.names.indigo"
     ],
     "it": [
       "artifacts.versionShort",
@@ -2982,7 +2985,8 @@
       "agentPage.tabs.access",
       "newAgent.steps.tools.name",
       "newAgent.steps.tools.title",
-      "settings.sounds.volume"
+      "settings.sounds.volume",
+      "themes.names.indigo"
     ],
     "ja": [
       "artifacts.versionShort",
@@ -4513,7 +4517,8 @@
       "plugins.agentLabel",
       "codeSessions.summary.offline",
       "live.conversation.what.element",
-      "usageOverview.chart.limit"
+      "usageOverview.chart.limit",
+      "themes.names.ocean"
     ],
     "ru": [
       "artifacts.versionShort",

@@ -1,4 +1,5 @@
 import { type BrandLook, brandRandom } from "@agenteschat/client/lib/brand-look";
+import { tokenColor } from "@agenteschat/ui";
 import { useEffect, useRef } from "react";
 
 type Rgb = [number, number, number];
@@ -49,14 +50,7 @@ function tinted(img: HTMLImageElement, size: number, color: string) {
 }
 
 function readSurface(el: Element, token: string): Rgb {
-  const probe = document.createElement("canvas").getContext("2d");
-  const value = getComputedStyle(el).getPropertyValue(token).trim();
-  if (!probe || !value) return [30, 30, 30];
-  probe.fillStyle = value;
-  const s = String(probe.fillStyle);
-  if (s.startsWith("#")) return hex(s);
-  const m = s.match(/\d+(\.\d+)?/g)?.map(Number) ?? [30, 30, 30];
-  return [m[0] ?? 30, m[1] ?? 30, m[2] ?? 30];
+  return hex(tokenColor(el, token, "#1e1e1e"));
 }
 
 async function paint(canvas: HTMLCanvasElement, look: BrandLook, template: "glow" | "pattern", surfaceToken: string) {

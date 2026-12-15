@@ -47,7 +47,7 @@
   font: inherit;
   color: inherit;
   padding: 8px 12px;
-  border: 1px solid rgba(23, 23, 22, 0.12);
+  border: 1px solid color-mix(in srgb, var(--shade) 12%, transparent);
   border-radius: 10px;
   background: #fff;
   resize: none;
@@ -86,7 +86,7 @@
   font-weight: 600;
   height: 40px;
   padding: 0 16px;
-  border: 1px solid rgba(23, 23, 22, 0.12);
+  border: 1px solid color-mix(in srgb, var(--shade) 12%, transparent);
   border-radius: 12px;
   background: #fff;
   color: #151514;
@@ -95,7 +95,7 @@
 :is(.dk-report__acts, .dk-report__all) button.is-primary:not(.ac-btn) {
   border-color: #0063d1;
   background: #0063d1;
-  color: #fff;
+  color: var(--on-dark);
 }
 :is(.dk-report__acts, .dk-report__all) button:not(.ac-btn):disabled {
   opacity: 0.5;
@@ -108,25 +108,25 @@
 }
 @media (prefers-color-scheme: dark) {
   .dk-report {
-    background: #1c1c1b;
+    background: var(--raised);
     color: #f2f2ef;
   }
   .dk-report__lead,
   .dk-report__help,
   .dk-report__notes,
   .dk-report__all summary {
-    color: #aaaaa5;
+    color: var(--muted);
   }
   .dk-report__notes,
   .dk-report__text {
-    background: #0a0a09;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    background: var(--sunken);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shine) 14%, transparent);
   }
   .dk-report__input,
   :is(.dk-report__acts, .dk-report__all) button:not(.ac-btn) {
-    background: #242423;
+    background: var(--raised-2);
     color: inherit;
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: color-mix(in srgb, var(--ink) 14%, transparent);
   }
   /* The cover loads without the kit. Match the field's rim and the light along its top. */
   .dk-report__input {
@@ -136,7 +136,7 @@
       0 1px 2px rgba(0, 0, 0, 0.32);
   }
   .dk-report__input::placeholder {
-    color: #999993;
+    color: var(--faint);
   }
 }
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {

@@ -1987,6 +1987,33 @@
       "settingUp": "agentes-chat ({{version}}) 설정하는 중입니다 ..."
     }
   },
+  "themes": {
+    "title": "색상",
+    "description": "이 기기에서 앱 색상에 쓰는 테마입니다.",
+    "mine": "내 것",
+    "copy": "테마 파일 복사",
+    "copied": "테마 파일을 복사했습니다. 색을 바꾼 뒤 여기에 다시 추가하세요.",
+    "copyFailed": "테마 파일을 복사하지 못했습니다",
+    "addOwn": "테마 추가하기",
+    "add": "테마 추가",
+    "remove": "이 테마 삭제",
+    "fileLabel": "테마 파일",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"내 테마\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "테마 파일이 아닙니다. 복사한 테마의 JSON을 붙여 넣으세요.",
+    "oneMode": {
+      "dark": "{{name}}은(는) 다크 테마라서 선택하는 동안 앱이 다크로 유지됩니다.",
+      "light": "{{name}}은(는) 라이트 테마라서 선택하는 동안 앱이 라이트로 유지됩니다."
+    },
+    "names": {
+      "default": "기본",
+      "graphite": "그래파이트",
+      "ocean": "오션",
+      "forest": "포레스트",
+      "ember": "엠버",
+      "paper": "페이퍼",
+      "indigo": "인디고"
+    }
+  },
   "appIcon": {
     "title": "앱 아이콘",
     "hintWeb": "이 브라우저 탭에 표시되는 아이콘이에요.",

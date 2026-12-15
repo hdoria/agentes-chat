@@ -512,7 +512,7 @@ html:not([data-pointer]) .nt-more:focus-visible {
     transform 0.18s var(--spring);
 }
 .nt-nb:hover {
-  background: rgba(127, 127, 127, 0.12);
+  background: color-mix(in srgb, var(--neutral) 12%, transparent);
   color: var(--ink);
 }
 .nt-nb:active {
@@ -767,7 +767,7 @@ html:not([data-pointer]) .nt-nb:focus-visible {
   border-radius: 14px;
 }
 .nt-fails .nt-rep:hover {
-  background: rgba(127, 127, 127, 0.08);
+  background: color-mix(in srgb, var(--neutral) 8%, transparent);
 }
 html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   outline: none;

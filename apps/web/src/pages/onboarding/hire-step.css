@@ -23,7 +23,9 @@
   flex: none;
   width: 26px;
   height: 2px;
-  background: linear-gradient(90deg, rgb(255 255 255 / 0.5) 2px, transparent 2px) 0 0 / 6px 2px repeat-x;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--shine) 50%, transparent) 2px, transparent 2px) 0 0 / 6px 2px
+    repeat-x;
 }
 @media (max-width: 480px) {
   .onb-pass .team-scene__row.onb-grow {

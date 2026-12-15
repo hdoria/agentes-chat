@@ -695,7 +695,7 @@ html:not([data-pointer]) .sl-notes__head:focus-visible {
   justify-content: center;
   overflow: hidden;
   outline: none;
-  background: #000;
+  background: var(--media-bg);
   color: var(--on-dark);
 }
 .sl-present[data-bar="false"] {

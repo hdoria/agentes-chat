@@ -1987,6 +1987,33 @@
       "settingUp": "正在设置 agentes-chat ({{version}}) ..."
     }
   },
+  "themes": {
+    "title": "颜色",
+    "description": "此设备上应用颜色的主题。",
+    "mine": "我的",
+    "copy": "复制主题文件",
+    "copied": "已复制主题文件。修改颜色后在这里重新添加。",
+    "copyFailed": "无法复制主题文件",
+    "addOwn": "添加主题",
+    "add": "添加主题",
+    "remove": "移除此主题",
+    "fileLabel": "主题文件",
+    "filePlaceholder": "{ \"version\": 1, \"id\": \"my-theme\", \"name\": \"我的主题\", \"light\": { \"bg\": \"#f7f7f6\", \"agent\": \"#5450d6\" } }",
+    "notJson": "这不是主题文件。请粘贴复制的主题的 JSON。",
+    "oneMode": {
+      "dark": "{{name}} 是深色主题，选中期间应用保持深色。",
+      "light": "{{name}} 是浅色主题，选中期间应用保持浅色。"
+    },
+    "names": {
+      "default": "默认",
+      "graphite": "石墨",
+      "ocean": "海洋",
+      "forest": "森林",
+      "ember": "余烬",
+      "paper": "纸张",
+      "indigo": "靛蓝"
+    }
+  },
   "appIcon": {
     "title": "应用图标",
     "hintWeb": "此浏览器标签页上的图标。",

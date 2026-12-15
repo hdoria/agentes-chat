@@ -561,7 +561,7 @@
 }
 .ai-strip__face[data-state="failed"] .ai-strip__badge {
   background: var(--attention);
-  color: #fff;
+  color: var(--on-warn);
 }
 /* Whom they answer, over a hairline under who woke: the icon on the first line, the way to change it in the words. */
 .ai-aud {
@@ -948,7 +948,7 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
   height: 32px;
   margin-bottom: 6px;
   image-rendering: pixelated;
-  filter: drop-shadow(0 4px 0 #0000001f);
+  filter: drop-shadow(0 4px 0 color-mix(in srgb, var(--shade) 12.2%, transparent));
   animation: arrival-bob 2.4s ease-in-out infinite;
 }
 @keyframes arrival-bob {

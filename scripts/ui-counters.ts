@@ -10,9 +10,11 @@
  * passes. A deliberate rise (reverting a cleanup) passes when a commit in `<rev>..HEAD` has a line of its own
  * `ui-counters-accept: <counter id>`.
  */
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { jsxTags } from "../apps/web/test/jsx-scan";
+import { withoutFixed } from "./fixed-colors";
 import { lineAt, withoutComments } from "./ui-check";
 
 export type Hit = { file: string; line: number; text: string };
@@ -23,14 +25,24 @@ const APP_CSS = ["apps/web/src/**/*.css", "apps/desktop/src/**/*.css"];
 // tokens.css is left out below: it is the sheet that defines the type scale.
 const SHEETS = [...APP_CSS, "packages/ui/src/styles/*.css"];
 const APP_TSX = ["apps/web/src/**/*.tsx", "apps/desktop/src/**/*.tsx"];
-const DIRS = ["apps/web/src", "apps/desktop/src", "packages/ui/src/styles"];
+// The scripts that paint: the apps' and the kit's, tests, stories and declarations left out below.
+const SCRIPTS = [
+  "apps/web/src/**/*.ts",
+  "apps/web/src/**/*.tsx",
+  "apps/desktop/src/**/*.ts",
+  "apps/desktop/src/**/*.tsx",
+  "packages/ui/src/**/*.ts",
+  "packages/ui/src/**/*.tsx",
+];
+const DIRS = ["apps/web/src", "apps/desktop/src", "packages/ui/src"];
 
-const globs = new Map([...SHEETS, ...APP_TSX].map((g) => [g, new Bun.Glob(g)]));
+const globs = new Map([...SHEETS, ...APP_TSX, ...SCRIPTS].map((g) => [g, new Bun.Glob(g)]));
 const matches = (patterns: string[], path: string) => patterns.some((g) => globs.get(g)?.match(path));
 const wanted = (path: string) =>
   !path.includes("node_modules") &&
   path !== "packages/ui/src/styles/tokens.css" &&
-  matches([...SHEETS, ...APP_TSX], path);
+  !/\.(?:test|stories)\.tsx?$|\.d\.ts$/.test(path) &&
+  matches([...SHEETS, ...APP_TSX, ...SCRIPTS], path);
 
 /** The documented widths (responsive.css): 640, 760 and 1199, and the first px past each. em and rem are always off. */
 const BREAKPOINTS = new Set(["640px", "641px", "760px", "761px", "1199px", "1200px"]);
@@ -42,11 +54,44 @@ type Counter = {
   files: string[];
   /** Where each hit starts in a file's text. */
   find: (source: string) => number[];
+  /** The hits that count, of all a tree has (`color-raw` leaves out the colors fixed on purpose). */
+  counts?: <T extends Hit>(hits: T[]) => T[];
   many: string;
   fix: string;
 };
 
 const KIT_CLASS = /\.ac-[\w-]/;
+
+/** A color written as a value: hex, a color function, or white and black by name. */
+const RAW_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|(?<![\w-])(?:white|black)(?![\w-])/gi;
+/** A mask's colors are its alpha, never seen: `linear-gradient(#000, transparent)` there is not a color. */
+const MASK_PROPERTY = /^\s*(?:-webkit-)?mask(?:-image)?\s*:/;
+
+/** Where each literal color starts in a sheet, outside comments and masks. */
+export function rawColors(source: string) {
+  const css = withoutComments(source, false);
+  const out: number[] = [];
+  let start = 0;
+  for (const end of [...css.matchAll(/[;{}]/g)].map((m) => m.index).concat(css.length)) {
+    const declaration = css.slice(start, end);
+    if (!MASK_PROPERTY.test(declaration)) for (const m of declaration.matchAll(RAW_COLOR)) out.push(start + m.index);
+    start = end + 1;
+  }
+  return out;
+}
+
+/**
+ * Where each literal color starts in a script, outside comments: a hex in a string or after a space, comma, colon or
+ * parenthesis ("#151514", "0 1px #fff"), and rgb() or hsl() with numbers. A `#` that names a fragment or a private
+ * field is not one: it has to stand alone and be 3, 4, 6 or 8 hex digits.
+ */
+export function scriptColors(source: string) {
+  const code = source.replace(/\/\*[\s\S]*?\*\/|(?<![:"'`\\])\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, " "));
+  return [...code.matchAll(SCRIPT_COLOR)]
+    .filter((m) => !m[0].startsWith("#") || /["'`\s(,:=]/.test(code[m.index - 1] ?? ""))
+    .map((m) => m.index);
+}
+const SCRIPT_COLOR = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\brgba?\(\s*\d|\bhsla?\(\s*\d/g;
 
 /**
  * Whether a selector styles a kit element: its last compound names an .ac-* class, or is a bare element or attribute
@@ -134,6 +179,22 @@ export const COUNTERS: Counter[] = [
     many: "width queries off the documented breakpoints",
     fix: "Use 640, 760 or 1199 (641, 761 or 1200 as a lower bound) from responsive.css instead.",
   },
+  {
+    id: "color-raw",
+    files: SHEETS,
+    find: rawColors,
+    counts: withoutFixed,
+    many: "literal colors (hex, rgb(), hsl(), oklch(), white or black) outside tokens.css and fixed-colors.ts",
+    fix: "Use a color token from tokens.css, or color-mix() of tokens, so a theme can change it.",
+  },
+  {
+    id: "color-raw-script",
+    files: SCRIPTS,
+    find: scriptColors,
+    counts: withoutFixed,
+    many: "literal colors in scripts, outside fixed-colors.ts",
+    fix: "Use a color token from tokens.css, or color-mix() of tokens, so a theme can change it.",
+  },
 ];
 
 /** Every hit of every counter in a tree, by counter id. */
@@ -149,7 +210,7 @@ export function count(tree: Tree): Record<string, Hit[]> {
         hits.push({ file, line, text: (lines[line - 1] ?? "").trim().slice(0, 160) });
       }
     }
-    out[counter.id] = hits;
+    out[counter.id] = counter.counts ? counter.counts(hits) : hits;
   }
   return out;
 }

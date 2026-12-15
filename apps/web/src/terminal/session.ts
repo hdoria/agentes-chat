@@ -5,6 +5,7 @@ import {
   terminalSize,
   terminalSocketUrl,
 } from "@agenteschat/client";
+import { dark, light, type ThemeColors } from "@agenteschat/tokens";
 
 /** What the terminal shows: its shell opening or live, or why it closed (`dropped`: it was live, then its socket broke). */
 export type TerminalState = "opening" | "live" | "dropped" | "moved" | TerminalEnd;
@@ -51,59 +52,41 @@ const ANSI = [
   "brightCyan",
   "brightWhite",
 ] as const;
-/** The web terminal's sets (`code-terminal.css`), each readable on its ground. */
-const LIGHT = [
-  "#24292f",
-  "#c5221f",
-  "#116329",
-  "#8a5a00",
-  "#0b5fd0",
-  "#7a3fd1",
-  "#1b7c83",
-  "#6e7781",
-  "#57606a",
-  "#a40e26",
-  "#1a7f37",
-  "#6b4500",
-  "#1a6fe0",
-  "#8b5cf0",
-  "#2a8d99",
-  "#3d444d",
-];
-const DARK = [
-  "#484f58",
-  "#ff7b72",
-  "#3fb950",
-  "#d29922",
-  "#58a6ff",
-  "#bc8cff",
-  "#39c5cf",
-  "#b1bac4",
-  "#6e7681",
-  "#ffa198",
-  "#56d364",
-  "#e3b341",
-  "#79c0ff",
-  "#d2a8ff",
-  "#56d4dd",
-  "#f0f6fc",
-];
+/** Each of the sixteen as the design system names it for each ground (`--ansi-*` in tokens.css): the web's too. */
+const ANSI_TOKEN = {
+  black: "ansiBlack",
+  red: "ansiRed",
+  green: "ansiGreen",
+  yellow: "ansiYellow",
+  blue: "ansiBlue",
+  magenta: "ansiMagenta",
+  cyan: "ansiCyan",
+  white: "ansiWhite",
+  brightBlack: "ansiBrightBlack",
+  brightRed: "ansiBrightRed",
+  brightGreen: "ansiBrightGreen",
+  brightYellow: "ansiBrightYellow",
+  brightBlue: "ansiBrightBlue",
+  brightMagenta: "ansiBrightMagenta",
+  brightCyan: "ansiBrightCyan",
+  brightWhite: "ansiBrightWhite",
+} as const satisfies Record<(typeof ANSI)[number], keyof ThemeColors>;
 
 /** Only a color as the app writes one reaches the terminal's theme. */
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** xterm's theme for the app's look. */
 export function terminalTheme(look: TerminalLook) {
-  const background = COLOR.test(look.background) ? look.background : look.dark ? "#000000" : "#ffffff";
-  const foreground = COLOR.test(look.foreground) ? look.foreground : look.dark ? "#f0f6fc" : "#24292f";
-  const set = look.dark ? DARK : LIGHT;
+  const set = look.dark ? dark : light;
+  const background = COLOR.test(look.background) ? look.background : set.bg;
+  const foreground = COLOR.test(look.foreground) ? look.foreground : set.ink;
   return {
     background,
     foreground,
     cursor: foreground,
     cursorAccent: background,
-    selectionBackground: look.dark ? "rgba(120, 165, 255, 0.3)" : "rgba(60, 110, 220, 0.24)",
-    ...Object.fromEntries(ANSI.map((name, n) => [name, set[n]])),
+    selectionBackground: set.termSelection,
+    ...Object.fromEntries(ANSI.map((name) => [name, set[ANSI_TOKEN[name]]])),
   };
 }
 

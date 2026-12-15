@@ -100,11 +100,11 @@
   height: 20px;
   margin-top: -7px;
   border-radius: 7px 7px 7px 3px;
-  background: linear-gradient(180deg, #fff, #f1f1ee);
+  background: linear-gradient(180deg, var(--shine), color-mix(in srgb, var(--shine) 94%, var(--shade)));
   box-shadow:
-    0 0 0 1px rgba(23, 23, 22, 0.14),
-    0 2px 5px rgba(23, 23, 22, 0.2),
-    inset 0 1px 0 #fff;
+    0 0 0 1px color-mix(in srgb, var(--shade) 14%, transparent),
+    0 2px 5px color-mix(in srgb, var(--shade) 20%, transparent),
+    inset 0 1px 0 var(--shine);
   transition: transform 0.12s cubic-bezier(0.34, 1.36, 0.5, 1);
 }
 .spec-block__slider input[type="range"]::-moz-range-thumb {
@@ -112,10 +112,10 @@
   height: 20px;
   border: 0;
   border-radius: 7px 7px 7px 3px;
-  background: #fff;
+  background: var(--shine);
   box-shadow:
-    0 0 0 1px rgba(23, 23, 22, 0.14),
-    0 2px 5px rgba(23, 23, 22, 0.2);
+    0 0 0 1px color-mix(in srgb, var(--shade) 14%, transparent),
+    0 2px 5px color-mix(in srgb, var(--shade) 20%, transparent);
 }
 .spec-block__slider input[type="range"]:active::-webkit-slider-thumb {
   transform: scale(1.1);

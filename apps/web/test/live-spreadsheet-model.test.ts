@@ -9,6 +9,7 @@ import {
   sheetIds,
   sheetLocale,
 } from "@agenteschat/live/spreadsheet";
+import { dark as darkTokens } from "@agenteschat/tokens";
 import * as Y from "yjs";
 import {
   alignOf,
@@ -269,7 +270,7 @@ describe("colors", () => {
   test("text stays readable: black on the dark theme, ink on a dark fill turns light", () => {
     const dark = theme(true);
     expect(textColorOf({ text: "x", kind: "text", style: { fc: "#000000" } }, dark)).toBe(dark.ink);
-    expect(textColorOf({ text: "x", kind: "text", style: { bg: "#202020" } }, theme(false))).toBe("#f4f4f1");
+    expect(textColorOf({ text: "x", kind: "text", style: { bg: "#202020" } }, theme(false))).toBe(darkTokens.ink);
     expect(textColorOf({ text: "#DIV/0!", kind: "error" }, dark)).toBe(dark.danger);
     expect(fillOf("#ff0000", theme(false))).toBe("#ff0000");
     expect(fillOf("#ff0000", dark)).not.toBe("#ff0000");

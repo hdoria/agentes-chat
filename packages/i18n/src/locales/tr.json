@@ -2391,6 +2391,8 @@
     "soundSky": "Gökyüzü",
     "soundPixel": "Piksel",
     "soundOff": "Kapalı",
+    "typeface": "Yazı tipi",
+    "iconSet": "Simgeler",
     "browserNoticesHint": "Sekme kapalıyken bile",
     "browserNoticesBlocked": "Tarayıcınız bunları engelledi. İzin vermek için sitenin adresinin yanındaki simgeye tıklayın ve bildirimleri açın.",
     "browserNoticesFailed": "Bildirimler şu anda açılamadı. Yeniden deneyin.",

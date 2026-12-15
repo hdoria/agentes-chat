@@ -2395,6 +2395,8 @@
     "soundSky": "Himmel",
     "soundPixel": "Pixel",
     "soundOff": "Aus",
+    "typeface": "Schrift",
+    "iconSet": "Symbole",
     "browserNoticesHint": "Auch bei geschlossenem Tab",
     "browserNoticesBlocked": "Dein Browser hat sie blockiert. Um sie zu erlauben, klick auf das Symbol neben der Adresse der Website und schalte Benachrichtigungen ein.",
     "browserNoticesFailed": "Benachrichtigungen konnten gerade nicht eingeschaltet werden. Versuch es noch einmal.",

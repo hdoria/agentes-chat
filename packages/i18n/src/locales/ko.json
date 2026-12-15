@@ -2317,6 +2317,8 @@
     "soundSky": "하늘",
     "soundPixel": "픽셀",
     "soundOff": "끄기",
+    "typeface": "글꼴",
+    "iconSet": "아이콘",
     "browserNoticesHint": "탭을 닫아도 받아요",
     "browserNoticesBlocked": "브라우저에서 차단했어요. 허용하려면 사이트 주소 옆 아이콘을 클릭하고 알림을 켜세요.",
     "browserNoticesFailed": "지금은 알림을 켤 수 없어요. 다시 시도해 주세요.",

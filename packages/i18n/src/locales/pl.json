@@ -2543,6 +2543,8 @@
     "soundSky": "Niebo",
     "soundPixel": "Piksel",
     "soundOff": "Wyłączone",
+    "typeface": "Czcionka",
+    "iconSet": "Ikony",
     "browserNoticesHint": "Nawet przy zamkniętej karcie",
     "browserNoticesBlocked": "Twoja przeglądarka je zablokowała. Aby na nie pozwolić, kliknij ikonę obok adresu strony i włącz powiadomienia.",
     "browserNoticesFailed": "Nie udało się teraz włączyć powiadomień. Spróbuj ponownie.",

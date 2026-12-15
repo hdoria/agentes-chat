@@ -2317,6 +2317,8 @@
     "soundSky": "Langit",
     "soundPixel": "Piksel",
     "soundOff": "Mati",
+    "typeface": "Font",
+    "iconSet": "Ikon",
     "browserNoticesHint": "Bahkan saat tab ditutup",
     "browserNoticesBlocked": "Browsermu memblokirnya. Untuk mengizinkan, klik ikon di samping alamat situs dan aktifkan notifikasi.",
     "browserNoticesFailed": "Notifikasi tidak bisa diaktifkan sekarang. Coba lagi.",

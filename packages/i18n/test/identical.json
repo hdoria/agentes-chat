@@ -3921,7 +3921,8 @@
       "plugins.kind.plugin",
       "codeSessions.summary.offline",
       "settings.sounds.volume",
-      "settings.sounds.volumeNormal"
+      "settings.sounds.volumeNormal",
+      "shell.typeface"
     ],
     "tr": [
       "artifacts.versionShort",

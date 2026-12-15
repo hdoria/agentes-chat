@@ -49,6 +49,10 @@ export const STORAGE_KEYS = {
   themeAppearance: "agentes.themeAppearance",
   /** JSON list of the themes this browser added (`parseTheme` files). */
   myThemes: "agentes.myThemes",
+  /** The faces the app reads in (`typefaces.css`): "inter", or none for the app's own (index.html's boot script). */
+  typeface: "agentes.typeface",
+  /** The icons the app draws (`@agenteschat/ui` icon sets): "phosphor", or none for the app's own (index.html). */
+  iconSet: "agentes.iconSet",
   /** The support chat's conversation token, with whose it is (`@agenteschat/client/lib/support-chat`). */
   supportChat: "agentes.supportChat",
   /** JSON list of user ids: who has seen the microphone's first-press dialog where voice doesn't become text yet. */

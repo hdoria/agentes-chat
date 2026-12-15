@@ -2467,6 +2467,8 @@
     "soundSky": "Cielo",
     "soundPixel": "Pixel",
     "soundOff": "Disattivati",
+    "typeface": "Carattere",
+    "iconSet": "Icone",
     "browserNoticesHint": "Anche con la scheda chiusa",
     "browserNoticesBlocked": "Il browser le ha bloccate. Per consentirle, fai clic sull'icona accanto all'indirizzo del sito e attiva le notifiche.",
     "browserNoticesFailed": "Al momento non è stato possibile attivare le notifiche. Riprova.",

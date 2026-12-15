@@ -2317,6 +2317,8 @@
     "soundSky": "天空",
     "soundPixel": "像素",
     "soundOff": "关闭",
+    "typeface": "字体",
+    "iconSet": "图标",
     "browserNoticesHint": "即使关闭了标签页",
     "browserNoticesBlocked": "你的浏览器阻止了通知。要允许通知，请点击网址旁边的图标并开启通知。",
     "browserNoticesFailed": "暂时无法开启通知，请重试。",

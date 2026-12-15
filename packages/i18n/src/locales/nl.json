@@ -2392,6 +2392,8 @@
     "soundSky": "Lucht",
     "soundPixel": "Pixel",
     "soundOff": "Uit",
+    "typeface": "Lettertype",
+    "iconSet": "Pictogrammen",
     "browserNoticesHint": "Ook als het tabblad dicht is",
     "browserNoticesBlocked": "Je browser heeft ze geblokkeerd. Klik op het icoon naast het adres van de site en zet meldingen aan om ze toe te staan.",
     "browserNoticesFailed": "Kon meldingen nu niet aanzetten. Probeer het opnieuw.",

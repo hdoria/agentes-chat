@@ -274,6 +274,11 @@ html:not([data-pointer]) .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focu
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* Phosphor's drawings (icons/set.ts) are filled outlines on a 256 grid, not strokes. */
+.ac-icon--ph {
+  fill: currentColor;
+  stroke: none;
+}
 /* A glyph inside a line of words (after a name, in a sentence): its middle on the words' capitals' middle, as an inline
    face's (`.ac-who > .ac-avatar`). An inline box sits on the baseline, which floats a glyph above the capitals.
    `--glyph` is its size (`Icon inline` sets it). */

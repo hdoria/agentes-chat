@@ -5883,6 +5883,12 @@
   "shell.soundOff": {
     "value": "Off"
   },
+  "shell.typeface": {
+    "value": "Font"
+  },
+  "shell.iconSet": {
+    "value": "Icons"
+  },
   "shell.browserNoticesHint": {
     "value": "Even with the tab closed"
   },

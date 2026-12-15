@@ -1,0 +1,83 @@
+/* An agent's picture (ADR 0313): the popover under its face, with its three tabs. As wide as the look's rows need. */
+.agpic {
+  width: min(360px, calc(100vw - var(--space-8)));
+}
+/* Each tab's room inside the popover's own narrow edge (a menu's), so its words and controls never touch it. */
+.agpic__pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-2);
+}
+/* The look's rows as on the agent's settings, without the line and room that part them from the fields there. */
+.agpic__pane > .agp-look {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  gap: var(--space-3);
+}
+.agpic__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.agpic__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.agpic__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+/* What was made or chosen, at the size and in the shape it will show. */
+.agpic__result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.agpic__preview {
+  display: block;
+  width: 160px;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 30%;
+  background: var(--surface-sunken);
+}
+.agpic__drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 180px;
+  padding: var(--space-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+.agpic__drop[data-over] {
+  background: var(--agent-soft);
+  border-color: var(--agent);
+}
+.agpic__drop-words {
+  margin: 0;
+  font-size: var(--text-md);
+}
+/* The agent's face on its page and in its panel opens the popover for who may change it. */
+.agp-face__edit {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  border-radius: 30%;
+}
+/* On its settings the face stands in the look's tile: the symbol 6px low, as it stands there, a picture in the middle. */
+.agp-id__look > .agp-face__edit {
+  place-items: center;
+  border-radius: inherit;
+}
+.agp-id__look > .agp-face__edit[data-symbol] {
+  padding-top: var(--space-3);
+}

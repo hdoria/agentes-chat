@@ -1400,6 +1400,16 @@ export interface AgentLookInput {
   color?: string;
   eyes?: string;
   accessory?: string;
+  /** A picture shown in place of its symbol (ADR 0313): set and removed by its own calls, dropped by a new look. */
+  picture?: string;
+}
+
+/** A picture made for an agent from a description, not saved yet (ADR 0313). */
+export interface MadeAgentPicture {
+  imageBase64: string;
+  contentType: string;
+  /** The image model that made it. */
+  model: string;
 }
 
 export interface AgentInput {
@@ -1466,7 +1476,7 @@ export interface AgentDraft {
   handle: string;
   role: string;
   instructions: string;
-  appearance: Required<AgentLookInput> | null;
+  appearance: Required<Omit<AgentLookInput, "picture">> | null;
   /** Channels it joins: public ones, and private ones everyone who reads the card is in. */
   channelIds: string[];
   /** Its level on the workspace's connections (the connected apps' ids). */
@@ -1519,7 +1529,7 @@ export interface TeamAgentDraft {
   role: string;
   line: string;
   instructions: string;
-  appearance: Required<AgentLookInput> | null;
+  appearance: Required<Omit<AgentLookInput, "picture">> | null;
   /** The channel it lives in, by name; empty: it lives in its DM with the person (a personal template, ADR 0159). */
   channel: string;
   routines: ProposedRoutine[];
@@ -1611,7 +1621,7 @@ export interface FirstAgentOption {
   today: string[];
   instructions: string;
   /** Picked by the server: a different color for each option. */
-  appearance: Required<AgentLookInput>;
+  appearance: Required<Omit<AgentLookInput, "picture">>;
 }
 
 /** The person's newest first-agent proposal (`GET …/first-agents`): sent through `propose_first_agents` or pasted. */
@@ -1665,7 +1675,7 @@ export interface FirstAgentStartInput {
   role?: string;
   /** Up to 4000 characters. */
   instructions?: string;
-  appearance?: Required<AgentLookInput> | null;
+  appearance?: Required<Omit<AgentLookInput, "picture">> | null;
   /** What it delivers first when it has no routine of mine, up to 500 characters. */
   task?: string;
   /** Catalog ids of the apps its job needs, up to 8: its checklist asks for those not connected yet. */

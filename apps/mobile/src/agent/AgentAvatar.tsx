@@ -16,6 +16,7 @@ import { PixelRatio, StyleSheet, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { hasNativeAvatar, StaticAvatarView, storeNativeAvatar } from "@/lib/app-perf";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import { AgentPictureFace } from "./AgentPicture";
 import { frameClock } from "./clock";
 import { useFacesAwake, useLivePaused } from "./live";
 import type { AgentLookInput } from "./looks";
@@ -466,14 +467,27 @@ function LiveAgentAvatar({
 }
 
 function AgentAvatarView(props: AgentAvatarProps) {
-  if (props.live === false) return <StaticAgentAvatar {...props} />;
-  return <LiveAgentAvatar {...props} />;
+  const symbol = props.live === false ? <StaticAgentAvatar {...props} /> : <LiveAgentAvatar {...props} />;
+  // Its picture in place of the symbol (ADR 0313), but for an empty frame (away on a routine).
+  const picture = props.agent.picture;
+  if (!picture || props.bodyless) return symbol;
+  return (
+    <AgentPictureFace
+      agent={props.agent}
+      picture={picture}
+      size={props.size}
+      radius={props.radius}
+      name={props.name}
+      working={props.mode === "run"}
+      symbol={symbol}
+    />
+  );
 }
 
 /**
  * An agent, drawn by the shared engine (`@agenteschat/ui/agent/engine`) on a Skia canvas: never any
- * other way. Living agents share one ~25 fps clock; with reduced motion, `live={false}`, an off-screen
- * screen or the app in the background they hold a still frame.
+ * other way, but for the picture it was given (`agent.picture`, ADR 0313). Living agents share one ~25 fps clock;
+ * with reduced motion, `live={false}`, an off-screen screen or the app in the background they hold a still frame.
  */
 export const AgentAvatar = memo(
   AgentAvatarView,
@@ -492,5 +506,6 @@ export const AgentAvatar = memo(
     a.agent.color === b.agent.color &&
     a.agent.eyes === b.agent.eyes &&
     a.agent.accessory === b.agent.accessory &&
-    a.agent.id === b.agent.id,
+    a.agent.id === b.agent.id &&
+    a.agent.picture === b.agent.picture,
 );

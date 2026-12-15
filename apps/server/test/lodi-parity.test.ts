@@ -29,6 +29,7 @@ const CARD_TAP = "the person's own tap on a card, question or proposal Lodi or a
 const PUBLIC_LINK = "the person changes or revokes an existing public URL in Share (ADR 0300)";
 const PLUMBING = "the app's own plumbing: telemetry, vitals, previews, problem reports, parsing helpers";
 const UPLOAD = "takes a file the person uploads from their device";
+const AGENT_PICTURE = "an agent's picture is chosen by a person looking at it in its popover (ADR 0313)";
 const INSTALL = "install-level settings of the server (self-hosted), not a workspace's";
 const OWN_WORDS = "the person's own words in the chat: Lodi speaks as itself, never as the person";
 
@@ -222,6 +223,9 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PUT /me/sidebar/view": SCREEN_STATE,
   "PUT /me/start": SCREEN_STATE,
   "PUT /me/wallpaper-photo": UPLOAD,
+  "PUT /agents/:agentId/picture": UPLOAD,
+  "DELETE /agents/:agentId/picture": AGENT_PICTURE,
+  "POST /agents/:agentId/picture/generate": AGENT_PICTURE,
   "PUT /channels/:channelId/wallpaper": UPLOAD,
   "DELETE /channels/:channelId/wallpaper": SCREEN_STATE,
   "PATCH /onboarding": SCREEN_STATE,

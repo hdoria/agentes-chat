@@ -27,6 +27,20 @@ describe("shared helpers", () => {
     expect(agentLook(undefined)).toEqual({ color: "sky", eyes: "round" });
   });
 
+  test("an agent's picture (ADR 0313) rides on its look; only an address this server made is kept", () => {
+    const picture =
+      "/api/app/agent-pictures/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000a1/0123456789abcdef.png";
+    expect(agentLook({ appearance: { color: "rose", eyes: "dots", picture } })).toEqual({
+      color: "rose",
+      eyes: "dots",
+      picture,
+    });
+    expect(agentLook({ appearance: { color: "rose", picture: "https://example.com/a.png" } })).toEqual({
+      color: "rose",
+      eyes: "round",
+    });
+  });
+
   test("Portuguese grammar by the name", () => {
     expect(genderOf("Iris")).toBe("F");
     expect(genderOf("Nina")).toBe("F");

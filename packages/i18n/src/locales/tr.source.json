@@ -31763,6 +31763,75 @@
   "look.accessories.scarf": {
     "value": "Scarf"
   },
+  "agentPicture.change": {
+    "value": "Change {{name}}'s picture"
+  },
+  "agentPicture.title": {
+    "value": "{{name}}'s picture"
+  },
+  "agentPicture.ways": {
+    "value": "Ways to set the picture"
+  },
+  "agentPicture.look": {
+    "value": "Look"
+  },
+  "agentPicture.generate": {
+    "value": "Generate"
+  },
+  "agentPicture.upload": {
+    "value": "Upload"
+  },
+  "agentPicture.reset": {
+    "value": "Back to default"
+  },
+  "agentPicture.showingPicture": {
+    "value": "A picture shows in place of the symbol."
+  },
+  "agentPicture.useSymbol": {
+    "value": "Use the symbol"
+  },
+  "agentPicture.describe": {
+    "value": "Describe the picture"
+  },
+  "agentPicture.describePlaceholder": {
+    "value": "A fox in a green scarf, flat illustration"
+  },
+  "agentPicture.generateAction": {
+    "value": "Generate"
+  },
+  "agentPicture.again": {
+    "value": "Try another"
+  },
+  "agentPicture.use": {
+    "value": "Use this picture"
+  },
+  "agentPicture.preview": {
+    "value": "The picture as it will show"
+  },
+  "agentPicture.madeWith": {
+    "value": "Made by {{model}}. Each picture counts toward {{name}}'s budget."
+  },
+  "agentPicture.noModel": {
+    "value": "Making a picture needs a key for an image AI: Google Gemini, OpenAI or OpenRouter."
+  },
+  "agentPicture.noModelAsk": {
+    "value": "Making a picture needs a key for an image AI: Google Gemini, OpenAI or OpenRouter. Ask an admin to add one."
+  },
+  "agentPicture.addKey": {
+    "value": "Add a key"
+  },
+  "agentPicture.drop": {
+    "value": "Drag, drop or paste an image"
+  },
+  "agentPicture.dropHelp": {
+    "value": "It's cropped to the middle square."
+  },
+  "agentPicture.browse": {
+    "value": "Browse files"
+  },
+  "agentPicture.other": {
+    "value": "Choose another"
+  },
   "wiki.title": {
     "value": "Wiki"
   },
@@ -42500,6 +42569,30 @@
   },
   "errors.surface.digitsShared": {
     "value": "Another request was waiting with the same digits, so the requests were canceled. Ask again from the chat app, or make a code here."
+  },
+  "errors.agentPicture.type": {
+    "value": "Use a JPEG or PNG image."
+  },
+  "errors.agentPicture.tooLarge": {
+    "value": "The image can be up to 2 MB."
+  },
+  "errors.agentPicture.tooBig": {
+    "value": "The image can be up to 4096 pixels a side."
+  },
+  "errors.agentPicture.unreadable": {
+    "value": "That image can't be read. Try another."
+  },
+  "errors.agentPicture.description": {
+    "value": "Describe the picture in up to 600 characters."
+  },
+  "errors.agentPicture.noModel": {
+    "value": "Making a picture needs a key for an image AI: Google Gemini, OpenAI or OpenRouter."
+  },
+  "errors.agentPicture.blocked": {
+    "value": "The image AI refused this description. Try other words."
+  },
+  "errors.agentPicture.rate": {
+    "value": "You asked for a lot of pictures in the last hour. Try again in a little while."
   },
   "errors.wallpaper.notYours": {
     "value": "That photo isn't yours."

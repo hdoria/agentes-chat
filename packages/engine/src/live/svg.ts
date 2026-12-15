@@ -816,6 +816,9 @@ export function setSvgRasterizer(fn: SvgRasterizer | null) {
   rasterizer = fn;
 }
 
+/** Whether this process draws SVGs as PNGs now. */
+export const hasSvgRasterizer = () => rasterizer !== null;
+
 /**
  * An SVG this server built (never one an agent or a page wrote: those go through `sanitizeSvg` first) drawn as a PNG
  * `width` pixels wide with these fonts besides the brand's, or null without a rasterizer (ADR 0220 §5).

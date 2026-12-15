@@ -103,6 +103,8 @@ export {
   type AgentColor,
   type AgentEyes,
   agentGradient,
+  agentPictureAt,
+  agentPictureOf,
   appearanceStyle,
   normalizeAppearance,
   randomAppearance,

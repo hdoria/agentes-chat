@@ -1702,13 +1702,19 @@ export function agentRoutes(deps: AppDeps) {
       const was = newOwner ? await getAgent(db, orgId, agentId) : null;
       // Every part is decided against the agent as it is, then all are saved together (`editAgent`): narrowing who
       // talks to it never refuses the rest of the same change.
-      const agent = await editAgent({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, {
-        ...(Object.values(fields).some((v) => v !== undefined) ? { fields } : {}),
-        audience,
-        mailLossSeen,
-        editors,
-        appearance,
-      });
+      const agent = await editAgent(
+        { db, pubsub: adapters.pubsub, blobs: adapters.platformBlobs },
+        actor,
+        orgId,
+        agentId,
+        {
+          ...(Object.values(fields).some((v) => v !== undefined) ? { fields } : {}),
+          audience,
+          mailLossSeen,
+          editors,
+          appearance,
+        },
+      );
       // Its computer shows its name and look (the desktop app, ADR 0036) and names its folder by its handle, and a new
       // owner may take its plan away.
       if (

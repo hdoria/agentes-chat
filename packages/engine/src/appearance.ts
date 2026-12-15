@@ -1,5 +1,6 @@
-import type { PubSub } from "@agenteschat/adapters";
+import type { BlobStore, PubSub } from "@agenteschat/adapters";
 import { and, type Database, eq, isNull, schema } from "@agenteschat/db";
+import { sweepAgentPictures } from "./agent-picture";
 import type { Agent } from "./agents";
 import { ownsOrManagesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -68,7 +69,8 @@ export function validateAppearance(input: AppearanceInput): AgentAppearance {
 /**
  * Changes an agent's look (`appearance` on PATCH/POST …/agents). Its owner or who manages it (`ownsOrManagesAgent`,
  * ADR 0085 addendum of 2026-11-17); `checked`: the caller already decided that (`editAgent`, `createAgent`). Audited.
- * `null` goes back to the default look.
+ * `null` goes back to the default look. A new look, or the default, drops the agent's picture (ADR 0313): who picks a
+ * symbol wants to see it; with `blobs` its files go too (else the next picture's save sweeps them).
  */
 export async function setAgentAppearance(
   db: Database,
@@ -76,7 +78,7 @@ export async function setAgentAppearance(
   orgId: string,
   agentId: string,
   appearance: AppearanceInput | null,
-  options: { pubsub?: PubSub; checked?: boolean } = {},
+  options: { pubsub?: PubSub; checked?: boolean; blobs?: BlobStore } = {},
 ): Promise<Agent> {
   const membership = options.checked ? null : await requirePermission(db, actorId, orgId, "read");
   const [agent] = await db
@@ -95,6 +97,7 @@ export async function setAgentAppearance(
     .returning();
   if (!updated) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
+  if (options.blobs && agent.appearance?.picture) await sweepAgentPictures(options.blobs, orgId, agentId);
   await recordAudit(db, {
     orgId,
     actor: { type: "person", id: actorId },

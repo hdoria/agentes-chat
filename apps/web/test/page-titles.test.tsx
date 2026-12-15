@@ -101,7 +101,6 @@ const PAGES: Record<string, Titled | Keeps | Elsewhere> = {
     title: "Review the sign-in · Código · Acme",
   },
   "/org/$orgId/search": { path: at("search"), title: "Buscar no workspace · Acme" },
-  "/org/$orgId/settings": { path: at("settings"), title: "Workspace · Configurações · Acme" },
   // An entry's other tab by its own name.
   "/org/$orgId/settings_/$section": { path: at("settings/invites"), title: "Convites · Configurações · Acme" },
   "/org/$orgId/settings_/devices/$deviceId": {

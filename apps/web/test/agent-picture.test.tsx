@@ -139,7 +139,10 @@ describe("the popover", () => {
     expect(within(popover).queryByRole("textbox")).toBeNull();
     await click(within(popover).getByRole("button", { name: "Adicionar chave" }));
     await settle(4);
-    expect(popover.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
+    // Settings open over the agent's page (ADR 0311): its old address lands there with the section to show.
+    const { pathname, search } = popover.router.state.location;
+    expect(pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    expect(new URLSearchParams(search).get("settings")).toBe("usage");
   });
 
   test("Enviar: a dropped image shows first and is kept with Usar esta imagem; anything else is refused", async () => {

@@ -404,3 +404,10 @@ On the phone the account hid behind a menu row and a sheet, a line asked before 
 - **Runner.** Whenever it starts a new thread or session for a turn that asked to resume, it sends `promptFresh` instead of `prompt` (`freshPromptOf`): Claude Code on the first turn of a process started with `--session-id`, Codex's app-server on the first turn of a thread it had to start, `codex exec` without a stored thread, Grok's and Antigravity's retry as a new chat, Cursor without a stored chat, OpenCode and Devin on `session/new`. It then emits `session_fresh` (once per turn), which isn't counted as the turn's first event in its timings.
 - **Server.** `session_fresh` becomes the run's context step `{ sessionFresh: true }`, so how often a resume found nothing to resume can be counted.
 - Not covered: a Cursor `--resume` of a chat Cursor no longer has still fails the turn (no retry as a new chat there).
+
+## Addendum (2026-12-15): a picture past 3.5 MB is shown smaller
+
+A screenshot from a large screen passes 3.5 MB (`MODEL_IMAGE_BYTES`) as a PNG, and the agent could only say it couldn't see it. The cap stays: Bedrock takes 5 MB of base64 per picture, about 3.75 MB of bytes.
+
+- **`openForModel` draws it again** (`shrunkForModel`): a PNG, JPEG or WebP past the cap becomes a WebP at quality 85, at most 2,576 px on its longest side, and the note gives both sizes and asks for a crop when a detail is too small. 2,576 px is the most Claude 4.7 and later read and under the 3,000 px Anthropic allows each picture in a request with more than 20; older Claudes and other AIs scale it down themselves. WebP keeps a screenshot's transparency, comes out about half the size of a JPEG at the same quality, and every AI that reads pictures takes it. A 5120×2880 screenshot of 4.8 MB is shown as 2576×1449 and 260 KB, in under 200 ms.
+- **What still gets the old note.** A picture past 24 megapixels (`maxPixels`, as a PDF's pictures), so a few KB can't make the server decode gigabytes; one that can't be drawn; a copy still past the cap (pure noise at 2,576 px stays near 3 MB); and a GIF, which that big is an animation its first frame would pass for.

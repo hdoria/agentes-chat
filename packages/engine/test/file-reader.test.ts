@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 import { PDF_MEDIA_TYPE } from "@agenteschat/providers";
 import {
   docxText,
+  MODEL_IMAGE_BYTES,
   MODEL_PDF_TEXT_CHARS,
   markdownToDocx,
   markdownToPdf,
@@ -13,10 +14,54 @@ import {
   xlsxText,
   zip,
 } from "../src";
-import { decodeXmlEntities } from "../src/format";
+import { decodeXmlEntities, formatBytes } from "../src/format";
 import { PNG, pptxFixture, xlsxFixture } from "./file-fixtures";
+import { png } from "./office-fixtures";
 
 const bytesOf = (s: string) => new TextEncoder().encode(s);
+
+function pngChunk(type: string, body: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + body.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, body.length);
+  out.set(bytesOf(type), 4);
+  out.set(body, 8);
+  view.setUint32(8 + body.length, crc32(out.subarray(4, 8 + body.length)));
+  return out;
+}
+
+/** A black PNG `side` pixels square (a few KB of zeros that inflate to `side`² pixels), padded to `bytes`. */
+function blankPng(side: number, bytes: number): Uint8Array {
+  const ihdr = new Uint8Array(13);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, side);
+  view.setUint32(4, side);
+  ihdr[8] = 8;
+  const head = Buffer.concat([
+    PNG.subarray(0, 8),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", deflateSync(new Uint8Array(side * (side + 1)))),
+  ]);
+  return Buffer.concat([
+    head,
+    pngChunk("prVt", new Uint8Array(bytes - head.length - 24)),
+    pngChunk("IEND", PNG.subarray(0, 0)),
+  ]);
+}
+
+/** A 1×1 GIF padded to `bytes` with a comment, each of its blocks 255 bytes. */
+function paddedGif(bytes: number): Uint8Array {
+  const blocks = Math.ceil((bytes - 40) / 256);
+  const comment = new Uint8Array(blocks * 256);
+  for (let i = 0; i < blocks; i++) comment[i * 256] = 255;
+  return Buffer.concat([
+    bytesOf("GIF89a"),
+    new Uint8Array([1, 0, 1, 0, 0x80, 0, 0, 255, 255, 255, 0, 0, 0, 0x21, 0xfe]),
+    comment,
+    new Uint8Array([0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]),
+  ]);
+}
+
 const read = (name: string, bytes: Uint8Array, contentType = "application/octet-stream") =>
   readForModel({ name, contentType, bytes });
 describe("openForModel", () => {
@@ -44,6 +89,35 @@ describe("openForModel", () => {
     const shown = await open("curto.pdf", markdownToPdf(long.slice(0, 80_000), { fonts: "standard" }));
     expect(shown.images?.[0]?.text?.length).toBeLessThan(MODEL_PDF_TEXT_CHARS + 200);
     expect(shown.images?.[0]?.text).toContain("more characters cut]");
+  });
+
+  test("a picture past 3.5 MB is shown as a smaller copy, and the note gives both sizes", async () => {
+    let seed = 1;
+    const noise = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+      return (seed >>> 16) & 255;
+    };
+    const big = png(2700, 500, () => [noise(), noise(), noise(), 255], { type: 2 });
+    expect(big.byteLength).toBeGreaterThan(MODEL_IMAGE_BYTES);
+    const out = await openForModel({ name: "print.png", contentType: "image/png", bytes: big });
+    const shown = out.images?.[0];
+    expect(shown?.mediaType).toBe("image/webp");
+    const bytes = Buffer.from(shown?.data ?? "", "base64");
+    expect(bytes.byteLength).toBeLessThanOrEqual(MODEL_IMAGE_BYTES);
+    expect(await new Bun.Image(bytes).metadata()).toMatchObject({ format: "webp", width: 2576, height: 477 });
+    expect(out.note).toStartWith(
+      `It is a picture of ${formatBytes(big.byteLength)} (2700×500), past the 3.3 MB an AI is shown at once, so a smaller copy of it (2576×477, ${formatBytes(bytes.byteLength)}) is shown to you with this result.`,
+    );
+  });
+
+  test("a picture past 3.5 MB that can't be drawn, is past 24 megapixels or is a GIF keeps readForModel's note", async () => {
+    const broken = new Uint8Array(3_600_000);
+    broken.set(PNG);
+    for (const bytes of [broken, blankPng(5000, 3_600_000), paddedGif(3_600_000)]) {
+      const out = await openForModel({ name: "foto.png", contentType: "image/png", bytes });
+      expect(out).toEqual(read("foto.png", bytes));
+      expect(out.note).toContain("past the 3.3 MB an AI is shown at once, so it can't be shown to you here");
+    }
   });
 
   test("a PDF with no text in it (a scan), or one that isn't readable, stays as readForModel has it", async () => {

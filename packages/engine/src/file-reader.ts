@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 import { PDF_MEDIA_TYPE, type ToolImage } from "@agenteschat/providers";
-import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
+import { MODEL_IMAGE_BYTES, sniffImage, sniffModelImage } from "./avatars";
 import { decodeXmlEntities, formatBytes, tableToCsv, textOfBytes } from "./format";
 import { untrustedBlock } from "./untrusted";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
@@ -32,6 +32,13 @@ const ZIP_LIST_MAX = 300;
 const SHEET_ROWS_MAX = 5000;
 /** Excel's last column (XFD): a cell past it is no real cell, and would make every row that wide. */
 const SHEET_COLUMNS_MAX = 16_384;
+/**
+ * The longest side of the smaller copy shown in place of a picture past `MODEL_IMAGE_BYTES`: the most Claude reads (4.7
+ * and later), under the 3,000 px Anthropic allows when a request holds more than 20 pictures; other AIs scale it down.
+ */
+const SHRUNK_PICTURE_SIDE = 2576;
+/** The most pixels such a picture is drawn from, as a PDF's pictures are: past it a few KB could take gigabytes. */
+const SHRUNK_PICTURE_PIXELS = 24_000_000;
 
 export interface ModelFile {
   /** What the AI reads as text (the file's own text, or what was read out of it). */
@@ -211,12 +218,38 @@ export async function pdfText(bytes: Uint8Array): Promise<{ text: string; pages:
 }
 
 /**
- * `readForModel` with a PDF's own text read out of it: beside a PDF shown as itself, for the connections that take no
- * PDFs (`ToolImage.text`), and in place of one too big to show, for every AI.
+ * A PNG, JPEG or WebP past `MODEL_IMAGE_BYTES` drawn again as a smaller WebP (it keeps a screenshot's transparency, and
+ * every AI reads it). Null for a GIF (that big, an animation, which its first frame would pass for), a picture that
+ * can't be drawn or has too many pixels, and a copy still too big.
+ */
+async function shrunkForModel(bytes: Uint8Array): Promise<ModelFile | null> {
+  if (bytes.byteLength <= MODEL_IMAGE_BYTES || !sniffImage(bytes)) return null;
+  try {
+    const picture = new Bun.Image(bytes, { maxPixels: SHRUNK_PICTURE_PIXELS });
+    const { width, height } = await picture.metadata();
+    const small = await picture
+      .resize(SHRUNK_PICTURE_SIDE, SHRUNK_PICTURE_SIDE, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .bytes();
+    if (small.byteLength > MODEL_IMAGE_BYTES) return null;
+    const shown = await new Bun.Image(small).metadata();
+    return {
+      images: [{ mediaType: "image/webp", data: Buffer.from(small).toString("base64") }],
+      note: `It is a picture of ${formatBytes(bytes.byteLength)} (${width}×${height}), past the ${formatBytes(MODEL_IMAGE_BYTES)} an AI is shown at once, so a smaller copy of it (${shown.width}×${shown.height}, ${formatBytes(small.byteLength)}) is shown to you with this result. If a detail is too small to make out in it, tell the person exactly that: a crop of the part that matters would go through.`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `readForModel` with what takes work: a picture past `MODEL_IMAGE_BYTES` shown as a smaller copy, and a PDF's own
+ * text read out of it, beside a PDF shown as itself, for the connections that take no PDFs (`ToolImage.text`), and in
+ * place of one too big to show, for every AI.
  */
 export async function openForModel(file: { name: string; contentType: string; bytes: Uint8Array }): Promise<ModelFile> {
   const read = readForModel(file);
-  if (!isPdf(file.bytes)) return read;
+  if (!isPdf(file.bytes)) return (await shrunkForModel(file.bytes)) ?? read;
   const { text, pages, read: pagesRead } = await pdfText(file.bytes);
   if (!text) return read;
   const unread = pagesRead < pages ? ` Only its first ${pagesRead} of ${pages} pages were read.` : "";

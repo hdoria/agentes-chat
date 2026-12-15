@@ -26,6 +26,7 @@ import {
   postPersonMessage,
   SAY_NOW_LINE,
   sessionPartsKey,
+  setAgentAudience,
   toTurns,
   WORK_IN_BACKGROUND_LINE,
   zonesElsewhere,
@@ -702,4 +703,46 @@ test("the agent reads its own folder's real path on its computer, beside the fol
   );
   // A runner that never said where its workspace is: no path to give.
   expect(ownFolderPath({ workspace: "", os: "darwin", executors: {} }, agentRef)).toBeNull();
+});
+
+test("the agent's own block says whom it answers when its plan or its audience leaves people out", async () => {
+  const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev can other people message you?",
+  });
+  const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+  if (!run) throw new Error("no run");
+  const built = async (agent: typeof f.agent) => {
+    const ctx = await buildRunContext(f.db, run, agent, { maxMessages: 5 });
+    return { text: systemText(ctx.system), session: JSON.stringify(ctx.sessionPrompt) };
+  };
+  const everyone = await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "everyone", userIds: [] });
+  const open = await built(everyone);
+  expect(open.text).not.toContain("You answer only");
+  expect(open.text).not.toContain("can talk to you");
+
+  // On ana's own plan, whose "Atende outras pessoas" is off by default: it answers only her, and says how to change it.
+  const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id);
+  const plan = "0193abab-0000-4000-8000-0000000000c1";
+  await f.db.insert(schema.machineAccounts).values({
+    id: plan,
+    orgId: f.org.id,
+    machineId,
+    kind: "claude_code",
+    label: "Conta",
+    status: "active",
+    createdBy: f.owner.id,
+  });
+  const onPlan = { ...everyone, brain: "claude_code", brainAccountId: plan, machineId };
+  const ownerOnly = await built(onPlan);
+  expect(ownerOnly.text).toContain("You answer only ana: you think with ana's own AI plan");
+  expect(ownerOnly.text).toContain("ana or an administrator can turn on “Atende outras pessoas” on your page");
+  // The line keys the session: turning the switch on starts a new one.
+  await f.db.update(schema.machineAccounts).set({ replyMode: "everyone" }).where(eq(schema.machineAccounts.id, plan));
+  const shared = await built(onPlan);
+  expect(shared.text).not.toContain("You answer only");
+  expect(shared.session).not.toBe(ownerOnly.session);
+
+  // Its own "Quem pode falar" short of everyone, on any brain.
+  const own = await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] });
+  expect((await built(own)).text).toContain("Only ana can talk to you");
 });

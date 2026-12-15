@@ -714,11 +714,37 @@ export async function audienceDetail(db: Database, a: Agent, ask?: { userId: str
   return { code, params, english: englishNotice(a.name, names) };
 }
 
-/** Who signed in the plan account the agent thinks with (`audience.plan_owner_only`): null when nobody did. */
+/**
+ * Whom the agent answers, said to itself in its own block of the prompt, so that asked whether other people can talk
+ * to it, it doesn't guess: its plan's "Atende outras pessoas" off (`replyRefusal`), else its own "Quem pode falar"
+ * short of everyone. Null when it answers whoever may talk to it. The right hand's block is its own (ADR 0137).
+ */
+export async function ownAudienceLine(db: Database, a: Agent): Promise<string | null> {
+  const plan = a.brainAccountId && a.brain !== "model" ? await replyPlanOwner(db, a) : null;
+  if (plan?.replyMode === "owner") {
+    const owner = plan.id === a.ownerUserId ? plan.name : null;
+    return owner
+      ? `You answer only ${owner}: you think with ${owner}'s own AI plan, and its “Atende outras pessoas” (“Answers other people”) is off. Anyone else who writes to you, in a DM, a channel or a thread, is told you answer only ${owner} and gets no reply from you. Say so when asked who can talk to you: ${owner} or an administrator can turn on “Atende outras pessoas” on your page.`
+      : "You answer only your owner: you think with a plan that answers only its owner, its “Atende outras pessoas” (“Answers other people”) off. Anyone else who writes to you, in a DM, a channel or a thread, is told so and gets no reply from you. Say so when asked who can talk to you: whoever looks after you can turn on “Atende outras pessoas” on your page.";
+  }
+  if (a.audienceMode === "everyone") return null;
+  const { roles, people } = await answered(db, a);
+  const names = [...roles, ...people].map((r) => r.name);
+  if (names.length === 0) {
+    return "Nobody can talk to you right now: your “Quem pode falar” (“Who can talk”) takes no one. Say so when asked who can talk to you: whoever looks after you can change it on your page.";
+  }
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `Only ${list} can talk to you: your “Quem pode falar” (“Who can talk”) leaves everyone else out, and they are told so when they write to you. Say so when asked who can talk to you: whoever looks after you can change it on your page.`;
+}
+
+/**
+ * Who signed in the plan account the agent thinks with (`audience.plan_owner_only`), and whom agents on it answer
+ * besides their owner (`replyMode`): null when nobody did.
+ */
 async function replyPlanOwner(db: Executor, a: Pick<Agent, "orgId" | "brainAccountId">) {
   if (!a.brainAccountId) return null;
   const [row] = await db
-    .select({ id: users.id, name: users.name })
+    .select({ id: users.id, name: users.name, replyMode: schema.machineAccounts.replyMode })
     .from(schema.machineAccounts)
     .innerJoin(users, eq(users.id, schema.machineAccounts.createdBy))
     .where(and(eq(schema.machineAccounts.orgId, a.orgId), eq(schema.machineAccounts.id, a.brainAccountId)));

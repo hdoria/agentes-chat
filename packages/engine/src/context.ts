@@ -21,7 +21,7 @@ import { agentStyleLine, isAgentStyle } from "./agent-style";
 import type { Agent } from "./agents";
 import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
-import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
+import { findsAgent, NO_PERSON, ownAudienceLine, speakerFor, viaAgent } from "./audience";
 import { runAuthority, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
@@ -914,7 +914,7 @@ export async function buildRunContext(
   // Independent lookups go out together (the database may be remote); org,
   // channel and members come from the per-process cache when enabled.
   const scope = and(eq(messages.orgId, run.orgId), eq(messages.channelId, run.channelId), isNull(messages.deletedAt));
-  const [org, channel, triggerRows, threadInfo, mode, teamMemory, notebook] = await Promise.all([
+  const [org, channel, triggerRows, threadInfo, mode, teamMemory, notebook, ownAudience] = await Promise.all([
     getOrgCached(db, run.orgId),
     getChannelCached(db, run.orgId, run.channelId),
     options.trigger
@@ -933,6 +933,8 @@ export async function buildRunContext(
     teamMemoryForPrompt(db, run.orgId).catch(() => ""),
     // Its notebook (ADR 0167, addendum of 2026-12-02): the shared page, and in a person's own DM theirs.
     notebookPrompt(db, { orgId: run.orgId, agentId: agent.id, channelId: run.channelId }).catch(() => null),
+    // Whom it answers, in its own block: read only when its plan or its audience can leave people out.
+    isRightHand(agent) ? null : ownAudienceLine(db, agent).catch(() => null),
   ]);
   const personal = mode === "personal";
   // A range from another channel counts only while everyone here can still see it (re-checked, cached).
@@ -1602,6 +1604,7 @@ export async function buildRunContext(
         rightHand ??
         [
           `You are ${agent.name} (@${agent.handle})${agent.role ? `, ${agent.role}` : ""}, ${personal ? "one of this person's AI agents" : "an AI agent of this organization"}.`,
+          ownAudience ?? "",
           agent.instructions.trim() ? `# Your instructions\n${agent.instructions.trim()}` : "",
         ]
           .filter(Boolean)

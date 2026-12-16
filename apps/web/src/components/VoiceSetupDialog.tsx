@@ -11,7 +11,7 @@ import type { VoiceSetupCard } from "@agenteschat/client/lib/action-cards";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import { voiceSetupAsk } from "@agenteschat/client/lib/voice";
-import { Button, Dialog, DialogBody, DialogFooter, EventPillAction } from "@agenteschat/ui";
+import { Button, Dialog, DialogFooter, EventPillAction } from "@agenteschat/ui";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -99,34 +99,31 @@ export function VoiceSetupDialog({
     const loaded = engine && !speech.isPending && (view === null || !local.isPending);
     return (
       <Dialog
+        className="voice-setup-dialog"
         open={open && loaded}
         onOpenChange={(o) => !o && onClose()}
         title={t(ready ? "voice.setup.readyTitle" : "voice.setup.ownerTitle")}
         description={t(ready ? "voice.setup.readyText" : "voice.setup.ownerText")}
         closeLabel={t("common.close")}
       >
-        {!ready && view && (
-          <DialogBody>
-            <Suspense fallback={null}>
-              <VoiceEngine view={view} local={local.data ?? null} onReady={() => setReady(true)} />
-            </Suspense>
-          </DialogBody>
-        )}
-        <DialogFooter>
-          {ready ? (
+        {!ready && view ? (
+          <Suspense fallback={null}>
+            <VoiceEngine view={view} local={local.data ?? null} onReady={() => setReady(true)} onRecord={onRecord} />
+          </Suspense>
+        ) : (
+          <DialogFooter>
             <Button variant="primary" icon="mic" onClick={onRecord}>
-              {t("voice.setup.record")}
+              {t(ready ? "voice.setup.record" : "voice.setup.recordAnyway")}
             </Button>
-          ) : (
-            <Button onClick={onRecord}>{t("voice.setup.recordAnyway")}</Button>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        )}
       </Dialog>
     );
   }
   const name = owner?.name ?? null;
   return (
     <Dialog
+      className="voice-setup-dialog"
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={t("voice.setup.memberTitle")}

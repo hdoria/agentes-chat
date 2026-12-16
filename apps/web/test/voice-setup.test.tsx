@@ -117,22 +117,36 @@ describe("the microphone with no engine on the server", () => {
     expect(way(HERE).getAttribute("aria-checked")).toBe("true");
     expect(dialog.textContent).toContain("Parakeet, um download de 738 MB");
     const download = screen().getByRole("button", { name: "Baixar e ligar" });
-    expect(shown(download)).toBe(true);
+    const footer = dialog.querySelector(".ac-dialog__foot");
+    expect(footer).toBeTruthy();
+    expect(footer?.contains(download)).toBe(true);
+    expect(footer?.contains(screen().getByRole("button", { name: "Gravar mesmo assim" }))).toBe(true);
     // No key asked for a provider nobody chose.
     expect(shown(screen().getByLabelText("Chave da AssemblyAI"))).toBe(false);
 
     await act(async () => fireEvent.click(way(PROVIDER)));
-    expect(shown(download)).toBe(false);
+    expect(screen().queryByRole("button", { name: "Baixar e ligar" })).toBeNull();
     expect(shown(screen().getByLabelText("Chave da AssemblyAI"))).toBe(true);
 
     await act(async () => fireEvent.click(way(HERE)));
-    await act(async () => fireEvent.click(download));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Baixar e ligar" })));
     await settle();
     expect(state.calls.some((c) => c.method === "system.installSpeechLocal")).toBe(true);
     expect(screen().getByRole("dialog", { name: "As mensagens de voz estão ligadas" })).toBeTruthy();
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Gravar uma mensagem" })));
     await act(() => Bun.sleep(150));
     expect(recording()).not.toBeNull();
+  });
+
+  test("the owner can record without downloading the selected model", async () => {
+    restore = fakeMicrophone();
+    const state = await open(owner(LOCAL));
+    await press();
+    await settle();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Gravar mesmo assim" })));
+    await act(() => Bun.sleep(150));
+    expect(recording()).not.toBeNull();
+    expect(state.calls.some((c) => c.method === "system.installSpeechLocal")).toBe(false);
   });
 
   test("a computer too small says so in numbers where the model would be chosen, and a provider comes first", async () => {
@@ -147,7 +161,7 @@ describe("the microphone with no engine on the server", () => {
     expect(shown(screen().getByLabelText("Chave da AssemblyAI"))).toBe(true);
   });
 
-  test("the dialog and Configurações › Voz are one component", async () => {
+  test("the dialog and Configurações › Voz share the same choices and fields", async () => {
     restore = fakeMicrophone();
     await open(owner(LOCAL));
     await press();
@@ -158,8 +172,12 @@ describe("the microphone with no engine on the server", () => {
     await renderApp(`/org/${ORG_ID}/settings/voice`, { api: createFakeApi(owner(LOCAL)) });
     await settle(6);
     const onPage = screen().getByRole("region", { name: "Mensagens de voz" }).querySelector(".voice-setup");
-    const shape = (el: Element | null | undefined) => el?.innerHTML.replace(/\s(id|for)="[^"]*"/g, "");
-    expect(shape(onPage)).toBe(shape(inDialog));
+    const shape = (el: Element | null | undefined) =>
+      [...(el?.querySelectorAll('[role="radio"], label') ?? [])].map((item) => [
+        item.textContent,
+        item.getAttribute("aria-checked"),
+      ]);
+    expect(shape(onPage)).toEqual(shape(inDialog));
   });
 
   test("an older server without the state keeps the microphone hidden with no engine", async () => {

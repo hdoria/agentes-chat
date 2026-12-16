@@ -15,7 +15,10 @@ import { can } from "@agenteschat/client/lib/permissions";
 import {
   Button,
   Card,
+  DialogBody,
+  DialogFooter,
   Field,
+  Icon,
   Input,
   Locked,
   Meter,
@@ -118,18 +121,20 @@ export function VoiceSettingsSection() {
 /**
  * What turns voice into text, for the installation's owner: here and in the microphone's first press
  * (`VoiceSetupDialog`). One choice of three; only the chosen one's fields show, under all three. The three sets of
- * fields share one place the height of the tallest, so a switch never moves the choices, the dialog or its buttons.
+ * fields share one place. The microphone dialog needs no field space when the download sits beside Record.
  */
 export function VoiceEngine({
   view,
   local,
   onReady,
+  onRecord,
 }: {
   view: SpeechKey;
   /** The model on this server's own computer; null where it isn't offered. */
   local: LocalSpeech | null;
   /** Voice becomes text now (a key that works, or the model on this server running). */
   onReady?: () => void;
+  onRecord?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [way, setWay] = useState<VoiceWay>(() => firstVoiceWay(view, local));
@@ -167,11 +172,22 @@ export function VoiceEngine({
       {children}
     </div>
   );
-  return (
+  const downloadInFooter = !!onRecord && local?.status.state === "off" && unfit === null;
+  const offer = downloadInFooter && way === "here";
+  const content = (
     <div className="voice-setup">
-      <OptionList value={way} onValueChange={setWay} options={options} aria-label={t("voiceSetup.title")} />
-      <div className="voice-setup__panels">
-        {local && panel("here", unfit === null && <HerePanel local={local} onReady={onReady} />)}
+      <OptionList
+        layout="list"
+        value={way}
+        onValueChange={setWay}
+        options={options.map((option) => ({
+          ...option,
+          leading: <Icon name={option.value === way ? "stageDone" : "stageTodo"} size={18} />,
+        }))}
+        aria-label={t("voiceSetup.title")}
+      />
+      <div hidden={offer} className={offer ? undefined : "voice-setup__panels"}>
+        {local && !downloadInFooter && panel("here", unfit === null && <HerePanel local={local} onReady={onReady} />)}
         {panel(
           "server",
           <EngineField
@@ -186,10 +202,31 @@ export function VoiceEngine({
       </div>
     </div>
   );
+  if (!onRecord) return content;
+  return (
+    <>
+      <DialogBody>{content}</DialogBody>
+      <DialogFooter>
+        <Button variant={offer ? "default" : "primary"} icon="mic" onClick={onRecord}>
+          {t("voice.setup.recordAnyway")}
+        </Button>
+        {/* Keep the pending download mounted when the owner looks at another choice. */}
+        {downloadInFooter && <HerePanel local={local} placement={offer ? "footer" : "hidden"} />}
+      </DialogFooter>
+    </>
+  );
 }
 
 /** The model on this server's own computer (`speech-local.ts`): download it, its progress, on, or what stopped it. */
-function HerePanel({ local, onReady }: { local: LocalSpeech; onReady?: () => void }) {
+function HerePanel({
+  local,
+  onReady,
+  placement = "inline",
+}: {
+  local: LocalSpeech;
+  onReady?: () => void;
+  placement?: "inline" | "footer" | "hidden";
+}) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const install = useInstallSpeechLocal();
@@ -274,13 +311,13 @@ function HerePanel({ local, onReady }: { local: LocalSpeech; onReady?: () => voi
       </SettingNote>
     );
   }
-  return (
-    <span className="ac-acts voice-setup__go">
-      <Button variant="primary" icon="download" loading={install.isPending} onClick={start}>
-        {t("voiceSetup.here.download")}
-      </Button>
-    </span>
+  if (placement === "hidden") return null;
+  const download = (
+    <Button variant="primary" icon="download" loading={install.isPending} onClick={start}>
+      {t("voiceSetup.here.download")}
+    </Button>
   );
+  return placement === "footer" ? download : <span className="ac-acts voice-setup__go">{download}</span>;
 }
 
 /** A provider, by its logo and name, and its key. */

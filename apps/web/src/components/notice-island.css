@@ -15,6 +15,10 @@
   pointer-events: none;
   animation: ni-in var(--dur-base) var(--out);
 }
+/* Keep chat notices above side panes, but behind voice setup even if the notice arrives after it opens. */
+body:has(> .voice-setup-dialog) > .ni-wrap {
+  z-index: var(--z-docked);
+}
 .ni-wrap::before {
   content: "";
   position: absolute;

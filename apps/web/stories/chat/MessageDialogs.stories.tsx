@@ -184,6 +184,14 @@ const pressMic = async () => {
 export const VoiceSetupOwner: StoryObj = screen(ENG, {
   state: (s) => {
     s.speechKey = { provider: null, hint: null, state: "off", envProviders: [] };
+    s.speechLocal = {
+      fit: "fits",
+      memoryBytes: 16 * 2 ** 30,
+      freeDiskBytes: 100 * 2 ** 30,
+      needDiskBytes: 2 * 2 ** 30,
+      sizeBytes: 773369957,
+      status: { state: "off" },
+    };
     return voiceNotReady({ userId: "u-walter", name: "Walter" })(s);
   },
   play: async () => {

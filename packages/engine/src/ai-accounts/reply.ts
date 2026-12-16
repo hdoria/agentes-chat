@@ -47,12 +47,12 @@ export async function replyRefusal(
 }
 
 /**
- * The same rule in SQL, for an `agents` row aliased `alias` and a person id expression who isn't its owner: it thinks
+ * The same rule in SQL, for an `agents` row aliased `alias` and a person id expression: they are its owner, it thinks
  * with no plan account, it is the right hand, or the account's `reply` audience takes them (`audienceSql` adds it).
  */
 export function replyAllowsSql(alias: string, userId: SQL): SQL<boolean> {
   const a = sql.raw(alias);
-  return sql<boolean>`(${a}.brain_account_id is null or ${a}.brain = 'model'
+  return sql<boolean>`(${a}.owner_user_id = ${userId} or ${a}.brain_account_id is null or ${a}.brain = 'model'
     or ${a}.builtin is not distinct from 'right_hand'
     or not exists (select 1 from machine_accounts reply_acct where reply_acct.org_id = ${a}.org_id and reply_acct.id = ${a}.brain_account_id
       and not ${audienceAllowsSql("reply", userId, "reply_acct")}))`;

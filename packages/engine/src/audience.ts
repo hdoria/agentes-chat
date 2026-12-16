@@ -486,11 +486,12 @@ export async function agentIdsSeen(db: Database, userId: string, orgId: string) 
  * The same rule in SQL, for an `agents` row aliased `alias` and a person id expression, plus the "Atender todos" of a
  * plan account it thinks with (`replyAllowsSql`, which `canTalkTo` leaves to the run's start, `replyRefusal`). An agent
  * with no owner compares to null: `coalesce` makes that a no, so `not allowed` holds for it too (the blocked person's
- * notice).
+ * notice). The plan reads its owner alone (ADR 0085, addendum of 2026-11-21): whoever holds its owner role is someone
+ * else to it.
  * In a channel (`channelId`), `talk_to_agents` is the person's in that channel, with its exceptions (ADR 0134).
  */
 export function audienceSql(alias: string, userId: SQL, options: { channelId?: SQL } = {}): SQL {
-  return sql`coalesce((${userId} is not null and ${ownsAgentSql(alias, userId)})
+  return sql`coalesce((${userId} is not null and ${ownsAgentSql(alias, userId)} and ${replyAllowsSql(alias, userId)})
     or (${audienceTakesSql(alias, userId)}
       and (${userId} is null or (${talksSql(alias, userId, options.channelId)} and ${replyAllowsSql(alias, userId)}))), false)`;
 }

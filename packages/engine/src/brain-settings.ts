@@ -2322,7 +2322,7 @@ export async function agentBrainSummaries(
       row &&
       person &&
       !isRightHand(a) &&
-      !ownsAgent(a, viewerId, person.roleIds) &&
+      a.ownerUserId !== viewerId &&
       !accountAudienceAllows(accountPermissionsOf(row).reply, person);
     const canOpen = Boolean(person && (row?.createdBy === viewerId || person.admin));
     out.set(a.id, {

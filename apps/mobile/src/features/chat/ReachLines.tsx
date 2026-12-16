@@ -268,8 +268,7 @@ export function AgentLocked({ agent }: { agent: Agent }) {
 }
 
 /**
- * In place of the composer, in a DM with an agent my roles don't write to (`audience.no_dm`, ADR 0085 addendum of
- * 2026-12-02), and on its page: why, and the channel to call it in (full width, the card's one button).
+ * In place of the composer and on the agent's page when its DM is read-only for me: why, and the channel to call it in.
  */
 export function AgentNoDm({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -278,7 +277,10 @@ export function AgentNoDm({ agent }: { agent: Agent }) {
   return (
     <View style={styles.locked}>
       <Text variant="small" tone="muted" style={styles.lockedText}>
-        {t("audience.notice.noDm", agentGrammar(agent.name))}
+        {t(
+          agent.dmAudienceAllows === false ? "audience.notice.agentNoDm" : "audience.notice.noDm",
+          agentGrammar(agent.name),
+        )}
       </Text>
       {channel ? (
         <Button

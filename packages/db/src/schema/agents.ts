@@ -193,6 +193,8 @@ export const agents = pgTable(
     audienceMode: text().$type<"everyone" | "people" | "owner">().notNull().default("everyone"),
     audienceUserIds: text().array().notNull().default(sql`'{}'::text[]`),
     audienceRoleIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
+    /** Who may write in the agent's DM. Null inherits the existing rules, an empty list closes DMs. */
+    dmAudienceUserIds: text().array(),
     /**
      * Other agents may consult it for a person outside its audience (ADR 0085 addendum): it answers the agent that
      * asked, never that person. A plan only answering its owner (ADR 0059 §5) still keeps them out.

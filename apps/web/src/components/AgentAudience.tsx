@@ -357,7 +357,7 @@ export function AudiencePeoplePicker({
     onChange({ userIds: value.userIds, roleIds: value.roleIds ?? [], [key]: [...next] });
   };
   // Without a role to pick (a personal workspace's family), the search is for people only.
-  const peopleOnly = personal && roleCandidates.length === 0;
+  const peopleOnly = within?.roleIds.length === 0 || (personal && roleCandidates.length === 0);
   const searchLabel = t(peopleOnly ? "audience.searchPeople" : "audience.search");
   const roleGroup = (
     <>

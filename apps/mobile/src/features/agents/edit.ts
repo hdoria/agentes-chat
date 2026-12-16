@@ -1,4 +1,4 @@
-import type { AgentAudience, AgentInput } from "@agenteschat/client";
+import type { AgentAudience, AgentDmAudience, AgentInput } from "@agenteschat/client";
 import {
   AGENT_ACCESSORIES,
   AGENT_COLORS,
@@ -46,7 +46,7 @@ export function shuffleLook(current: FullLook, rand: () => number = Math.random)
   return { ...current, color: AGENT_COLORS.find((c) => c !== current.color) ?? current.color };
 }
 
-export type AgentEditField = "name" | "role" | "instructions" | "look" | "consultable";
+export type AgentEditField = "name" | "role" | "instructions" | "look" | "consultable" | "dmAudience";
 
 /**
  * Who manages the agent (`admin`: the server's `canManage`) changes everything here. Who edits it (`editor`: the
@@ -55,7 +55,7 @@ export type AgentEditField = "name" | "role" | "instructions" | "look" | "consul
  * theirs too, as on the web).
  */
 export function editableFields(viewer: { admin: boolean; editor?: boolean; owner: boolean }): Set<AgentEditField> {
-  if (viewer.admin) return new Set(["name", "role", "instructions", "look", "consultable"]);
+  if (viewer.admin) return new Set(["name", "role", "instructions", "look", "consultable", "dmAudience"]);
   const out = new Set<AgentEditField>();
   // Its owner always edits it, as the server's `editsAgent` says.
   if (viewer.editor || viewer.owner) {
@@ -65,6 +65,7 @@ export function editableFields(viewer: { admin: boolean; editor?: boolean; owner
   if (viewer.owner) {
     out.add("look");
     out.add("consultable");
+    out.add("dmAudience");
   }
   return out;
 }
@@ -78,6 +79,8 @@ export interface AgentDraft {
   look: FullLook;
   /** Who talks to it; here only its `consultable` switch changes (ADR 0085 addendum). */
   audience: AgentAudience;
+  /** Absent when the server gives this viewer no DM policy to edit. */
+  dmAudience?: AgentDmAudience;
 }
 
 /** What a save sends: only the fields that changed and may be changed; null when there is nothing. */
@@ -96,5 +99,16 @@ export function agentChanges(
   if (fields.has("look") && !sameLook(draft.look, saved.look)) out.appearance = { ...draft.look };
   if (fields.has("consultable") && draft.audience.consultable !== saved.audience.consultable)
     out.audience = draft.audience;
+  if (fields.has("dmAudience") && saved.dmAudience && draft.dmAudience) {
+    const { mode } = draft.dmAudience;
+    const userIds = mode === "people" ? draft.dmAudience.userIds : [];
+    if (
+      mode !== saved.dmAudience.mode ||
+      userIds.length !== saved.dmAudience.userIds.length ||
+      saved.dmAudience.userIds.some((id) => !userIds.includes(id))
+    ) {
+      out.dmAudience = { mode, userIds };
+    }
+  }
   return Object.keys(out).length > 0 ? out : null;
 }

@@ -1450,17 +1450,18 @@ async function takeOut(
             sql`${targetUserId} = any(${schema.wikiFolderAudiences.audienceUserIds} || ${schema.wikiFolderAudiences.editorUserIds})`,
           ),
         );
-      // And the agents' "only some people" and "Quem pode editar" lists, for the same reason.
+      // And the agents' conversation and editing lists, for the same reason.
       const unlisted = await tx
         .update(schema.agents)
         .set({
           audienceUserIds: sql`array_remove(${schema.agents.audienceUserIds}, ${targetUserId})`,
+          dmAudienceUserIds: sql`array_remove(${schema.agents.dmAudienceUserIds}, ${targetUserId})`,
           editorUserIds: sql`array_remove(${schema.agents.editorUserIds}, ${targetUserId})`,
         })
         .where(
           and(
             eq(schema.agents.orgId, orgId),
-            sql`${targetUserId} = any(${schema.agents.audienceUserIds} || ${schema.agents.editorUserIds})`,
+            sql`${targetUserId} = any(${schema.agents.audienceUserIds} || ${schema.agents.editorUserIds} || ${schema.agents.dmAudienceUserIds})`,
           ),
         )
         .returning({ id: schema.agents.id });

@@ -12117,6 +12117,14 @@
     "noMatch": "Keine Rolle oder Person mit diesem Namen.",
     "noMatchPeople": "Niemand mit diesem Namen.",
     "pickSomeone": "Wähle mindestens eine Person oder Rolle.",
+    "dm": {
+      "title": "Wer Direktnachrichten schreiben darf",
+      "inherit": "Personen, die bereits mit dem Agenten sprechen dürfen",
+      "none": "Niemand",
+      "people": "Ausgewählte Personen",
+      "hint": "Die Berechtigungen des Arbeitsbereichs und des KI-Tarifs gelten weiterhin.",
+      "empty": "Bis du jemanden auswählst, kann niemand diesem Agenten direkt schreiben."
+    },
     "summary": {
       "everyone": "Alle im Workspace",
       "everyonePersonal": "Alle hier",
@@ -12135,6 +12143,7 @@
       "nobody": "{{name}} antwortet gerade niemandem.",
       "noTalk": "Deine Rollen enthalten nicht „Mit Agenten sprechen“. Ein Admin kann es zu einer davon hinzufügen.",
       "noDm": "Deine Rollen enthalten keine direkten Gespräche mit Agenten. Ruf {{name}} in einem Kanal, wo das Team mitliest.",
+      "agentNoDm": "Du kannst {{name}} nicht direkt schreiben. Sprich den Agenten in einem Kanal an.",
       "planOwnerOnly": "{{name}} denkt mit einem Abo, das nur dem Besitzer von {{name}} antwortet. Wer sich um {{name}} kümmert, kann auf der Seite von {{name}} „Antwortet anderen Personen“ einschalten."
     },
     "worksFor": "{{name}} arbeitet nur für {{owner}}. Um zu antworten, schreib {{owner}}.",

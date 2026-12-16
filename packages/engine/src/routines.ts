@@ -2776,7 +2776,8 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     deliverTo = { channelId: target.channelId, threadId: target.type === "conversation" ? target.threadId : null };
   } else {
     if (!can(membership, "post")) return paused("creator_no_access");
-    deliverTo = { channelId: (await openDm(db, creator, routine.orgId, { agentId: agent.id })).id, threadId: null };
+    const dm = await openDm(db, creator, routine.orgId, { agentId: agent.id }, { forAgentDelivery: true });
+    deliverTo = { channelId: dm.id, threadId: null };
   }
 
   const gate = await makeWayForRun(deps, routine, run);

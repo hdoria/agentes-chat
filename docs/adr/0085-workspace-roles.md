@@ -149,3 +149,19 @@ help everyone, and not in DMs. `talk_to_agents` covered both, so the only way to
    same line in place of its message box. Rows, menus and pickers that lead to a DM to write in ask `startsDm` (it
    opens for me, `opensDm`, and I write there, `writesDm`), and empty DMs with those agents leave the lists
    (`hiddenAgentIds`).
+
+## Addendum (2026-12-16): an agent can narrow who writes to it in DMs
+
+The owner or a manager sets who may write directly to that agent. A null list in `agents.dm_audience_user_ids`
+inherits the existing rules, an empty list accepts nobody, and a populated list accepts the workspace members it
+names. Migration 0455 leaves existing agents on inherit. The server removes a person from the lists when they leave
+the workspace. The right hand retains its existing behavior.
+
+An allowlist narrows direct conversations after the role check. It grants neither the workspace's DM permission
+nor a place in the agent's general audience or personal plan. Even the owner must be listed when the policy names
+people. The DM check applies when opening a new conversation, writing in an existing one or bringing the agent
+into a DM call. Existing conversations stay readable, channel conversations keep their audience, and agents can
+still deliver messages, routine reports and files by DM.
+
+The apps show the setting next to “Quem pode falar”. The agent's owner and managers see the list. Other members
+see whether they may write and, where available, a link to a channel where the agent works.

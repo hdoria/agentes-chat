@@ -12569,6 +12569,14 @@
     "noMatch": "Aucun rôle ni aucune personne de ce nom.",
     "noMatchPeople": "Personne de ce nom.",
     "pickSomeone": "Choisissez au moins une personne ou un rôle.",
+    "dm": {
+      "title": "Qui peut écrire en privé",
+      "inherit": "Les personnes déjà autorisées à parler à l’agent",
+      "none": "Personne",
+      "people": "Personnes sélectionnées",
+      "hint": "Les autorisations de l’espace de travail et du forfait d’IA restent en vigueur.",
+      "empty": "Personne ne pourra écrire à cet agent en privé tant que vous n’aurez sélectionné personne."
+    },
     "summary": {
       "everyone": "Tout l'espace de travail",
       "everyonePersonal": "Tout le monde ici",
@@ -12591,6 +12599,7 @@
       "nobody_female": "{{name}} ne répond à personne pour le moment.",
       "noTalk": "Vos rôles n'incluent pas « Parler aux agents ». Un administrateur peut l'ajouter à l'un d'eux.",
       "noDm": "Vos rôles n'incluent pas les conversations directes avec les agents. Appelez {{name}} dans un canal, où l'équipe suit.",
+      "agentNoDm": "Vous ne pouvez pas écrire à {{name}} en privé. Adressez-vous à cet agent dans un canal.",
       "planOwnerOnly": "{{name}} pense avec un forfait qui ne répond qu'à son propriétaire. La personne qui s'occupe de {{name}} peut activer « Répond aux autres personnes » sur la page de {{name}}."
     },
     "worksFor": "{{name}} travaille uniquement pour {{owner}}. Pour répondre, écrivez à {{owner}}.",

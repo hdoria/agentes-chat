@@ -12893,6 +12893,14 @@ export const ptBR = {
     noMatch: "Nenhum cargo ou pessoa com esse nome.",
     noMatchPeople: "Ninguém com esse nome.",
     pickSomeone: "Escolha pelo menos uma pessoa ou cargo.",
+    dm: {
+      title: "Quem pode escrever em DM",
+      inherit: "Quem já pode conversar com o agente",
+      none: "Ninguém",
+      people: "Pessoas selecionadas",
+      hint: "As permissões do espaço e do plano de IA continuam valendo.",
+      empty: "Até você selecionar alguém, ninguém pode escrever para este agente em DM.",
+    },
     summary: {
       everyone: "Todos do workspace",
       everyonePersonal: "Todos daqui",
@@ -12918,6 +12926,7 @@ export const ptBR = {
       noDm: "Seus cargos não incluem conversa direta com agentes. Chame o {{name}} num canal, onde o time acompanha.",
       noDm_female:
         "Seus cargos não incluem conversa direta com agentes. Chame a {{name}} num canal, onde o time acompanha.",
+      agentNoDm: "Você só pode falar com {{name}} nos canais.",
       /** Na audiência, mas o plano com que ele pensa está com "Atende outras pessoas" desligado (`audience.plan_owner_only`). */
       planOwnerOnly:
         "O {{name}} pensa com um plano que só atende o próprio dono. Quem cuida do {{name}} pode ligar “Atende outras pessoas” na página dele.",

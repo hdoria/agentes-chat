@@ -3,7 +3,7 @@ import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } f
 import { isFeminineName } from "@agenteschat/i18n/format";
 import { audienceError, canTalkTo, speakerOf } from "../audience";
 import { addChannelMember, postRefusal, readableChannelIds, readsOrMayJoin, requireChannelAccess } from "../channels";
-import { dmPeople, noDmRefusal } from "../dms";
+import { agentDmRefusal, dmPeople, noDmRefusal } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent, publishListChanged, publishUserEvent } from "../events";
 import { notify, resolveNotifications } from "../notifications";
@@ -463,7 +463,7 @@ async function requireAgentCaller(
   if (!agent) throw new NotFoundError("Agent not found", "agent.not_found");
   if (!canTalkTo(agent, userId, speakerOf(membership))) throw await audienceError(db, agent, userId);
   if (channel.kind === "dm") {
-    const refusal = noDmRefusal(membership, agent);
+    const refusal = noDmRefusal(membership, agent) ?? agentDmRefusal(agent, userId);
     if (refusal) throw refusal;
     if (!isRightHand(agent) && !(channel.dmKey ?? "").split("|").includes(`a:${agentId}`)) {
       throw new ForbiddenError("Only the agent of this conversation joins its call", "call.agent_not_here");

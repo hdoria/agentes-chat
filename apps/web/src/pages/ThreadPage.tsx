@@ -1,4 +1,5 @@
-import { ApiError, useThreadInfo, useThreadMission } from "@agenteschat/client";
+import { ApiError, useDms, useThreadInfo, useThreadMission } from "@agenteschat/client";
+import { writesDm } from "@agenteschat/client/lib/audience";
 import { isOpenMission } from "@agenteschat/client/lib/missions";
 import { threadTitle } from "@agenteschat/client/lib/threads";
 import { Button, EmptyState, OPEN_LAYER } from "@agenteschat/ui";
@@ -10,6 +11,7 @@ import { FileOrigin, isFileThread, useFileThread } from "@/components/live/TalkB
 import { Main } from "@/components/Main";
 import { MissionJoinNote, MissionThreadHeader } from "@/components/missions/MissionHeader";
 import { useOrg } from "@/components/org-context";
+import { NoDmNote } from "@/components/ReachLines";
 import { TaskConversationHeader } from "@/components/TaskConversationHeader";
 import { ArchivedNote, ContextBlock, ThreadHeader, ThreadOrigin } from "@/components/threads/ThreadView";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -57,6 +59,7 @@ export function ThreadPage({
   useEscClose(escInside ? undefined : (onBack ?? onClose));
   const info = useThreadInfo(org.id, threadId);
   const thread = info.data;
+  const dms = useDms(org.id);
   const dir = useDirectory(org.id);
   // A thread's own page names the tab after it; in a panel, the page beside it keeps the tab.
   usePageTitle(onClose ? null : [thread && threadTitle(thread, dir.mentionName)]);
@@ -106,6 +109,8 @@ export function ThreadPage({
     return onClose ? <section className="thread-panel__missing">{body}</section> : <Main>{body}</Main>;
   }
   const archived = thread.state === "archived";
+  const dm = dms.data?.find((entry) => entry.channelId === thread.channelId);
+  const dmAgent = dm?.with.type === "agent" ? dir.agentById.get(dm.with.id) : undefined;
   // A task's conversation (ADR 0145): its own header and box; the task's screen around it is its title and state.
   // A live file's is the same (ADR 0199), the file beside it.
   const task = thread.channelKind === "task";
@@ -160,7 +165,11 @@ export function ThreadPage({
           : task
             ? t("issues.commentPlaceholder")
             : t("threads.view.composer"),
-        composerReplacement: archived ? <ArchivedNote thread={thread} /> : undefined,
+        composerReplacement: archived ? (
+          <ArchivedNote thread={thread} />
+        ) : dmAgent && !writesDm(org, dmAgent) ? (
+          <NoDmNote agent={dmAgent} />
+        ) : undefined,
         panel: Boolean(onClose),
         // A person's reply here makes it a "Responder" thread (its replies leave the channel's timeline),
         // except a mission's or a range's, which the channel already shows as their own card or marker.

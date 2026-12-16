@@ -147,6 +147,22 @@ describe("agent page: tabs and the URL", () => {
 });
 
 describe("agent page: Configurações", () => {
+  test("saving who may send this agent a DM leaves its channel audience alone", async () => {
+    const state = seedState();
+    const ada = state.agents.find((agent) => agent.id === ADA_ID);
+    if (!ada) throw new Error("Missing Ada");
+    ada.dmAudience = { mode: "inherit", userIds: [] };
+    await go("?tab=settings&sec=audience", state);
+    const choices = within(screen().getByRole("radiogroup", { name: "Quem pode escrever em DM" }));
+    await click(choices.getByRole("radio", { name: "Pessoas selecionadas" }));
+    const people = within(screen().getByRole("region", { name: "Buscar pessoas" }));
+    await click(people.getByLabelText(/João/));
+    const bar = saveBar();
+    if (!bar) throw new Error("Missing save bar");
+    await click(within(bar).getByRole("button", { name: "Salvar" }));
+    expect(updates(state)).toEqual([{ dmAudience: { mode: "people", userIds: ["u-joao"] } }]);
+  });
+
   test("the first section is current until one is chosen; Arquivar is a plain button, only Apagar is red", async () => {
     await go("?tab=settings");
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });

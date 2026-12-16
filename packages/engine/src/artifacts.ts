@@ -3111,7 +3111,9 @@ export async function surfaceRoomFiles(db: Database) {
     const person = people[0];
     if (!person || people.some((p) => p !== person)) continue;
     // Refused for someone who left or whom the agent no longer answers: the file stays.
-    const dm = await openDm(db, person, a.orgId, { agentId: run.agentId }).catch(() => null);
+    const dm = await openDm(db, person, a.orgId, { agentId: run.agentId }, { forAgentDelivery: true }).catch(
+      () => null,
+    );
     if (!dm) continue;
     await db.transaction(async (tx) => {
       await tx

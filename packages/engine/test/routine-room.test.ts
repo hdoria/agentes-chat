@@ -9,6 +9,7 @@ import {
   createIssue,
   createRoutine,
   drainOutbox,
+  editAgent,
   FOLLOW_UP_JOB,
   FOLLOW_UP_TOOL,
   openDm,
@@ -138,9 +139,12 @@ test("a DM routine's run reads its creator's DM with the agent", async () => {
   expect(await agentSearchChannels(f.db, f.org.id, f.agent.id, room)).toContain(dm.id);
 });
 
-test("a DM routine reports to its creator's DM with the agent", async () => {
+test("a DM routine can deliver to its creator even when the agent does not accept DMs", async () => {
   f = await setup();
   const routine = await channelRoutine(f, { target: { type: "dm" } });
+  await editAgent({ db: f.db }, f.owner.id, f.org.id, f.agent.id, {
+    dmAudience: { mode: "none", userIds: [] },
+  });
   await fire(f, routine.id, new Date());
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
   const [brief] = await briefs(f);

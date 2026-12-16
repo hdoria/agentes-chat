@@ -1,0 +1,1 @@
+ALTER TABLE "agents" ADD COLUMN "dm_audience_user_ids" text[];

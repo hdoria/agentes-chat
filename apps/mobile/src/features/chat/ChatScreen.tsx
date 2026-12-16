@@ -1,4 +1,5 @@
 import { isMediaKind, type Message, useAiStatus, useApi, useCodeSession } from "@agenteschat/client";
+import { writesDm } from "@agenteschat/client/lib/audience";
 import { dockRequestsOf } from "@agenteschat/client/lib/chat-look";
 import { workIsOver } from "@agenteschat/client/lib/long-work";
 import { pinsIn } from "@agenteschat/client/lib/pins";
@@ -433,9 +434,10 @@ function Chat({
     [isThread, qc, orgId, api, quoteReply, toast, t],
   );
   // A call on in this DM or voice channel (ADR 0297): over the composer, who is in it and Join.
+  const agentDmReadOnly = Boolean(dmAgent && !writesDm(org, dmAgent));
   const callStrip = useCallStrip(
     channelId,
-    !isThread && Boolean(dm || (channel as { voice?: boolean } | undefined)?.voice),
+    !isThread && !agentDmReadOnly && Boolean(dm || (channel as { voice?: boolean } | undefined)?.voice),
   );
   if (PERF_BENCH) markChatOpening("send");
   // A personal workspace's group conversation (ADR 0159), from a server that lists its agents: its cover at its start,
@@ -881,6 +883,7 @@ function Chat({
             isThread={isThread}
             dm={dm}
             dmAgentId={dmAgentId}
+            agentDmReadOnly={agentDmReadOnly}
             channel={channel}
             roster={roster}
             member={member}

@@ -108,6 +108,18 @@ export const SettingsHeadset: StoryObj = screen(page("?tab=settings"), {
 export const SettingsBudget: StoryObj = screen(page("?tab=settings&sec=budget"));
 export const SettingsOwner: StoryObj = screen(page("?tab=settings&sec=owner"));
 export const SettingsAudience: StoryObj = screen(page("?tab=settings&sec=audience"));
+export const SettingsDmAudience: StoryObj = screen(page("?tab=settings&sec=audience"), {
+  state: (state) => {
+    const ada = state.agents.find((agent) => agent.id === ADA_ID);
+    if (ada) ada.dmAudience = { mode: "people", userIds: ["u-walter"] };
+    return state;
+  },
+  play: async () => {
+    const group = await body().findByRole("radiogroup", { name: "Who can message in DMs" });
+    group.scrollIntoView({ block: "center" });
+    await expect(within(group).getByRole("radio", { name: "Selected people" })).toBeChecked();
+  },
+});
 export const SettingsEditors: StoryObj = screen(page("?tab=settings&sec=editors"));
 /** A section far along the strip: the page opens at its card, the tab bar held on top. */
 export const SettingsChannels: StoryObj = {

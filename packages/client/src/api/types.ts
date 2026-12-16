@@ -1080,6 +1080,11 @@ export interface EndpointCheck {
 /** Who can talk to an agent: everyone, some people, or only its owner. */
 export type AudienceMode = "everyone" | "people" | "owner";
 
+export interface AgentDmAudience {
+  mode: "inherit" | "none" | "people";
+  userIds: string[];
+}
+
 /** "Quem pode editar" (ADR 0085, addendum of 2026-11-17): who edits an agent besides its owner and who manages it. */
 export interface AgentEditors {
   userIds: string[];
@@ -1125,6 +1130,10 @@ export interface Agent {
   /** Expected from the backend; absent = everyone. */
   audience?: AgentAudience;
   audienceMode?: AudienceMode;
+  /** Who may write to this agent in a DM. Sent to its owner and managers. */
+  dmAudience?: AgentDmAudience;
+  /** Whether the agent's own DM policy takes the viewer. Absent on older servers. */
+  dmAudienceAllows?: boolean;
   /** Whether I can talk to it (absent = yes). */
   canTalk?: boolean;
   /** Whether I answer for it: its owner, or holding the role that owns it (absent: an older server, read `ownerUserId`). */
@@ -1424,6 +1433,8 @@ export interface AgentInput {
   ownerRoleId?: string | null;
   monthlyBudgetUsd?: number | null;
   audience?: AgentAudience;
+  /** Updates only who can write to this agent in a DM. */
+  dmAudience?: AgentDmAudience;
   /** With `audience`: the mailboxes the person agreed it loses; losing another refuses the save (409). */
   mailLossSeen?: string[];
   /**
@@ -3661,6 +3672,10 @@ export interface AgentDetail {
   createdAt: string;
   /** "Quem pode editar", for who sees its details or its facts (absent from older servers). */
   editors?: AgentEditors;
+  /** Who may write to this agent in a DM. Sent to its owner and managers. */
+  dmAudience?: AgentDmAudience;
+  /** Whether the agent's own DM policy takes the viewer. Absent on older servers. */
+  dmAudienceAllows?: boolean;
   /** Its facts alone (as `Agent.factsOnly`); absent = no. */
   factsOnly?: boolean;
   /** Who made it, for who sees its details or facts (absent from older servers). */

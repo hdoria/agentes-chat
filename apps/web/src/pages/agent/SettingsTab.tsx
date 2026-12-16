@@ -27,6 +27,7 @@ import {
   Icon,
   type IconName,
   Meter,
+  OptionList,
   randomAppearance,
   Select,
   SettingNote,
@@ -36,7 +37,7 @@ import {
 import { type CSSProperties, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { VoiceCallsCard } from "@/calls/VoiceCallsCard";
-import { AudienceChoice, EditorsChoice } from "@/components/AgentAudience";
+import { AudienceChoice, AudiencePeoplePicker, EditorsChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentComputerPanel } from "@/components/AgentComputer";
 import {
@@ -421,7 +422,7 @@ export function SettingsTab({
           )}
 
           {has("audience") && (
-            <Section id="audience" title={t("audience.title", g)} fields={["audience"]}>
+            <Section id="audience" title={t("audience.title", g)} fields={["audience", "dmAudience"]}>
               <AudienceEditor />
             </Section>
           )}
@@ -688,6 +689,7 @@ export function AudienceEditor({ layout = "cards" }: { layout?: "cards" | "rows"
             </span>
           )}
           <WasLine changeKey="audience" />
+          <DmAudienceEditor />
         </>
       ) : (
         <>
@@ -700,6 +702,42 @@ export function AudienceEditor({ layout = "cards" }: { layout?: "cards" | "rows"
         </>
       )}
     </>
+  );
+}
+
+function DmAudienceEditor() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const directory = useDirectory(org.id);
+  const { draft, set, can } = useAgentEdit();
+  const audience = draft.dmAudience;
+  if (!audience || !can("dmAudience")) return null;
+  const title = t("audience.dm.title");
+  return (
+    <Field group label={title} hint={{ name: t("common.about", { label: title }), text: t("audience.dm.hint") }}>
+      <OptionList
+        aria-label={title}
+        value={audience.mode}
+        onValueChange={(mode) => set("dmAudience", { ...audience, mode })}
+        options={(["inherit", "none", "people"] as const).map((mode) => ({
+          value: mode,
+          title: t(`audience.dm.${mode}`),
+        }))}
+      />
+      {audience.mode === "people" && (
+        <>
+          {audience.userIds.length === 0 && <p className="small muted">{t("audience.dm.empty")}</p>}
+          <AudiencePeoplePicker
+            value={audience}
+            onChange={({ userIds }) => set("dmAudience", { ...audience, userIds })}
+            ownerUserId={null}
+            within={{ userIds: directory.members.map((member) => member.userId), roleIds: [] }}
+            idPrefix="agp-dm-audience"
+          />
+        </>
+      )}
+      <WasLine changeKey="dmAudience" />
+    </Field>
   );
 }
 

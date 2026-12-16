@@ -201,6 +201,7 @@ export function ChatHeader({
   isThread,
   dm,
   dmAgentId,
+  agentDmReadOnly,
   channel,
   roster,
   member,
@@ -222,6 +223,7 @@ export function ChatHeader({
   Pick<ChatRows, "lineBase" | "consultData"> &
   Pick<FollowEnd, "far" | "unseen"> & {
     channelId: string;
+    agentDmReadOnly: boolean;
     sliding: boolean;
     threadId: string | null;
     title: string;
@@ -552,7 +554,7 @@ export function ChatHeader({
   const callEntry = useCallEntry({
     channelId,
     thread: isThread,
-    dm: Boolean(dm),
+    dm: Boolean(dm) && !agentDmReadOnly,
     voice: Boolean((channel as { voice?: boolean } | undefined)?.voice),
   });
   const work0 =

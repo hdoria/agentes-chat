@@ -144,15 +144,18 @@ export const opensDm = (agent: Pick<Agent, "canTalk" | "canManage"> | undefined)
   canTalk(agent) || managesAgent(agent);
 
 /**
- * Whether I may write to it in our DM (the server's `noDmRefusal`, ADR 0085 addendum of 2026-12-02): my roles hold
- * `dm_agents`, or it is my right hand. Without it the DM stays readable and agents still write to me there.
+ * Whether I may write to it in our DM: both the agent's DM audience and my workspace roles allow it, or it is my
+ * right hand. The DM stays readable and agents still write to me there.
  *
- * An owner and an `administrator` always hold it (the server's `resolvePermissions` gives them every key), so they
- * pass here whatever the list says: a server from before the key lists it for nobody, and the apps would otherwise
- * stop them from writing where that server lets them.
+ * An owner and an `administrator` always hold the role permission, even on older servers that omit it.
  */
-export const writesDm = (org: OrgSummary | null | undefined, agent: Pick<Agent, "builtin"> | undefined) =>
-  isRightHand(agent) || org?.role === "owner" || can(org, "administrator") || can(org, "dm_agents");
+type AgentDmRights = Pick<Agent, "builtin" | "dmAudienceAllows">;
+
+export const writesDm = (org: OrgSummary | null | undefined, agent: AgentDmRights | undefined) =>
+  isRightHand(agent) ||
+  (agent?.dmAudienceAllows !== false && (org?.role === "owner" || can(org, "administrator") || can(org, "dm_agents")));
+
+export const isDmRefusal = (code: string | undefined) => code === "audience.no_dm" || code === "audience.agent_no_dm";
 
 /**
  * Where to call an agent instead of our DM (`audience.no_dm`): of the channels it works in (`theirs`, in their order),
@@ -166,7 +169,7 @@ export const callChannelOf = (theirs: readonly { id: string }[] | undefined, min
 /** Whether a row, item or button may lead to its DM to write there: it opens for me (`opensDm`) and I write in it. */
 export const startsDm = (
   org: OrgSummary | null | undefined,
-  agent: Pick<Agent, "canTalk" | "canManage" | "builtin"> | undefined,
+  agent: (Pick<Agent, "canTalk" | "canManage"> & AgentDmRights) | undefined,
 ) => opensDm(agent) && writesDm(org, agent);
 
 /**
@@ -196,7 +199,7 @@ export const listsAllAgents = (org: OrgSummary | null | undefined) =>
  */
 export const hiddenAgentIds = (
   org: OrgSummary | null | undefined,
-  agents: readonly Pick<Agent, "id" | "canTalk" | "canManage" | "builtin">[],
+  agents: readonly (Pick<Agent, "id" | "canTalk" | "canManage"> & AgentDmRights)[],
 ) => new Set(agents.filter((a) => !startsDm(org, a)).map((a) => a.id));
 
 /**
@@ -518,8 +521,11 @@ export const isAgentUnavailable = (e: { type: string }): e is AgentUnavailableEv
  */
 export function refusalText(t: TFunction, code: string | undefined, params: Record<string, unknown> | undefined) {
   if (code === "audience.no_talk") return t("audience.notice.noTalk");
-  if (code === "audience.no_dm")
-    return t("audience.notice.noDm", agentGrammar(typeof params?.agentName === "string" ? params.agentName : ""));
+  if (isDmRefusal(code))
+    return t(
+      code === "audience.agent_no_dm" ? "audience.notice.agentNoDm" : "audience.notice.noDm",
+      agentGrammar(typeof params?.agentName === "string" ? params.agentName : ""),
+    );
   if (code !== "audience.plan_owner_only") return null;
   const g = agentGrammar(typeof params?.agentName === "string" ? params.agentName : "");
   return typeof params?.ownerName === "string" && params.ownerName

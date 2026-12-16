@@ -502,6 +502,7 @@ const PLAIN_LINE = new Set([
   "talk_ask.not_yours",
   // A DM with an agent my roles don't write to: `refusalText` words it, with the agent's name, before `KNOWN`.
   "audience.no_dm",
+  "audience.agent_no_dm",
   // "Usar seus servidores MCP": the switch can't be turned on while its line says why; a key, a server or a computer
   // that isn't there to pick, or the Vault off, the rows don't offer.
   "machine.own_mcp_blocked",

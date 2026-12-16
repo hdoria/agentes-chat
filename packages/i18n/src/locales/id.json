@@ -11677,6 +11677,14 @@
     "noMatch": "Tidak ada peran atau orang dengan nama itu.",
     "noMatchPeople": "Tidak ada orang dengan nama itu.",
     "pickSomeone": "Pilih setidaknya satu orang atau peran.",
+    "dm": {
+      "title": "Siapa yang bisa mengirim pesan langsung",
+      "inherit": "Orang yang sudah bisa berbicara dengan agen",
+      "none": "Tidak seorang pun",
+      "people": "Orang yang dipilih",
+      "hint": "Izin ruang kerja dan paket AI tetap berlaku.",
+      "empty": "Tidak ada yang bisa mengirim pesan langsung ke agen ini sampai Anda memilih seseorang."
+    },
     "summary": {
       "everyone": "Semua orang di ruang kerja",
       "everyonePersonal": "Semua orang di sini",
@@ -11694,6 +11702,7 @@
       "nobody": "{{name}} sedang tidak membalas siapa pun.",
       "noTalk": "Peranmu tidak mencakup “Bicara dengan agen”. Admin bisa menambahkannya ke salah satu peranmu.",
       "noDm": "Peranmu tidak mencakup percakapan langsung dengan agen. Panggil {{name}} di kanal, tempat tim ikut mengikuti.",
+      "agentNoDm": "Anda tidak bisa mengirim pesan langsung ke {{name}}. Panggil agen ini di kanal.",
       "planOwnerOnly": "{{name}} berpikir dengan paket yang hanya menjawab pemiliknya. Orang yang mengurus {{name}} bisa menyalakan “Menjawab orang lain” di halaman {{name}}."
     },
     "worksFor": "{{name}} hanya bekerja untuk {{owner}}. Untuk membalas, bicaralah dengan {{owner}}.",

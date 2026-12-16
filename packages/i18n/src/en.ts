@@ -13107,6 +13107,14 @@ export const en = {
     noMatch: "No role or person with that name.",
     noMatchPeople: "Nobody with that name.",
     pickSomeone: "Pick at least one person or role.",
+    dm: {
+      title: "Who can message in DMs",
+      inherit: "Anyone allowed to message this agent",
+      none: "No one",
+      people: "Selected people",
+      hint: "Workspace and AI plan permissions still apply.",
+      empty: "No one can message this agent in a DM until you select someone.",
+    },
     summary: {
       everyone: "Everyone in the workspace",
       everyonePersonal: "Everyone here",
@@ -13127,6 +13135,7 @@ export const en = {
       noTalk: "Your roles don't include “Talk to agents”. An admin can add it to one of them.",
       /** In place of the composer in a DM with an agent, when none of my roles holds "Talk to agents in DMs" (`audience.no_dm`). */
       noDm: "Your roles don't include direct conversations with agents. Call {{name}} in a channel, where the team follows along.",
+      agentNoDm: "You can't message {{name}} directly. Call this agent in a channel.",
       /** In its audience, but the plan it thinks with has "Answers other people" off (`audience.plan_owner_only`). */
       planOwnerOnly:
         "{{name}} thinks with a plan that answers only its owner. Whoever looks after {{name}} can turn on “Answers other people” on its page.",

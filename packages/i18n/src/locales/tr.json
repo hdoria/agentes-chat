@@ -12050,6 +12050,14 @@
     "noMatch": "Bu adda bir rol veya kişi yok.",
     "noMatchPeople": "Bu adda kimse yok.",
     "pickSomeone": "En az bir kişi veya rol seçin.",
+    "dm": {
+      "title": "Kimler doğrudan mesaj yazabilir",
+      "inherit": "Ajanla zaten konuşabilenler",
+      "none": "Hiç kimse",
+      "people": "Seçilen kişiler",
+      "hint": "Çalışma alanı ve yapay zekâ planı izinleri geçerliliğini korur.",
+      "empty": "Birini seçene kadar bu ajana kimse doğrudan mesaj yazamaz."
+    },
     "summary": {
       "everyone": "Çalışma alanındaki herkes",
       "everyonePersonal": "Buradaki herkes",
@@ -12068,6 +12076,7 @@
       "nobody": "{{name}} şu anda kimseye yanıt vermiyor.",
       "noTalk": "Rollerin “Ajanlarla konuşma” iznini içermiyor. Bir yönetici bunu rollerinden birine ekleyebilir.",
       "noDm": "Rollerin ajanlarla doğrudan sohbeti içermiyor. {{name}} ajanını ekibin takip ettiği bir kanalda çağır.",
+      "agentNoDm": "{{name}} adlı ajana doğrudan mesaj yazamazsınız. Ajanla bir kanalda konuşun.",
       "planOwnerOnly": "{{name}}, yalnızca sahibine yanıt veren bir planla düşünüyor. {{name}} ile ilgilenen kişi, {{name}} sayfasında “Başka kişilere de yanıt verir” seçeneğini açabilir."
     },
     "worksFor": "{{name}} yalnızca {{owner}} için çalışır. Yanıtlamak için {{owner}} ile konuşun.",

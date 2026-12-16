@@ -1,4 +1,4 @@
-import type { AgentAudience } from "@agenteschat/client";
+import type { AgentAudience, AgentDmAudience } from "@agenteschat/client";
 import type { Level, LevelState } from "@agenteschat/client/lib/access-levels";
 import {
   type AgentSection,
@@ -42,6 +42,7 @@ export interface Saved {
   /** A user id, a role's `role:<id>` (ADR 0085, addendum of 2026-11-21) or `NO_OWNER`. */
   owner: string;
   audience: AgentAudience;
+  dmAudience?: AgentDmAudience;
   /** "Quem pode editar" (ADR 0085 addendum of 2026-11-17): who else edits how it works. Absent, nothing to compare. */
   editors?: EditorsValue;
   /** Resource id → level (from the access tree). */
@@ -73,6 +74,7 @@ export interface Edits {
   budget?: string;
   owner?: string;
   audience?: AgentAudience;
+  dmAudience?: AgentDmAudience;
   editors?: EditorsValue;
   levels?: Record<string, Level>;
   repos?: RepoChoice;
@@ -100,6 +102,7 @@ export const OWNER_EDITS: ReadonlySet<Field> = new Set<Field>([
   ...EDITOR_EDITS,
   "look",
   "audience",
+  "dmAudience",
   "editors",
   "channels",
   "machine",
@@ -133,6 +136,7 @@ export const FIELD_PLACE: Record<Field, { tab: AgentTab; sec?: AgentSection }> =
   budget: { tab: "settings", sec: "budget" },
   owner: { tab: "settings", sec: "owner" },
   audience: { tab: "settings", sec: "audience" },
+  dmAudience: { tab: "settings", sec: "audience" },
   editors: { tab: "settings", sec: "editors" },
   channels: { tab: "settings", sec: "channels" },
   machine: { tab: "settings", sec: "computer" },
@@ -173,6 +177,13 @@ export function changedKeys(saved: Saved, edits: Edits): ChangeKey[] {
     add("budget");
   if (edits.owner !== undefined && edits.owner !== saved.owner) add("owner");
   if (edits.audience && !sameAudience(edits.audience, saved.audience)) add("audience");
+  if (
+    edits.dmAudience &&
+    saved.dmAudience &&
+    (edits.dmAudience.mode !== saved.dmAudience.mode ||
+      (edits.dmAudience.mode === "people" && !sameList(edits.dmAudience.userIds, saved.dmAudience.userIds)))
+  )
+    add("dmAudience");
   if (edits.editors && saved.editors && !sameEditors(edits.editors, saved.editors)) add("editors");
   if (edits.channels && saved.channels && !sameList(edits.channels, saved.channels)) add("channels");
   if (edits.machine !== undefined && saved.machine !== undefined && edits.machine !== saved.machine) add("machine");

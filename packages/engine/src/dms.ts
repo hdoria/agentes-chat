@@ -1,7 +1,7 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
 import type { Agent } from "./agents";
-import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
+import { audienceError, canTalkTo, managesAgent, ownsOrManagesAgent, speakerOf } from "./audience";
 import { caches } from "./cache";
 import { wordsOf } from "./confidential";
 import { sha256 } from "./crypto";
@@ -42,24 +42,58 @@ export function noDmRefusal(
   );
 }
 
-/** `noDmRefusal` for a message a person writes in a channel: thrown in their DM with an agent, nothing elsewhere. */
+export type AgentDmAudience = { mode: "inherit" | "none" | "people"; userIds: string[] };
+
+export function agentDmAudienceOf(agent: Pick<Agent, "dmAudienceUserIds">): AgentDmAudience {
+  const userIds = agent.dmAudienceUserIds;
+  return { mode: userIds === null ? "inherit" : userIds.length ? "people" : "none", userIds: userIds ?? [] };
+}
+
+export function agentDmAudienceAllows(agent: Pick<Agent, "builtin" | "dmAudienceUserIds">, userId: string) {
+  return isRightHand(agent) || agent.dmAudienceUserIds === null || agent.dmAudienceUserIds.includes(userId);
+}
+
+export function agentDmAudienceView(agent: Agent, userId: string, viewer: Membership | null) {
+  return {
+    ...(viewer && !isRightHand(agent) && ownsOrManagesAgent(agent, userId, viewer)
+      ? { dmAudience: agentDmAudienceOf(agent) }
+      : {}),
+    dmAudienceAllows: agentDmAudienceAllows(agent, userId),
+  };
+}
+
+/** The agent's own DM setting adds a restriction after the workspace's role check. */
+export function agentDmRefusal(
+  agent: Pick<Agent, "id" | "name" | "builtin" | "dmAudienceUserIds">,
+  userId: string,
+): ForbiddenError | null {
+  if (agentDmAudienceAllows(agent, userId)) return null;
+  return new ForbiddenError(
+    `You can't write to ${agent.name} in a DM. Call the agent in a channel.`,
+    "audience.agent_no_dm",
+    { agentId: agent.id, agentName: agent.name },
+  );
+}
+
+/** The workspace and the agent's DM checks for a message in an existing conversation. */
 export async function requireDmWriter(
   db: Executor,
   orgId: string,
   membership: Pick<Membership, "permissions">,
   channel: { kind: string; dmKey: string | null },
+  userId: string,
 ) {
-  if (channel.kind !== "dm" || can(membership, "dm_agents")) return;
+  if (channel.kind !== "dm") return;
   const agentId = (channel.dmKey ?? "")
     .split("|")
     .find((p) => p.startsWith("a:"))
     ?.slice(2);
   if (!agentId) return;
   const [agent] = await db
-    .select({ id: agents.id, name: agents.name, builtin: agents.builtin })
+    .select({ id: agents.id, name: agents.name, builtin: agents.builtin, dmAudienceUserIds: agents.dmAudienceUserIds })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
-  const refusal = agent && noDmRefusal(membership, agent);
+  const refusal = agent && (noDmRefusal(membership, agent) ?? agentDmRefusal(agent, userId));
   if (refusal) throw refusal;
 }
 
@@ -145,7 +179,7 @@ export async function openDm(
   actorId: string,
   orgId: string,
   target: DmTarget,
-  options: { pubsub?: PubSub } = {},
+  options: { pubsub?: PubSub; forAgentDelivery?: true } = {},
 ) {
   const membership = await requirePermission(db, actorId, orgId, "post");
   let other: string;
@@ -166,7 +200,8 @@ export async function openDm(
     // private agent stays closed to who merely holds "Editar qualquer agente" (ADR 0085 addendum of 2026-11-17).
     if (!canTalkTo(agent, actorId, speakerOf(membership)) && !managesAgent(agent, actorId, membership))
       blockedAgent = agent;
-    noDm = noDmRefusal(membership, agent);
+    // Reports and files delivered by the agent do not grant the recipient a chance to write back.
+    noDm = noDmRefusal(membership, agent) ?? (options.forAgentDelivery ? null : agentDmRefusal(agent, actorId));
     other = `a:${target.agentId}`;
   }
   const dmKey = keyOf([`u:${actorId}`, other]);

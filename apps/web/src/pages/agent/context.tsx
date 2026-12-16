@@ -1,4 +1,4 @@
-import type { Agent, AgentAudience } from "@agenteschat/client";
+import type { Agent, AgentAudience, AgentDmAudience } from "@agenteschat/client";
 import type { AccessResource, Level, LevelState } from "@agenteschat/client/lib/access-levels";
 import type { EditorsValue } from "@agenteschat/client/lib/audience";
 import type { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -36,6 +36,7 @@ export interface Draft {
   budget: string;
   owner: string;
   audience: AgentAudience;
+  dmAudience?: AgentDmAudience;
   /** "Quem pode editar": the choice and who is picked (kept while "owner" is chosen; saved empty then). */
   editors: EditorsValue;
   levels: Record<string, LevelState>;
@@ -144,6 +145,7 @@ export function LockNote({ field }: { field: Field }) {
     field === "levels" ||
     field === "repos" ||
     field === "audience" ||
+    field === "dmAudience" ||
     field === "editors" ||
     field === "channels" ||
     field === "machine" ||

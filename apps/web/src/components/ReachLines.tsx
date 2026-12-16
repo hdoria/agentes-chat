@@ -217,17 +217,22 @@ export function WorksForNote({ agent, owner }: { agent: Agent; owner: { userId: 
 }
 
 /**
- * In place of the composer, in a DM with an agent my roles don't write to (`audience.no_dm`, ADR 0085 addendum of
- * 2026-12-02): why, and the channel to call it in. The history above stays readable.
+ * In place of the composer in a read-only agent DM: why, and the channel to call it in.
  */
-export function NoDmNote({ agent }: { agent: Agent }) {
+export function NoDmNote({
+  agent,
+  agentPolicy = agent.dmAudienceAllows === false,
+}: {
+  agent: Agent;
+  agentPolicy?: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
   const channel = useAgentCallChannel(org.id, agent.id);
   return (
     <div className="agent-owner-note" role="note">
-      <span>{t("audience.notice.noDm", agentGrammar(agent.name))}</span>
+      <span>{t(agentPolicy ? "audience.notice.agentNoDm" : "audience.notice.noDm", agentGrammar(agent.name))}</span>
       {channel && (
         <Button
           size="sm"

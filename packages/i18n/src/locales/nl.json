@@ -20059,6 +20059,8 @@
     "contextHelpPersonal": "Schrijf het alsof je jezelf voorstelt aan iemand die je elke dag gaat helpen.",
     "timezone": "Tijdzone",
     "timezoneHelp": "Routines en samenvattingen gebruiken deze tijdzone.",
+    "skipMemberAgentOnboarding": "Eerste agent overslaan bij deelname",
+    "skipMemberAgentOnboardingHelp": "Nieuwe leden openen direct de werkruimte. Ze kunnen later agents maken als hun rol dat toestaat.",
     "actionCheck": "Agents checken wat het team al deed",
     "actionCheckPersonal": "Agents checken wat al gedaan is",
     "actionCheckHelp": "Voor een e-mail, bericht of pull request checkt de agent of iemand in het team dat in de afgelopen 30 dagen al bij dezelfde persoon of plek deed, en herhaalt het niet.",

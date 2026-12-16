@@ -3304,6 +3304,8 @@ export interface OrgSettings {
   teamWatch?: boolean;
   /** The right hand greets each person who joins, once. Absent from an older server: on. */
   welcomePeople?: boolean;
+  /** Absent on servers that always offer first-agent setup to new members who can create agents. */
+  skipMemberAgentOnboarding?: boolean;
   /** The right hand learns from conversations on its own. Absent from an older server: off (it didn't). */
   rightHandLearns?: boolean;
   /** Read only: this server has a speech engine. */

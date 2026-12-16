@@ -19383,6 +19383,8 @@
     "contextHelpPersonal": "Tulis seolah kamu memperkenalkan diri kepada orang yang akan membantumu setiap hari.",
     "timezone": "Zona waktu",
     "timezoneHelp": "Rutinitas dan ringkasan memakai zona waktu ini.",
+    "skipMemberAgentOnboarding": "Lewati pembuatan agen pertama",
+    "skipMemberAgentOnboardingHelp": "Anggota baru langsung masuk ke ruang kerja. Mereka dapat membuat agen nanti jika perannya mengizinkan.",
     "actionCheck": "Agen memeriksa apa yang sudah dilakukan tim",
     "actionCheckPersonal": "Agen memeriksa apa yang sudah dilakukan",
     "actionCheckHelp": "Sebelum mengirim email, pesan, atau pull request, agen memeriksa apakah ada anggota tim yang sudah melakukannya ke orang atau tempat yang sama dalam 30 hari terakhir, dan tidak mengulanginya.",

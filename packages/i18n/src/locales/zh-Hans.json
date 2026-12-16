@@ -19394,6 +19394,8 @@
     "contextHelpPersonal": "就像向每天都会帮助你的人介绍自己一样来写。",
     "timezone": "时区",
     "timezoneHelp": "例行工作和摘要使用此时区。",
+    "skipMemberAgentOnboarding": "跳过新成员的首个智能体设置",
+    "skipMemberAgentOnboardingHelp": "新成员会直接进入工作区。如果其角色允许，之后仍可创建智能体。",
     "actionCheck": "智能体会检查团队已经做过的事",
     "actionCheckPersonal": "智能体会检查已经做过的事",
     "actionCheckHelp": "在发送邮件、消息或 Pull Request 之前，智能体会检查过去 30 天内团队中是否已有人对同一个人或同一个地方做过同样的事，避免重复。",

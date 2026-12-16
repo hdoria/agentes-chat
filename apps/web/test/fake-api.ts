@@ -808,6 +808,7 @@ export interface FakeState {
   audit?: AuditRow[];
   /** The workspace switch "Agentes conferem o que o time já fez" (on when unset). */
   actionCheck?: boolean;
+  skipMemberAgentOnboarding?: boolean;
   /** Automático's models per provider and tier (Settings › Chaves); none when unset. */
   autoModels?: OrgSettings["autoModels"];
   /**
@@ -2997,6 +2998,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         summaryModel: null,
         timezone: "America/Sao_Paulo",
         actionCheck: state.actionCheck ?? true,
+        skipMemberAgentOnboarding: state.skipMemberAgentOnboarding ?? false,
         autoModels: state.autoModels ?? {},
         teamWatch: state.lodiSwitches?.teamWatch ?? true,
         welcomePeople: state.lodiSwitches?.welcomePeople ?? true,
@@ -3031,6 +3033,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (input.defaultCredentialId !== undefined) state.defaultCredentialId = input.defaultCredentialId;
         if (input.defaultAgentBudgetUsd !== undefined) state.defaultAgentBudgetUsd = input.defaultAgentBudgetUsd;
         if (input.actionCheck !== undefined) state.actionCheck = input.actionCheck;
+        if (input.skipMemberAgentOnboarding !== undefined)
+          state.skipMemberAgentOnboarding = input.skipMemberAgentOnboarding;
         if (input.teamWatch !== undefined || input.welcomePeople !== undefined)
           state.lodiSwitches = {
             ...state.lodiSwitches,
@@ -3061,6 +3065,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           summaryModel: null,
           timezone: input.timezone ?? "America/Sao_Paulo",
           actionCheck: state.actionCheck ?? true,
+          skipMemberAgentOnboarding: state.skipMemberAgentOnboarding ?? false,
           autoModels: state.autoModels ?? {},
           teamWatch: state.lodiSwitches?.teamWatch ?? true,
           welcomePeople: state.lodiSwitches?.welcomePeople ?? true,

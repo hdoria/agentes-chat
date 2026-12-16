@@ -1,0 +1,1 @@
+ALTER TABLE "organization_settings" ADD COLUMN "skip_member_agent_onboarding" boolean DEFAULT false NOT NULL;

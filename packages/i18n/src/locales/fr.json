@@ -20605,6 +20605,8 @@
     "contextHelpPersonal": "Écrivez-le comme si vous vous présentiez à quelqu'un qui va vous aider chaque jour.",
     "timezone": "Fuseau horaire",
     "timezoneHelp": "Les routines et les résumés utilisent ce fuseau horaire.",
+    "skipMemberAgentOnboarding": "Passer la création du premier agent",
+    "skipMemberAgentOnboardingHelp": "Les nouveaux membres accèdent directement à l’espace de travail. Ils peuvent créer des agents plus tard si leur rôle le permet.",
     "actionCheck": "Les agents vérifient ce que l'équipe a déjà fait",
     "actionCheckPersonal": "Les agents vérifient ce qui a déjà été fait",
     "actionCheckHelp": "Avant un e-mail, un message ou une pull request, l'agent vérifie si quelqu'un de l'équipe l'a déjà fait pour la même personne ou au même endroit dans les 30 derniers jours, et ne le refait pas.",

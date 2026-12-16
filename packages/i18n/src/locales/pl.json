@@ -21246,6 +21246,8 @@
     "contextHelpPersonal": "Napisz to tak, jakbyś przedstawiał(a) się komuś, kto będzie ci pomagał codziennie.",
     "timezone": "Strefa czasowa",
     "timezoneHelp": "Rutyny i podsumowania używają tej strefy czasowej.",
+    "skipMemberAgentOnboarding": "Pomiń tworzenie pierwszego agenta",
+    "skipMemberAgentOnboardingHelp": "Nowi członkowie od razu trafiają do obszaru roboczego. Mogą później tworzyć agentów, jeśli ich rola na to pozwala.",
     "actionCheck": "Agenci sprawdzają, co zespół już zrobił",
     "actionCheckPersonal": "Agenci sprawdzają, co już zostało zrobione",
     "actionCheckHelp": "Przed e-mailem, wiadomością lub pull requestem agent sprawdza, czy ktoś z zespołu nie zrobił już tego samego wobec tej samej osoby lub miejsca w ciągu ostatnich 30 dni, i tego nie powtarza.",

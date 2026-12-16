@@ -19326,6 +19326,8 @@
     "contextHelpPersonal": "毎日あなたを手伝ってくれる人に自己紹介するつもりで書いてください。",
     "timezone": "タイムゾーン",
     "timezoneHelp": "ルーティンと要約はこのタイムゾーンを使います。",
+    "skipMemberAgentOnboarding": "参加時に最初のエージェント作成をスキップ",
+    "skipMemberAgentOnboardingHelp": "新しいメンバーはワークスペースを直接開きます。ロールで許可されていれば、後からエージェントを作成できます。",
     "actionCheck": "エージェントがチームの過去の対応を確認する",
     "actionCheckPersonal": "エージェントがすでに済んだことを確認する",
     "actionCheckHelp": "メール、メッセージ、プルリクエストの前に、過去30日以内にチームの誰かが同じ相手や場所に同じことをしていないかを確認し、重複を避けます。",

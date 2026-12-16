@@ -21371,6 +21371,9 @@ export const en = {
     contextHelpPersonal: "Write it as if introducing yourself to someone who will help you every day.",
     timezone: "Time zone",
     timezoneHelp: "Routines and summaries use this time zone.",
+    skipMemberAgentOnboarding: "Skip agent setup for new members",
+    skipMemberAgentOnboardingHelp:
+      "New members open the workspace directly. They can still create agents later if their role allows it.",
     actionCheck: "Agents check what the team already did",
     actionCheckPersonal: "Agents check what was already done",
     actionCheckHelp:

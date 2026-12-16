@@ -19995,6 +19995,8 @@
     "contextHelpPersonal": "Schreib es so, als würdest du dich jemandem vorstellen, der dir jeden Tag hilft.",
     "timezone": "Zeitzone",
     "timezoneHelp": "Routinen und Zusammenfassungen nutzen diese Zeitzone.",
+    "skipMemberAgentOnboarding": "Ersten Agenten beim Beitritt überspringen",
+    "skipMemberAgentOnboardingHelp": "Neue Mitglieder öffnen direkt den Arbeitsbereich. Wenn ihre Rolle es erlaubt, können sie später Agenten erstellen.",
     "actionCheck": "Agenten prüfen, was das Team schon getan hat",
     "actionCheckPersonal": "Agenten prüfen, was schon erledigt wurde",
     "actionCheckHelp": "Vor einer E-Mail, einer Nachricht oder einem Pull Request prüft der Agent, ob jemand im Team das in den letzten 30 Tagen schon bei derselben Person oder am selben Ort getan hat, und wiederholt es nicht.",

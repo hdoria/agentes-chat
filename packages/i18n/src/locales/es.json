@@ -20531,6 +20531,8 @@
     "contextHelpPersonal": "Escríbelo como si te presentaras a alguien que te va a ayudar todos los días.",
     "timezone": "Zona horaria",
     "timezoneHelp": "Las rutinas y los resúmenes usan esta zona horaria.",
+    "skipMemberAgentOnboarding": "Omitir la creación del primer agente",
+    "skipMemberAgentOnboardingHelp": "Los nuevos miembros entran directamente al espacio de trabajo. Si su rol se lo permite, pueden crear agentes más adelante.",
     "actionCheck": "Los agentes revisan lo que el equipo ya hizo",
     "actionCheckPersonal": "Los agentes revisan lo que ya se hizo",
     "actionCheckHelp": "Antes de enviar un correo, un mensaje o un pull request, el agente revisa si alguien del equipo ya lo hizo con la misma persona o en el mismo lugar en los últimos 30 días, y no lo repite.",

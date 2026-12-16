@@ -68,6 +68,18 @@ const hintOf = (label: string, inside: HTMLElement = document.body) => {
 };
 
 describe("Configurações do workspace", () => {
+  test("Geral: the administrator can skip first-agent setup for new members", async () => {
+    const { state } = await go();
+    const toggle = screen().getByRole("switch", { name: "Pular criação de agente na entrada" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await click(toggle);
+    await settle(4);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(state.calls.findLast((c) => c.method === "orgs.updateSettings")?.args[1]).toEqual({
+      skipMemberAgentOnboarding: true,
+    });
+  });
+
   test("organization context saves by itself with PATCH /settings (no save button)", async () => {
     const { state } = await go();
     expect(screen().getByRole("heading", { level: 2, name: "Workspace" })).toBeTruthy();

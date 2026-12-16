@@ -19318,6 +19318,8 @@
     "contextHelpPersonal": "매일 나를 도와줄 사람에게 나를 소개하듯이 적어 주세요.",
     "timezone": "시간대",
     "timezoneHelp": "루틴과 요약은 이 시간대를 사용해요.",
+    "skipMemberAgentOnboarding": "참여 시 첫 에이전트 만들기 건너뛰기",
+    "skipMemberAgentOnboardingHelp": "새 멤버는 워크스페이스로 바로 들어갑니다. 역할에 권한이 있으면 나중에 에이전트를 만들 수 있습니다.",
     "actionCheck": "에이전트가 팀이 이미 한 일을 확인해요",
     "actionCheckPersonal": "에이전트가 이미 한 일을 확인해요",
     "actionCheckHelp": "이메일, 메시지, 풀 리퀘스트를 보내기 전에 지난 30일 동안 팀의 누군가가 같은 사람이나 같은 곳에 이미 같은 일을 했는지 확인하고, 반복하지 않아요.",

@@ -62,6 +62,7 @@ const {
   users,
   organizations,
   organizationInvitations,
+  organizationSettings,
   agents,
   approvals,
   appGrants,
@@ -125,6 +126,7 @@ export type EmailTemplate =
       agents?: string[];
       /** A personal workspace's email (ADR 0159), stamped when queued (`modeStamp`); absent: a team's. */
       personal?: true;
+      skipMemberAgentOnboarding?: boolean;
     }
   | { kind: "password_reset"; locale?: EmailLocale; url: string }
   /** Someone invited you to an event (in-app too). `when` is already formatted in your time zone and language. */
@@ -733,8 +735,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
           ...(t.note?.trim()
             ? [{ note: c.noteFrom(inertText(t.inviterName), inertText(t.note, INVITE_NOTE_SHOWN)) }]
             : []),
-          // A team's invitation only: a personal one says only whose space it is (ADR 0159).
-          ...(t.personal ? [] : [{ p: c.arrive }]),
+          ...(t.personal || t.skipMemberAgentOnboarding ? [] : [{ p: c.arrive }]),
           { button: c.button, url: t.url },
           { small: c.small },
           fallback(t.url),
@@ -2133,8 +2134,9 @@ export async function queueInvitationEmail(
     .from(users)
     .where(eq(users.email, input.email.trim().toLowerCase()));
   const [org] = await db
-    .select({ name: organizations.name })
+    .select({ name: organizations.name, skipMemberAgentOnboarding: organizationSettings.skipMemberAgentOnboarding })
     .from(organizations)
+    .leftJoin(organizationSettings, eq(organizationSettings.orgId, organizations.id))
     .where(eq(organizations.id, input.orgId));
   await queueEmail(db, {
     orgId: input.orgId,
@@ -2145,6 +2147,7 @@ export async function queueInvitationEmail(
     template: {
       kind: "invitation",
       locale: emailLocale(invitee?.locale ?? inviter?.locale),
+      ...(org?.skipMemberAgentOnboarding ? { skipMemberAgentOnboarding: true } : {}),
       orgName: org?.name ?? "",
       inviterName: inviter?.name ?? "",
       inviterEmail: inviter?.email,

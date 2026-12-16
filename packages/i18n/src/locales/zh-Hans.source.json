@@ -29367,6 +29367,24 @@
   "audience.pickSomeone": {
     "value": "Pick at least one person or role."
   },
+  "audience.dm.title": {
+    "value": "Who can message in DMs"
+  },
+  "audience.dm.inherit": {
+    "value": "Anyone allowed to message this agent"
+  },
+  "audience.dm.none": {
+    "value": "No one"
+  },
+  "audience.dm.people": {
+    "value": "Selected people"
+  },
+  "audience.dm.hint": {
+    "value": "Workspace and AI plan permissions still apply."
+  },
+  "audience.dm.empty": {
+    "value": "No one can message this agent in a DM until you select someone."
+  },
   "audience.summary.everyone": {
     "value": "Everyone in the workspace"
   },
@@ -29411,6 +29429,9 @@
   },
   "audience.notice.noDm": {
     "value": "Your roles don't include direct conversations with agents. Call {{name}} in a channel, where the team follows along."
+  },
+  "audience.notice.agentNoDm": {
+    "value": "You can't message {{name}} directly. Call this agent in a channel."
   },
   "audience.notice.planOwnerOnly": {
     "value": "{{name}} thinks with a plan that answers only its owner. Whoever looks after {{name}} can turn on “Answers other people” on its page."

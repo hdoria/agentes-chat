@@ -2779,7 +2779,8 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     if (!can(membership, "post")) return paused("creator_no_access");
     // Its run is the creator writing in their DM: the plan it thinks with holds it as it holds that DM (ADR 0059 §5).
     if (!(await reachesAgent(db, routine.orgId, agent.id, creator))) return paused("audience");
-    deliverTo = { channelId: (await openDm(db, creator, routine.orgId, { agentId: agent.id })).id, threadId: null };
+    const dm = await openDm(db, creator, routine.orgId, { agentId: agent.id }, { forAgentDelivery: true });
+    deliverTo = { channelId: dm.id, threadId: null };
   }
 
   const gate = await makeWayForRun(deps, routine, run);

@@ -43,6 +43,7 @@ import { overLimit, TextArea } from "../shared/TextArea";
 import { BrakesSection } from "./BrakesSection";
 import { BudgetSection } from "./BudgetSection";
 import { openAgentDelete } from "./DeleteAgentScreen";
+import { DmAudienceSection } from "./DmAudienceSection";
 import { EditorsSection } from "./EditorsSection";
 import { type AgentDraft, agentChanges, editableFields, fullLook } from "./edit";
 import { ErrorLine, HandleInput } from "./HandleInput";
@@ -94,6 +95,7 @@ export function AgentEditScreen({ id }: { id: string }) {
             instructions: agent.instructions,
             look: fullLook(agent.appearance),
             audience: audienceOf(agent),
+            dmAudience: agent.dmAudience,
           }
         : null,
     [agent],
@@ -308,6 +310,10 @@ export function AgentEditScreen({ id }: { id: string }) {
             {t(reachShortKey(reach))}
           </GroupedFooter>
         </>
+      ) : null}
+
+      {!rightHand && fields.has("dmAudience") && draft.dmAudience ? (
+        <DmAudienceSection value={draft.dmAudience} onChange={(value) => set("dmAudience", value)} />
       ) : null}
 
       {/* Who edits how it works, after who talks to it, as on the web (ADR 0085 addendum of 2026-11-17). */}

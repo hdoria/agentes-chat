@@ -12172,6 +12172,14 @@
     "noMatch": "Geen rol of persoon met die naam.",
     "noMatchPeople": "Niemand met die naam.",
     "pickSomeone": "Kies minstens één persoon of rol.",
+    "dm": {
+      "title": "Wie privéberichten kan sturen",
+      "inherit": "Wie al met de agent kan praten",
+      "none": "Niemand",
+      "people": "Geselecteerde personen",
+      "hint": "De rechten van de werkruimte en het AI-abonnement blijven gelden.",
+      "empty": "Niemand kan deze agent privéberichten sturen totdat je iemand selecteert."
+    },
     "summary": {
       "everyone": "Iedereen in de werkruimte",
       "everyonePersonal": "Iedereen hier",
@@ -12193,6 +12201,7 @@
       "nobody_female": "{{name}} antwoordt nu niemand.",
       "noTalk": "Je rollen bevatten geen “Met agents praten”. Een beheerder kan het aan een ervan toevoegen.",
       "noDm": "Je rollen bevatten geen directe gesprekken met agents. Roep {{name}} in een kanaal, waar het team meeleest.",
+      "agentNoDm": "Je kunt {{name}} geen privébericht sturen. Spreek de agent aan in een kanaal.",
       "planOwnerOnly": "{{name}} denkt met een abonnement dat alleen de eigenaar antwoordt. Wie voor {{name}} zorgt, kan “Antwoordt andere mensen” aanzetten op de pagina van {{name}}."
     },
     "worksFor": "{{name}} werkt alleen voor {{owner}}. Praat met {{owner}} om te antwoorden.",

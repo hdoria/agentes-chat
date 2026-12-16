@@ -277,6 +277,7 @@ function AgentProfile({
       budget: admin && d ? (d.monthlyBudgetUsd ?? null) : undefined,
       owner: ownerValueOf(agent, NO_OWNER),
       audience: audienceOf(agent),
+      dmAudience: d?.dmAudience ?? agent.dmAudience,
       editors: editorsValueOf(agent),
       levels: access.data ? levelsOf(access.data) : undefined,
       repos: repos.data ? repoChoiceOf(repos.data) : undefined,
@@ -304,6 +305,7 @@ function AgentProfile({
         : new Intl.NumberFormat(i18n.language, { useGrouping: false, maximumFractionDigits: 2 }).format(saved.budget)),
     owner: edits.owner ?? saved.owner,
     audience: edits.audience ?? saved.audience,
+    dmAudience: edits.dmAudience ?? saved.dmAudience,
     editors: edits.editors ?? saved.editors ?? editorsValueOf(agent),
     levels: { ...(saved.levels ?? {}), ...(edits.levels ?? {}) },
     repos: edits.repos ?? saved.repos,
@@ -394,7 +396,7 @@ function AgentProfile({
           : shownAgentTab(place.tab, place.sec, personal),
       sec: place.sec,
     };
-    const label = (f: Field) => t(`agentPage.fields.${f}`);
+    const label = (f: Field) => (f === "dmAudience" ? t("audience.dm.title") : t(`agentPage.fields.${f}`));
     switch (field) {
       case "name":
         return { ...base, label: label("name"), was: saved.name, now: draft.name || t("agentPage.empty") };
@@ -468,6 +470,17 @@ function AgentProfile({
           was: audienceText(saved.audience, saved.owner),
           now: audienceText(draft.audience, draft.owner),
         };
+      case "dmAudience": {
+        const dmText = (dm: typeof draft.dmAudience) => {
+          const mode = dm?.mode ?? "inherit";
+          if (mode !== "people") return t(`audience.dm.${mode}`);
+          const people = dm?.userIds ?? [];
+          const names = people.slice(0, 3).map(ownerText).join(", ");
+          if (people.length > 3) return t("audience.summary.many", { names, count: people.length - 3 });
+          return names || t("audience.dm.none");
+        };
+        return { ...base, label: label(field), was: dmText(saved.dmAudience), now: dmText(draft.dmAudience) };
+      }
       case "editors":
         return {
           ...base,
@@ -587,6 +600,10 @@ function AgentProfile({
     }
     if (fields.has("audience")) {
       put("audience", "audience", audiencePatch(draft.audience));
+    }
+    if (fields.has("dmAudience") && draft.dmAudience) {
+      const { mode, userIds } = draft.dmAudience;
+      put("dmAudience", "dmAudience", { mode, userIds: mode === "people" ? userIds : [] });
     }
     // "Quem pode editar": the whole lists, empty under "owner" (ADR 0085 addendum of 2026-11-17).
     if (fields.has("editors")) put("editors", "editors", editorsPatch(draft.editors));

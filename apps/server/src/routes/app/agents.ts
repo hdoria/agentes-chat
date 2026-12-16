@@ -5,6 +5,7 @@ import {
   adjustTeamAgent,
   agentBrainLines,
   agentBudgetsThisMonth,
+  agentDmAudienceView,
   agentRights,
   agentStatuses,
   agentView,
@@ -113,6 +114,7 @@ import {
   AgentAudience,
   AgentBrain,
   AgentBrakes,
+  AgentDmAudience,
   AgentEditors,
   AgentSetup,
   AgentSetupBefore,
@@ -166,6 +168,7 @@ const toAgent = (
   const v = agentView(a);
   const { monthlyBudgetNanoUsd, ...rest } = v;
   const seesDetails = seesAgentDetails(a, viewerId, viewer);
+  const rights = agentRights(a, viewerId, viewer);
   return {
     ...rest,
     instructions: seesDetails ? rest.instructions : "",
@@ -178,8 +181,9 @@ const toAgent = (
     createdAt: v.createdAt.toISOString(),
     audience: audienceOf(a),
     audienceMode: a.audienceMode,
+    ...agentDmAudienceView(a, viewerId, viewer),
     canTalk: canTalkTo(a, viewerId, speakerOf(viewer)),
-    ...agentRights(a, viewerId, viewer),
+    ...rights,
     editors: seesDetails ? editorsOf(a) : { userIds: [], roleIds: [] },
     factsOnly: seesAgentFactsOnly(a, viewerId, viewer),
     listed: listsAgentTo(a, viewerId, viewer),
@@ -1648,6 +1652,7 @@ export function agentRoutes(deps: AppDeps) {
         params: AgentParams,
         body: body(
           AgentFields.partial().extend({
+            dmAudience: AgentDmAudience.optional(),
             handle: z.string().min(2).max(32).optional().openapi({
               description:
                 "Its new @handle (admins): the one it leaves keeps reaching it. Taken by another agent (now or before) or a person: 409 `agent.handle_taken` with a free `suggestion`.",
@@ -1684,6 +1689,7 @@ export function agentRoutes(deps: AppDeps) {
       const {
         monthlyBudgetUsd,
         audience,
+        dmAudience,
         editors,
         appearance,
         coordinator: _coordinator,
@@ -1710,6 +1716,7 @@ export function agentRoutes(deps: AppDeps) {
         {
           ...(Object.values(fields).some((v) => v !== undefined) ? { fields } : {}),
           audience,
+          dmAudience,
           mailLossSeen,
           editors,
           appearance,

@@ -112,6 +112,18 @@ describe("the thread in the URL", () => {
     expect(panel()).toBeTruthy();
   });
 
+  test("a thread in a read-only agent DM keeps its history and replaces the reply box", async () => {
+    const state = seedState();
+    const dm = seedDm(state, { type: "agent", id: ADA_ID });
+    const ada = state.agents.find((agent) => agent.id === ADA_ID);
+    if (!ada) throw new Error("Ada is missing from the workspace");
+    ada.dmAudienceAllows = false;
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}?thread=m-${dm}`, { api: createFakeApi(state) });
+    await settle(12);
+    expect(within(panel()).getByText("Você só pode falar com Ada nos canais.")).toBeTruthy();
+    expect(within(panel()).queryByRole("combobox", { name: "Responder na thread" })).toBeNull();
+  });
+
   test("the conversation's thread view doesn't take the page's `?thread=` for a panel of its own", async () => {
     await renderApp(URL_OF("?thread=m-1"), { api: createFakeApi(seeded()) });
     await settle(10);

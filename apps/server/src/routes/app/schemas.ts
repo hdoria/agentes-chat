@@ -478,6 +478,23 @@ export const AgentAudience = z
   })
   .openapi("AgentAudience");
 
+export const AgentDmAudience = z
+  .object({
+    mode: z.enum(["inherit", "none", "people"]),
+    userIds: z.array(z.string()).max(500),
+  })
+  .openapi("AgentDmAudience");
+
+export const agentDmAudienceFields = {
+  dmAudience: AgentDmAudience.optional().openapi({
+    description: "Who can write to this agent in a direct conversation. Visible to its owner and managers.",
+  }),
+  dmAudienceAllows: z.boolean().optional().openapi({
+    description:
+      "Whether the agent's DM setting allows this person. The workspace and general audience rules also apply.",
+  }),
+};
+
 /** "Quem pode editar" (ADR 0085, addendum of 2026-11-17): who edits an agent besides its owner and who manages it. */
 export const AgentEditors = z
   .object({
@@ -672,6 +689,7 @@ export const Agent = z
       .openapi({ description: "This month's spend over its budget, in % (in the agent list)." }),
     createdAt: z.string(),
     audience: AgentAudience,
+    ...agentDmAudienceFields,
     audienceMode: z.enum(["everyone", "people", "owner"]),
     canTalk: z.boolean().openapi({ description: "Whether the current person can talk to it (mentions, DMs)." }),
     owns: z.boolean().openapi({

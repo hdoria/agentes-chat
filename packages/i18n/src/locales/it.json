@@ -12598,6 +12598,14 @@
     "noMatch": "Nessun ruolo o persona con quel nome.",
     "noMatchPeople": "Nessuno con quel nome.",
     "pickSomeone": "Scegli almeno una persona o un ruolo.",
+    "dm": {
+      "title": "Chi può scrivere in privato",
+      "inherit": "Chi può già parlare con l’agente",
+      "none": "Nessuno",
+      "people": "Persone selezionate",
+      "hint": "Le autorizzazioni dello spazio di lavoro e del piano IA restano valide.",
+      "empty": "Nessuno potrà scrivere in privato a questo agente finché non selezioni qualcuno."
+    },
     "summary": {
       "everyone": "Tutti nello spazio di lavoro",
       "everyonePersonal": "Tutti qui",
@@ -12620,6 +12628,7 @@
       "nobody_female": "{{name}} non risponde a nessuno in questo momento.",
       "noTalk": "I tuoi ruoli non includono “Parlare con gli agenti”. Un amministratore può aggiungerlo a uno di essi.",
       "noDm": "I tuoi ruoli non includono conversazioni dirette con gli agenti. Chiama {{name}} in un canale, dove il team segue.",
+      "agentNoDm": "Non puoi scrivere a {{name}} in privato. Rivolgiti all’agente in un canale.",
       "planOwnerOnly": "{{name}} pensa con un piano che risponde solo al suo proprietario. Chi si occupa di {{name}} può attivare “Risponde ad altre persone” nella pagina di {{name}}."
     },
     "worksFor": "{{name}} lavora solo per {{owner}}. Per rispondere, scrivi a {{owner}}.",

@@ -1580,7 +1580,7 @@ export async function postPersonMessage(
   const closed = closedRefusal(membership.standing);
   if (closed) throw closed;
   if (!can(membership, "post")) throw postRefusal(workspace);
-  await requireDmWriter(deps.db, orgId, membership, channel);
+  await requireDmWriter(deps.db, orgId, membership, channel, userId);
   // A reply that would start a thread under a message of one picture, video, PDF or page goes to the file's comments
   // instead, so its talk lives in one place, and the agents it wakes answer there (ADR 0199, addendum of 2026-12-14).
   if (input.threadId && (channel.kind === "channel" || channel.kind === "dm")) {

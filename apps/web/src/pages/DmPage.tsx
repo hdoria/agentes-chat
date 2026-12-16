@@ -3,6 +3,7 @@ import { addDm } from "@agenteschat/client";
 import {
   audienceNotice,
   canTalk,
+  isDmRefusal,
   othersPrivateAgent,
   planKeepsOut,
   seesDetails,
@@ -78,12 +79,12 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   if (dm.isError) {
     // An old link to an archived agent, or to someone who left: gone, said as the agent's and channel's pages say it.
     const toAgent = "agentId" in target;
+    const code = errorCode(dm.error);
     return (
       <main className="shell__main">
         <div className="page page--mid">
-          {/* A new DM my roles don't write in (`audience.no_dm`): why, and the agent's channel. */}
-          {agent && errorCode(dm.error) === "audience.no_dm" ? (
-            <NoDmNote agent={agent} />
+          {agent && isDmRefusal(code) ? (
+            <NoDmNote agent={agent} agentPolicy={code === "audience.agent_no_dm"} />
           ) : isGone(dm.error) ? (
             <EmptyState
               icon={toAgent ? "agent" : "person"}
@@ -113,7 +114,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       ? dir.memberById.get(agent.ownerUserId)
       : undefined;
   const role = agent ? agent.role || `@${agent.handle}` : "";
-  // My roles don't write to agents in DMs (ADR 0085 addendum of 2026-12-02): the history stays, the composer gives way.
+  // A read-only DM keeps its history and offers the agent's channel in place of the composer.
   const noDm = Boolean(agent) && !writesDm(org, agent);
   // The right hand (ADR 0137) says what it is in place of an owner.
   const agentLine = agent

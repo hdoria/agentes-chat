@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
 import {
+  addChannelMember,
+  editAgent,
   insertMessage,
   listMessages,
   listRoles,
@@ -22,6 +24,61 @@ const post = (userId: string, channelId: string, body: string) =>
   postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, channelId, { body });
 
 describe("`dm_agents`: writing to agents in DMs (ADR 0085 addendum of 2026-12-02)", () => {
+  test("a selected person can write to the agent in DM while the rest can still call it in a channel", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const old = await openDm(f.db, bia.id, f.org.id, { agentId: f.agent.id });
+    await post(bia.id, old.id, "antes");
+    await editAgent({ db: f.db }, f.owner.id, f.org.id, f.agent.id, {
+      dmAudience: { mode: "people", userIds: [f.owner.id] },
+    });
+    await expect(post(bia.id, old.id, "depois")).rejects.toMatchObject({ code: "audience.agent_no_dm" });
+    expect((await listMessages(f.db, bia.id, f.org.id, old.id)).map((m) => m.body)).toEqual(["antes"]);
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    expect((await post(f.owner.id, dm.id, "oi")).body).toBe("oi");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
+    const channel = await post(bia.id, f.general.id, `@${f.agent.handle} oi`);
+    expect(channel.body).toBe(`@${f.agent.handle} oi`);
+  });
+
+  test("closing DMs affects the owner too, while an agent's notices still arrive", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await editAgent({ db: f.db }, f.owner.id, f.org.id, f.agent.id, {
+      dmAudience: { mode: "none", userIds: [] },
+    });
+    await expect(openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id })).rejects.toMatchObject({
+      code: "audience.agent_no_dm",
+    });
+    const dm = await openPersonAgentDm(f.db, f.org.id, bia.id, f.agent.id);
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+      body: "Aviso",
+    });
+    expect((await listMessages(f.db, bia.id, f.org.id, dm.id)).map((m) => m.body)).toEqual(["Aviso"]);
+    await expect(post(bia.id, dm.id, "valeu")).rejects.toMatchObject({ code: "audience.agent_no_dm" });
+    await editAgent({ db: f.db }, f.owner.id, f.org.id, f.agent.id, {
+      dmAudience: { mode: "inherit", userIds: [] },
+    });
+    expect((await post(bia.id, dm.id, "valeu")).body).toBe("valeu");
+  });
+
+  test("the agent's DM list cannot grant the workspace's DM permission", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const dmAudience = { mode: "people" as const, userIds: [bia.id] };
+    await expect(editAgent({ db: f.db }, bia.id, f.org.id, f.agent.id, { dmAudience })).rejects.toMatchObject({
+      name: "ForbiddenError",
+    });
+    await editAgent({ db: f.db }, f.owner.id, f.org.id, f.agent.id, { dmAudience });
+    await everyoneWithout(f.db, f.org.id, "dm_agents");
+    await expect(openDm(f.db, bia.id, f.org.id, { agentId: f.agent.id })).rejects.toMatchObject({
+      code: "audience.no_dm",
+    });
+  });
+
   test("a new workspace's everyone holds it, so DMs with agents work as before", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");

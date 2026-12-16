@@ -95,6 +95,7 @@ describe("editing an agent", () => {
   test("who manages it changes everything, who edits it its role and instructions, its person its look too, others nothing", () => {
     expect([...editableFields({ admin: true, owner: false })].sort()).toEqual([
       "consultable",
+      "dmAudience",
       "instructions",
       "look",
       "name",
@@ -103,12 +104,19 @@ describe("editing an agent", () => {
     // Someone its "Who can edit" names: how it works, never its name or its look.
     expect([...editableFields({ admin: false, editor: true, owner: false })]).toEqual(["role", "instructions"]);
     // Its owner always edits it (ADR 0085 addendum of 2026-11-17), named an editor or not.
-    expect([...editableFields({ admin: false, owner: true })]).toEqual(["role", "instructions", "look", "consultable"]);
+    expect([...editableFields({ admin: false, owner: true })]).toEqual([
+      "role",
+      "instructions",
+      "look",
+      "consultable",
+      "dmAudience",
+    ]);
     expect([...editableFields({ admin: false, editor: true, owner: true })]).toEqual([
       "role",
       "instructions",
       "look",
       "consultable",
+      "dmAudience",
     ]);
     expect(editableFields({ admin: false, owner: false }).size).toBe(0);
     expect(editableFields({ admin: false, editor: false, owner: false }).size).toBe(0);
@@ -140,6 +148,20 @@ describe("editing an agent", () => {
     expect(agentChanges(saved, off, editableFields({ admin: false, owner: false }))).toBeNull();
     // Who talks to it stays with its person and who manages it: editing it doesn't change that.
     expect(agentChanges(saved, off, editableFields({ admin: false, editor: true, owner: false }))).toBeNull();
+  });
+
+  test("the owner saves selected DM writers without changing who talks to the agent in channels", () => {
+    const inherit: AgentDraft = { ...saved, dmAudience: { mode: "inherit", userIds: [] } };
+    const dmAudience = { mode: "people", userIds: ["u-ana"] } as const;
+    const selected: AgentDraft = { ...inherit, dmAudience: { ...dmAudience, userIds: [...dmAudience.userIds] } };
+    const owner = editableFields({ admin: false, owner: true });
+    const editor = editableFields({ admin: false, editor: true, owner: false });
+    expect(agentChanges(inherit, selected, owner)).toEqual({ dmAudience });
+    expect(agentChanges(inherit, selected, editor)).toBeNull();
+    expect(agentChanges(saved, selected, owner)).toBeNull();
+
+    const closed: AgentDraft = { ...selected, dmAudience: { mode: "none", userIds: ["u-ana"] } };
+    expect(agentChanges(selected, closed, owner)).toEqual({ dmAudience: { mode: "none", userIds: [] } });
   });
 
   test("someone who can't edit reads the instructions drawn as Markdown, as the chat does, never its marks", () => {

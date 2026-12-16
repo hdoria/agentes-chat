@@ -53,6 +53,7 @@ import { resolveBudgetPaused } from "./budget-paused-rows";
 import { caches } from "./cache";
 import { hasLearnedSection, moveLearnedSections } from "./context/learned-sections";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
+import { type AgentDmAudience, agentDmAudienceOf } from "./dms";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged, publishListChanged } from "./events";
 import type { CommandApproval } from "./missions";
@@ -854,11 +855,48 @@ export interface AgentEdit {
   /** `updateAgent`'s. */
   fields?: Partial<AgentInput>;
   audience?: AudienceInput;
+  dmAudience?: AgentDmAudience;
   /** With `audience`: the mailboxes the person agreed it loses (`setAgentAudience`). */
   mailLossSeen?: readonly string[];
   editors?: AgentEditors;
   /** Its look; null: the default one. */
   appearance?: AppearanceInput | null;
+}
+
+async function saveDmAudience(
+  db: Executor,
+  actorId: string,
+  orgId: string,
+  agentId: string,
+  audience: AgentDmAudience,
+): Promise<Agent> {
+  const requested = audience.mode === "people" ? [...new Set(audience.userIds)] : [];
+  if (requested.length > 500) throw new ValidationError("At most 500 people");
+  // Hold the member rows until the update settles, so a workspace departure cannot leave a stale grant.
+  const members = requested.length
+    ? await db
+        .select({ userId: organizationMembers.userId })
+        .from(organizationMembers)
+        .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, requested)))
+        .for("share")
+    : [];
+  const confirmed = new Set(members.map((row) => row.userId));
+  const dmAudienceUserIds = audience.mode === "inherit" ? null : requested.filter((id) => confirmed.has(id));
+  const [row] = await db
+    .update(agents)
+    .set({ dmAudienceUserIds, updatedAt: new Date() })
+    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId), isNull(agents.archivedAt), isNull(agents.deletedAt)))
+    .returning();
+  if (!row) throw new NotFoundError("Agent not found");
+  const policy = agentDmAudienceOf(row);
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "person", id: actorId },
+    action: "agent.dm_audience_changed",
+    target: { type: "agent", id: agentId },
+    details: { mode: policy.mode, peopleCount: policy.userIds.length },
+  });
+  return row;
 }
 
 /**
@@ -877,20 +915,23 @@ export async function editAgent(
   edit: AgentEdit,
 ): Promise<Agent> {
   const { db } = deps;
-  const { audience, mailLossSeen, editors, appearance } = edit;
-  const theirs = audience !== undefined || editors !== undefined || appearance !== undefined;
+  const { audience, dmAudience, mailLossSeen, editors, appearance } = edit;
+  const theirs =
+    audience !== undefined || dmAudience !== undefined || editors !== undefined || appearance !== undefined;
   const fields = edit.fields ?? (theirs ? undefined : {});
   const membership = await requireActiveMembership(db, actorId, orgId);
   const [agent] = await db
-    .select({ archivedAt: agents.archivedAt, ...ACCESS_COLUMNS })
+    .select({ archivedAt: agents.archivedAt, builtin: agents.builtin, ...ACCESS_COLUMNS })
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent) throw new NotFoundError("Agent not found");
   if (fields && !mayUpdateFields(agent, actorId, membership, fields)) throw new ForbiddenError();
   // Who talks to an archived agent, who edits it and its look stay as they were (`setAgentAudience`).
   if (theirs && agent.archivedAt) throw new NotFoundError("Agent not found");
-  if ((audience || editors) && !ownsOrManagesAgent(agent, actorId, membership))
+  if ((audience || dmAudience || editors) && !ownsOrManagesAgent(agent, actorId, membership))
     throw new ForbiddenError("Only the agent's owner or an admin can change who talks to it");
+  if (dmAudience && isRightHand(agent))
+    throw new ForbiddenError("The team's right hand always accepts direct messages", "agent.right_hand_permanent");
   if (appearance !== undefined && !ownsOrManagesAgent(agent, actorId, membership))
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
   const events = holdEvents(deps.pubsub);
@@ -900,6 +941,7 @@ export async function editAgent(
     saved = await db.transaction(async (raw) => {
       const tx = raw as unknown as Database;
       let row: Agent | undefined;
+      if (dmAudience) row = await saveDmAudience(tx, actorId, orgId, agentId, dmAudience);
       if (fields) row = await updateAgent(tx, actorId, orgId, agentId, fields, { pubsub: events.pubsub, checked });
       if (audience) row = await setAgentAudience(tx, actorId, orgId, agentId, audience, mailLossSeen, { checked });
       if (editors) row = await setAgentEditors(tx, actorId, orgId, agentId, editors, { checked });
@@ -916,7 +958,7 @@ export async function editAgent(
     forgetAgentCaches(orgId, agentId);
   }
   if (!saved) throw new NotFoundError("Agent not found");
-  if (audience || editors) await publishAgentsChanged(events.pubsub, orgId);
+  if (audience || dmAudience || editors) await publishAgentsChanged(events.pubsub, orgId);
   await events.flush();
   return saved;
 }

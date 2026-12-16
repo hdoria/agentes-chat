@@ -13014,6 +13014,14 @@
     "noMatch": "Brak roli lub osoby o tej nazwie.",
     "noMatchPeople": "Nikt o tej nazwie.",
     "pickSomeone": "Wybierz co najmniej jedną osobę lub rolę.",
+    "dm": {
+      "title": "Kto może pisać prywatnie",
+      "inherit": "Osoby, które już mogą rozmawiać z agentem",
+      "none": "Nikt",
+      "people": "Wybrane osoby",
+      "hint": "Uprawnienia obszaru roboczego i planu AI nadal obowiązują.",
+      "empty": "Nikt nie może pisać prywatnie do tego agenta, dopóki kogoś nie wybierzesz."
+    },
     "summary": {
       "everyone": "Wszyscy w przestrzeni roboczej",
       "everyonePersonal": "Wszyscy tutaj",
@@ -13037,6 +13045,7 @@
       "nobody_female": "{{name}} nikomu teraz nie odpowiada.",
       "noTalk": "Twoje role nie obejmują „Rozmowa z agentami”. Administrator może dodać to do jednej z nich.",
       "noDm": "Twoje role nie obejmują rozmów bezpośrednich z agentami. Zawołaj agenta {{name}} na kanale, gdzie zespół wszystko widzi.",
+      "agentNoDm": "Nie możesz pisać prywatnie do agenta {{name}}. Odezwij się do niego na kanale.",
       "planOwnerOnly": "{{name}} myśli z planem, który odpowiada tylko właścicielowi. Osoba, która opiekuje się agentem {{name}}, może włączyć „Odpowiada innym osobom” na stronie agenta {{name}}."
     },
     "worksFor": "{{name}} pracuje tylko dla właściciela, {{owner}}. Aby odpowiedzieć, napisz do właściciela.",

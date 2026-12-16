@@ -250,6 +250,8 @@ describe("unavailableNotice (an agent I named won't answer me)", () => {
     expect(knownErrorText(t, new ApiError(403, "audience.no_talk", "Your roles…", {}))).toBe("audience.notice.noTalk");
     const noDm = new ApiError(403, "audience.no_dm", "Your roles don't include…", { agentName: "Theo" });
     expect(knownErrorText(t, noDm)).toBe('audience.notice.noDm{"name":"Theo"}');
+    const agentNoDm = new ApiError(403, "audience.agent_no_dm", "You can't message…", { agentName: "Theo" });
+    expect(knownErrorText(t, agentNoDm)).toBe('audience.notice.agentNoDm{"name":"Theo"}');
   });
 
   test("its plan's refusal names the owner whose plan it is, the server's name or the directory's", () => {
@@ -293,6 +295,15 @@ describe("DMs with agents (`dm_agents`, ADR 0085 addendum of 2026-12-02)", () =>
     expect([writesDm(owner, theo), writesDm(admin, theo), writesDm(caller, theo)]).toEqual([true, true, false]);
     expect([startsDm(owner, theo), startsDm(admin, theo)]).toEqual([true, true]);
     expect([...hiddenAgentIds(owner, [theo, lodi])]).toEqual([]);
+  });
+
+  test("the agent's DM audience narrows who can write regardless of workspace permissions", () => {
+    const closed = { ...theo, dmAudienceAllows: false };
+    const owner = { ...writer, role: "owner" } as OrgSummary;
+    expect(startsDm(writer, closed)).toBe(false);
+    expect(startsDm(owner, closed)).toBe(false);
+    expect(startsDm(caller, { ...theo, dmAudienceAllows: true })).toBe(false);
+    expect([...hiddenAgentIds(writer, [closed, lodi])]).toEqual([theo.id]);
   });
 
   test("the channel to call it in: one I'm in first, else one I see, never one I don't", () => {

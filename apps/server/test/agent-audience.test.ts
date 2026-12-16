@@ -6,6 +6,30 @@ afterEach(() => t.close());
 
 type Created = { id: string; audience: { mode: string; userIds: string[]; roleIds: string[]; consultable: boolean } };
 
+test("the agent's owner can edit its DM audience and members only see whether it takes them", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const org = `/api/app/organizations/${orgId}`;
+  const created = await owner(`${org}/agents`, { json: { name: "Ada", handle: "ada" } });
+  expect(created.status).toBe(201);
+  const agent = (await created.json()) as { id: string; dmAudience: unknown };
+  expect(agent.dmAudience).toEqual({ mode: "inherit", userIds: [] });
+  const path = `${org}/agents/${agent.id}`;
+  const me = (await (await owner("/api/app/me")).json()) as { user: { id: string } };
+  const dmAudience = { mode: "people", userIds: [me.user.id] };
+  const patched = await owner(path, { method: "PATCH", json: { dmAudience } });
+  expect(patched.status).toBe(200);
+  expect(await patched.json()).toMatchObject({ dmAudience, dmAudienceAllows: true });
+  const viewed = await bia(path);
+  expect(viewed.status).toBe(200);
+  const view = await viewed.json();
+  expect(view).toMatchObject({ canTalk: true, dmAudienceAllows: false });
+  expect(view).not.toHaveProperty("dmAudience");
+});
+
 test("Criar agente restricted to nobody yet: only its creator, never the whole workspace", async () => {
   t = await createTestServer();
   const owner = browser(t);

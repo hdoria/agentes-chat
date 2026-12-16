@@ -4,7 +4,7 @@ import type { FakeState } from "../../test/fake-api";
 import { ADA_ID, ORG_ID, screen } from "../app";
 import { press } from "../plays";
 
-/** An agent's picture (ADR 0313): its face on its page opens a popover with Look, Generate and Upload. */
+/** An agent's picture (ADR 0314): its face on its page opens a popover with Look, Generate and Upload. */
 const meta = {
   title: "Web/Agents/Agent picture",
   parameters: {

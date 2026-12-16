@@ -8389,7 +8389,7 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   height: 100%;
   border-radius: inherit;
 }
-/* An agent's picture (ADR 0313): a tile's shape at every size, framed or not, with the agent's color behind it while
+/* An agent's picture (ADR 0314): a tile's shape at every size, framed or not, with the agent's color behind it while
    it loads. */
 .ac-avatar--agent.ac-avatar--picture {
   border-radius: 30%;

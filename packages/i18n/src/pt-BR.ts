@@ -14066,7 +14066,7 @@ export const ptBR = {
       scarf: "Cachecol",
     },
   },
-  /** An agent's picture (ADR 0313): the popover under its face on its page, with three ways to set it. */
+  /** An agent's picture (ADR 0314): the popover under its face on its page, with three ways to set it. */
   agentPicture: {
     change: "Mudar a imagem de {{name}}",
     title: "Imagem de {{name}}",
@@ -18262,7 +18262,7 @@ export const ptBR = {
       digitsShared:
         "Outro pedido esperava com os mesmos dígitos, então os pedidos foram cancelados. Peça de novo pelo app de chat ou gere um código aqui.",
     },
-    /** An agent's picture (ADR 0313). */
+    /** An agent's picture (ADR 0314). */
     agentPicture: {
       type: "Use uma imagem JPEG ou PNG.",
       tooLarge: "A imagem pode ter até 2 MB.",

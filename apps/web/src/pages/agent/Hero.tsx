@@ -158,7 +158,7 @@ export function AgentHero({
         {/* The face over the cover's bottom edge, cut out by a ring of the page; who it is beside it. */}
         <div className="agp-idrow">
           <span className="agp-face" ref={face}>
-            {/* At work, in its aura (ADR 0084 §26), as its cover's sky moves. Its picture (ADR 0313) unless a look being
+            {/* At work, in its aura (ADR 0084 §26), as its cover's sky moves. Its picture (ADR 0314) unless a look being
                 edited would replace it. Who may change its look opens the popover from it. */}
             {ownsOrManages(viewer) ? (
               <AgentPicturePopover

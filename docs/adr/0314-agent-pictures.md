@@ -1,4 +1,4 @@
-# 0313. An agent's picture: its look, a picture made from a description, or an image of one's own
+# 0314. An agent's picture: its look, a picture made from a description, or an image of one's own
 
 - Status: Proposed
 - Date: 2026-12-14

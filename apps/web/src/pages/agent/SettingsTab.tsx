@@ -320,7 +320,7 @@ export function SettingsTab({
                   className="agp-id__look"
                   style={{ "--a": agentGradient(look.color)[0], "--b": agentGradient(look.color)[1] } as CSSProperties}
                 >
-                  {/* Its picture (ADR 0313) unless a look being edited would replace it; who may change its look
+                  {/* Its picture (ADR 0314) unless a look being edited would replace it; who may change its look
                       opens the popover from it, as on the page's hero. */}
                   {can("look") ? (
                     <AgentPicturePopover

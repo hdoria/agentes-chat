@@ -34,7 +34,7 @@ export const keys = {
   limits: (orgId: string) => ["org", orgId, "members", "limits"] as const,
   invitations: (orgId: string) => ["org", orgId, "invitations"] as const,
   agents: (orgId: string) => ["org", orgId, "agents"] as const,
-  /** The image model an agent's picture is made with (ADR 0313): it changes with the workspace's keys. */
+  /** The image model an agent's picture is made with (ADR 0314): it changes with the workspace's keys. */
   pictureModel: (orgId: string) => ["org", orgId, "picture-model"] as const,
   /** Set whole by every change; read again on the `agent.groups` org event. */
   agentGroups: (orgId: string) => ["org", orgId, "agent-groups"] as const,

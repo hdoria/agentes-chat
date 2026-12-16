@@ -1,6 +1,6 @@
 import { fileToBase64 } from "@/components/ProfilePhoto";
 
-/** An agent's picture as it is sent (ADR 0313). */
+/** An agent's picture as it is sent (ADR 0314). */
 export interface PictureImage {
   imageBase64: string;
   contentType: "image/jpeg" | "image/png";

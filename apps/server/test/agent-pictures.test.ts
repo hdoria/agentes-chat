@@ -5,7 +5,7 @@ import { enableSvgRasterizer, setSvgRasterizer } from "@agenteschat/engine";
 import { fakeImagePng } from "@agenteschat/providers/testing";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
-/** An agent's picture over HTTP (ADR 0313): its routes, who may, and the picture riding on the agents' look. */
+/** An agent's picture over HTTP (ADR 0314): its routes, who may, and the picture riding on the agents' look. */
 
 let t: TestServer;
 beforeEach(async () => {

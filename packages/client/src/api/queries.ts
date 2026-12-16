@@ -1770,7 +1770,7 @@ export function useUpdateAgent(orgId: string, agentId: string) {
   });
 }
 
-/** The image model an agent's picture would be made with (ADR 0313); null without a key for an image AI. */
+/** The image model an agent's picture would be made with (ADR 0314); null without a key for an image AI. */
 export function useAgentPictureModel(orgId: string, agentId: string, enabled = true) {
   const api = useApi();
   return useQuery({
@@ -1782,7 +1782,7 @@ export function useAgentPictureModel(orgId: string, agentId: string, enabled = t
 }
 
 /**
- * An agent's picture (ADR 0313): set from an image (an upload, a picture made and kept) or taken away. The saved look
+ * An agent's picture (ADR 0314): set from an image (an upload, a picture made and kept) or taken away. The saved look
  * shows in the lists at once; the reads behind follow.
  */
 export function useAgentPicture(orgId: string, agentId: string) {

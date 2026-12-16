@@ -1,4 +1,4 @@
-/* An agent's picture (ADR 0313): the popover under its face, with its three tabs. As wide as the look's rows need. */
+/* An agent's picture (ADR 0314): the popover under its face, with its three tabs. As wide as the look's rows need. */
 .agpic {
   width: min(360px, calc(100vw - var(--space-8)));
 }

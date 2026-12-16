@@ -1,4 +1,4 @@
-# 0312. Settings as sections over rows in one box; the type face and the icons as a person's choice
+# 0313. Settings as sections over rows in one box; the type face and the icons as a person's choice
 
 - Status: Proposed
 - Date: 2026-12-14

@@ -390,7 +390,7 @@ const ANALYTICS = "the person's consent to the app's own analytics, given in the
 const APPS_AND_TOKENS = "an app could mint itself more access or outlive its revocation";
 const AT_THE_DEVICE = "needs the person at the screen or the device";
 const AGENT_PICTURE =
-  "an agent's picture is chosen by a person looking at it in the agent's popover (ADR 0313): an upload, or a picture made there and kept";
+  "an agent's picture is chosen by a person looking at it in the agent's popover (ADR 0314): an upload, or a picture made there and kept";
 const BILLING = "payment and plan changes stay on the billing pages; workspace_admin billing_link opens them";
 const EDITOR_HELP =
   "the editor's own help while typing: agentes.chat's model drafts, or links are checked as they are typed; an app writes the text itself and saves it with the same tools";

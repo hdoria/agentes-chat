@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { ADA_ID, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-/** An agent's picture (ADR 0313): the popover under its face, its three tabs, and the picture where the agent shows. */
+/** An agent's picture (ADR 0314): the popover under its face, its three tabs, and the picture where the agent shows. */
 
 afterEach(() => cleanup());
 
@@ -139,7 +139,7 @@ describe("the popover", () => {
     expect(within(popover).queryByRole("textbox")).toBeNull();
     await click(within(popover).getByRole("button", { name: "Adicionar chave" }));
     await settle(4);
-    // Settings open over the agent's page (ADR 0311): its old address lands there with the section to show.
+    // Settings open over the agent's page (ADR 0312): its old address lands there with the section to show.
     const { pathname, search } = popover.router.state.location;
     expect(pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
     expect(search).toMatchObject({ settings: "usage" });

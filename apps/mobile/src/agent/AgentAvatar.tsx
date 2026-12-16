@@ -468,7 +468,7 @@ function LiveAgentAvatar({
 
 function AgentAvatarView(props: AgentAvatarProps) {
   const symbol = props.live === false ? <StaticAgentAvatar {...props} /> : <LiveAgentAvatar {...props} />;
-  // Its picture in place of the symbol (ADR 0313), but for an empty frame (away on a routine).
+  // Its picture in place of the symbol (ADR 0314), but for an empty frame (away on a routine).
   const picture = props.agent.picture;
   if (!picture || props.bodyless) return symbol;
   return (
@@ -486,7 +486,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
 
 /**
  * An agent, drawn by the shared engine (`@agenteschat/ui/agent/engine`) on a Skia canvas: never any
- * other way, but for the picture it was given (`agent.picture`, ADR 0313). Living agents share one ~25 fps clock;
+ * other way, but for the picture it was given (`agent.picture`, ADR 0314). Living agents share one ~25 fps clock;
  * with reduced motion, `live={false}`, an off-screen screen or the app in the background they hold a still frame.
  */
 export const AgentAvatar = memo(

@@ -11,7 +11,7 @@ import { useTheme } from "@/ui/theme";
 import type { AgentLookInput } from "./looks";
 
 /**
- * An agent given a picture (ADR 0313): the picture in its tile's shape at every size, framed or not (the web's
+ * An agent given a picture (ADR 0314): the picture in its tile's shape at every size, framed or not (the web's
  * `ac-avatar--picture`), on its colour's sky tone while it loads. It loads with the session, as a person's photo does,
  * the small file for the small faces. While it can't load, `symbol`: the agent drawn as it is without one.
  */

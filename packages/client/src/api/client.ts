@@ -1047,7 +1047,7 @@ export interface ApiClient {
     decideCostly(orgId: string, signalId: string, decision: CostlyDecision): Promise<{ state: CostlyDecision }>;
     /** `aiBefore`: a new owner moved its AI (a plan thinks only for its owner's agents), the setup that puts it back. */
     update(orgId: string, agentId: string, input: Partial<AgentInput>): Promise<Agent & { aiBefore?: AgentSetup }>;
-    /** Shows a picture in place of its symbol (ADR 0313): a JPEG or PNG the server draws again. Its look comes back. */
+    /** Shows a picture in place of its symbol (ADR 0314): a JPEG or PNG the server draws again. Its look comes back. */
     setPicture(
       orgId: string,
       agentId: string,

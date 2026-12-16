@@ -9,7 +9,7 @@ export interface AgentLookInput {
   /** Optional: keeps this agent's idle life out of step with the others. */
   id?: string;
   /**
-   * A picture shown in place of its symbol (ADR 0313): the address of its large file on this server
+   * A picture shown in place of its symbol (ADR 0314): the address of its large file on this server
    * (`appearance.picture`). While it can't load, the symbol in the rest of the look.
    */
   picture?: string;

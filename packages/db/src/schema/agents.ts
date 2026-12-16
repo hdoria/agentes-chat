@@ -219,7 +219,7 @@ export const agents = pgTable(
     mergeRepos: jsonb().$type<string[]>().notNull().default([]),
     /**
      * Its look in the app (color, eyes, accessory from a fixed allow-list). Null = the default look. `picture`: the
-     * address of a picture shown in place of its symbol (ADR 0313), set only by its own routes; a new look drops it.
+     * address of a picture shown in place of its symbol (ADR 0314), set only by its own routes; a new look drops it.
      */
     appearance: jsonb().$type<{ color: string; eyes: string; accessory: string; picture?: string }>(),
     /**

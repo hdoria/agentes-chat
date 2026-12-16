@@ -28,7 +28,7 @@ import "./agent-picture.css";
 export type PictureTab = "look" | "generate" | "upload";
 
 /**
- * Changing an agent's picture (ADR 0313): a popover under its face with three ways in, its look (the symbol's color,
+ * Changing an agent's picture (ADR 0314): a popover under its face with three ways in, its look (the symbol's color,
  * eyes and what it wears, and Reset), a picture made from a description, and an image of one's own. Each saves at once;
  * a picture made or chosen shows first and is kept with "Use this picture". `trigger` is the face, a button.
  */

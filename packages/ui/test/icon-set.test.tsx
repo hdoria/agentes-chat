@@ -13,7 +13,7 @@ afterEach(() => {
 
 const svg = (container: HTMLElement) => container.querySelector("svg") as SVGSVGElement;
 
-describe("icon sets (ADR 0312)", () => {
+describe("icon sets (ADR 0313)", () => {
   test("by default the kit draws its own icons, and <html> carries no set", () => {
     const { container } = render(<Icon name="search" />);
     expect(svg(container).getAttribute("viewBox")).toBe("0 0 20 20");

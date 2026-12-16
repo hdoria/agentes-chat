@@ -34,7 +34,7 @@ export interface AgentLook {
   color: AgentColor;
   eyes: AgentEyes;
   accessory?: AgentAccessory;
-  /** A picture shown in place of its symbol (ADR 0313): the address of its large file on this server. */
+  /** A picture shown in place of its symbol (ADR 0314): the address of its large file on this server. */
   picture?: string;
 }
 

@@ -1409,11 +1409,11 @@ export interface AgentLookInput {
   color?: string;
   eyes?: string;
   accessory?: string;
-  /** A picture shown in place of its symbol (ADR 0313): set and removed by its own calls, dropped by a new look. */
+  /** A picture shown in place of its symbol (ADR 0314): set and removed by its own calls, dropped by a new look. */
   picture?: string;
 }
 
-/** A picture made for an agent from a description, not saved yet (ADR 0313). */
+/** A picture made for an agent from a description, not saved yet (ADR 0314). */
 export interface MadeAgentPicture {
   imageBase64: string;
   contentType: string;

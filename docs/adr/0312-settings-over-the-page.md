@@ -1,4 +1,4 @@
-# 0311. Settings open as a modal over the page
+# 0312. Settings open as a modal over the page
 
 - Status: Proposed
 - Date: 2026-12-14

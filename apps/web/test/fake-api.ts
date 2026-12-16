@@ -563,7 +563,7 @@ export function narrowView(view: UsageOverview, key: string): UsageOverview {
 const EMPTY_PAGE: NotebookPage = { content: "", fromOutside: false, updatedAt: null, by: null };
 const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
 
-/** The image model agents' pictures are made with in the fake workspace (ADR 0313). */
+/** The image model agents' pictures are made with in the fake workspace (ADR 0314). */
 export const FAKE_PICTURE_MODEL = { id: "gemini-nano-banana-2.1", label: "Nano Banana 2.1" };
 /** A picture "made" by the fake image model: one pixel. */
 export const FAKE_PICTURE = {
@@ -574,7 +574,7 @@ export const FAKE_PICTURE = {
 export interface FakeState {
   me: Me | null;
   /**
-   * An agent's picture (ADR 0313): the image model `agents.pictureModel` names (default Nano Banana 2.1; null: no key
+   * An agent's picture (ADR 0314): the image model `agents.pictureModel` names (default Nano Banana 2.1; null: no key
    * for an image AI) and the picture `agents.generatePicture` makes (default a 1×1 PNG).
    */
   pictureModel?: { id: string; label: string } | null;

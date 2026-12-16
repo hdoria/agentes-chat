@@ -14294,7 +14294,7 @@ export const en = {
       scarf: "Scarf",
     },
   },
-  /** An agent's picture (ADR 0313): the popover under its face on its page, with three ways to set it. */
+  /** An agent's picture (ADR 0314): the popover under its face on its page, with three ways to set it. */
   agentPicture: {
     change: "Change {{name}}'s picture",
     title: "{{name}}'s picture",
@@ -18595,7 +18595,7 @@ export const en = {
       digitsShared:
         "Another request was waiting with the same digits, so the requests were canceled. Ask again from the chat app, or make a code here.",
     },
-    /** An agent's picture (ADR 0313). */
+    /** An agent's picture (ADR 0314). */
     agentPicture: {
       type: "Use a JPEG or PNG image.",
       tooLarge: "The image can be up to 2 MB.",

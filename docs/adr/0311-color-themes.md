@@ -1,4 +1,4 @@
-# 0310. Color themes: named colors over the design system's roles
+# 0311. Color themes: named colors over the design system's roles
 
 - Status: Proposed
 - Date: 2026-12-14

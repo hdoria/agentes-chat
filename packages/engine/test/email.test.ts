@@ -1125,6 +1125,11 @@ describe("a first agent from the person's own AI (ADR 0264)", () => {
     );
     const personal = renderEmail({ ...sample("invitation.en"), personal: true } as EmailTemplate, art).text;
     expect(personal).not.toContain("When you join");
+    const skipsSetup = renderEmail(
+      { ...sample("invitation.en"), skipMemberAgentOnboarding: true } as EmailTemplate,
+      art,
+    ).text;
+    expect(skipsSetup).not.toContain("When you join");
   });
 
   test("the plan-waiting emails speak of the agent it proposed: ready first, then its first day's deliveries", () => {

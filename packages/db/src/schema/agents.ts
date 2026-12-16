@@ -494,6 +494,7 @@ export const organizationSettings = pgTable("organization_settings", {
   teamWatch: boolean().notNull().default(true),
   /** "Dar boas-vindas a quem entra": the right hand greets each person who joins, once. On without a row too. */
   welcomePeople: boolean().notNull().default(true),
+  skipMemberAgentOnboarding: boolean().notNull().default(false),
   /**
    * The right hand learns from conversations on its own, as every other agent does (each person can also turn it off
    * for themselves, `organization_members.right_hand_learns`). Off: only what people ask it to remember. On without a row.

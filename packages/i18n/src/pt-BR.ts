@@ -20863,6 +20863,9 @@ export const ptBR = {
     contextHelpPersonal: "Escreva como se você se apresentasse a alguém que vai te ajudar todo dia.",
     timezone: "Fuso horário",
     timezoneHelp: "As rotinas e os resumos usam este fuso.",
+    skipMemberAgentOnboarding: "Pular criação de agente na entrada",
+    skipMemberAgentOnboardingHelp:
+      "Novos membros entram direto no workspace. Quem tem permissão pode criar agentes depois.",
     actionCheck: "Agentes conferem o que o time já fez",
     actionCheckPersonal: "Agentes conferem o que já foi feito",
     actionCheckHelp:

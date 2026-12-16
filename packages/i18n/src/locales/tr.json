@@ -19920,6 +19920,8 @@
     "contextHelpPersonal": "Size her gün yardım edecek birine kendinizi tanıtır gibi yazın.",
     "timezone": "Saat dilimi",
     "timezoneHelp": "Rutinler ve özetler bu saat dilimini kullanır.",
+    "skipMemberAgentOnboarding": "İlk ajan oluşturmayı atla",
+    "skipMemberAgentOnboardingHelp": "Yeni üyeler doğrudan çalışma alanına girer. Rolleri izin veriyorsa daha sonra ajan oluşturabilirler.",
     "actionCheck": "Ajanlar ekibin zaten yaptıklarını kontrol eder",
     "actionCheckPersonal": "Ajanlar zaten yapılanları kontrol eder",
     "actionCheckHelp": "Bir e-posta, mesaj ya da pull request'ten önce ajan, son 30 günde ekipten birinin aynı kişiye ya da yere bunu zaten yapıp yapmadığını kontrol eder ve tekrarlamaz.",

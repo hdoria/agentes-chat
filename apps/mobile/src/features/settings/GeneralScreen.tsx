@@ -321,8 +321,22 @@ export function GeneralScreen() {
     </GroupedField>
   );
   const actionCheck = t(modeKey(org, "settings.actionCheck"));
+  const skipMemberAgentOnboarding = settings.data?.skipMemberAgentOnboarding;
   const checks = (
     <GroupedList>
+      {skipMemberAgentOnboarding !== undefined && (
+        <GroupedRow
+          label={t("settings.skipMemberAgentOnboarding")}
+          labelLines={2}
+          hint={{
+            name: t("common.about", { label: t("settings.skipMemberAgentOnboarding") }),
+            text: t("settings.skipMemberAgentOnboardingHelp"),
+          }}
+          toggle={skipMemberAgentOnboarding}
+          disabled={!editable}
+          onPress={() => save({ skipMemberAgentOnboarding: !skipMemberAgentOnboarding })}
+        />
+      )}
       <GroupedRow
         label={actionCheck}
         labelLines={2}

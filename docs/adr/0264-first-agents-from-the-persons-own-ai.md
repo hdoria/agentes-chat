@@ -290,3 +290,11 @@ web's steps, each a screen pushed on the native stack (ADR 0162's real navigatio
   its manifest), each with a page that says why before the system asks, and a short tour. A sheet waits while the
   first run, the sign-in, an invitation, an import or Connect an AI is in front. A plan turned on later opens the AI
   and the photo the same way (ADR 0079).
+
+## Addendum (2026-12-16): a workspace can skip first-agent setup for new members
+
+In General, a workspace configurator can turn on **Skip agent setup for new members**
+(`skipMemberAgentOnboarding`, off by default). After an invitation or approved request, the web app and desktop
+open the workspace directly. The phone already opens it directly and can also change this setting. Invitation emails
+omit the first-agent step when the setting is on. Creation still uses `create_agents`. Lodi's greeting is still
+controlled by `welcomePeople`.

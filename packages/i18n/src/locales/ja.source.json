@@ -48926,6 +48926,12 @@
   "settings.timezoneHelp": {
     "value": "Routines and summaries use this time zone."
   },
+  "settings.skipMemberAgentOnboarding": {
+    "value": "Skip agent setup for new members"
+  },
+  "settings.skipMemberAgentOnboardingHelp": {
+    "value": "New members open the workspace directly. They can still create agents later if their role allows it."
+  },
   "settings.actionCheck": {
     "value": "Agents check what the team already did"
   },

@@ -68,6 +68,7 @@ async function openLink(
     askError?: ApiError;
     sendCodeError?: ApiError;
     emails?: boolean;
+    skipMemberAgentOnboarding?: boolean;
     claims?: Fake["claims"];
     /** In place of the fake's `invites.claim`, given it: a server that fails for a moment, or refuses the key. */
     claim?: (fake: Claim) => Claim;
@@ -81,6 +82,7 @@ async function openLink(
     askError: options.askError,
     sendCodeError: options.sendCodeError,
     authConfig: { passwordReset: options.emails ?? true },
+    skipMemberAgentOnboarding: options.skipMemberAgentOnboarding,
     claims: options.claims,
   });
   if (!options.signedIn) state.me = null;
@@ -222,7 +224,7 @@ describe("an invitation link asks to join", () => {
     expect(state.calls.some((c) => c.method === "invites.ask")).toBe(false);
   });
 
-  test("the wait survives a reload; approved, the page signs in with its one-time sign-in and opens the workspace", async () => {
+  test.each([false, true])("approval signs in after reload and respects skipMemberAgentOnboarding=%s", async (skip) => {
     await openLink(LINK, { claims: [{ status: "pending" }] });
     await askThrough();
     expect(heading()).toBe("Pronto. Seu pedido chegou na Acme.");
@@ -237,6 +239,7 @@ describe("an invitation link asks to join", () => {
     const { auth, calls } = createFakeAuth();
     const { state, services, router } = await openLink(LINK, {
       reload: true,
+      skipMemberAgentOnboarding: skip,
       claims: [{ status: "pending" }, { status: "in", orgId: ORG_ID, signIn: "one-time-token" }],
       auth: (fake) => {
         const once = auth.signInOneTime;
@@ -259,8 +262,7 @@ describe("an invitation link asks to join", () => {
     await act(() => new Promise((r) => setTimeout(r, 1300)));
     await settle(10);
     expect(calls.filter((c) => c.method === "signInOneTime").map((c) => c.args)).toEqual([["one-time-token"]]);
-    // Someone who may create agents there and has none of their own opens their own onboarding first (ADR 0264).
-    expect(router.state.location.pathname).toBe(`/welcome/${ORG_ID}`);
+    expect(router.state.location.pathname).toBe(skip ? `/org/${ORG_ID}/home` : `/welcome/${ORG_ID}`);
   });
 
   test("an admin's answer while the page waits: turned down with their note, or a request that ended", async () => {

@@ -696,6 +696,19 @@ function GeneralSection() {
         {!personal && <AccentRow />}
         {nameRow}
         {!personal && zoneRow}
+        {settings.data?.skipMemberAgentOnboarding !== undefined && (
+          <SettingRow
+            title={t("settings.skipMemberAgentOnboarding")}
+            hint={t("settings.skipMemberAgentOnboardingHelp")}
+          >
+            <Switch
+              aria-label={t("settings.skipMemberAgentOnboarding")}
+              checked={settings.data.skipMemberAgentOnboarding}
+              onCheckedChange={(on) => save({ skipMemberAgentOnboarding: on })}
+              disabled={!editable}
+            />
+          </SettingRow>
+        )}
         {checkRow}
         <WorkspaceApprovalsRow />
         {modeRow}

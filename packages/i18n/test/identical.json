@@ -370,7 +370,12 @@
       "plugins.settings.title",
       "codeSessions.summary.offline",
       "settings.sounds.volume",
-      "settings.sounds.volumeNormal"
+      "settings.sounds.volumeNormal",
+      "usageOverview.bar.minutes",
+      "usageOverview.bar.hours",
+      "usageOverview.bar.hoursMinutes",
+      "usageOverview.bar.days",
+      "usageOverview.bar.daysHours"
     ],
     "es": [
       "agentPage.voice.looks.natural",
@@ -687,7 +692,12 @@
       "plugins.kind.plugin",
       "plugins.settings.title",
       "settings.kinds.video",
-      "settings.sounds.volumeNormal"
+      "settings.sounds.volumeNormal",
+      "usageOverview.bar.minutes",
+      "usageOverview.bar.hours",
+      "usageOverview.bar.hoursMinutes",
+      "usageOverview.bar.days",
+      "usageOverview.bar.daysHours"
     ],
     "fr": [
       "agentPage.archive.groups.routines",
@@ -1256,7 +1266,11 @@
       "settings.sounds.volume",
       "settings.sounds.volumeNormal",
       "themes.names.graphite",
-      "themes.names.indigo"
+      "themes.names.indigo",
+      "usageOverview.bar.budget",
+      "usageOverview.bar.minutes",
+      "usageOverview.bar.hours",
+      "usageOverview.bar.hoursMinutes"
     ],
     "de": [
       "call.voiceWords.warm",
@@ -1813,7 +1827,10 @@
       "newAgent.steps.tools.name",
       "newAgent.steps.tools.title",
       "settings.sounds.volumeNormal",
-      "themes.names.indigo"
+      "themes.names.indigo",
+      "wiki.scene.graph",
+      "wiki.scene.live",
+      "usageOverview.bar.budget"
     ],
     "it": [
       "artifacts.versionShort",
@@ -2255,7 +2272,11 @@
       "usageOverview.chart.budget",
       "usageOverview.chart.budgetMoney",
       "usageOverview.pick.label",
-      "settings.sounds.volume"
+      "settings.sounds.volume",
+      "usageOverview.bar.budget",
+      "usageOverview.bar.minutes",
+      "usageOverview.bar.hours",
+      "usageOverview.bar.hoursMinutes"
     ],
     "nl": [
       "agentPage.archive.groups.routines",
@@ -2986,7 +3007,11 @@
       "newAgent.steps.tools.name",
       "newAgent.steps.tools.title",
       "settings.sounds.volume",
-      "themes.names.indigo"
+      "themes.names.indigo",
+      "wiki.scene.live",
+      "usageOverview.bar.budget",
+      "usageOverview.bar.minutes",
+      "usageOverview.bar.days"
     ],
     "ja": [
       "artifacts.versionShort",
@@ -4519,7 +4544,8 @@
       "codeSessions.summary.offline",
       "live.conversation.what.element",
       "usageOverview.chart.limit",
-      "themes.names.ocean"
+      "themes.names.ocean",
+      "usageOverview.bar.minutes"
     ],
     "ru": [
       "artifacts.versionShort",
@@ -4814,7 +4840,8 @@
       "aiHub.pickRoles",
       "aiHub.choice.api",
       "aiHub.audience.rolesCount",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "files.album.videos"
     ],
     "fr": [
       "dashboards.example.stats3",
@@ -4910,7 +4937,8 @@
       "chats.view.sections",
       "sections.title",
       "settings.machine.agents",
-      "settings.machine.version"
+      "settings.machine.version",
+      "files.album.photos"
     ],
     "de": [
       "arrival.tour.live",
@@ -5056,7 +5084,8 @@
       "aiHub.choice.account",
       "aiHub.choice.api",
       "voice.nowPlayingFile",
-      "taskManager.routine"
+      "taskManager.routine",
+      "files.album.videos"
     ],
     "nl": [
       "arrival.tour.live",
@@ -5158,7 +5187,8 @@
       "taskManager.sections.later",
       "taskManager.routine",
       "voice.nowPlayingFile",
-      "settings.machine.agents"
+      "settings.machine.agents",
+      "files.album.videos"
     ],
     "ja": [
       "devices.os.android",
@@ -5266,7 +5296,8 @@
       "coding.commit",
       "aiHub.orderGroup",
       "aiHub.choice.model",
-      "aiHub.choice.api"
+      "aiHub.choice.api",
+      "files.album.videos"
     ],
     "pl": [
       "devices.status.offline",

@@ -5,6 +5,7 @@ import { ASK_IN_CHAT, approvalMessage, PLAN_MESSAGE } from "@agenteschat/adapter
 import { type MachineRequest, parseBrainEvent } from "@agenteschat/adapters/machine-protocol";
 import { sealSecret, secretAad } from "@agenteschat/adapters/secret-box";
 import {
+  CODEX_LIVE_SEARCH,
   type CodexBrainEvent,
   CodexEventMapper,
   CodexThreads,
@@ -941,6 +942,15 @@ test.skipIf(!posix)(
   },
   20_000,
 );
+
+test("the app-server searches the web live, and each search is a WebSearch call on the trail", () => {
+  const args = codexAppServerArgs({ processId: "proc-0001" });
+  expect(args[args.indexOf(CODEX_LIVE_SEARCH) - 1]).toBe("-c");
+  const m = new CodexAppMapper({ cwd: "" });
+  expect(m.completed({ id: "w1", type: "webSearch", query: "preço do voo" }).events).toEqual([
+    { type: "tool_call", id: "w1", name: "WebSearch", input: { query: "preço do voo" }, executed: { content: "" } },
+  ]);
+});
 
 test("reasoning summaries: their deltas or the item's parts become notes when the item completes", () => {
   const m = new CodexAppMapper({ cwd: "", redact: (s) => s.replaceAll("sk-fake-123", "[key]") });

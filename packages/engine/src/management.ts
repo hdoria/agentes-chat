@@ -735,17 +735,17 @@ export async function updateChannel(
         if (!member)
           throw new ValidationError("The responsible agent must be in the channel", "channel.lead_not_member");
       }
-      const [row] = await tx
-        .update(channels)
-        .set({
-          ...(name !== undefined ? { name } : {}),
-          ...(input.topic !== undefined ? { topic: input.topic } : {}),
-          ...(input.replyInThreads !== undefined ? { replyInThreads: input.replyInThreads } : {}),
-          ...(input.leadAgentId !== undefined ? { leadAgentId: input.leadAgentId } : {}),
-          ...access,
-        })
-        .where(eq(channels.id, channelId))
-        .returning();
+      const set = {
+        ...(name !== undefined ? { name } : {}),
+        ...(input.topic !== undefined ? { topic: input.topic } : {}),
+        ...(input.replyInThreads !== undefined ? { replyInThreads: input.replyInThreads } : {}),
+        ...(input.leadAgentId !== undefined ? { leadAgentId: input.leadAgentId } : {}),
+        ...access,
+      };
+      // Nothing to write (a move into a sector alone): Drizzle refuses an empty `set` with "No values to set".
+      const [row] = Object.keys(set).length
+        ? await tx.update(channels).set(set).where(eq(channels.id, channelId)).returning()
+        : await tx.select().from(channels).where(eq(channels.id, channelId));
       return { row, leavers: row ? await dropRoleLeavers(tx, orgId, { channelId, roleIds: dropped }) : [] };
     });
     if (!row) throw new NotFoundError("Channel not found");

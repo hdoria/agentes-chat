@@ -38,7 +38,7 @@
   height: 40px;
   border-radius: 12px;
 }
-/* A login's website icon (SiteIcon) on its paper, 4 in from the tile's edges, its corners the tile's less that. */
+/* A login's website icon (SiteIcon) on the tile's ground, 4 in from the tile's edges, its corners the tile's less that. */
 .vlt-tile > .brw-site-icon {
   width: calc(100% - 8px);
   height: calc(100% - 8px);

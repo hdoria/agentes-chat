@@ -148,6 +148,40 @@
               },
               "type": {
                 "type": "string",
+                "enum": ["media"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "identity": {
+                "type": "string",
+                "pattern": "^[ua]:[A-Za-z0-9_-]{1,64}$",
+                "description": "`u:<userId>` for a person, `a:<agentId>` for an agent."
+              },
+              "micOn": {
+                "type": ["boolean", "null"]
+              },
+              "cameraOn": {
+                "type": ["boolean", "null"]
+              },
+              "screenOn": {
+                "type": ["boolean", "null"]
+              }
+            },
+            "required": ["id", "type", "callId", "identity", "micOn", "cameraOn", "screenOn"],
+            "description": "What someone's microphone, camera and shared screen do now (an agent's, from its seat)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
                 "enum": ["activity"]
               },
               "callId": {
@@ -250,6 +284,48 @@
               }
             },
             "required": ["id", "type", "callId"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The usage row's own id: the same event twice writes one row."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["speech"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "agentId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "provider": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,40}$"
+              },
+              "model": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,80}$"
+              },
+              "characters": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000
+              },
+              "costNanoUsd": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000
+              }
+            },
+            "required": ["id", "type", "callId", "agentId", "provider", "model", "characters", "costNanoUsd"],
+            "description": "What an agent's speech cost on a hosted voice: characters spoken at the service's price, recorded as a voice usage row."
           }
         ]
       },

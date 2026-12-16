@@ -66,7 +66,8 @@
     "react-native-pdf-light@3.2.1": "patches/react-native-pdf-light@3.2.1.patch",
     "expo-notifications@58.1.5": "patches/expo-notifications@58.1.5.patch",
     "expo-router@58.0.23": "patches/expo-router@58.0.23.patch",
-    "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch"
+    "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch",
+    "@lodev09/react-native-true-sheet@4.1.0": "patches/@lodev09%2Freact-native-true-sheet@4.1.0.patch"
   },
   "packageManager": "bun@1.4.4",
   "license": "AGPL-3.0-only"

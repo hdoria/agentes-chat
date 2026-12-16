@@ -20,6 +20,8 @@ import {
   approvalRisk,
   approvalTable,
   approvalTraits,
+  approveAlwaysEntry,
+  approveAlwaysGroupEntries,
   approveAlwaysHint,
   approveAlwaysLabel,
   approveAlwaysOffered,
@@ -155,6 +157,54 @@ describe("Aprovar sempre on the phone", () => {
       "Covers only reads by Query on this connection from now on. Anything that changes data still asks. To undo: Apps, on Ada's page.",
     );
     expect(approvalRuleWords(pt, { tool: "query", action: "sql-read:", toolLabel: "Query" })).toBe("Leituras de Query");
+  });
+
+  test("in a card's ⋯: offered, or faint with why to who decides it, never hidden; nothing to who doesn't", async () => {
+    const pt = await translator("pt-BR");
+    expect(approveAlwaysEntry(pt, offered, "Ada")).toEqual({
+      label: "Aprovar sempre",
+      sub: "Cobre Comentar numa issue (GitHub), de agora em diante, com qualquer valor. Para desfazer: Aplicativos, na página da Ada.",
+      offered: true,
+    });
+    // Offered, but the server would refuse this person (ADR 0273, addendum of 2026-12-16): faint, with why.
+    expect(approveAlwaysEntry(pt, { ...offered, approveAlwaysOff: "cover" }, "Ada")).toEqual({
+      label: "Aprovar sempre",
+      sub: "Cobrindo alguém, você aprova só desta vez.",
+      offered: false,
+    });
+    const always = { ...offered, approveAlways: null, approveAlwaysOff: "level" as const };
+    expect(approveAlwaysEntry(pt, always, "Ada")?.sub).toBe("Ada está em Sempre perguntar.");
+    // A server from before the reason: not offered reads as this time only.
+    expect(approveAlwaysEntry(pt, { ...offered, approveAlways: null }, "Ada")?.sub).toBe(
+      "Este pedido vale só desta vez.",
+    );
+    expect(approveAlwaysEntry(pt, { ...offered, canDecide: false }, "Ada")).toBeNull();
+    expect(approveAlwaysEntry(pt, { ...offered, status: "approved" }, "Ada")).toBeNull();
+  });
+
+  test("in a card of several's ⋯: an entry per kind and how many it approves now, faint with why if none", async () => {
+    const pt = await translator("pt-BR");
+    const goal = approval({
+      id: "g1",
+      tool: "goal_upsert",
+      scope: "",
+      title: "Goal upsert",
+      approveAlways: { tool: "goal_upsert", actions: [] },
+    });
+    const items = [{ ...offered, id: "c1" }, { ...offered, id: "c2" }, goal];
+    const title = (a: { id: string }) => a.id;
+    expect(approveAlwaysGroupEntries(pt, items, "Ada", title).map((e) => [e.label, e.sub, e.also, e.offered])).toEqual([
+      ["Aprovar sempre: c1", "Aprova os 2 e os próximos, com qualquer valor.", ["c2"], true],
+      ["Aprovar sempre: g1", "Aprova este e os próximos, com qualquer valor.", [], true],
+    ]);
+    // A kind offered to someone else is no entry: only what this person may keep.
+    const covering = [{ ...offered, id: "c1", approveAlwaysOff: "cover" as const }, goal];
+    expect(approveAlwaysGroupEntries(pt, covering, "Ada", title).map((e) => e.label)).toEqual(["Aprovar sempre: g1"]);
+    const mail = items.map((a) => ({ ...a, approveAlways: null, approveAlwaysOff: "mail" as const }));
+    expect(approveAlwaysGroupEntries(pt, mail, "Ada", title)).toMatchObject([
+      { label: "Aprovar sempre", sub: "Ações de e-mail pedem o ok toda vez.", offered: false, approval: { id: "c1" } },
+    ]);
+    expect(approveAlwaysGroupEntries(pt, [{ ...goal, canDecide: false }], "Ada", title)).toEqual([]);
   });
 
   test("its toast: it won't ask again, and where to undo it, in both languages", async () => {

@@ -37,7 +37,8 @@ describe("two agents' conversation", () => {
     expect(screen.split("<SheetSurface>").length - 1).toBe(1);
     expect(screen).not.toContain("ActivityIndicator");
     expect(screen).toContain("<ChatSkeleton look={look} top={0} bottom={0} />");
-    expect(screen).toContain('<EmptyState size="inline" title={t("chat.consultPanel.missing")} />');
+    expect(screen).toContain('title={t("chat.consultPanel.missing")}');
+    expect(screen).toContain('subtitle={t("chat.consultPanel.missingWhy")}');
     // At the sides every screen and sheet keeps.
     expect(screen).toContain("pad: { paddingHorizontal: SCREEN_X },");
     expect(screen).toMatch(/foot: \{[^}]*paddingHorizontal: SCREEN_X,/);

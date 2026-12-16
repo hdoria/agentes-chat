@@ -216,6 +216,8 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
           folder: p.folder,
           tags: p.tags,
           agentId: p.createdBy.type === "agent" ? p.createdBy.id : null,
+          updatedAt: p.updatedAt,
+          editorAgentId: p.updatedBy.type === "agent" ? p.updatedBy.id : null,
         })),
         edges: all.flatMap((x) =>
           wikiLinksIn(x.page.body)

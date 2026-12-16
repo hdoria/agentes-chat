@@ -244,6 +244,7 @@ p {
   flex-direction: column;
   border-bottom: 1px solid var(--line);
   background: var(--surface-raised);
+  --stack-ring: var(--surface-raised);
 }
 /* The notices on top of the work area (`MorphRoom`): their room glides, never shrinks. */
 .shell__notices {
@@ -292,7 +293,6 @@ p {
 }
 .outage__crew {
   display: inline-flex;
-  gap: 2px;
 }
 .outage__acts {
   flex: none;
@@ -3677,7 +3677,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 .id-ref,
 .file-ref {
   position: relative;
-  padding-left: calc(1em + 6px);
+  padding-left: calc(1em + 9px);
   overflow-wrap: break-word;
 }
 .id-ref > .ac-icon,
@@ -3699,7 +3699,8 @@ html:not([data-pointer]) .channel-ref:focus-visible {
    could end a line alone, its words on the next. */
 .link-pill {
   position: relative;
-  padding-left: calc(1em + 6px);
+  /* Its mark 3 in from the pill's edge and 6 before the words: closer, the mark read as part of the first word. */
+  padding-left: calc(1em + 9px);
   overflow-wrap: break-word;
 }
 .link-pill__mark {
@@ -3732,11 +3733,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   justify-content: center;
   color: var(--ink-muted);
 }
-.link-pill__globe > .brw-site-icon {
-  width: 100%;
-  height: 100%;
-  border-radius: 4px;
-}
+.link-pill__globe > .brw-site-icon,
 .link-pill__globe > .brw-site-icon img {
   width: 100%;
   height: 100%;
@@ -4826,6 +4823,11 @@ html:not([data-pointer]) .settings__link:focus-visible {
   color: var(--ink2);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+/* A service with no mark of its own: a plug at the marks' share of the tile, in the quiet ink. */
+.connector-icon--initial > svg {
+  width: 58%;
+  height: 58%;
+}
 .connector-icon--brand {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line2);
@@ -4869,7 +4871,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
   width: 12px;
   height: 12px;
 }
-/* A monogram keeps its tile there: a bare letter before the service's name reads as part of it ("NNotion"). */
+/* A tile of our own glyph keeps its tile there: bare, it reads as part of the service's name. */
 .ac-chip > .connector-icon--mono {
   background: var(--tray, var(--sunken));
 }
@@ -6512,23 +6514,24 @@ html:not([data-pointer]) .avatar-builder__swatch:focus-visible {
   text-decoration: underline dashed var(--line-strong);
   text-underline-offset: 3px;
 }
+/* No cap of its own: the page's first lines show whole where the window holds them, and past the window's room the card
+   itself scrolls (`.ac-popover`), so they run under its edges instead of stopping at a clip inside its padding. */
 .wiki-preview-pop {
   max-width: 340px;
 }
 .wiki-preview {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px;
+  gap: var(--space-1);
+  padding: var(--space-1);
 }
 .wiki-preview__title {
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 .wiki-preview__body {
   font-size: 13px;
   color: var(--muted);
-  max-height: 120px;
-  overflow: hidden;
 }
 /* Markdown extras (wiki pages): tasks and callouts. */
 .md .md__task,
@@ -7571,8 +7574,9 @@ html:not([data-pointer]) .run-continue:focus-visible {
 }
 .sky-welcome {
   position: relative;
-  /* As wide as the composer, up to a card's measure: wider, it starts where the composer does. */
+  /* As wide as the composer, up to a card's measure: wider, it stands centered over it. */
   max-width: 600px;
+  margin-inline: auto;
   border-radius: var(--radius-section);
   overflow: hidden;
   isolation: isolate;
@@ -9997,17 +10001,6 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   color: var(--sky-ink);
 }
 
-/* Cells in one card, no shadow, a hairline (the memory's counts; the overview's rows restyle them below). */
-.agp-work {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 16px;
-}
-.agp-workcard {
-  padding: 4px 0;
-  border-block: 1px solid var(--line);
-}
 /* The memory's counts, one line: each number, what it counts and its note on one baseline. */
 .agp-memstats {
   display: flex;
@@ -10042,137 +10035,6 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   .agp-memstat > b {
     min-width: 2ch;
   }
-}
-/* A MediaRow: the key and what it is on one line (the chevron at its end), the value and its line under them. */
-.agp-cell {
-  position: relative;
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 14px;
-  grid-template-areas:
-    "key label chev"
-    "value value value"
-    "sub sub sub";
-  align-items: center;
-  gap: 2px 10px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 13px 13px 13px 4px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.agp-cell--ro {
-  grid-template-columns: 30px minmax(0, 1fr);
-  grid-template-areas:
-    "key label"
-    "value value"
-    "sub sub";
-  cursor: default;
-}
-.agp-cell:hover:not(.agp-cell--ro) {
-  background: color-mix(in srgb, var(--tray, var(--sunken)) 80%, transparent);
-}
-html:not([data-pointer]) .agp-cell:focus-visible {
-  outline: none;
-  box-shadow: var(--field-ring);
-}
-.agp-cell + .agp-cell::before {
-  content: "";
-  position: absolute;
-  top: 12px;
-  bottom: 12px;
-  left: -1px;
-  width: 1px;
-  background: var(--line);
-}
-/*
- * The key is a tile, the same as an engine's logo (`.ac-brand--sm`), so every cell's icon lines up with the next:
- * its top at the label's capitals (an `.ac-faceline` picture's place), in the label's type so they are the label's.
- */
-.agp-cell__key {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 10px 10px 10px 4px;
-  color: var(--muted);
-  background: var(--raised);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    var(--top);
-  font-size: 12px;
-  grid-area: key;
-}
-/* A logo brings its own tile. */
-.agp-cell__key:has(> .ac-brand) {
-  background: none;
-  box-shadow: none;
-}
-/* A role that answers for the agent (ADR 0085, addendum of 2026-11-21) brings its own circle: its 18px mark, icon 11px,
-   where a person's face goes. */
-.agp-cell__key:has(> .ac-rolemark) {
-  background: none;
-  box-shadow: none;
-}
-.agp-cell__key > .ac-rolemark .ac-icon {
-  width: 11px;
-  height: 11px;
-}
-.agp-cell__key .ac-brand--sm {
-  border-radius: inherit;
-}
-.agp-cell__text {
-  display: contents;
-}
-.agp-cell__text small {
-  grid-area: label;
-  min-width: 0;
-  color: var(--faint);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-}
-/* What a cell says wraps, never cut: the model and its effort, the account and its usage. */
-.agp-cell__value,
-.agp-cell__sub {
-  overflow-wrap: anywhere;
-}
-.agp-cell__value {
-  grid-area: value;
-  display: block;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 21px;
-}
-.agp-cell__value::first-letter {
-  text-transform: uppercase;
-}
-/* A channel or a handle is a name as written: the "first letter" would take the # or @ with the one after it (#Conteudo). */
-.agp-cell__value[data-name]::first-letter {
-  text-transform: none;
-}
-.agp-cell__value[data-muted] {
-  color: var(--muted);
-  font-weight: 500;
-}
-.agp-cell__more {
-  color: var(--muted);
-  font-weight: 500;
-}
-.agp-cell__sub {
-  grid-area: sub;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 17px;
-}
-.agp-cell__chev {
-  grid-area: chev;
-  color: var(--faint);
 }
 /* The sentence's dialogs: the link by the buttons ("Conectar outro computador"). */
 .agp-wdlg__link {
@@ -10505,8 +10367,8 @@ html:not([data-pointer]) .agp-cell:focus-visible {
    edge, so it pulls 12px, not --card-pad. */
 .agp-card.ac-card {
   --agp-card-py: 12px;
+  --card-py: var(--agp-card-py);
   gap: 12px;
-  padding-block: var(--agp-card-py);
 }
 .agp-card > .ac-card__head:first-child:not(:has(.ac-card__sub)):has(.ac-card__action :is(.ac-btn, .ac-seg)) {
   margin-block: calc(var(--action-clear) - var(--agp-card-py)) calc(-1 * var(--space-1));
@@ -10515,9 +10377,9 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   margin-bottom: -12px;
 }
 /*
- * The overview. Wide: what it does and its recent work on the left, the Ficha as a column on the right (its rows
- * put the label over the value there). The last row takes what the Ficha needs past the left column, so the
- * left cards never spread apart. Narrow (the panel, below 1100px): one column in the markup's order.
+ * The overview. Wide: what it does, its apps and who it works with on the left, how it works as a column on the right.
+ * The last row takes what that column needs past the left one, so the left cards never spread apart. Narrow (the
+ * panel, below 1100px): one column in the markup's order.
  */
 /* The overview's width (not its left column's) decides when a tile's button leaves the tile's line (`__end--wrap`):
    compact at the line's end on a desktop, the tile's width under its words on a phone. */
@@ -10536,173 +10398,19 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   grid-column: 2;
   grid-row: 1 / span 4;
 }
-/*
- * The Ficha (Overview): how it works and who it works with, as two lists of rows on the root card's face. A row is
- * its key, what it is, the value and a chevron (or its own button); the whole row opens its dialog.
- */
-.agp-ficha__card {
-  container-type: inline-size;
+/* What it does, edited on the overview: the text, then the way to the whole tab and Cancelar with Salvar, which go
+   under the link when the card has no room for both. */
+.agp-does {
   display: flex;
   flex-direction: column;
-  padding: 4px;
-  border-radius: var(--radius-section) var(--radius-section) var(--radius-section) 4px;
-  background: linear-gradient(180deg, var(--card-face-top), var(--surface-raised) 64px);
-  box-shadow: var(--card-shadow);
+  gap: var(--space-3);
 }
-/* The profile's card (no title over it): its top on the cards' line beside it. */
-.agp-work:has(> .ac-grouphead, > .agp-ficha__card:first-child) {
-  gap: 0;
-  padding-top: 0;
-}
-.agp-work:has(> .ac-grouphead, > .agp-ficha__card:first-child) > :not(.ac-grouphead, .agp-ficha__card) {
-  margin-top: 10px;
-}
-/* One line each: the key (24), its label, the value with its note after it on its line, then the chevron or a button.
-   One line of words or a 24 key is 40 with the rows' room, a 32 button 48. */
-.agp-ficha__card .agp-frow {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px minmax(96px, 132px) minmax(0, 1fr) auto;
-  grid-template-areas: "key label value tail";
-  gap: 0 12px;
-  align-items: center;
-  width: calc(100% - 8px);
-  min-height: 40px;
-  margin: 0 4px;
-  padding: var(--row-py) 12px;
-  border: 0;
-  border-radius: 13px 13px 13px 4px;
-  background: none;
-  box-shadow: none;
-  overflow: visible;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.agp-ficha__card .agp-frow.agp-cell--ro {
-  cursor: default;
-}
-/* Hover: a faint plate with room on both sides; the row whose dialog is open, a step darker. */
-.agp-ficha__card .agp-frow:hover:not(.agp-cell--ro) {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
-}
-.agp-ficha__card .agp-frow[data-open],
-.agp-ficha__card .agp-frow[data-open]:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.agp-ficha__card .agp-frow:hover:not(.agp-cell--ro) .agp-cell__chev,
-.agp-ficha__card .agp-frow[data-open] .agp-cell__chev {
-  color: var(--ink2);
-}
-/* Hairlines from the label's column to the row's end (the keys stand free); they fade around a hovered or open row. */
-.agp-ficha__card .agp-frow + .agp-frow::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 12px;
-  bottom: auto;
-  left: 48px;
-  width: auto;
-  height: 1px;
-  background: var(--line);
-  transition: opacity 0.15s;
-  pointer-events: none;
-}
-.agp-ficha__card .agp-frow:hover::before,
-.agp-ficha__card .agp-frow:hover + .agp-frow::before,
-.agp-ficha__card .agp-frow[data-open]::before,
-.agp-ficha__card .agp-frow[data-open] + .agp-frow::before {
-  opacity: 0;
-}
-.agp-ficha__card .agp-frow .agp-cell__key {
-  grid-area: key;
-  width: 24px;
-  height: 24px;
-  border-radius: 8px 8px 8px 3px;
-  translate: none;
-}
-.agp-ficha__card .agp-frow .agp-cell__key > :is(.ac-avatar, .ac-brand) {
-  width: 24px;
-  height: 24px;
-}
-.agp-ficha__card .agp-frow .agp-cell__text {
-  display: contents;
-}
-.agp-ficha__card .agp-frow .agp-cell__text small,
-.agp-ficha__card .agp-frow__label {
-  grid-area: label;
-  color: var(--faint);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
-}
-.agp-ficha__card .agp-frow .agp-cell__value,
-.agp-ficha__card .agp-frow__value {
-  grid-area: value;
-  min-width: 0;
-  font-size: 14px;
-  line-height: 20px;
-}
-.agp-ficha__card .agp-frow .agp-cell__value > .agp-cell__sub {
-  margin-left: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-}
-.agp-ficha__card .agp-frow .agp-cell__chev,
-.agp-ficha__card .agp-frow__tail {
-  grid-area: tail;
-  justify-self: end;
-}
-/* The computer's line reads as a value: in the ink, its icon (a pause, a clock) beside it. */
-.agp-ficha__card .agp-frow__value .cmp-entry__line {
-  color: var(--ink);
-  font-size: inherit;
-  font-weight: 600;
-}
-.agp-ficha__card .cmp-entry.agp-frow[data-tone="warn"] {
-  background: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent);
-}
-/* Usage: the plan's line and its bar, then the budget, on one line while there is room. */
-.agp-frow__usage {
-  display: inline-flex;
+.agp-does__foot {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
-  font-weight: 500;
-}
-.agp-frow__usage .ac-meter {
-  width: 48px;
-  height: 4px;
-}
-.agp-frow__usage .ac-planmeter--compact {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
-  font-size: inherit;
-}
-/* Narrow (the panel, a phone): a MediaRow, the key, the label and the chevron on one line, the value and its line under
-   them at the row's width. */
-@container (max-width: 520px) {
-  .agp-ficha__card .agp-frow {
-    grid-template-columns: 24px minmax(0, 1fr) auto;
-    grid-template-areas:
-      "key label tail"
-      "value value value";
-    row-gap: 2px;
-  }
-  /* The value runs under the key, so the hairline does too: from the key's edge to the row's end. */
-  .agp-ficha__card .agp-frow + .agp-frow::before {
-    left: 12px;
-  }
-  /* The usage's words stay, its bar goes: a narrow card has no room for both on the value's line. */
-  .agp-frow__usage .ac-meter {
-    display: none;
-  }
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
 }
 /* The routines' dialog: each name a link to its page. */
 .agp-li__link {
@@ -10795,43 +10503,6 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   flex-direction: column;
   gap: 12px;
 }
-/* "N ações pedem sua aprovação antes · Ver": one line, the lock on the first line of text. */
-.agp-asks {
-  gap: 6px;
-  margin: 0;
-  line-height: 20px;
-}
-.agp-asks__t {
-  min-width: 0;
-}
-.agp-asks__see {
-  all: unset;
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--ink2);
-  border-radius: 6px;
-}
-.agp-asks__see:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-html:not([data-pointer]) .agp-asks__see:focus-visible {
-  box-shadow: var(--focus-ring);
-}
-.agp-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-.agp-tools .ac-grouphead .connector-icon {
-  width: 20px;
-  height: 20px;
-  font-size: 10px;
-  line-height: 1;
-}
-.agp-tools .tr {
-  gap: 0;
-}
 
 .agp-row {
   display: flex;
@@ -10923,8 +10594,7 @@ html:not([data-pointer]) .agp-asks__see:focus-visible {
 .agp-li__t b[data-wrap] {
   white-space: normal;
 }
-.agp-li__t span,
-.agp-li__when {
+.agp-li__t span {
   color: var(--ink2);
   font-size: 12.5px;
 }
@@ -10935,10 +10605,6 @@ html:not([data-pointer]) .agp-asks__see:focus-visible {
   align-items: center;
   height: 22px;
   font-size: 14px;
-}
-.agp-li__when {
-  color: var(--muted);
-  white-space: nowrap;
 }
 .agp-kv {
   display: flex;
@@ -10975,27 +10641,6 @@ html:not([data-pointer]) .agp-asks__see:focus-visible {
 .agp-private {
   display: inline-flex;
   gap: var(--space-1);
-}
-.agp-res .connector-icon {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  box-shadow: none;
-  background: transparent;
-  font-size: 8px;
-  line-height: 1;
-}
-/* A connector without a brand icon: a neutral square tile with its initial, centered on the chip's line. */
-.agp-res .connector-icon--initial {
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line2);
-  color: var(--ink2);
-  line-height: 1;
-  font-size: 8.5px;
-}
-.agp-res .connector-icon .ac-icon {
-  width: 12px;
-  height: 12px;
 }
 /* Which GitHub repositories, under the GitHub row; the chips that open a menu or a tab. */
 .level-row__below {
@@ -11677,9 +11322,6 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
   width: 16px;
   height: 16px;
 }
-.msg-react__agents > * + * {
-  margin-left: -4px;
-}
 
 /* After my 👎 on an agent's reply: a private "redo or explain?" under it */
 .correction-ask {
@@ -12138,8 +11780,6 @@ html[data-menu-overlay] .shell {
 }
 .sidebar__menu-crew {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
   margin-left: var(--space-2);
 }
 
@@ -12925,13 +12565,19 @@ html:not([data-pointer]) .sidebar__find:focus-visible {
 }
 /*
  * A personal workspace's agents are its list (ADR 0159), with no header between them, so each row breathes as a
- * conversation's does: a team's face (`--sidebar-agent-face`), 8 above and below it, 4px between rows.
+ * conversation's does: a team's face (`--sidebar-agent-face`), 8 above and below it, 4px between rows. Listed apart,
+ * its sectors' parts follow it inside the same block, with the same rows, 16px over each title as between blocks
+ * (14 plus the block's own 2px gap).
  */
-.sidebar:not([data-rail="true"]) .sidebar__agents-plain {
+.sidebar:not([data-rail="true"])
+:is(.sidebar__agents-plain, .sidebar__agents-plain ~ .sidebar__block .sidebar__section-body) {
   gap: 4px;
 }
+.sidebar:not([data-rail="true"]) .sidebar__agents-plain ~ .sidebar__block {
+  margin-top: 14px;
+}
 .sidebar:not([data-rail="true"])
-  .sidebar__agents-plain
+  :is(.sidebar__agents-plain, .sidebar__agents-plain ~ .sidebar__block)
   :is([data-agent-row] > .sidebar__item, .sidebar__item[data-right-hand]) {
   padding-block: 8px;
 }
@@ -14542,8 +14188,9 @@ html:not([data-pointer]) .store-back:focus-visible {
   width: 100%;
   height: 100%;
 }
-/* A service's dialog in the store: its mark sits on the art's lower edge, bigger, with the name under it. */
-.store-dialog .ac-dialog__head {
+/* A service's dialog in the store: its mark sits on the art's lower edge, bigger, with the name under it. With no art
+   (a service with no mark) the head keeps the dialog's own top and the mark sits in it. */
+.store-dialog:has(.brand-art) .ac-dialog__head {
   padding-top: 0;
 }
 /* The name's line is 30px: the head's actions end it (`--title-line`, the kit's dialog under a cover). */
@@ -14559,11 +14206,16 @@ html:not([data-pointer]) .store-back:focus-visible {
   position: relative;
   z-index: var(--z-raised);
   translate: none;
-  margin-top: -34px;
   width: 68px;
   height: 68px;
   border-radius: 18px 18px 18px 5px;
   background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line2),
+    var(--e1);
+}
+.store-dialog:has(.brand-art) .cflow__title > .connector-icon {
+  margin-top: -34px;
   box-shadow:
     0 0 0 4px var(--surface-raised),
     inset 0 0 0 1px var(--line2),

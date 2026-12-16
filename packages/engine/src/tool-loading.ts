@@ -5,6 +5,7 @@ import { isConfidentialRun } from "./confidential";
 import { cutText } from "./format";
 import { JevOffError } from "./jev-key";
 import type { Judge, JudgeGroup } from "./judge";
+import { isPlatformCapError, PLATFORM_CAP } from "./platform-cap";
 import { inChannelRun } from "./run-scope";
 import { replyThreadOf } from "./runs";
 import { deferrableGroups, type ToolGroup, toolGroupKey } from "./tools/directory";
@@ -185,7 +186,10 @@ async function askToolGroups(
   } catch (error) {
     // A confidential thread's run is never judged (ADR 0190): its refusal is no outage.
     if (error instanceof JevOffError || isConfidentialRun(input.runId)) return none("error");
-    const reason = cutText(error instanceof Error ? error.message : String(error), 200);
+    // Past the platform AI, the workspace's own key refusing the small model is the cap too (ADR 0079).
+    const reason = isPlatformCapError(error)
+      ? PLATFORM_CAP
+      : cutText(error instanceof Error ? error.message : String(error), 200);
     // Another agent's words name the task, and every group would be most of a wake's prompt (each note pays it).
     if (input.lean) return { ...none("error"), reason };
     return { groups: [...kept, ...groups.map((g) => g.key)], scores: {}, source: "error", kept, reason };

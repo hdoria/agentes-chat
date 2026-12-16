@@ -2522,6 +2522,12 @@
     "moveUp": "Monter",
     "moveDown": "Descendre",
     "delete": "Supprimer le service",
+    "manage": "Gérer les services",
+    "merge": "Fusionner avec un autre",
+    "mergeTitle": "Fusionner le service {{name}}",
+    "mergeInto": "Fusionner avec",
+    "mergeText": "Ses agents et canaux passent dans le service choisi, et {{name}} est supprimé.",
+    "mergeAction": "Fusionner",
     "deleteTitle": "Supprimer le service {{name}} ?",
     "deleteText": "Ses agents passent dans Sans service.",
     "deleteChannels": "Ses canaux retournent dans Canaux.",
@@ -2973,6 +2979,7 @@
       "supervisorCleared_many": "{{count}} agents de {{sector}} ne rendent plus compte à un superviseur",
       "supervisorCleared_other": "{{count}} agents de {{sector}} ne rendent plus compte à un superviseur",
       "nobody": "Personne",
+      "sameName": "Un autre service porte ce nom.",
       "none": "Aucun",
       "channels": "Canaux",
       "routines": "Routines",
@@ -3115,6 +3122,8 @@
     "emoji": "Emoji",
     "uploading": "envoi…",
     "uploadFailed": "n'a pas été envoyé",
+    "fileUploading": "Envoi…",
+    "fileNotSent": "Non envoyé",
     "removeFile": "Retirer {{name}}",
     "dropFileTitle": "Déposez pour joindre",
     "dropFileNote": "Les fichiers restent dans le brouillon de cette conversation jusqu’à ce que vous les envoyiez.",
@@ -3700,6 +3709,7 @@
       "department": "Modifier le service <b>{{name}}</b>",
       "department_create": "Créer le service <b>{{name}}</b>",
       "department_delete": "Supprimer définitivement le service <b>{{name}}</b>",
+      "department_merge": "Fusionner le service <b>{{name}}</b> dans <b>{{into}}</b>",
       "duplicate_channel": "Dupliquer <b>#{{channel}}</b>, sans ses messages",
       "my_channel_join": "Rejoindre <b>#{{channel}}</b>",
       "my_channel_leave": "Quitter <b>#{{channel}}</b>",
@@ -4383,7 +4393,9 @@
     "never": {
       "title": "Ne jamais demander",
       "text": "Ne demande rien, même pour un merge, un deploy ou un paiement. Exception : dans une exécution lancée par le webhook d'une routine ou par une app intégrée, il ne lance pas de commandes sur l'ordinateur et ne modifie pas les apps connectées au-delà des actions de la routine, sauf si le webhook vient d'un de vos systèmes.",
-      "when": "Jamais"
+      "when": "Jamais",
+      "short": "Ne demande rien, même pour un merge, un deploy ou un paiement.",
+      "exception": "Exception : dans une exécution lancée par le webhook d'une routine ou par une app intégrée, il ne lance pas de commandes sur l'ordinateur et ne modifie pas les apps connectées au-delà des actions de la routine, sauf si le webhook vient d'un de vos systèmes."
     },
     "change": "Changer quand il demande",
     "whenAsks": "Demander avant d’agir",
@@ -4769,6 +4781,7 @@
       "changed_department": "J'ai modifié le service <b>{{name}}</b>",
       "changed_department_create": "J'ai créé le service <b>{{name}}</b>",
       "changed_department_delete": "J'ai supprimé le service <b>{{name}}</b>",
+      "changed_department_merge": "J'ai fusionné le service <b>{{name}}</b> dans <b>{{into}}</b>",
       "changed_duplicate_channel": "J'ai dupliqué <b>#{{channel}}</b>",
       "changed_my_channel_join": "Je vous ai ajouté à <b>#{{channel}}</b>",
       "changed_my_channel_leave": "Je vous ai retiré de <b>#{{channel}}</b>",
@@ -5980,7 +5993,20 @@
       "thisRoutine": "Cette routine",
       "noteRoutine": "{{routine}} fait {{actions}} toute seule à partir de maintenant, avec n'importe quelle valeur. En dehors de cette routine, l'approbation reste demandée. Pour annuler : les paramètres de la routine.",
       "doneRoutine": "Approuvé. {{routine}} ne demandera plus cela.",
-      "undoRoutine": "Pour l'annuler, allez dans les paramètres de la routine."
+      "undoRoutine": "Pour l'annuler, allez dans les paramètres de la routine.",
+      "several_one": "Approuve celle-ci et les suivantes, avec n'importe quelles valeurs.",
+      "several_many": "Approuve ces {{count}} demandes et les suivantes, avec n'importe quelles valeurs.",
+      "several_other": "Approuve ces {{count}} demandes et les suivantes, avec n'importe quelles valeurs.",
+      "off": {
+        "level": "{{name}} est en mode Toujours demander.",
+        "mail": "Les actions d'e-mail demandent votre accord à chaque fois.",
+        "outside": "Vient d'un webhook ou d'une app intégrée : cette fois seulement.",
+        "asked": "{{name}} a demandé cet accord exprès.",
+        "once": "Cette demande vaut pour cette fois seulement.",
+        "cover": "En remplaçant quelqu'un, vous approuvez cette fois seulement.",
+        "named": "Toujours approuver est réservé à {{label}}.",
+        "owner": "{{name}} a changé de responsable après la demande."
+      }
     },
     "valueLine": "{{label}} : {{value}}",
     "email": {
@@ -6027,6 +6053,8 @@
     "group": "Demande d'approbation",
     "groupDone": "Approbation donnée",
     "groupRefused": "Demande refusée",
+    "runSeeAll_one": "Voir la demande",
+    "runSeeAll_other": "Voir les {{count}} demandes",
     "groupExpired": "Demande expirée",
     "groupCanceled": "Demande annulée",
     "approvedBy": "Approuvée par {{name}} · {{when}}",
@@ -6793,10 +6821,8 @@
       "offline": "{{computer}} est hors ligne. {{name}} répondra de nouveau à son retour.",
       "offline_female": "{{computer}} est hors ligne. {{name}} répondra de nouveau à son retour.",
       "open": {
-        "brain": "Changer qui réfléchit",
         "computer": "Changer où il travaille",
-        "computer_female": "Changer où elle travaille",
-        "browser": "Changer le navigateur"
+        "computer_female": "Changer où elle travaille"
       },
       "saved": {
         "brain": "{{name}} réfléchit maintenant avec {{brain}}.",
@@ -7273,16 +7299,9 @@
       "does": "Ce que fait {{name}}",
       "does_female": "Ce que fait {{name}}",
       "readAll": "Tout lire",
-      "recent": "Travail récent",
       "seeAll": "Tout voir",
-      "uses": "Peut utiliser",
       "changeAccess": "Modifier l'accès",
-      "levelRead": "{{name}} · consulte seulement",
-      "levelWrite": "{{name}} · consulte et modifie, demande avant les actions sensibles",
-      "levelCustom": "{{name}} · certaines actions",
       "seeAccess": "Voir l'accès",
-      "noConnectors": "Aucune app autorisée.",
-      "andMore": "et {{count}} de plus",
       "who": "Qui répond de lui",
       "who_female": "Qui répond d'elle",
       "ownerRole": "Propriétaire · reçoit les approbations et les alertes de budget",
@@ -7294,7 +7313,24 @@
       "paused": "en pause",
       "spentOf": "{{spent}} sur {{limit}} en {{month}}",
       "percent": "{{percent}} du budget de l'agent",
-      "percentDefault": "{{percent}} du budget par défaut de l'espace de travail"
+      "percentDefault": "{{percent}} du budget par défaut de l'espace de travail",
+      "appsNow": {
+        "read": "{{agent}} ne fait plus que lire dans {{name}}.",
+        "write": "{{agent}} lit et écrit désormais dans {{name}}.",
+        "none": "{{agent}} n’utilise plus {{name}}."
+      },
+      "addFromWorkspace": "Dans cet espace de travail",
+      "opensStore": "Ouvre la boutique d'apps",
+      "noAppsTitle": "{{name}} n'utilise encore aucune app",
+      "noAppsText": "Donnez-lui une app et il y travaille pour vous.",
+      "noAppsText_female": "Donnez-lui une app et elle y travaille pour vous.",
+      "builtinCount_zero": "Les {{total}} désactivés",
+      "builtinCount_one": "{{count}} sur {{total}} activé",
+      "builtinCount_many": "{{count}} sur {{total}} activés",
+      "builtinCount_other": "{{count}} sur {{total}} activés",
+      "builtinChange": "Modifier",
+      "builtinSaved": "Outils intégrés de {{name}} enregistrés.",
+      "openInInstructions": "Ouvrir dans l'onglet Instructions"
     },
     "instructions": {
       "showDiff": "Voir ce qui a changé",
@@ -13628,6 +13664,29 @@
     "graphLabel_many": "Graphe de {{count}} pages",
     "graphLabel_other": "Graphe de {{count}} pages",
     "graphFilter": "Filtrer le graphe",
+    "scene": {
+      "views": "Vue de la carte",
+      "brain": "Cerveau",
+      "town": "Ville",
+      "lines": "Lignes",
+      "shelves": "Étagères",
+      "graph": "Graphe",
+      "other": "Autres",
+      "label_one": "{{view}} de {{count}} page",
+      "label_many": "{{view}} de {{count}} pages",
+      "label_other": "{{view}} de {{count}} pages",
+      "live": "En direct",
+      "read": "{{agent}} a lu {{page}}",
+      "edited": "{{agent}} a modifié {{page}}",
+      "pause": "Mettre le mouvement en pause",
+      "play": "Reprendre le mouvement",
+      "linked_one": "{{count}} page liée",
+      "linked_many": "{{count}} pages liées",
+      "linked_other": "{{count}} pages liées",
+      "open": "Ouvrir la page",
+      "capped": "Les {{shown}} pages les plus liées sur {{total}}",
+      "unavailable": "Cette vue demande un serveur plus récent. Le graphe s’affiche à la place."
+    },
     "allPages": "Toutes",
     "search": "Rechercher des pages",
     "noMatch": "Aucune page de ce nom.",
@@ -15255,7 +15314,6 @@
     },
     "label": "Quels dépôts",
     "all": "Tous les dépôts",
-    "allLower": "tous les dépôts",
     "none": "Aucun dépôt",
     "noneChosen": "Aucun dépôt choisi.",
     "count_one": "{{count}} dépôt",
@@ -17118,10 +17176,6 @@
     "asks_one": "{{count}} action demande d'abord votre approbation",
     "asks_many": "{{count}} actions demandent d'abord votre approbation",
     "asks_other": "{{count}} actions demandent d'abord votre approbation",
-    "see": "Voir",
-    "seeAsks": "Voir ce qui demande une approbation",
-    "agentTitle": "Ce que {{name}} peut utiliser",
-    "agentSub": "Par app et par sujet. Par défaut, les actions sensibles demandent une approbation.",
     "instructions": {
       "title": "Instructions du serveur",
       "hint": "Les agents qui utilisent ces outils reçoivent ce texte après leurs propres instructions.",
@@ -17388,6 +17442,7 @@
         "gitlab": "Seulement pour un GitLab que votre entreprise héberge elle-même. Laissé vide, c’est gitlab.com.",
         "git": "Où se trouve le serveur git, par exemple https://git.company.com."
       },
+      "addressInvalid": "Utilisez une adresse https:// ou un nom d'hôte.",
       "tokenHelp": {
         "gitlab": "Un jeton d’accès GitLab (personnel, de groupe ou de projet) avec les portées api et write_repository. Il reste sur le serveur : les ordinateurs des agents ne le reçoivent jamais.",
         "bitbucket": "Un jeton d’accès de workspace ou de dépôt, avec l’écriture sur les dépôts et les pull requests. Avec votre propre jeton d’API, saisissez votre e-mail Atlassian, deux-points et le jeton : you@company.com:TOKEN.",
@@ -18106,7 +18161,8 @@
       "tooMany": "C'est plus que ce qui tient ici. Retirez-en et réessayez.",
       "fillIn": "Remplissez ce qui manque et réessayez.",
       "checkAddress": "Vérifiez l'adresse et réessayez.",
-      "privateNetwork": "Cette adresse se trouve sur un réseau privé. Utilisez une adresse publique ou, sur un serveur auto-hébergé, autorisez-la avec `OUTBOUND_ALLOW_CIDRS`.",
+      "privateNetwork": "Cette adresse se trouve sur un réseau privé. Utilisez une adresse publique ou, sur un serveur auto-hébergé, autorisez l'hôte avec `OUTBOUND_ALLOW_HOSTS` ou sa plage avec `OUTBOUND_ALLOW_CIDRS`.",
+      "hostNotFound": "Le serveur qui exécute agentes.chat n'a pas pu résoudre cet hôte. Vérifiez l'adresse. S'il se trouve sur un réseau privé, ce serveur doit pouvoir le résoudre, et l'hôte ou sa plage doivent être autorisés avec `OUTBOUND_ALLOW_HOSTS` ou `OUTBOUND_ALLOW_CIDRS`.",
       "httpNotListed": "Utilisez une adresse https://. Un serveur auto-hébergé n'atteint http:// que sur les hôtes privés que son administrateur liste dans `OUTBOUND_ALLOW_HOSTS` ou `OUTBOUND_ALLOW_CIDRS`.",
       "tooLong": "C'est trop long. Raccourcissez et réessayez.",
       "updateComputerApp": "L'application de l'ordinateur est trop ancienne pour ceci. Mettez-la à jour et réessayez.",
@@ -18532,6 +18588,8 @@
     "agentGroup": {
       "notFound": "Ce service n'existe plus.",
       "tooMany": "Cet espace de travail a déjà {{max}} services. Supprimez-en un d'abord.",
+      "nameTaken": "Il existe déjà un service nommé {{name}}.",
+      "mergeSelf": "Choisissez un autre service pour la fusion.",
       "ambiguous": "Deux services s'appellent {{name}}. Renommez-en un, puis réessayez."
     },
     "rightHand": {
@@ -20822,6 +20880,17 @@
     },
     "details": "Voir le détail",
     "limits": "Limites en ce moment",
+    "bar": {
+      "label": "Limites de {{name}}",
+      "left": "{{percent}} restant",
+      "budget": "Budget",
+      "renews": "se réinitialise dans {{time}}",
+      "minutes": "{{m}} min",
+      "hours": "{{h}} h",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "days": "{{d}} j",
+      "daysHours": "{{d}} j {{h}} h"
+    },
     "removedNote": "Ce compte n'est plus sur aucun ordinateur. Son utilisation compte toujours ici.",
     "oldNote": "Utilisation d'avant l'enregistrement des comptes, donc on ne sait pas par quel compte elle est passée.",
     "apiNone": "Aucun agent ne réfléchit via l'API en ce moment.",
@@ -21522,6 +21591,7 @@
       "talk": "Parler à {{name}}",
       "talk_female": "Parler à {{name}}",
       "missing": "Cette conversation n'est plus là.",
+      "missingWhy": "Elle a été supprimée, ou vous ne voyez plus l’endroit où elle a été demandée.",
       "helping": "aide {{name}}",
       "helping_female": "aide {{name}}",
       "see": "Voir la conversation",
@@ -22060,7 +22130,7 @@
       "no_ai_cli_failed": "Je ne peux pas répondre maintenant : l'IA de mon abonnement s'est arrêtée sur une erreur.",
       "no_ai_cli_failedWhy": "Je ne peux pas répondre maintenant : l'IA de mon abonnement s'est arrêtée sur une erreur ({{why}}).",
       "no_ai_plan_limit": "Je ne peux pas répondre maintenant : l'abonnement avec lequel je réfléchis a atteint sa limite.",
-      "no_ai_plan_not_shared": "Je ne peux pas vous répondre par le forfait du workspace : il ne répond qu'à son propriétaire. Connectez votre propre forfait et je répondrai.",
+      "no_ai_plan_not_shared": "Je pense avec le forfait de {{owner}}, qui ne répond qu'à {{owner}}. {{owner}} ou un admin peut activer « Répond aux autres personnes » sur ma page, ou connectez votre propre forfait et je répondrai.",
       "no_ai_plans_not_yours": "Le {{plan}} d'ici est seulement à {{owner}}. Connectez le vôtre et je réponds.",
       "no_ai_plan_unattended": "Je n'ai pas répondu : la demande ne venait pas d'une personne, et le forfait du workspace ne répond qu'à son propriétaire.",
       "no_ai_runner_outdated": "Je ne peux pas répondre pour l'instant : le programme sur l'ordinateur de mon abonnement doit être mis à jour.",
@@ -23220,6 +23290,8 @@
     "opening": "Ouverture…",
     "failed": "Impossible de l'ouvrir pour le moment. Réessayez dans un instant.",
     "adminsOnly": "Seuls les propriétaires et admins de l'espace de travail gèrent son abonnement agentes.chat.",
+    "platformAiRefused": "Les petites décisions de l'IA échouent : cet espace de travail a utilisé son IA de la plateforme du mois et votre clé d'IA a refusé {{name}}. Augmentez l'IA de la plateforme dans Abonnement et facturation ou autorisez {{name}} sur votre clé.",
+    "platformAiRefusedPhone": "Les petites décisions de l'IA échouent : cet espace de travail a utilisé son IA de la plateforme du mois et votre clé d'IA a refusé {{name}}. Autorisez {{name}} sur votre clé.",
     "seeOptions": "Voir les options",
     "plan": "Abonnement",
     "planMonth": "{{plan}}, au mois",
@@ -24565,6 +24637,9 @@
     "showApps": "Voir les {{total}} applications",
     "fewer": "Afficher moins",
     "unavailable": "Indisponible",
+    "pluginAsk": "Un admin l’installe",
+    "installPlugin": "Installer",
+    "pluginsRunCode": "Installer un plugin active Exécuter du code pour son agent.",
     "title": "Pack d’agents",
     "install": "Installer le pack",
     "review": "Vérifier le contenu",
@@ -27054,6 +27129,12 @@
     "stage": "L'appel",
     "connecting": "Connexion",
     "reconnecting": "Reconnexion",
+    "drop": {
+      "title": "Reconnexion…",
+      "body": "Vous reprendrez là où vous en étiez.",
+      "lost": "Impossible de se reconnecter",
+      "lostBody": "La connexion n'est pas revenue en 2 minutes."
+    },
     "chip": {
       "thinking": "Réfléchit"
     },
@@ -27061,6 +27142,13 @@
     "capped": "Le temps de voix de ce mois est épuisé. {{name}} continue d'écouter, prend des notes et répond dans le chat. La voix revient le {{date}}.",
     "micOff": "Micro coupé",
     "sharing": "{{name}} partage son écran",
+    "roster": {
+      "hand": "Main levée",
+      "screen": "Partage son écran",
+      "camera": "Caméra allumée",
+      "silenced": "Coupé pour vous",
+      "quiet": "Empêché de parler"
+    },
     "captions": "Sous-titres",
     "ring": {
       "title": "{{name}} vous appelle",
@@ -27123,6 +27211,9 @@
     "recap": "Résumé",
     "transcript": "Transcription",
     "noTranscript": "Cet appel n'a pas de transcription.",
-    "due": "Échéance {{date}}"
+    "due": "Échéance {{date}}",
+    "writing": "Rédaction du résumé",
+    "failed": "Le résumé n'a pas pu être rédigé",
+    "readTranscript": "Lire la transcription"
   }
 }

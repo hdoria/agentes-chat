@@ -9,6 +9,7 @@ import {
   type Message,
   type SecretRequest,
   useBrowserHandoff,
+  useCardProposals,
   useChatApproval,
   type WaitingItem,
 } from "@agenteschat/client";
@@ -16,6 +17,7 @@ import { agentProposalOf, proposalStatus } from "@agenteschat/client/lib/action-
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import { askKindWords } from "@agenteschat/client/lib/approval-words";
 import { can } from "@agenteschat/client/lib/permissions";
+import { changeAskWhat, proposerOf } from "@agenteschat/client/lib/proposals";
 import { secretLabel } from "@agenteschat/client/lib/secret-requests";
 import { waitingBarOf } from "@agenteschat/client/lib/waiting";
 import { LinearGradient } from "expo-linear-gradient";
@@ -89,6 +91,7 @@ import {
   type AwayAsk,
   approvalMayWait,
   cardShows,
+  changeCardsOf,
   type Measurable,
   mayAsk,
   type PendingAsk,
@@ -243,6 +246,9 @@ const AskProbe = memo(function AskProbe({ message: m, order }: { message: Messag
       {proposal && m.author.id ? (
         <ProposalProbe card={proposal} agentId={m.author.id} messageId={m.id} order={order} />
       ) : null}
+      {changeCardsOf(m.meta).map((ids) => (
+        <ChangeProbe key={ids.join(",")} ids={ids} messageId={m.id} order={order} />
+      ))}
     </>
   );
 });
@@ -339,6 +345,32 @@ function ProposalProbe({
       ? { id: messageId, kind: "agent" as const, agentId, what: card.params.draft.name, messageId, order }
       : null;
   return <Report id={messageId} ask={ask} />;
+}
+
+/**
+ * A card of changes that asks the person to make the rows theirs to make (ADR 0092, amendment of 2026-12-08): one
+ * request, by its first such row (the id its question registers), what it changes as what it asks.
+ */
+function ChangeProbe({ ids, messageId, order }: { ids: string[]; messageId: string; order: number }) {
+  const { t, i18n } = useTranslation();
+  const { orgId, org } = useOrg();
+  const dir = useDirectory();
+  const asking = useCardProposals(orgId, ids).filter((p) => p.applicable);
+  const first = asking[0];
+  const agentName = (id: string) => dir.anyAgent(id)?.name || t("channel.unknownAgent");
+  const what = first ? changeAskWhat(t, i18n.language, asking, agentName, org ?? "") : "";
+  // A report per row, so the one that asks is taken back by its own id once it's made.
+  return (
+    <>
+      {ids.map((id) => (
+        <Report
+          key={id}
+          id={id}
+          ask={first?.id === id ? { id, kind: "proposal", agentId: proposerOf(first), what, messageId, order } : null}
+        />
+      ))}
+    </>
+  );
 }
 
 // ── What shows ───────────────────────────────────────────────────────────────

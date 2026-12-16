@@ -19,6 +19,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { type Level, saveLevelsUndoable } from "../lib/access-levels";
 import { moveInGroups } from "../lib/agent-groups";
 import {
   type AgentsBulkAction,
@@ -29,6 +30,7 @@ import {
   setupsOutcome,
 } from "../lib/agents-bulk";
 import { approvalCardItems } from "../lib/approval-card";
+import { alwaysOffAtLevel } from "../lib/approval-kind";
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
@@ -68,7 +70,7 @@ import {
   upsertInPages,
   withServerCounts,
 } from "../lib/notifications";
-import { type CacheEdit, edit, editAll, editWhere, optimistic, patchIn, without } from "../lib/optimistic";
+import { applyEdits, type CacheEdit, edit, editAll, editWhere, optimistic, patchIn, without } from "../lib/optimistic";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
 import { postedQuotes } from "../lib/quotes";
@@ -107,10 +109,12 @@ import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import type {
+  AccessInput,
   AccountOrderGroup,
   Actor,
   AdminAsk,
   Agent,
+  AgentAccess,
   AgentAction,
   AgentAudience,
   AgentComputer,
@@ -1758,6 +1762,11 @@ export function useUpdateAgent(orgId: string, agentId: string) {
       );
       agentChanged(qc, orgId, agentId);
     },
+    // What the agent waits on offers "Aprovar sempre" by its level and its owner now (`approveAlwaysOff`).
+    onSettled: (_saved, _error, input) => {
+      if (input.approvalsLevel !== undefined || input.ownerUserId !== undefined || input.ownerRoleId !== undefined)
+        void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
+    },
   });
 }
 
@@ -1963,6 +1972,7 @@ export type AgentGroupAction =
   | { type: "create"; name: string; agentIds?: string[]; channelIds?: string[]; color?: string; icon?: string }
   | ({ type: "update"; groupId: string } & AgentGroupPatch)
   | { type: "remove"; groupId: string }
+  | { type: "merge"; groupId: string; into: string }
   | {
       type: "move";
       agentId: string;
@@ -2018,6 +2028,8 @@ export function useAgentGroupAction(orgId: string) {
         }
         case "remove":
           return api.agentGroups.remove(orgId, action.groupId);
+        case "merge":
+          return api.agentGroups.merge(orgId, action.groupId, action.into);
         case "move":
           return api.agentGroups.move(orgId, action.agentId, { groupId: action.groupId, index: action.index });
       }
@@ -2048,8 +2060,8 @@ export function useAgentGroupAction(orgId: string) {
     onSuccess: (groups, action) => {
       qc.setQueryData(key, groups);
       if (action.type === "create") unpin(action.agentIds ?? []);
-      // The channels a new sector took, or the ones a deleted sector let go, show in their place (ADR 0240).
-      if (action.type === "create" ? action.channelIds?.length : action.type === "remove")
+      // The channels a new sector took, or the ones a deleted or merged sector let go, show in their place (ADR 0240).
+      if (action.type === "create" ? action.channelIds?.length : action.type === "remove" || action.type === "merge")
         void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
     },
   });
@@ -3610,7 +3622,11 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
  */
 function keepOwnRights(previous: Approval | undefined, approval: Approval): Approval {
   if (!previous) return approval;
-  if (approval.status === "pending") return { ...approval, canDecide: previous.canDecide };
+  if (approval.status === "pending") {
+    // Why "Aprovar sempre" is off is the reader's own too: only their own event or read says it.
+    const off = approval.canDecide ? approval.approveAlwaysOff : previous.approveAlwaysOff;
+    return { ...approval, canDecide: previous.canDecide, approveAlwaysOff: off };
+  }
   if (approval.status === "approved" && approval.runAt && !approval.executedAt) {
     return { ...approval, canCancel: approval.canCancel || previous.canCancel };
   }
@@ -3662,16 +3678,23 @@ export function useDecideApproval(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   const via = useCardVia();
+  // The card takes its decision at once (its buttons go, so it can't be decided twice); a refusal brings it back.
+  const shown = optimistic(qc, ({ id, decision, reason }: ApprovalDecision) =>
+    approvalEdits(orgId, [id], decidedBy(qc, decision, reason)),
+  );
   return useMutation({
     mutationKey: decidingKey(orgId),
     mutationFn: ({ id, decision, reason, always }: ApprovalDecision) =>
       decision === "approve"
         ? api.approvals.approve(orgId, id, reason, always, via)
         : api.approvals.refuse(orgId, id, reason, via),
-    // The card takes its decision at once (its buttons go, so it can't be decided twice); a refusal brings it back.
-    ...optimistic(qc, ({ id, decision, reason }: ApprovalDecision) =>
-      approvalEdits(orgId, [id], decidedBy(qc, decision, reason)),
-    ),
+    onMutate: shown.onMutate,
+    onError: (error, vars, context) => {
+      shown.onError(error, vars, context);
+      // "Aprovar sempre" refused (409): what the request offers changed since the card read it (its agent's level or
+      // owner, a cover). Read again, its ⋯ shows the choice faint with why.
+      if (vars.always) void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
+    },
     onSuccess: (approval, { decision, always }) => {
       playSound(decision === "approve" ? "approved" : "error");
       cacheApproval(qc, orgId, approval);
@@ -4534,19 +4557,34 @@ function showLevels(
   level: (a: Agent) => Pick<Agent, "approvalsLevel" | "approvalsLevelOwn"> | undefined,
   workspace?: ApprovalsLevel,
 ) {
+  const moved = new Map<string, ApprovalsLevel>();
   qc.setQueryData<Agent[]>(keys.agents(orgId), (list) =>
     list?.map((a) => {
       const now = level(a);
+      if (now?.approvalsLevel) moved.set(a.id, now.approvalsLevel);
       return now ? { ...a, ...now } : a;
     }),
   );
   if (workspace)
     qc.setQueryData<OrgSettings>(keys.settings(orgId), (s) => (s ? { ...s, approvalsLevel: workspace } : s));
+  // What those agents wait on offers "Aprovar sempre" as their level now leaves it (ADR 0273 addendum of
+  // 2026-12-16): faint with why on a card already on screen, before `levelsChanged` reads the requests again.
+  const one = (a: Approval) => alwaysOffAtLevel(a, moved.get(a.agentId));
+  if (moved.size)
+    applyEdits(qc, [
+      editAll<Approval[] | Approval>(keys.approvals(orgId), (data) => {
+        if (!Array.isArray(data)) return one(data);
+        const next = data.map(one);
+        return next.some((a, i) => a !== data[i]) ? next : data;
+      }),
+    ]);
 }
 
 function levelsChanged(qc: QueryClient, orgId: string) {
   void qc.invalidateQueries({ queryKey: keys.settings(orgId) });
   void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+  // Whether a waiting request offers "Aprovar sempre" follows its agent's level (`approveAlwaysOff`).
+  void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
   void qc.invalidateQueries({
     predicate: (q) => q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[4] === "detail",
   });
@@ -6041,13 +6079,24 @@ export const useProposals = (orgId: string, enabled = true) => {
  * however many came after it. (A server without `ids` sends the list: the card's rows are picked from it.)
  */
 export function useCardProposals(orgId: string, ids: string[]) {
+  return useCardProposalRows(orgId, ids).rows;
+}
+
+/**
+ * The same rows, and whether the server answered (`settled`): an id missing from `rows` then is one the viewer may not
+ * read (another agent's settings, the workspace's context), not one still on its way.
+ */
+export function useCardProposalRows(orgId: string, ids: string[]) {
   const api = useApi();
   const query = useQuery({
     queryKey: keys.cardProposals(orgId, ids),
     queryFn: () => api.proposals.list(orgId, { ids }),
     enabled: ids.length > 0,
   });
-  return (query.data ?? []).filter((p) => ids.includes(p.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const rows = (query.data ?? [])
+    .filter((p) => ids.includes(p.id))
+    .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  return { rows, settled: ids.length === 0 || query.isSuccess || query.isError };
 }
 
 /**
@@ -7433,6 +7482,30 @@ export const useAgentAccess = (orgId: string, agentId: string, enabled = true, {
   });
 };
 
+/**
+ * Levels saved at once, outside a page's save bar (the web overview's apps and built-in tools, the phone profile's
+ * rows): `set` saves the changes and resolves to the grants as they were before, which `undo` puts back (the toast's
+ * "Undo"), tools picked one by one included. Both show the saved tree at once and read again who uses each connection.
+ */
+export function useQuickLevels(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const shown = (saved: AgentAccess) => {
+    qc.setQueryData(keys.agentAccess(orgId, agentId), saved);
+    void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
+    refreshConnectionUsers(qc, orgId);
+  };
+  const set = useMutation({
+    mutationFn: (changes: Record<string, Level>) => saveLevelsUndoable(api, orgId, agentId, changes),
+    onSuccess: ({ saved }) => shown(saved),
+  });
+  const undo = useMutation({
+    mutationFn: (before: AccessInput) => api.access.set(orgId, agentId, before),
+    onSuccess: shown,
+  });
+  return { set, undo, busy: set.isPending || undo.isPending };
+}
+
 // ── Skills ───────────────────────────────────────────────────────────────────
 
 /** The org library. `retry: false`: a 404 means the server doesn't have skills. */
@@ -8306,9 +8379,15 @@ export const useWikiHistory = (orgId: string, slug: string, enabled: boolean) =>
   });
 };
 
-export const useWikiGraph = (orgId: string, enabled: boolean) => {
+/** `live`: read again every half minute while shown, for what agents opened (an edit already reads it again at once). */
+export const useWikiGraph = (orgId: string, enabled: boolean, live = false) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.wikiGraph(orgId), queryFn: () => api.wiki.graph(orgId), enabled });
+  return useQuery({
+    queryKey: keys.wikiGraph(orgId),
+    queryFn: () => api.wiki.graph(orgId),
+    enabled,
+    refetchInterval: live ? 30_000 : false,
+  });
 };
 
 /** What the agents read most in the last 7 days (the wiki's home). */
@@ -8969,21 +9048,22 @@ export function useSetSidebarOrder(orgId: string, personal = false) {
 }
 
 /**
- * How my sidebar shows the agents, and what I pinned, in this workspace (the default until it loads). `enabled` false:
+ * How my sidebar shows the agents, and what I pinned, in this workspace. `enabled` false:
  * only what is already read, nothing asked (a list of options that has no row for it).
  */
-export const useSidebarView = (orgId: string, enabled = true): SidebarView => {
+export const useSidebarViewQuery = (orgId: string, enabled = true) => {
   const api = useApi();
-  return (
-    useQuery({
-      queryKey: keys.sidebarView(orgId),
-      queryFn: () => api.orgs.sidebarView(orgId),
-      staleTime: 60_000,
-      refetchOnMount: unlessBooting,
-      enabled,
-    }).data ?? SIDEBAR_VIEW_DEFAULT
-  );
+  return useQuery({
+    queryKey: keys.sidebarView(orgId),
+    queryFn: () => api.orgs.sidebarView(orgId),
+    staleTime: 60_000,
+    refetchOnMount: unlessBooting,
+    enabled,
+  });
 };
+
+export const useSidebarView = (orgId: string, enabled = true): SidebarView =>
+  useSidebarViewQuery(orgId, enabled).data ?? SIDEBAR_VIEW_DEFAULT;
 
 /**
  * Changes my sidebar view: the sidebar changes at once and the whole view goes to the server, one request at a time,
@@ -9140,6 +9220,19 @@ export function dropNotification(qc: QC, orgId: string, id: string, keepDone = f
 export function applyNotificationEvent(qc: QC, orgId: string, event: NotificationEvent) {
   if (event.type === "notification.upserted" && event.notification.kind === "join_request")
     void qc.invalidateQueries({ queryKey: keys.joinRequests(orgId) });
+  const threadsBadge = keys.unreadThreads(orgId);
+  if (
+    event.type === "notification.upserted" &&
+    event.notification.kind === "agent_question" &&
+    event.notification.source.threadId
+  )
+    void qc.invalidateQueries({ queryKey: threadsBadge });
+  // A removal carries only an id. If the badge has a waiting thread or is loading, read it after the burst.
+  if (
+    event.type === "notification.removed" &&
+    ((qc.getQueryData<UnreadThreads>(threadsBadge)?.waiting ?? 0) > 0 || qc.isFetching({ queryKey: threadsBadge }) > 0)
+  )
+    readOncePerBurst(`${orgId}:threads-badge`, () => void qc.invalidateQueries({ queryKey: threadsBadge }));
   // What waits on me changes with a waiting row coming or any row leaving (a count alone says nothing new).
   // `cancelRefetch: false`: "Concluir todas" sends one event per row, all after its single update, so the fetch already
   // under way serves the whole burst.
@@ -10244,11 +10337,13 @@ export function useGifSearch(
 
 /** How long a link's card is kept by the app: the server keeps it a day, and a page's words rarely change. */
 const LINK_PREVIEW_KEPT_MS = 60 * 60_000;
+/** A card refused for asking too fast (429) is asked once more, past the server's minute (`LINK_PREVIEWS_PER_PERSON`). */
+const LINK_PREVIEW_RETRY_MS = 60_000;
 
 /**
  * The card of an address in a message (ADR 0278), read through our server; null while it comes, when there is nothing
- * to show, and where this server has no previews. Asked once an hour at most per address and message, never again on a
- * refusal.
+ * to show, and where this server has no previews. Asked once an hour at most per address and message; a refusal for
+ * asking too fast once more a minute later, any other never again.
  */
 export function useLinkPreview(orgId: string | null | undefined, url: string, messageId: string): LinkPreview | null {
   const api = useApi();
@@ -10258,7 +10353,11 @@ export function useLinkPreview(orgId: string | null | undefined, url: string, me
     enabled: Boolean(orgId && api.links),
     staleTime: LINK_PREVIEW_KEPT_MS,
     gcTime: LINK_PREVIEW_KEPT_MS,
-    retry: false,
+    retry: (failures, error) => failures < 1 && error instanceof ApiError && error.status === 429,
+    retryDelay: LINK_PREVIEW_RETRY_MS,
+    // Not each time the card mounts again either: a conversation the pool shows again mounts its effects again, and a
+    // card refused for asking too fast was asked again with every other card in it, to be refused again.
+    retryOnMount: false,
     refetchOnWindowFocus: false,
     // A card that doesn't come is no error the person needs to see.
     meta: { quiet: true },

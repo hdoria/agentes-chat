@@ -17,7 +17,7 @@ import { ApiError } from "@agenteschat/client";
 import { callIdentity } from "@agenteschat/client/lib/call-card";
 import type { Caption } from "@agenteschat/client/lib/call-faces";
 import type { CallAgentActivity, CallMember } from "@agenteschat/client/lib/call-store";
-import { CallMediaError, type ConnectCallMedia } from "../../src/calls/media";
+import { CallMediaError, type CallMediaHandlers, type ConnectCallMedia } from "../../src/calls/media";
 
 /** How the fake media room looks: who speaks, what each agent does, its captions. */
 export interface FakeRoom {
@@ -28,10 +28,16 @@ export interface FakeRoom {
   captions?: Caption[];
   /** People who show their camera (no picture in the fake). */
   camera?: string[];
+  /** People with their microphone off. */
+  micOff?: string[];
+  /** People sharing their screen (no picture in the fake). */
+  screen?: string[];
   /** The media connection fails this way (after the server started the call). */
   fail?: "connect" | "no_webrtc";
   /** The media connection never answers: the call stays connecting. */
   hang?: boolean;
+  /** The voice service doesn't answer: a fresh join (a rejoin) fails as busy. */
+  down?: boolean;
 }
 
 export interface FakeVoiceCalls {
@@ -115,7 +121,9 @@ export function createFakeCalls(
       return { call, join: join(call.id) };
     },
     token: async (_orgId, callId) => {
+      record("calls.token", callId);
       find(callId);
+      if (calls().room?.down) throw new ApiError(503, "call.service_down", "Calls aren't answering");
       return join(callId);
     },
     leave: async (_orgId, callId) => {
@@ -125,6 +133,7 @@ export function createFakeCalls(
     },
     decline: async (_orgId, callId) => void record("calls.decline", callId),
     activity: async (_orgId, callId) => void record("calls.activity", callId),
+    media: async (_orgId, callId, media) => void record("calls.media", callId, media),
     inviteAgent: async (_orgId, callId, agentId) => {
       record("calls.inviteAgent", callId, agentId);
       const call = find(callId);
@@ -160,6 +169,9 @@ export function createFakeCalls(
 
 const fakeRooms = new WeakMap<CallsApi, () => FakeVoiceCalls>();
 
+/** Each room the fake media connected, newest last: a test drops its call through one (`status("lost")`). */
+export const fakeMediaRooms: CallMediaHandlers[] = [];
+
 /**
  * The media side of calls in tests and stories: the room is the fake server's call (its people and agents "in"),
  * dressed by `voiceCalls.room`; nothing is sent anywhere.
@@ -171,6 +183,7 @@ export function fakeCallMedia(api: ApiClient): ConnectCallMedia {
     const room = calls?.room ?? {};
     if (room.fail) throw new CallMediaError(room.fail);
     if (room.hang) return new Promise<never>(() => {});
+    fakeMediaRooms.push(on);
     const members = (): CallMember[] =>
       call.participants
         .filter((p) => p.state === "in")
@@ -181,9 +194,9 @@ export function fakeCallMedia(api: ApiClient): ConnectCallMedia {
             kind: p.kind,
             id: p.id,
             speaking: room.speaking?.includes(identity) ?? false,
-            micOn: true,
+            micOn: !room.micOff?.includes(identity),
             cameraOn: room.camera?.includes(identity) ?? false,
-            screenOn: false,
+            screenOn: room.screen?.includes(identity) ?? false,
             activity: p.kind === "agent" ? (room.activity?.[identity] ?? "listening") : null,
             voice: p.kind === "agent" ? (room.capped ? "capped" : "on") : null,
           };

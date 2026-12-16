@@ -3,6 +3,7 @@ import {
   ConflictError,
   callActivity,
   callFor,
+  callMedia,
   callPresence,
   callsAvailable,
   callToken,
@@ -25,6 +26,7 @@ import {
   CallAgentInvite,
   CallJoin,
   CallJoined,
+  CallMedia,
   CallPresence,
   CallRecapCard,
   CallStart,
@@ -54,6 +56,7 @@ const VoiceParams = OrgParams.extend({ voiceId: z.string().regex(/^[A-Za-z0-9_-]
 const STARTS = { limit: 30, windowMs: 60_000 };
 const ACTIVITY = { limit: 4, windowMs: 60_000 };
 const ACTIONS = { limit: 60, windowMs: 60_000 };
+const MEDIA = { limit: 120, windowMs: 60_000 };
 const READS = { limit: 120, windowMs: 60_000 };
 const tooMany = { 429: errorResponse("Too many (`rate_limited`)") };
 
@@ -229,6 +232,26 @@ export function callRoutes(deps: AppDeps) {
   app.openapi(
     createRoute({
       method: "post",
+      path: "/organizations/{orgId}/calls/{callId}/media",
+      tags,
+      security,
+      summary: "Say what your microphone, camera and screen do now in the call",
+      description: "The sidebar shows it to people outside the call. Sent by the device on each change.",
+      request: { params: CallParams, body: body(CallMedia) },
+      responses: { ...noContent, ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("media", user.id, MEDIA))) return slow(c);
+      await callMedia(engine(), user.id, orgId, callId, c.req.valid("json"));
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
       path: "/organizations/{orgId}/calls/{callId}/agents",
       tags,
       security,
@@ -319,7 +342,7 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("read", user.id, READS))) return slow(c);
       await requireMember(user.id, orgId);
-      return c.json(await engine().voice.voices(), 200);
+      return c.json(await engine().voice.voices(orgId), 200);
     },
   );
 
@@ -343,7 +366,7 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("read", user.id, READS))) return slow(c);
       await requireMember(user.id, orgId);
-      const sample = await engine().voice.preview(voiceId, lang);
+      const sample = await engine().voice.preview(orgId, voiceId, lang);
       if (!sample) throw new NotFoundError("No such voice", "call.voice_not_found");
       return new Response(sample.body, {
         headers: { "content-type": sample.contentType, "cache-control": "private, max-age=86400" },

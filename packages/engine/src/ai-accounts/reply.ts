@@ -57,3 +57,16 @@ export function replyAllowsSql(alias: string, userId: SQL): SQL<boolean> {
     or not exists (select 1 from machine_accounts reply_acct where reply_acct.org_id = ${a}.org_id and reply_acct.id = ${a}.brain_account_id
       and not ${audienceAllowsSql("reply", userId, "reply_acct")}))`;
 }
+
+/**
+ * The name of the one person the plan of an `agents` row aliased `alias` answers, for words that name them: its owner,
+ * when the plan is theirs and answers them alone, or the right hand's owner. Null where that would be wrong (a plan of
+ * someone else's, or one open to some people): the words then name no one.
+ */
+export function planOnlyOwnerNameSql(alias: string): SQL<string | null> {
+  const a = sql.raw(alias);
+  return sql<string | null>`(select only_u.name from users only_u where only_u.id = ${a}.owner_user_id
+    and (${a}.builtin is not distinct from 'right_hand' or exists (select 1 from machine_accounts only_acct
+      where only_acct.org_id = ${a}.org_id and only_acct.id = ${a}.brain_account_id
+        and only_acct.reply_mode = 'owner' and only_acct.created_by = ${a}.owner_user_id)))`;
+}

@@ -23,6 +23,7 @@ import {
   approveAllScope,
   asOfNow,
   cardDeadline,
+  decidedRuns,
   type LinePlace,
 } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase, approvalEndedAt } from "@agenteschat/client/lib/approval-kind";
@@ -43,6 +44,7 @@ import {
   DecisionEdges,
   DecisionKeys,
   Disclosure,
+  FacePile,
   Icon,
   LineIcon,
   MESSAGE_CARD_X,
@@ -54,18 +56,20 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { ApprovalDecision } from "../approvals/ApprovalDecision";
-import { approvalAction, approvalRisk } from "../approvals/logic";
+import { ApprovalDecision, type DecisionEntry, useApprovalEntries } from "../approvals/ApprovalDecision";
+import { approvalAction, approvalRisk, approveAlwaysGroupEntries } from "../approvals/logic";
 import {
   ApprovalAheadLine,
   ApprovalMark,
   approvalHeadline,
   HeldLine,
   useApprovalWhere,
+  useApproveAlwaysWith,
   useApproveNow,
   useCancelAhead,
   useRefuseApproval,
 } from "../approvals/parts";
+import { useWhenAsks } from "../approvals/when-asks";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { useColors, useNow, useOrgId, useWhen } from "../shared/hooks";
@@ -85,8 +89,9 @@ import {
   WHERE_MARK,
   WhereLine,
 } from "./asks";
-import { markName, threadFaces } from "./logic";
+import { markName, parseInline, threadFaces } from "./logic";
 import { useCardWell, useMessageCardCorners, useRhythm } from "./look";
+import { Spans } from "./MessageSpans";
 import { useRowDirectory, useRowMeId, useRowRoles } from "./row-data";
 import { WaitMark } from "./WaitMark";
 
@@ -181,7 +186,7 @@ export function useApprovalAnswer(a: Approval): AskAnswer | null {
  * how it ended (`ApprovalAsk`). Someone who may decide only some reads that "Approve all" covers only those.
  */
 function ApprovalGroupAsk({ items }: { items: Approval[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useRowDirectory();
   const roles = useRowRoles();
@@ -195,15 +200,29 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   const lone = solo.length === 1 ? items.find((a) => a.id === solo[0]) : undefined;
   if (!first) return null;
   const waiting = items.filter((a) => a.status === "pending");
-  // Every request decided: each stays its own card with how it ended (`ApprovalAsk`), a message's parts apart.
-  if (waiting.length === 0)
+  // Every request decided: each stays its own card with how it ended (`ApprovalAsk`), a message's parts apart; ones
+  // decided together read as one ("6 × Dismiss alert", `ApprovalRunCard`).
+  if (waiting.length === 0) {
+    const line = approvalLine(items, known);
+    const runs = decidedRuns(
+      items,
+      (a) => approvalHeadline(t, a, i18n.language),
+      (a) => Boolean(line.get(a.id)?.waitsOn),
+    );
     return (
       <View style={{ gap: rhythm.part }}>
-        {items.map((a) => (
-          <ApprovalAsk key={a.id} approval={a} />
-        ))}
+        {runs.map((run) => {
+          const [one, ...more] = run;
+          if (!one) return null;
+          return more.length > 0 ? (
+            <ApprovalRunCard key={one.id} first={one} items={run} />
+          ) : (
+            <ApprovalAsk key={one.id} approval={one} />
+          );
+        })}
       </View>
     );
+  }
   const name = dir.agentById.get(first.agentId)?.name ?? "";
   const g = genderOf(name);
   const { ids, waiting: count, blocked } = approveAllScope(items);
@@ -230,6 +249,10 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
         onError: failed,
       },
     );
+  const settle = (list: string[]) => {
+    for (const id of list) asks?.settle(id);
+  };
+  const head = t("approval.groupHead", { count: waiting.length, name: name || t("channel.unknownAgent") });
   const partial =
     blocked > 0 && ids.length > 0 ? (
       <Text variant="footnote" tone="muted">
@@ -245,7 +268,7 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
       waitsFor={ids.length > 0 ? "you" : owner ? t("ask.waitingFor", { name: owner }) : null}
       mine={ids.length > 0}
       lead=""
-      heading={{ title: t("approval.groupHead", { count: waiting.length, name: name || t("channel.unknownAgent") }) }}
+      heading={{ title: head }}
       body={
         <>
           <View style={styles.items}>
@@ -260,11 +283,18 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
       foot={
         ids.length > 1 ? (
           <AskFoot>
-            <GroupDecision list={items} busy={all.isPending} onDecide={decideMany} />
+            <GroupDecision
+              list={items}
+              name={name}
+              title={head}
+              busy={all.isPending}
+              onDecide={decideMany}
+              onSettled={settle}
+            />
           </AskFoot>
         ) : lone ? (
           <AskFoot>
-            <LoneDecision approval={lone} />
+            <LoneDecision approval={lone} name={name} />
           </AskFoot>
         ) : undefined
       }
@@ -272,18 +302,99 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   );
 }
 
-/** A card's decision over what waits on me (two or more): "Approve all" in the agent's color, then "Refuse all". */
+/**
+ * Requests decided together (`decidedRuns`: one title, one outcome, one decider, one minute) on one decided card: "6 ×
+ * Dismiss alert", the agent's why when they share it, how they ended, and "See the 6 requests" listing each by its why,
+ * a tap opening its own sheet.
+ */
+function ApprovalRunCard({ first, items }: { first: Approval; items: Approval[] }) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const answer = useApprovalAnswer(first);
+  const whys = new Set(items.map((a) => approvalWords(a)));
+  return (
+    <AskCard
+      id={first.id}
+      kind="approval"
+      agentId={first.agentId}
+      waitsFor={null}
+      mine={first.canDecide}
+      heading={{ title: `${items.length} × ${approvalHeadline(t, first, i18n.language)}` }}
+      lead={whys.size === 1 ? (approvalWords(first) ?? "") : ""}
+      body={
+        <>
+          <Pressable
+            onPress={() => setOpen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            hitSlop={12}
+            style={({ pressed }) => [styles.runMore, pressed && styles.pressed]}
+          >
+            <Text variant="footnote" tone="muted" style={styles.bold}>
+              {open ? t("approval.hideDetails") : t("approval.runSeeAll", { count: items.length })}
+            </Text>
+            <View style={open ? styles.flip : undefined}>
+              <Icon name="chev" size={13} color={c.faint} />
+            </View>
+          </Pressable>
+          {open ? (
+            <View style={styles.items}>
+              {items.map((a) => (
+                <Pressable
+                  key={a.id}
+                  onPress={() => router.push(`/approval/${a.id}`)}
+                  accessibilityRole="button"
+                  accessibilityHint={t("common.details")}
+                  style={({ pressed }) => [
+                    styles.item,
+                    styles.divided,
+                    { borderTopColor: c.line2 },
+                    styles.itemWords,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <View style={styles.itemTitle}>
+                    <Text variant="subhead" tone="ink" numberOfLines={2} style={styles.shrink}>
+                      {approvalWords(a) ?? approvalHeadline(t, a, i18n.language)}
+                    </Text>
+                    <LineIcon variant="subhead" name="right" size={13} color={c.faint} />
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </>
+      }
+      answer={answer}
+    />
+  );
+}
+
+/**
+ * A card's decision over what waits on me (two or more): "Approve all" in the agent's color, then "Refuse all" and the
+ * card's ⋯ (`useGroupEntries`).
+ */
 function GroupDecision({
   list,
+  name,
+  title,
   busy,
   onDecide,
+  onSettled,
 }: {
   list: Approval[];
+  /** The agent's name. */
+  name: string;
+  /** The card's heading, the ⋯ sheet's title. */
+  title: string;
   busy: boolean;
   onDecide: (ids: string[], decision: "approve" | "refuse") => void;
+  onSettled: (ids: string[]) => void;
 }) {
   const { t } = useTranslation();
   const scope = approveAllScope(list).ids;
+  const more = useGroupEntries(list, name, onSettled);
   return (
     <ApprovalDecision
       high={list.some((a) => scope.includes(a.id) && approvalRisk(a) === "high")}
@@ -291,18 +402,45 @@ function GroupDecision({
       refuseLabel={t("approval.all.refuse")}
       onApprove={() => onDecide(scope, "approve")}
       onRefuse={() => onDecide(scope, "refuse")}
-      disabled={busy}
+      disabled={busy || more.pending}
+      more={more.entries}
+      moreTitle={title}
       request
     />
   );
 }
 
-/** The one request left to decide on a card of several: its own Approve and Refuse at the card's foot. */
-function LoneDecision({ approval: a }: { approval: Approval }) {
-  const { t } = useTranslation();
+/**
+ * The ⋯ of a card of several, as the web's foot (ADR 0273, addendum of 2026-12-16): "Aprovar sempre: <request>" for
+ * each kind offered there, approving that kind's requests and the agent's next ones while the others keep waiting;
+ * faint with why when none is; and "Mudar quando perguntar".
+ */
+function useGroupEntries(list: Approval[], name: string, onApproved: (ids: string[]) => void) {
+  const { t, i18n } = useTranslation();
+  const kinds = approveAlwaysGroupEntries(t, list, name || t("channel.unknownAgent"), (a) =>
+    approvalHeadline(t, a, i18n.language),
+  );
+  const when = useWhenAsks(kinds[0]?.approval ?? list[0]);
+  const always = useApproveAlwaysWith(onApproved);
+  const entries: DecisionEntry[] = kinds.map((kind) => ({
+    label: kind.label,
+    sub: kind.sub,
+    icon: "check",
+    ...(kind.offered ? {} : { disabled: true }),
+    onPress: kind.offered ? () => always.run(kind.approval, kind.also) : () => {},
+  }));
+  if (when.shown)
+    entries.push({ label: t("approvalsLevel.change"), value: when.value, icon: "shield", onPress: when.open });
+  return { entries, pending: always.pending };
+}
+
+/** The one request left to decide on a card of several: its own Approve, Refuse and ⋯ at the card's foot. */
+function LoneDecision({ approval: a, name }: { approval: Approval; name: string }) {
+  const { t, i18n } = useTranslation();
   const asks = useAskStore();
   const { approve, pending, high } = useApproveNow(a, () => asks?.settle(a.id));
   const { refuse, pending: refusing } = useRefuseApproval(a, () => asks?.settle(a.id));
+  const more = useApprovalEntries(a, name, () => approve(true));
   return (
     <ApprovalDecision
       high={high}
@@ -311,6 +449,8 @@ function LoneDecision({ approval: a }: { approval: Approval }) {
       onApprove={() => approve()}
       onRefuse={refuse}
       disabled={pending || refusing}
+      more={more}
+      moreTitle={approvalHeadline(t, a, i18n.language)}
       request
     />
   );
@@ -378,9 +518,9 @@ function ApprovalGroupItem({ approval: a, place }: { approval: Approval; place: 
 /**
  * An approval in the conversation, in three rows (ADR 0273, ADR 0277): what it asks for (the action as the title and
  * where it acts, only for a connector and only what the title doesn't say, after its mark at the text's size); the
- * agent's why and any risk, then "Approve" (held for a second when the risk is high) beside "Refuse", and
- * "Details" opening the request's sheet with what it will write, "Always approve" and when its agent
- * asks. No deadline counts down on it. Who can't decide reads who it waits for. Decided, it stays its card (ADR 0273,
+ * agent's why and any risk, then "Approve" (held for a second when the risk is high) beside "Refuse" and its ⋯
+ * ("Always approve", faint with why where it is off for me, and when its agent asks: ADR 0273, addendum of
+ * 2026-12-16), and "Details" opening the request's sheet with what it will write. No deadline counts down on it. Who can't decide reads who it waits for. Decided, it stays its card (ADR 0273,
  * addendum of 2026-12-14, the second round's decided card): its title, the agent's why, "Details", and how it ended in
  * the buttons' place (`AskResult` through `answer`); in Bolhas it stays the agent's bubble.
  */
@@ -400,6 +540,8 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const { refuse, pending: refusing } = useRefuseApproval(a, () => asks?.settle(a.id));
   const title = approvalHeadline(t, a, i18n.language);
   const where = useApprovalWhere(a, title);
+  // Its ⋯: "Aprovar sempre", faint with why where it is off for me, and "Mudar quando perguntar".
+  const more = useApprovalEntries(a, dir.agentById.get(a.agentId)?.name ?? "", () => approve(true));
   // Decided: how it ended, in the buttons' place.
   const answer = useApprovalAnswer(a);
   // The waiting line already names who decides. Without a name, explain who can act here.
@@ -438,6 +580,8 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
                 onApprove={() => approve()}
                 onRefuse={refuse}
                 disabled={pending || refusing}
+                more={more}
+                moreTitle={title}
                 request
               />
             ) : (
@@ -461,9 +605,10 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
  * answer" under them, a line of words, for a free answer; with no choices, just Answer. Once answered, the same card,
  * the question still its words, and the answer where the choices were. Anyone in the conversation may answer, unless
  * it is for one person: then everyone else reads who it waits for, and nothing to press. A location request is a
- * question of its own kind (`LocationCard`).
+ * question of its own kind (`LocationCard`). While it waits, the agent's `why` (`meta.why`) stands whole under the
+ * question, as the web's: what it found, or what it asks about, may be there alone.
  */
-export function QuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
+export function QuestionCard({ question, asker, why }: { question: AgentQuestion; asker?: string; why?: string }) {
   const { t, i18n } = useTranslation();
   const api = useApi();
   const orgId = useOrgId();
@@ -509,6 +654,11 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
       .finally(() => setSkipping(false));
   };
   const busy = picking !== null || skipping;
+  const reason = why?.trim() ? (
+    <Text variant="footnote" tone="muted">
+      <Spans inline={parseInline(why)} />
+    </Text>
+  ) : null;
 
   // Answered, or closed with no answer: the same card, the question still its words, and who answered what where
   // the choices were.
@@ -560,6 +710,7 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
         agentId={q.agentId}
         waitsFor={t("ask.waitingFor", { name: person })}
         lead={q.text}
+        notice={reason}
       />
     );
   }
@@ -571,6 +722,7 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
       asker={asker}
       waitsFor="you"
       lead={q.text}
+      notice={reason}
       // Its answers, then "Another answer" their last line (a free answer in a sheet), as the web's.
       body={
         choices.length > 0 ? (
@@ -766,13 +918,17 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
       style={[styles.tlinkBox, surface, cardCorners]}
       contentStyle={styles.tlink}
     >
-      <View style={styles.faces}>
-        {faces.map((f, i) => (
-          <View key={`${f.type}:${f.id}`} style={i > 0 ? styles.overlap : undefined}>
-            <Face who={f} size={20} live={false} mode={f.type === "agent" && f.id === worker ? "run" : "idle"} />
-          </View>
+      <FacePile size={20} ground={surface.backgroundColor} style={styles.faces}>
+        {faces.map((f) => (
+          <Face
+            key={`${f.type}:${f.id}`}
+            who={f}
+            size={20}
+            live={false}
+            mode={f.type === "agent" && f.id === worker ? "run" : "idle"}
+          />
         ))}
-      </View>
+      </FacePile>
       {thread.replyCount > 0 ? (
         <>
           <Count value={thread.replyCount} size={13} />
@@ -846,13 +1002,11 @@ export function FileCommentsLink({
       style={[styles.tlinkBox, surface, cardCorners]}
       contentStyle={styles.tlink}
     >
-      <View style={styles.faces}>
-        {faces.map((f, i) => (
-          <View key={`${f.type}:${f.id}`} style={i > 0 ? styles.overlap : undefined}>
-            <Face who={f} size={20} live={false} />
-          </View>
+      <FacePile size={20} ground={surface.backgroundColor} style={styles.faces}>
+        {faces.map((f) => (
+          <Face key={`${f.type}:${f.id}`} who={f} size={20} live={false} />
         ))}
-      </View>
+      </FacePile>
       <Text variant="label" tone="ink2" numberOfLines={1} style={styles.shrink}>
         {label}
       </Text>
@@ -902,13 +1056,11 @@ export function ThreadReplyingLink({
       contentStyle={styles.tlink}
     >
       {/* Each replying agent's face in its own aura (ADR 0084 §26), never one sign in the first one's colour. */}
-      <View style={styles.faces}>
-        {agentIds.slice(0, 2).map((id, i) => (
-          <View key={id} style={i > 0 ? styles.overlap : undefined}>
-            <Face who={{ type: "agent", id }} size={20} live={false} mode="run" />
-          </View>
+      <FacePile size={20} ground={surface.backgroundColor} style={styles.faces}>
+        {agentIds.slice(0, 2).map((id) => (
+          <Face key={id} who={{ type: "agent", id }} size={20} live={false} mode="run" />
         ))}
-      </View>
+      </FacePile>
       <Text variant="label" tone="ink2" numberOfLines={1} style={styles.shrink}>
         {label}
       </Text>
@@ -972,6 +1124,5 @@ const styles = StyleSheet.create({
     minHeight: THREAD_LINK,
     paddingHorizontal: MESSAGE_CARD_X,
   },
-  faces: { flexDirection: "row", marginRight: 2 },
-  overlap: { marginLeft: -6 },
+  faces: { marginRight: 2 },
 });

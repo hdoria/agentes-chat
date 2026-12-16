@@ -143,6 +143,32 @@ describe("departments", () => {
     expect(await departments(f)).toEqual([]);
   });
 
+  test("a name already taken is reused, not made again; two of one name merge on a card", async () => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "cria o setor Financeiro");
+    await act(f, ctx, { action: "department", input: { op: "create", name: "Financeiro" } });
+    const again = await act(f, ctx, { action: "department", input: { op: "create", name: " financeiro" } });
+    expect(again.content).toContain("There is already a department called Financeiro: use it.");
+    expect(await departments(f)).toHaveLength(1);
+    // Two of one name, as workspaces made before names were unique have them.
+    await f.db.insert(schema.agentGroups).values({ orgId: f.org.id, name: "Financeiro", position: 1 });
+    await f.db
+      .update(schema.channels)
+      .set({ groupId: (await departments(f)).find((g) => g.position === 1)?.id })
+      .where(eq(schema.channels.id, f.general.id));
+    const [first] = (await departments(f)).sort((a, b) => a.position - b.position);
+    const card = await act(f, ctx, {
+      action: "department",
+      input: { op: "merge", department: "Financeiro", into: "financeiro" },
+    });
+    expect(card.content).toContain("Posted a card");
+    const posted = await lastCard(f);
+    await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, posted?.id ?? "", "apply");
+    expect((await departments(f)).map((g) => g.id)).toEqual([first?.id ?? ""]);
+    const [general] = await f.db.select().from(schema.channels).where(eq(schema.channels.id, f.general.id));
+    expect(general?.groupId).toBe(first?.id ?? "");
+  });
+
   test("a member without manage_agents gets a card; text from outside waits on the card too", async () => {
     f = await setup({ rightHand: true });
     const nina = await addMember(f.db, f.org.id, "member", "Nina Teste");

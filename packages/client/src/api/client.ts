@@ -975,6 +975,8 @@ export interface ApiClient {
     update(orgId: string, groupId: string, patch: AgentGroupPatch): Promise<AgentGroup[]>;
     /** Its agents go back to no group. */
     remove(orgId: string, groupId: string): Promise<AgentGroup[]>;
+    /** Its agents and channels move to the end of `into`'s, and it is deleted. */
+    merge(orgId: string, groupId: string, into: string): Promise<AgentGroup[]>;
     /** Into a group at `index` among its agents (the end without one), or out of any (`groupId` null). */
     move(orgId: string, agentId: string, input: { groupId: string | null; index?: number }): Promise<AgentGroup[]>;
   };

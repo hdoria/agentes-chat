@@ -291,7 +291,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
       "Copiez le bloc dans `SKILL.md`. Compressez ce seul fichier dans `create-agent-package.zip`. Dans **Compétences › Enseigner quelque chose de nouveau › Fichier .zip** sur le web ou **Compétences › Installer une compétence › Importer un .zip** sur mobile, choisissez le ZIP, installez la compétence et sélectionnez l’agent qui l’utilisera.",
     ask: "Demandez par exemple « Crée un fichier .agentes pour deux agents vidéo avec un tableau de montage, un guide wiki et un accès à Notion réservé au scénariste. »",
     description:
-      "Utiliser pour créer, vérifier ou corriger un fichier .agentes pour Lodi avec agents, compétences, wiki, tableau, routines et demandes MCP.",
+      "Utiliser pour créer, vérifier ou corriger un fichier .agentes pour Lodi avec agents, compétences, wiki, tableau, routines, demandes MCP et plugins.",
     plan: "Définir avec la personne le rôle et le travail attendu de chaque agent, le fuseau horaire et les destinataires de chaque application. Utiliser uniquement les fichiers de cette équipe.",
     optional:
       "L’exemple indique les champs facultatifs. Omettre tout élément non demandé. Limites de 40 compétences, 100 pages, 40 colonnes, 100 tâches et 20 routines. Pour stage, utiliser todo, in_progress, in_review, done ou canceled. Choisir HH:mm et un fuseau IANA. Omettre weekdays pour une routine quotidienne.",
@@ -312,6 +312,12 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
       "Demander jusqu’à 10 connexions dans mcps. Préciser les identifiants dans agents et le motif dans why. Utiliser connector avec l’ID du catalogue ou url avec une adresse HTTPS publique sans paramètres. Exclure clés, jetons, mots de passe, en-têtes et commandes.",
     signIn:
       "Après installation, choisissez **Connecter** sur la carte de Lodi et identifiez-vous. Si nécessaire, saisissez la clé dans le formulaire de connexion uniquement. Un nouveau compte personnel donne aux agents indiqués un accès en lecture et en écriture. Pour un compte existant, choisissez **Vérifier l’accès**. Vous pourrez y revenir.",
+    plugins: "Demander des plugins",
+    pluginRule:
+      "Demander jusqu’à 10 plugins dans plugins, chacun pour un seul agent. Préciser l’ID dans plugin (heygen, whatsapp, x-api, telegram, app-store-connect ou google-play), l’identifiant dans agent et le motif dans why. Exclure clés, comptes, numéros de téléphone et commandes.",
+    pluginInstall:
+      "Après installation, choisissez **Installer** à côté de chaque plugin sur la carte de Lodi et suivez ses étapes. Installer un plugin active **Exécuter du code** pour son agent.",
+    video: "Transformer les scénarios approuvés en vidéos avec avatar.",
     send: "Compresser et envoyer à Lodi",
     archive:
       "Compressez le contenu de team avec manifest.json à la racine et enregistrez `team.agentes`. Vous pouvez aussi exécuter ce code avec Python 3 depuis le dossier parent de team.",
@@ -1078,6 +1084,14 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Créer un agent**, dans la barre latérale, crée un nouvel agent, ou vous pouvez [amener des agents d'une autre app](/help/import). Chaque agent a sa page, ouverte depuis son nom : ses instructions, l'IA avec laquelle il pense, qui peut lui parler et qui peut le modifier, ses apps, son ordinateur, son budget et sa mémoire.",
           "Un agent n'utilise que ce que son accès permet (**Paramètres\u00a0›\u00a0Agents et accès**) et, sur [un ordinateur](/help/computers), que ce que la personne à cet ordinateur permet.",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "Services",
+        blocks: [
+          "Un service regroupe des agents et des canaux par domaine, client ou autre, et ne change aucune permission. **Équipe\u00a0›\u00a0Services** les liste avec qui dirige chacun, ses agents et ses canaux. Le choix **Service** d'un canal ou d'un agent se termine par **Gérer les services**, qui ouvre cette liste.",
+          "Qui gère les agents y crée, modifie, fusionne et supprime les services, depuis le menu de chaque carte. Deux services ne portent jamais le même nom. Pour réunir deux doublons, choisissez **Fusionner avec un autre** sur l'un d'eux : ses agents et canaux passent dans l'autre, puis il est supprimé. Supprimer un service ne supprime ni agent ni canal : ils passent dans **Sans service**.",
         ],
       },
       {

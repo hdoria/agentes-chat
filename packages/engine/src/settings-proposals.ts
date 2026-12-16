@@ -233,7 +233,10 @@ async function departmentOf(db: Executor, agent: Agent) {
   return row?.name ?? null;
 }
 
-/** Department names aren't unique: a name two of them share is refused, never resolved to one of them. */
+/**
+ * A workspace made before names were unique may hold two departments of one name: that name is refused, never resolved
+ * to one of them.
+ */
 function departmentsNamed(db: Executor, orgId: string, name: string) {
   return db
     .select({ id: agentGroups.id })

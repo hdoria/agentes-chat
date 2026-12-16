@@ -6,7 +6,7 @@ setupDom();
 import type { Agent, Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { setNavigateAway } from "@/lib/navigate";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, meWithRole, NOW, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, meWithRole, NOW, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { hintOf } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -1009,6 +1009,19 @@ describe("an agent's event proposal", () => {
     expect(confirmed).toEqual(["p-cal"]);
     expect(cardRow("Revisão do PR").textContent).toContain("Evento criado");
     expect(within(cardRow("Revisão do PR")).queryByRole("button", { name: "Confirmar e convidar" })).toBeNull();
+  });
+
+  test("with requests over the composer: it waits there, and its message keeps a stub that says what", async () => {
+    const state = withChatPrefs(seedState(), { dockRequests: true });
+    state.approvals = [];
+    state.messages.push(proposalCard("pending"));
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(5);
+    const card = document.querySelector('.rq[data-ask-kind="event"]') as HTMLElement;
+    expect(card.closest(".rq-dock")).not.toBeNull();
+    const stub = document.querySelector(".rq-stub") as HTMLElement;
+    expect(stub.closest("article")).not.toBeNull();
+    expect(stub.querySelector(".rq-stub__what")?.textContent).toBe("Revisão do PR");
   });
 
   test("someone else's, for a member: it says who confirms, with no buttons", async () => {

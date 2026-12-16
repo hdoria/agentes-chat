@@ -2521,6 +2521,12 @@
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
     "delete": "Elimina reparto",
+    "manage": "Gestisci reparti",
+    "merge": "Unisci a un altro",
+    "mergeTitle": "Unisci il reparto {{name}}",
+    "mergeInto": "Unisci a",
+    "mergeText": "I suoi agenti e canali passano al reparto scelto, e {{name}} viene eliminato.",
+    "mergeAction": "Unisci",
     "deleteTitle": "Eliminare il reparto {{name}}?",
     "deleteText": "I suoi agenti passano in Nessun reparto.",
     "deleteChannels": "I suoi canali tornano in Canali.",
@@ -2971,6 +2977,7 @@
       "supervisorCleared_many": "{{count}} agenti di {{sector}} non rispondono più a un supervisore",
       "supervisorCleared_other": "{{count}} agenti di {{sector}} non rispondono più a un supervisore",
       "nobody": "Nessuno",
+      "sameName": "Un altro reparto ha questo nome.",
       "none": "Nessuna",
       "channels": "Canali",
       "routines": "Routine",
@@ -3113,6 +3120,8 @@
     "emoji": "Emoji",
     "uploading": "caricamento…",
     "uploadFailed": "non è stato caricato",
+    "fileUploading": "Caricamento…",
+    "fileNotSent": "Non inviato",
     "removeFile": "Rimuovi {{name}}",
     "dropFileTitle": "Rilascia per allegare",
     "dropFileNote": "I file restano nella bozza di questa conversazione finché non li invii.",
@@ -3694,6 +3703,7 @@
       "department": "Modifica il reparto <b>{{name}}</b>",
       "department_create": "Crea il reparto <b>{{name}}</b>",
       "department_delete": "Elimina per sempre il reparto <b>{{name}}</b>",
+      "department_merge": "Unire il reparto <b>{{name}}</b> a <b>{{into}}</b>",
       "duplicate_channel": "Duplica <b>#{{channel}}</b>, senza i suoi messaggi",
       "my_channel_join": "Entra in <b>#{{channel}}</b>",
       "my_channel_leave": "Esci da <b>#{{channel}}</b>",
@@ -4392,7 +4402,9 @@
     "never": {
       "title": "Non chiedere mai",
       "text": "Non chiede mai, nemmeno per merge, deploy e pagamenti. Eccezione: in un'esecuzione avviata dal webhook di una routine o da un'app integrata, non esegue comandi sul computer e non modifica le app collegate oltre alle azioni della routine, a meno che il webhook arrivi da un vostro sistema.",
-      "when": "Mai"
+      "when": "Mai",
+      "short": "Non chiede mai, nemmeno per merge, deploy e pagamenti.",
+      "exception": "Eccezione: in un'esecuzione avviata dal webhook di una routine o da un'app integrata, non esegue comandi sul computer e non modifica le app collegate oltre alle azioni della routine, a meno che il webhook arrivi da un vostro sistema."
     },
     "change": "Cambia quando chiede",
     "whenAsks": "Chiedere prima di agire",
@@ -4777,6 +4789,7 @@
       "changed_department": "Ho modificato il reparto <b>{{name}}</b>",
       "changed_department_create": "Ho creato il reparto <b>{{name}}</b>",
       "changed_department_delete": "Ho eliminato il reparto <b>{{name}}</b>",
+      "changed_department_merge": "Ho unito il reparto <b>{{name}}</b> a <b>{{into}}</b>",
       "changed_duplicate_channel": "Ho duplicato <b>#{{channel}}</b>",
       "changed_my_channel_join": "Ti ho aggiunto a <b>#{{channel}}</b>",
       "changed_my_channel_leave": "Ti ho tolto da <b>#{{channel}}</b>",
@@ -5987,7 +6000,20 @@
       "thisRoutine": "Questa routine",
       "noteRoutine": "{{routine}} lo fa da sola d'ora in poi, con qualsiasi valore: {{actions}}. Fuori da questa routine continua a chiedere. Per annullare: le impostazioni della routine.",
       "doneRoutine": "Approvato. {{routine}} non lo chiederà più.",
-      "undoRoutine": "Per annullarlo, vai nelle impostazioni della routine."
+      "undoRoutine": "Per annullarlo, vai nelle impostazioni della routine.",
+      "several_one": "Approva questa e le prossime, con qualsiasi valore.",
+      "several_many": "Approva queste {{count}} e le prossime, con qualsiasi valore.",
+      "several_other": "Approva queste {{count}} e le prossime, con qualsiasi valore.",
+      "off": {
+        "level": "{{name}} ha l'impostazione Chiedere sempre.",
+        "mail": "Le azioni sulle email chiedono il tuo OK ogni volta.",
+        "outside": "Arriva da un webhook o da un'app integrata: vale solo questa volta.",
+        "asked": "{{name}} ha chiesto questo OK di proposito.",
+        "once": "Questa richiesta vale solo questa volta.",
+        "cover": "Sostituendo qualcuno, approvi solo questa volta.",
+        "named": "Approva sempre è solo per {{label}}.",
+        "owner": "{{name}} ha cambiato responsabile dopo la richiesta."
+      }
     },
     "valueLine": "{{label}}: {{value}}",
     "email": {
@@ -6034,6 +6060,8 @@
     "group": "Richiesta di approvazione",
     "groupDone": "Approvazione data",
     "groupRefused": "Richiesta rifiutata",
+    "runSeeAll_one": "Vedi la richiesta",
+    "runSeeAll_other": "Vedi le {{count}} richieste",
     "groupExpired": "Richiesta scaduta",
     "groupCanceled": "Richiesta annullata",
     "approvedBy": "Approvata da {{name}} · {{when}}",
@@ -6802,10 +6830,8 @@
       "offline": "{{computer}} è offline. {{name}} risponderà di nuovo quando tornerà disponibile.",
       "offline_female": "{{computer}} è offline. {{name}} risponderà di nuovo quando tornerà disponibile.",
       "open": {
-        "brain": "Cambia chi pensa",
         "computer": "Cambia dove lavora",
-        "computer_female": "Cambia dove lavora",
-        "browser": "Cambia il browser"
+        "computer_female": "Cambia dove lavora"
       },
       "saved": {
         "brain": "Ora {{name}} pensa con {{brain}}.",
@@ -7284,16 +7310,9 @@
       "does": "Cosa fa {{name}}",
       "does_female": "Cosa fa {{name}}",
       "readAll": "Leggi tutto",
-      "recent": "Lavoro recente",
       "seeAll": "Vedi tutto",
-      "uses": "Può usare",
       "changeAccess": "Cambia accesso",
-      "levelRead": "{{name}} · solo lettura",
-      "levelWrite": "{{name}} · legge e modifica, chiede prima delle azioni sensibili",
-      "levelCustom": "{{name}} · alcune azioni",
       "seeAccess": "Vedi accesso",
-      "noConnectors": "Nessuna app consentita.",
-      "andMore": "e altri {{count}}",
       "who": "Chi risponde per lui",
       "who_female": "Chi risponde per lei",
       "ownerRole": "Proprietario · riceve le approvazioni e gli avvisi di budget",
@@ -7305,7 +7324,24 @@
       "paused": "in pausa",
       "spentOf": "{{spent}} su {{limit}} a {{month}}",
       "percent": "{{percent}} del budget dell'agente",
-      "percentDefault": "{{percent}} del budget predefinito dello spazio di lavoro"
+      "percentDefault": "{{percent}} del budget predefinito dello spazio di lavoro",
+      "appsNow": {
+        "read": "Ora {{agent}} può solo leggere in {{name}}.",
+        "write": "Ora {{agent}} legge e scrive in {{name}}.",
+        "none": "{{agent}} non usa più {{name}}."
+      },
+      "addFromWorkspace": "In questo spazio di lavoro",
+      "opensStore": "Apre lo store di app",
+      "noAppsTitle": "{{name}} non usa ancora nessuna app",
+      "noAppsText": "Dagli un'app e ci lavora lui per te.",
+      "noAppsText_female": "Dalle un'app e ci lavora lei per te.",
+      "builtinCount_zero": "Tutti i {{total}} disattivati",
+      "builtinCount_one": "{{count}} di {{total}} attivo",
+      "builtinCount_many": "{{count}} di {{total}} attivi",
+      "builtinCount_other": "{{count}} di {{total}} attivi",
+      "builtinChange": "Cambia",
+      "builtinSaved": "Strumenti integrati di {{name}} salvati.",
+      "openInInstructions": "Apri in Istruzioni"
     },
     "instructions": {
       "showDiff": "Vedi cosa è cambiato",
@@ -13658,6 +13694,29 @@
     "graphLabel_many": "Grafo con {{count}} pagine",
     "graphLabel_other": "Grafo con {{count}} pagine",
     "graphFilter": "Filtra il grafo",
+    "scene": {
+      "views": "Vista della mappa",
+      "brain": "Cervello",
+      "town": "Città",
+      "lines": "Linee",
+      "shelves": "Scaffali",
+      "graph": "Grafo",
+      "other": "Altre",
+      "label_one": "{{view}} con {{count}} pagina",
+      "label_many": "{{view}} con {{count}} pagine",
+      "label_other": "{{view}} con {{count}} pagine",
+      "live": "In diretta",
+      "read": "{{agent}} ha letto {{page}}",
+      "edited": "{{agent}} ha modificato {{page}}",
+      "pause": "Metti in pausa il movimento",
+      "play": "Riprendi il movimento",
+      "linked_one": "{{count}} pagina collegata",
+      "linked_many": "{{count}} pagine collegate",
+      "linked_other": "{{count}} pagine collegate",
+      "open": "Apri la pagina",
+      "capped": "Le {{shown}} pagine più collegate su {{total}}",
+      "unavailable": "Questa vista richiede un server più recente. Viene mostrato il grafo."
+    },
     "allPages": "Tutte",
     "search": "Cerca pagine",
     "noMatch": "Nessuna pagina con quel nome.",
@@ -15283,7 +15342,6 @@
     },
     "label": "Quali repository",
     "all": "Tutti i repository",
-    "allLower": "tutti i repository",
     "none": "Nessun repository",
     "noneChosen": "Nessun repository scelto.",
     "count_one": "{{count}} repository",
@@ -17142,10 +17200,6 @@
     "asks_one": "{{count}} azione chiede prima la tua approvazione",
     "asks_many": "{{count}} azioni chiedono prima la tua approvazione",
     "asks_other": "{{count}} azioni chiedono prima la tua approvazione",
-    "see": "Vedi",
-    "seeAsks": "Vedi cosa chiede l'approvazione",
-    "agentTitle": "Cosa può usare {{name}}",
-    "agentSub": "Per app e argomento. Di norma le azioni sensibili chiedono l'approvazione.",
     "instructions": {
       "title": "Istruzioni del server",
       "hint": "Gli agenti che usano questi strumenti ricevono questo testo dopo le proprie istruzioni.",
@@ -17412,6 +17466,7 @@
         "gitlab": "Solo per un GitLab che la tua azienda ospita da sé. Lasciato vuoto, è gitlab.com.",
         "git": "Dove si trova il server git, ad esempio https://git.company.com."
       },
+      "addressInvalid": "Usa un indirizzo https:// o un nome host.",
       "tokenHelp": {
         "gitlab": "Un token di accesso GitLab (personale, di gruppo o di progetto) con gli ambiti api e write_repository. Resta sul server: i computer degli agenti non lo ricevono mai.",
         "bitbucket": "Un token di accesso del workspace o del repository, con scrittura su repository e pull request. Con il tuo token API, scrivi la tua email Atlassian, due punti e il token: you@company.com:TOKEN.",
@@ -18130,7 +18185,8 @@
       "tooMany": "È più di quanto ci sta qui. Togline alcuni e riprova.",
       "fillIn": "Compila ciò che manca e riprova.",
       "checkAddress": "Controlla l'indirizzo e riprova.",
-      "privateNetwork": "Questo indirizzo è su una rete privata. Usa un indirizzo pubblico oppure, su un server self-hosted, consentilo con `OUTBOUND_ALLOW_CIDRS`.",
+      "privateNetwork": "Questo indirizzo è su una rete privata. Usa un indirizzo pubblico oppure, su un server self-hosted, consenti l'host con `OUTBOUND_ALLOW_HOSTS` o il suo intervallo con `OUTBOUND_ALLOW_CIDRS`.",
+      "hostNotFound": "Il server che esegue agentes.chat non è riuscito a risolvere questo host. Controlla l'indirizzo. Se è su una rete privata, quel server deve poterlo risolvere e l'host o il suo intervallo devono essere consentiti con `OUTBOUND_ALLOW_HOSTS` o `OUTBOUND_ALLOW_CIDRS`.",
       "httpNotListed": "Usa un indirizzo https://. Un server self-hosted raggiunge http:// solo sugli host privati che il suo gestore elenca in `OUTBOUND_ALLOW_HOSTS` o `OUTBOUND_ALLOW_CIDRS`.",
       "tooLong": "È troppo lungo. Accorcialo e riprova.",
       "updateComputerApp": "L'app del computer è troppo vecchia per questo. Aggiornala e riprova.",
@@ -18556,6 +18612,8 @@
     "agentGroup": {
       "notFound": "Questo reparto non esiste più.",
       "tooMany": "Questo spazio di lavoro ha già {{max}} reparti. Eliminane prima uno.",
+      "nameTaken": "Esiste già un reparto chiamato {{name}}.",
+      "mergeSelf": "Scegli un altro reparto a cui unirlo.",
       "ambiguous": "Due reparti si chiamano {{name}}. Rinominane uno e riprova."
     },
     "rightHand": {
@@ -20846,6 +20904,17 @@
     },
     "details": "Vedi dettagli",
     "limits": "Limiti adesso",
+    "bar": {
+      "label": "Limiti di {{name}}",
+      "left": "{{percent}} rimanente",
+      "budget": "Budget",
+      "renews": "si azzera tra {{time}}",
+      "minutes": "{{m}} min",
+      "hours": "{{h}} h",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "days": "{{d}} g",
+      "daysHours": "{{d}} g {{h}} h"
+    },
     "removedNote": "Questo account non è più su nessun computer. Il suo uso continua a contare qui.",
     "oldNote": "Uso di prima che registrassimo gli account, quindi non si sa da quale account sia passato.",
     "apiNone": "Nessun agente pensa tramite API adesso.",
@@ -21540,6 +21609,7 @@
       "talk": "Parla con {{name}}",
       "talk_female": "Parla con {{name}}",
       "missing": "Questa conversazione non c'è più.",
+      "missingWhy": "È stata eliminata, oppure non vedi più dove è stata chiesta.",
       "helping": "aiuta {{name}}",
       "helping_female": "aiuta {{name}}",
       "see": "Vedi conversazione",
@@ -22078,7 +22148,7 @@
       "no_ai_cli_failed": "Ora non posso rispondere: l'IA del mio piano si è fermata con un errore.",
       "no_ai_cli_failedWhy": "Ora non posso rispondere: l'IA del mio piano si è fermata con un errore ({{why}}).",
       "no_ai_plan_limit": "Ora non posso rispondere: il piano con cui penso ha raggiunto il limite.",
-      "no_ai_plan_not_shared": "Non posso risponderti con il piano del workspace: risponde solo al suo proprietario. Collega il tuo piano e ti risponderò.",
+      "no_ai_plan_not_shared": "Penso con il piano di {{owner}}, che risponde solo a {{owner}}. {{owner}} o un admin può attivare “Risponde ad altre persone” nella mia pagina, oppure collega il tuo piano e ti risponderò.",
       "no_ai_plans_not_yours": "Il {{plan}} qui è solo di {{owner}}. Collega il tuo e rispondo.",
       "no_ai_plan_unattended": "Non ho risposto: la richiesta non veniva da una persona, e il piano del workspace risponde solo al suo proprietario.",
       "no_ai_runner_outdated": "Ora non posso rispondere: il programma sul computer del mio piano va aggiornato.",
@@ -23239,6 +23309,8 @@
     "opening": "Apertura…",
     "failed": "Impossibile aprirlo ora. Riprova tra un attimo.",
     "adminsOnly": "Solo i proprietari e gli admin dello spazio di lavoro gestiscono il suo piano agentes.chat.",
+    "platformAiRefused": "Le piccole decisioni dell'IA non riescono: questo spazio di lavoro ha usato l'IA della piattaforma del mese e la tua chiave IA ha rifiutato {{name}}. Aumenta l'IA della piattaforma in Piano e fatturazione o consenti {{name}} sulla tua chiave.",
+    "platformAiRefusedPhone": "Le piccole decisioni dell'IA non riescono: questo spazio di lavoro ha usato l'IA della piattaforma del mese e la tua chiave IA ha rifiutato {{name}}. Consenti {{name}} sulla tua chiave.",
     "seeOptions": "Vedi le opzioni",
     "plan": "Piano",
     "planMonth": "{{plan}}, mensile",
@@ -24585,6 +24657,9 @@
     "showApps": "Mostra tutte le {{total}} app",
     "fewer": "Mostra meno",
     "unavailable": "Non disponibile",
+    "pluginAsk": "Lo installa un admin",
+    "installPlugin": "Installa",
+    "pluginsRunCode": "Installare un plugin attiva Eseguire codice per il suo agente.",
     "title": "Pacchetto di agenti",
     "install": "Installa pacchetto",
     "review": "Controlla contenuto",
@@ -27074,6 +27149,12 @@
     "stage": "La chiamata",
     "connecting": "Connessione",
     "reconnecting": "Riconnessione",
+    "drop": {
+      "title": "Riconnessione…",
+      "body": "Tornerai dove eri rimasto.",
+      "lost": "Impossibile riconnettersi",
+      "lostBody": "La connessione non è tornata entro 2 minuti."
+    },
     "chip": {
       "thinking": "Sta pensando"
     },
@@ -27081,6 +27162,13 @@
     "capped": "Il tempo di voce di questo mese è finito. {{name}} continua ad ascoltare, prende appunti e risponde in chat. La voce torna il {{date}}.",
     "micOff": "Microfono spento",
     "sharing": "{{name}} sta condividendo lo schermo",
+    "roster": {
+      "hand": "Mano alzata",
+      "screen": "Condivide lo schermo",
+      "camera": "Videocamera accesa",
+      "silenced": "Silenziato per te",
+      "quiet": "Fermato dal parlare"
+    },
     "captions": "Sottotitoli",
     "ring": {
       "title": "{{name}} ti sta chiamando",
@@ -27143,6 +27231,9 @@
     "recap": "Riepilogo",
     "transcript": "Trascrizione",
     "noTranscript": "Questa chiamata non ha trascrizione.",
-    "due": "Scadenza {{date}}"
+    "due": "Scadenza {{date}}",
+    "writing": "Sto scrivendo il riepilogo",
+    "failed": "Non è stato possibile scrivere il riepilogo",
+    "readTranscript": "Leggi la trascrizione"
   }
 }

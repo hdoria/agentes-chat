@@ -1,5 +1,6 @@
 import {
   APPROVAL_REASON_MAX,
+  APPROVE_ALWAYS_OFF,
   COVER_MODES,
   cancelAheadApproval,
   decideApproval,
@@ -145,6 +146,10 @@ export const Approval = z
           '"Aprovar sempre" is offered: approving with `always` lets the agent run this server tool (each of these wrapped actions) without asking again, with any values; with `routineId` ("Sempre nesta rotina"), that routine\'s runs only. Null: not offered.',
         example: { tool: "COMPOSIO_MULTI_EXECUTE_TOOL", actions: ["GITHUB_CREATE_AN_ISSUE_COMMENT"] },
       }),
+    approveAlwaysOff: z.enum(APPROVE_ALWAYS_OFF).nullable().openapi({
+      description:
+        'Waiting and yours to decide, why "Aprovar sempre" is off for you (ADR 0273, addendum of 2026-12-16): the agent always asks (`level`), a mailbox\'s action (`mail`), a run outside text fed (`outside`), a request the agent made on purpose (`asked`), this time only (`once`), you decide it covering someone (`cover`), only the people it names may (`named`), its agent changed hands since (`owner`). Null: offered to you, or not yours to decide.',
+    }),
     runAt: z.string().nullable().openapi({
       description:
         "Approved ahead (`schedule_action`): when the routine's run does it by itself, without asking again. Null: it runs once approved.",

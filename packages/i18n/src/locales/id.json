@@ -2359,6 +2359,12 @@
     "moveUp": "Pindah ke atas",
     "moveDown": "Pindah ke bawah",
     "delete": "Hapus departemen",
+    "manage": "Kelola departemen",
+    "merge": "Gabungkan dengan yang lain",
+    "mergeTitle": "Gabungkan departemen {{name}}",
+    "mergeInto": "Gabungkan ke",
+    "mergeText": "Agen dan kanalnya pindah ke departemen yang kamu pilih, lalu {{name}} dihapus.",
+    "mergeAction": "Gabungkan",
     "deleteTitle": "Hapus departemen {{name}}?",
     "deleteText": "Agen di dalamnya pindah ke Tanpa departemen.",
     "deleteChannels": "Kanal di dalamnya kembali ke Kanal.",
@@ -2753,6 +2759,7 @@
       "supervisorDone_other": "{{count}} agen {{sector}} sekarang melapor ke {{name}}",
       "supervisorCleared_other": "{{count}} agen {{sector}} tidak lagi melapor ke supervisor",
       "nobody": "Tidak ada",
+      "sameName": "Departemen lain punya nama ini.",
       "none": "Tidak ada",
       "channels": "Kanal",
       "routines": "Rutinitas",
@@ -2885,6 +2892,8 @@
     "emoji": "Emoji",
     "uploading": "mengunggah…",
     "uploadFailed": "tidak terunggah",
+    "fileUploading": "Mengunggah…",
+    "fileNotSent": "Tidak terkirim",
     "removeFile": "Hapus {{name}}",
     "dropFileTitle": "Lepas untuk melampirkan",
     "dropFileNote": "File tetap di draf percakapan ini sampai kamu mengirimnya.",
@@ -3410,6 +3419,7 @@
       "department": "Ubah departemen <b>{{name}}</b>",
       "department_create": "Buat departemen <b>{{name}}</b>",
       "department_delete": "Hapus departemen <b>{{name}}</b> selamanya",
+      "department_merge": "Gabungkan departemen <b>{{name}}</b> ke <b>{{into}}</b>",
       "duplicate_channel": "Duplikat <b>#{{channel}}</b>, tanpa pesannya",
       "my_channel_join": "Gabung ke <b>#{{channel}}</b>",
       "my_channel_leave": "Keluar dari <b>#{{channel}}</b>",
@@ -4067,7 +4077,9 @@
     "never": {
       "title": "Jangan pernah tanya",
       "text": "Tidak pernah bertanya, termasuk untuk merge, deploy, dan pembayaran. Pengecualian: dalam eksekusi yang dimulai webhook rutinitas atau aplikasi terintegrasi, agen tidak menjalankan perintah di komputer dan tidak mengubah aplikasi terhubung di luar tindakan rutinitas, kecuali webhook itu dari sistem kita sendiri.",
-      "when": "Tidak pernah"
+      "when": "Tidak pernah",
+      "short": "Tidak pernah bertanya, termasuk untuk merge, deploy, dan pembayaran.",
+      "exception": "Pengecualian: dalam eksekusi yang dimulai webhook rutinitas atau aplikasi terintegrasi, agen tidak menjalankan perintah di komputer dan tidak mengubah aplikasi terhubung di luar tindakan rutinitas, kecuali webhook itu dari sistem kita sendiri."
     },
     "change": "Ubah kapan bertanya",
     "whenAsks": "Tanya sebelum bertindak",
@@ -4438,6 +4450,7 @@
       "changed_department": "Mengubah departemen <b>{{name}}</b>",
       "changed_department_create": "Membuat departemen <b>{{name}}</b>",
       "changed_department_delete": "Menghapus departemen <b>{{name}}</b>",
+      "changed_department_merge": "Menggabungkan departemen <b>{{name}}</b> ke <b>{{into}}</b>",
       "changed_duplicate_channel": "Menduplikat <b>#{{channel}}</b>",
       "changed_my_channel_join": "Menambahkanmu ke <b>#{{channel}}</b>",
       "changed_my_channel_leave": "Mengeluarkanmu dari <b>#{{channel}}</b>",
@@ -5587,7 +5600,18 @@
       "thisRoutine": "Rutinitas ini",
       "noteRoutine": "{{routine}} melakukan {{actions}} sendiri mulai sekarang, dengan nilai apa pun. Di luar rutinitas ini tetap bertanya. Untuk membatalkan: pengaturan rutinitas.",
       "doneRoutine": "Disetujui. {{routine}} tidak akan meminta ini lagi.",
-      "undoRoutine": "Untuk membatalkannya, buka pengaturan rutinitas."
+      "undoRoutine": "Untuk membatalkannya, buka pengaturan rutinitas.",
+      "several_other": "Menyetujui {{count}} permintaan ini dan yang berikutnya, dengan nilai apa pun.",
+      "off": {
+        "level": "{{name}} diatur ke Selalu tanya.",
+        "mail": "Tindakan email selalu meminta persetujuanmu.",
+        "outside": "Datang dari webhook atau aplikasi terintegrasi: hanya kali ini.",
+        "asked": "{{name}} sengaja meminta persetujuan ini.",
+        "once": "Permintaan ini hanya berlaku kali ini.",
+        "cover": "Karena menggantikan seseorang, kamu hanya menyetujui kali ini.",
+        "named": "Selalu setujui hanya untuk {{label}}.",
+        "owner": "Penanggung jawab {{name}} berganti setelah permintaan ini."
+      }
     },
     "valueLine": "{{label}}: {{value}}",
     "email": {
@@ -5634,6 +5658,7 @@
     "group": "Permintaan persetujuan",
     "groupDone": "Persetujuan selesai",
     "groupRefused": "Permintaan ditolak",
+    "runSeeAll_other": "Lihat {{count}} permintaan",
     "groupExpired": "Permintaan kedaluwarsa",
     "groupCanceled": "Permintaan dibatalkan",
     "approvedBy": "Disetujui oleh {{name}} · {{when}}",
@@ -6317,10 +6342,8 @@
       },
       "offline": "{{computer}} sedang offline. {{name}} menjawab lagi saat komputernya kembali.",
       "open": {
-        "brain": "Ganti siapa yang berpikir",
         "computer": "Ganti tempatnya bekerja",
-        "computer_female": "Ganti tempatnya bekerja",
-        "browser": "Ganti browser"
+        "computer_female": "Ganti tempatnya bekerja"
       },
       "saved": {
         "brain": "{{name}} sekarang berpikir dengan {{brain}}.",
@@ -6743,16 +6766,9 @@
       "seeApprovals": "Lihat permintaan",
       "does": "Yang dikerjakan {{name}}",
       "readAll": "Baca semua",
-      "recent": "Pekerjaan terbaru",
       "seeAll": "Lihat semua",
-      "uses": "Bisa memakai",
       "changeAccess": "Ubah akses",
-      "levelRead": "{{name}} · hanya melihat",
-      "levelWrite": "{{name}} · melihat dan mengubah, bertanya sebelum tindakan sensitif",
-      "levelCustom": "{{name}} · beberapa tindakan",
       "seeAccess": "Lihat akses",
-      "noConnectors": "Tidak ada aplikasi yang diizinkan.",
-      "andMore": "dan {{count}} lainnya",
       "who": "Siapa penanggung jawabnya",
       "who_female": "Siapa penanggung jawabnya",
       "ownerRole": "Pemilik · menerima persetujuan dan peringatan anggaran",
@@ -6764,7 +6780,21 @@
       "paused": "dijeda",
       "spentOf": "{{spent}} dari {{limit}} di {{month}}",
       "percent": "{{percent}} dari anggaran agen",
-      "percentDefault": "{{percent}} dari anggaran default ruang kerja"
+      "percentDefault": "{{percent}} dari anggaran default ruang kerja",
+      "appsNow": {
+        "read": "{{agent}} sekarang hanya membaca di {{name}}.",
+        "write": "{{agent}} sekarang membaca dan menulis di {{name}}.",
+        "none": "{{agent}} tidak lagi memakai {{name}}."
+      },
+      "addFromWorkspace": "Di ruang kerja ini",
+      "opensStore": "Membuka toko aplikasi",
+      "noAppsTitle": "{{name}} belum memakai aplikasi apa pun",
+      "noAppsText": "Beri satu aplikasi, dan agen langsung bekerja di sana untukmu.",
+      "builtinCount_zero": "Semua {{total}} nonaktif",
+      "builtinCount_other": "{{count}} dari {{total}} aktif",
+      "builtinChange": "Ubah",
+      "builtinSaved": "Alat bawaan {{name}} disimpan.",
+      "openInInstructions": "Buka di Instruksi"
     },
     "instructions": {
       "showDiff": "Lihat yang berubah",
@@ -12696,6 +12726,25 @@
     "graph": "Grafik",
     "graphLabel_other": "Grafik dengan {{count}} halaman",
     "graphFilter": "Saring grafik",
+    "scene": {
+      "views": "Tampilan peta",
+      "brain": "Otak",
+      "town": "Kota",
+      "lines": "Jalur",
+      "shelves": "Rak",
+      "graph": "Grafik",
+      "other": "Lainnya",
+      "label_other": "{{view}} dengan {{count}} halaman",
+      "live": "Langsung",
+      "read": "{{agent}} membaca {{page}}",
+      "edited": "{{agent}} mengedit {{page}}",
+      "pause": "Jeda gerakan",
+      "play": "Lanjutkan gerakan",
+      "linked_other": "{{count}} halaman tertaut",
+      "open": "Buka halaman",
+      "capped": "Menampilkan {{shown}} halaman paling banyak tautan dari {{total}}",
+      "unavailable": "Tampilan ini butuh server yang lebih baru. Grafik ditampilkan."
+    },
     "allPages": "Semua",
     "search": "Cari halaman",
     "noMatch": "Tidak ada halaman dengan nama itu.",
@@ -14191,7 +14240,6 @@
     },
     "label": "Repositori mana",
     "all": "Semua repositori",
-    "allLower": "semua repositori",
     "none": "Tidak ada repositori",
     "noneChosen": "Belum ada repositori yang dipilih.",
     "count_other": "{{count}} repositori",
@@ -16004,10 +16052,6 @@
       "preset_ask": "bisa memakai kredit, menjangkau orang, atau mengubah apa pun"
     },
     "asks_other": "{{count}} tindakan minta persetujuanmu dulu",
-    "see": "Lihat",
-    "seeAsks": "Lihat yang minta persetujuan",
-    "agentTitle": "Yang bisa dipakai {{name}}",
-    "agentSub": "Per aplikasi dan topik. Secara default, tindakan sensitif minta persetujuan.",
     "instructions": {
       "title": "Instruksi server",
       "hint": "Agen yang memakai alat ini mendapat teks ini setelah instruksi mereka sendiri.",
@@ -16258,6 +16302,7 @@
         "gitlab": "Hanya untuk GitLab yang dijalankan sendiri oleh perusahaan Anda. Jika kosong, berarti gitlab.com.",
         "git": "Lokasi server git, misalnya https://git.company.com."
       },
+      "addressInvalid": "Gunakan alamat https:// atau nama host.",
       "tokenHelp": {
         "gitlab": "Token akses GitLab (pribadi, grup, atau proyek) dengan cakupan api dan write_repository. Token tetap di server: komputer agen tidak pernah menerimanya.",
         "bitbucket": "Token akses workspace atau repositori dengan izin tulis repositori dan pull request. Dengan token API Anda sendiri, ketik email Atlassian Anda, titik dua, lalu tokennya: you@company.com:TOKEN.",
@@ -16940,7 +16985,8 @@
       "tooMany": "Itu lebih dari yang muat di sini. Hapus beberapa dan coba lagi.",
       "fillIn": "Isi yang kurang dan coba lagi.",
       "checkAddress": "Periksa alamatnya dan coba lagi.",
-      "privateNetwork": "Alamat ini ada di jaringan privat. Gunakan alamat publik, atau di server yang di-host sendiri, izinkan dengan `OUTBOUND_ALLOW_CIDRS`.",
+      "privateNetwork": "Alamat ini ada di jaringan privat. Gunakan alamat publik, atau di server yang di-host sendiri izinkan host dengan `OUTBOUND_ALLOW_HOSTS` atau rentangnya dengan `OUTBOUND_ALLOW_CIDRS`.",
+      "hostNotFound": "Server yang menjalankan agentes.chat tidak bisa me-resolve host ini. Periksa alamatnya. Kalau host ini ada di jaringan privat, server itu harus bisa me-resolve-nya, dan host atau rentangnya harus diizinkan dengan `OUTBOUND_ALLOW_HOSTS` atau `OUTBOUND_ALLOW_CIDRS`.",
       "httpNotListed": "Gunakan alamat https://. Server self-hosted hanya menjangkau http:// di host privat yang didaftarkan operatornya di `OUTBOUND_ALLOW_HOSTS` atau `OUTBOUND_ALLOW_CIDRS`.",
       "tooLong": "Itu terlalu panjang. Persingkat dan coba lagi.",
       "updateComputerApp": "Aplikasi di komputer terlalu lama untuk ini. Perbarui dan coba lagi.",
@@ -17364,6 +17410,8 @@
     "agentGroup": {
       "notFound": "Departemen ini sudah tidak ada.",
       "tooMany": "Ruang kerja ini sudah punya {{max}} departemen. Hapus satu dulu.",
+      "nameTaken": "Sudah ada departemen bernama {{name}}.",
+      "mergeSelf": "Pilih departemen lain untuk digabungkan.",
       "ambiguous": "Dua departemen bernama {{name}}. Ganti nama salah satunya, lalu coba lagi."
     },
     "rightHand": {
@@ -19586,6 +19634,17 @@
     },
     "details": "Lihat detail",
     "limits": "Batas saat ini",
+    "bar": {
+      "label": "Batas {{name}}",
+      "left": "sisa {{percent}}",
+      "budget": "Anggaran",
+      "renews": "direset dalam {{time}}",
+      "minutes": "{{m}} mnt",
+      "hours": "{{h}} j",
+      "hoursMinutes": "{{h}} j {{m}} mnt",
+      "days": "{{d}} hr",
+      "daysHours": "{{d}} hr {{h}} j"
+    },
     "removedNote": "Akun ini sudah tidak ada di komputer mana pun. Penggunaannya tetap dihitung di sini.",
     "oldNote": "Penggunaan dari sebelum akun dicatat, jadi tidak diketahui lewat akun mana.",
     "apiNone": "Tidak ada agen yang berpikir lewat API sekarang.",
@@ -20241,6 +20300,7 @@
       "steer": "Untuk mengubah arah, bicaralah dengan {{name}}.",
       "talk": "Bicara dengan {{name}}",
       "missing": "Percakapan ini sudah tidak ada di sini.",
+      "missingWhy": "Percakapan ini dihapus, atau kamu tidak bisa lagi melihat tempat percakapan ini diminta.",
       "helping": "membantu {{name}}",
       "see": "Lihat percakapan",
       "whole": "Lihat seluruh percakapan",
@@ -20767,7 +20827,7 @@
       "no_ai_cli_failed": "Aku tidak bisa menjawab sekarang: AI paketku berhenti karena kesalahan.",
       "no_ai_cli_failedWhy": "Aku tidak bisa menjawab sekarang: AI paketku berhenti karena kesalahan ({{why}}).",
       "no_ai_plan_limit": "Aku tidak bisa menjawab sekarang: paket yang kupakai untuk berpikir sudah mencapai batas.",
-      "no_ai_plan_not_shared": "Aku tidak bisa menjawabmu lewat paket workspace: paket itu hanya menjawab pemiliknya. Hubungkan paketmu sendiri dan aku akan menjawab.",
+      "no_ai_plan_not_shared": "Aku berpikir dengan paket milik {{owner}}, yang hanya menjawab {{owner}}. {{owner}} atau admin bisa menyalakan “Menjawab orang lain” di halamanku, atau hubungkan paketmu sendiri dan aku akan menjawab.",
       "no_ai_plans_not_yours": "{{plan}} di sini hanya milik {{owner}}. Hubungkan milikmu dan aku akan menjawab.",
       "no_ai_plan_unattended": "Aku tidak menjawab: permintaannya tidak datang dari seseorang, dan paket workspace hanya menjawab pemiliknya.",
       "no_ai_runner_outdated": "Aku belum bisa menjawab sekarang: program di komputer paketku perlu diperbarui.",
@@ -21861,6 +21921,8 @@
     "opening": "Membuka…",
     "failed": "Tidak bisa membukanya sekarang. Coba lagi sebentar lagi.",
     "adminsOnly": "Hanya pemilik dan admin ruang kerja yang mengelola paket agentes.chat-nya.",
+    "platformAiRefused": "Keputusan kecil AI gagal: ruang kerja ini sudah memakai AI platform bulan ini dan kunci AI kamu menolak {{name}}. Naikkan AI platform di Paket dan tagihan, atau izinkan {{name}} di kunci kamu.",
+    "platformAiRefusedPhone": "Keputusan kecil AI gagal: ruang kerja ini sudah memakai AI platform bulan ini dan kunci AI kamu menolak {{name}}. Izinkan {{name}} di kunci kamu.",
     "seeOptions": "Lihat opsi",
     "plan": "Paket",
     "planMonth": "{{plan}}, bulanan",
@@ -23121,6 +23183,9 @@
     "showApps": "Lihat semua {{total}} aplikasi",
     "fewer": "Tampilkan lebih sedikit",
     "unavailable": "Tidak tersedia",
+    "pluginAsk": "Admin yang memasangnya",
+    "installPlugin": "Pasang",
+    "pluginsRunCode": "Memasang plugin menyalakan Jalankan kode untuk agennya.",
     "title": "Paket agen",
     "install": "Instal paket",
     "review": "Periksa isi",
@@ -25550,6 +25615,12 @@
     "stage": "Panggilan",
     "connecting": "Menghubungkan",
     "reconnecting": "Menghubungkan ulang",
+    "drop": {
+      "title": "Menyambungkan ulang…",
+      "body": "Anda akan kembali ke posisi semula.",
+      "lost": "Tidak bisa tersambung ulang",
+      "lostBody": "Koneksi tidak kembali dalam 2 menit."
+    },
     "chip": {
       "thinking": "Berpikir"
     },
@@ -25557,6 +25628,13 @@
     "capped": "Waktu suara bulan ini sudah habis. {{name}} tetap mendengarkan, mencatat, dan menjawab di chat. Suara kembali pada {{date}}.",
     "micOff": "Mikrofon mati",
     "sharing": "{{name}} sedang membagikan layar",
+    "roster": {
+      "hand": "Angkat tangan",
+      "screen": "Membagikan layar",
+      "camera": "Kamera menyala",
+      "silenced": "Dibisukan untuk Anda",
+      "quiet": "Dihentikan bicara"
+    },
     "captions": "Teks",
     "ring": {
       "title": "{{name}} menelepon",
@@ -25615,6 +25693,9 @@
     "recap": "Ringkasan",
     "transcript": "Transkrip",
     "noTranscript": "Panggilan ini tidak punya transkrip.",
-    "due": "Tenggat {{date}}"
+    "due": "Tenggat {{date}}",
+    "writing": "Menulis ringkasan",
+    "failed": "Ringkasan tidak dapat ditulis",
+    "readTranscript": "Baca transkrip"
   }
 }

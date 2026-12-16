@@ -815,6 +815,11 @@
   color: var(--muted);
   font-size: 13px;
 }
+/* Another sector of the same name: said under the card's head, with Juntar. */
+.team-sector-card__twin {
+  margin: 0;
+  color: var(--warn);
+}
 
 /* A teammate's private agent seen by its facts alone: the lock and "Private" after its handle, on the handle's one
    line, so the face beside the name never stands by three lines (the table scrolls sideways on a phone instead). */

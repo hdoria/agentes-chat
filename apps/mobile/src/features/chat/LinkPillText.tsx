@@ -52,7 +52,8 @@ export function LinkPillText({ href, pill }: { href: string; pill: LinkPill }) {
           contentFit="contain"
           style={styles.mark}
         />
-      ) : null}{" "}
+      ) : null}
+      {uri ? MARK_GAP : " "}
       {pill.kind ? (
         <>
           {pill.name} <Icon name={KIND_ICON[pill.kind]} size={14} color={c.muted} />
@@ -81,11 +82,15 @@ export function SitePillText({ href, pill }: { href: string; pill: SitePill }) {
       onPress={() => openLink(href)}
       style={[styles.pill, styles.site, { backgroundColor: plate, color: c.ink }]}
     >
-      <SiteIcon host={new URL(href).hostname} size={14} fallback={<Icon name="globe" size={14} color={c.muted} />} />{" "}
+      <SiteIcon host={new URL(href).hostname} size={14} fallback={<Icon name="globe" size={14} color={c.muted} />} />
+      {MARK_GAP}
       {pill.text}
     </RNText>
   );
 }
+
+/** Between a pill's mark and its words, about the web's 6: a plain space set the mark against the first word. */
+const MARK_GAP = "\u2002";
 
 const styles = StyleSheet.create({
   // Raw text in the message's paragraph, which the kit's `Text` doesn't reach: semibold on iOS, Material's medium on

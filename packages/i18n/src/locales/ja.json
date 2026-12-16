@@ -2359,6 +2359,12 @@
     "moveUp": "上へ移動",
     "moveDown": "下へ移動",
     "delete": "部署を削除",
+    "manage": "部署を管理",
+    "merge": "別の部署に統合",
+    "mergeTitle": "部署「{{name}}」を統合",
+    "mergeInto": "統合先",
+    "mergeText": "エージェントとチャンネルは選んだ部署に移り、{{name}}は削除されます。",
+    "mergeAction": "統合",
     "deleteTitle": "部署「{{name}}」を削除しますか?",
     "deleteText": "グループ内のエージェントは「部署なし」に移ります。",
     "deleteChannels": "グループ内のチャンネルは「チャンネル」に戻ります。",
@@ -2753,6 +2759,7 @@
       "supervisorDone_other": "{{sector}} のエージェント {{count}} 件が {{name}} に報告するようになりました",
       "supervisorCleared_other": "{{sector}} のエージェント {{count}} 件は監督に報告しなくなりました",
       "nobody": "なし",
+      "sameName": "同じ名前の部署があります。",
       "none": "なし",
       "channels": "チャンネル",
       "routines": "ルーティン",
@@ -2885,6 +2892,8 @@
     "emoji": "絵文字",
     "uploading": "アップロード中…",
     "uploadFailed": "アップロードされませんでした",
+    "fileUploading": "アップロード中…",
+    "fileNotSent": "送信されませんでした",
     "removeFile": "{{name}}を削除",
     "dropFileTitle": "ドロップして添付",
     "dropFileNote": "送信するまで、ファイルはこの会話の下書きに残ります。",
@@ -3410,6 +3419,7 @@
       "department": "部署<b>{{name}}</b>を変更",
       "department_create": "部署<b>{{name}}</b>を作成",
       "department_delete": "部署<b>{{name}}</b>を完全に削除",
+      "department_merge": "部署<b>{{name}}</b>を<b>{{into}}</b>に統合",
       "duplicate_channel": "<b>#{{channel}}</b>をメッセージなしで複製",
       "my_channel_join": "<b>#{{channel}}</b>に参加",
       "my_channel_leave": "<b>#{{channel}}</b>から退出",
@@ -4050,7 +4060,9 @@
     "never": {
       "title": "確認しない",
       "text": "マージ、デプロイ、支払いを含め、一切確認しません。例外：ルーティンの Webhook や連携アプリで始まった実行では、Webhook が自分たちのシステムから届くものでない限り、コンピューターでコマンドを実行せず、ルーティン自身の操作以外は接続済みアプリを変更しません。",
-      "when": "しない"
+      "when": "しない",
+      "short": "マージ、デプロイ、支払いを含め、一切確認しません。",
+      "exception": "例外：ルーティンの Webhook や連携アプリで始まった実行では、Webhook が自分たちのシステムから届くものでない限り、コンピューターでコマンドを実行せず、ルーティン自身の操作以外は接続済みアプリを変更しません。"
     },
     "change": "確認するタイミングを変更",
     "whenAsks": "動く前に確認する",
@@ -4420,6 +4432,7 @@
       "changed_department": "部署<b>{{name}}</b>を変更しました",
       "changed_department_create": "部署<b>{{name}}</b>を作成しました",
       "changed_department_delete": "部署<b>{{name}}</b>を削除しました",
+      "changed_department_merge": "部署<b>{{name}}</b>を<b>{{into}}</b>に統合しました",
       "changed_duplicate_channel": "<b>#{{channel}}</b>を複製しました",
       "changed_my_channel_join": "<b>#{{channel}}</b>にあなたを追加しました",
       "changed_my_channel_leave": "<b>#{{channel}}</b>からあなたを外しました",
@@ -5569,7 +5582,18 @@
       "thisRoutine": "このルーティン",
       "noteRoutine": "今後、{{routine}}は{{actions}}を値にかかわらず確認なしで実行します。このルーティン以外では引き続き確認します。取り消しはルーティンの設定から行えます。",
       "doneRoutine": "承認しました。{{routine}}は今後これを確認しません。",
-      "undoRoutine": "取り消すには、ルーティンの設定を開いてください。"
+      "undoRoutine": "取り消すには、ルーティンの設定を開いてください。",
+      "several_other": "この{{count}}件と今後の同じ操作を、どんな値でも承認します。",
+      "off": {
+        "level": "{{name}}は「常に確認する」に設定されています。",
+        "mail": "メールの操作は毎回あなたの承認が必要です。",
+        "outside": "Webhookまたは連携アプリから届いたため、今回だけです。",
+        "asked": "{{name}}があえて承認を求めました。",
+        "once": "このリクエストは今回だけ有効です。",
+        "cover": "代理で判断しているため、今回だけの承認です。",
+        "named": "「常に承認」できるのは{{label}}だけです。",
+        "owner": "{{name}}はリクエストの後に担当者が変わりました。"
+      }
     },
     "valueLine": "{{label}}：{{value}}",
     "email": {
@@ -5616,6 +5640,7 @@
     "group": "承認リクエスト",
     "groupDone": "承認済み",
     "groupRefused": "リクエストは却下されました",
+    "runSeeAll_other": "{{count}} 件のリクエストを見る",
     "groupExpired": "リクエストは期限切れです",
     "groupCanceled": "リクエストはキャンセルされました",
     "approvedBy": "{{name}}が承認 · {{when}}",
@@ -6295,10 +6320,8 @@
       },
       "offline": "{{computer}}はオフラインです。戻ると{{name}}はまた返信します。",
       "open": {
-        "brain": "考えるAIを変更",
         "computer": "作業場所を変更",
-        "computer_female": "作業場所を変更",
-        "browser": "ブラウザを変更"
+        "computer_female": "作業場所を変更"
       },
       "saved": {
         "brain": "{{name}}は{{brain}}で考えるようになりました。",
@@ -6721,16 +6744,9 @@
       "seeApprovals": "リクエストを見る",
       "does": "{{name}}の仕事",
       "readAll": "すべて読む",
-      "recent": "最近の作業",
       "seeAll": "すべて見る",
-      "uses": "使えるもの",
       "changeAccess": "アクセスを変更",
-      "levelRead": "{{name}} · 閲覧のみ",
-      "levelWrite": "{{name}} · 閲覧と変更、重要な操作は事前に確認",
-      "levelCustom": "{{name}} · 一部の操作",
       "seeAccess": "アクセスを見る",
-      "noConnectors": "許可されたアプリはありません。",
-      "andMore": "ほか{{count}}件",
       "who": "責任者",
       "who_female": "責任者",
       "ownerRole": "オーナー · 承認リクエストと予算アラートを受け取ります",
@@ -6742,7 +6758,21 @@
       "paused": "一時停止中",
       "spentOf": "{{month}}: {{spent}} / {{limit}}",
       "percent": "エージェントの予算の{{percent}}",
-      "percentDefault": "ワークスペースのデフォルト予算の{{percent}}"
+      "percentDefault": "ワークスペースのデフォルト予算の{{percent}}",
+      "appsNow": {
+        "read": "{{agent}}は{{name}}で読み取りのみになりました。",
+        "write": "{{agent}}は{{name}}で読み書きできるようになりました。",
+        "none": "{{agent}}は{{name}}を使わなくなりました。"
+      },
+      "addFromWorkspace": "このワークスペース",
+      "opensStore": "アプリストアを開きます",
+      "noAppsTitle": "{{name}}はまだアプリを使っていません",
+      "noAppsText": "アプリを渡すと、そこであなたの代わりに働きます。",
+      "builtinCount_zero": "{{total}}個すべてオフ",
+      "builtinCount_other": "{{total}}個中{{count}}個がオン",
+      "builtinChange": "変更",
+      "builtinSaved": "{{name}}の組み込みツールを保存しました。",
+      "openInInstructions": "指示タブで開く"
     },
     "instructions": {
       "showDiff": "変更点を見る",
@@ -12640,6 +12670,25 @@
     "graph": "グラフ",
     "graphLabel_other": "{{count}}ページのグラフ",
     "graphFilter": "グラフを絞り込む",
+    "scene": {
+      "views": "マップの表示",
+      "brain": "脳",
+      "town": "街",
+      "lines": "路線",
+      "shelves": "本棚",
+      "graph": "グラフ",
+      "other": "その他",
+      "label_other": "{{count}}ページの{{view}}",
+      "live": "ライブ",
+      "read": "{{agent}}が{{page}}を読みました",
+      "edited": "{{agent}}が{{page}}を編集しました",
+      "pause": "動きを一時停止",
+      "play": "動きを再開",
+      "linked_other": "リンクされたページ {{count}}件",
+      "open": "ページを開く",
+      "capped": "{{total}}ページのうちリンクの多い{{shown}}ページを表示",
+      "unavailable": "この表示には新しいサーバーが必要です。グラフを表示しています。"
+    },
     "allPages": "すべて",
     "search": "ページを検索",
     "noMatch": "その名前のページはありません。",
@@ -14134,7 +14183,6 @@
     },
     "label": "対象のリポジトリ",
     "all": "すべてのリポジトリ",
-    "allLower": "すべてのリポジトリ",
     "none": "リポジトリなし",
     "noneChosen": "リポジトリが選択されていません。",
     "count_other": "{{count}}件のリポジトリ",
@@ -15947,10 +15995,6 @@
       "preset_ask": "クレジットの消費、人への連絡、あらゆる変更ができるため"
     },
     "asks_other": "{{count}}件のアクションは先にあなたの承認を求めます",
-    "see": "見る",
-    "seeAsks": "承認を求めるものを見る",
-    "agentTitle": "{{name}}が使えるもの",
-    "agentSub": "アプリと分野別。既定では、重要な操作は承認を求めます。",
     "instructions": {
       "title": "サーバーの指示",
       "hint": "これらのツールを使うエージェントは、自分の指示のあとにこのテキストを受け取ります。",
@@ -16201,6 +16245,7 @@
         "gitlab": "会社が自前で運用している GitLab の場合のみ入力します。空欄なら gitlab.com です。",
         "git": "git サーバーの場所です。例: https://git.company.com"
       },
+      "addressInvalid": "https:// のアドレスかホスト名を使ってください。",
       "tokenHelp": {
         "gitlab": "api と write_repository のスコープを持つ GitLab のアクセストークン（個人、グループ、プロジェクトのいずれか）。サーバーに保管され、エージェントのコンピューターには渡りません。",
         "bitbucket": "リポジトリとプルリクエストへの書き込み権限を持つ、ワークスペースまたはリポジトリのアクセストークン。自分の API トークンを使う場合は、Atlassian のメールアドレス、コロン、トークンの順に入力します: you@company.com:TOKEN",
@@ -16883,7 +16928,8 @@
       "tooMany": "ここに入る数を超えています。いくつか減らして、もう一度お試しください。",
       "fillIn": "足りない項目を入力して、もう一度お試しください。",
       "checkAddress": "アドレスを確認して、もう一度お試しください。",
-      "privateNetwork": "このアドレスはプライベートネットワーク上にあります。公開アドレスを使うか、セルフホストのサーバーでは `OUTBOUND_ALLOW_CIDRS` で許可してください。",
+      "privateNetwork": "このアドレスはプライベートネットワーク上にあります。公開アドレスを使うか、セルフホストのサーバーでは `OUTBOUND_ALLOW_HOSTS` でホストを、`OUTBOUND_ALLOW_CIDRS` で範囲を許可してください。",
+      "hostNotFound": "agentes.chat を動かしているサーバーがこのホストを解決できませんでした。アドレスを確認してください。プライベートネットワーク上にある場合は、そのサーバーが解決できる必要があり、`OUTBOUND_ALLOW_HOSTS` でホストを、`OUTBOUND_ALLOW_CIDRS` で範囲を許可する必要があります。",
       "httpNotListed": "https:// のアドレスを使ってください。セルフホストのサーバーが http:// で接続できるのは、管理者が `OUTBOUND_ALLOW_HOSTS` か `OUTBOUND_ALLOW_CIDRS` に登録したプライベートなホストだけです。",
       "tooLong": "長すぎます。短くして、もう一度お試しください。",
       "updateComputerApp": "コンピューターのアプリが古すぎます。更新して、もう一度お試しください。",
@@ -17307,6 +17353,8 @@
     "agentGroup": {
       "notFound": "この部署はもうありません。",
       "tooMany": "このワークスペースにはすでに {{max}} 個の部署があります。先に 1 つ削除してください。",
+      "nameTaken": "「{{name}}」という部署はすでにあります。",
+      "mergeSelf": "統合先には別の部署を選んでください。",
       "ambiguous": "{{name}} という名前の部署が 2 つあります。どちらかの名前を変えてから、もう一度お試しください。"
     },
     "rightHand": {
@@ -19529,6 +19577,17 @@
     },
     "details": "詳しく見る",
     "limits": "いまの上限",
+    "bar": {
+      "label": "{{name}}の上限",
+      "left": "残り{{percent}}",
+      "budget": "予算",
+      "renews": "{{time}}後にリセット",
+      "minutes": "{{m}}分",
+      "hours": "{{h}}時間",
+      "hoursMinutes": "{{h}}時間{{m}}分",
+      "days": "{{d}}日",
+      "daysHours": "{{d}}日{{h}}時間"
+    },
     "removedNote": "このアカウントはもうどのコンピューターにもありません。使った分はここで引き続き数えます。",
     "oldNote": "アカウントを記録する前の利用のため、どのアカウントを通ったかはわかりません。",
     "apiNone": "いまAPIで思考しているエージェントはいません。",
@@ -20184,6 +20243,7 @@
       "steer": "方向を変えるには{{name}}と話してください。",
       "talk": "{{name}}と話す",
       "missing": "この会話はもうありません。",
+      "missingWhy": "削除されたか、依頼された場所を見られなくなりました。",
       "helping": "{{name}}を手伝っています",
       "see": "会話を見る",
       "whole": "会話全体を見る",
@@ -20710,7 +20770,7 @@
       "no_ai_cli_failed": "今は返信できません。私のプランのAIがエラーで停止しました。",
       "no_ai_cli_failedWhy": "今は返信できません。私のプランのAIがエラーで停止しました（{{why}}）。",
       "no_ai_plan_limit": "今は返信できません。私が使っているプランが上限に達しました。",
-      "no_ai_plan_not_shared": "ワークスペースのプランではお返事できません。持ち主にしか応えないためです。ご自身のプランを接続していただければお答えします。",
+      "no_ai_plan_not_shared": "{{owner}}さんのプランで考えていて、このプランは{{owner}}さんにしか応えません。{{owner}}さんか管理者が私のページで「他の人にも返信する」をオンにするか、ご自身のプランを接続していただければお答えします。",
       "no_ai_plans_not_yours": "ここの{{plan}}は{{owner}}さん専用です。自分のものを接続すれば返信します。",
       "no_ai_plan_unattended": "返信しませんでした。この依頼は人からのものではなく、ワークスペースのプランは持ち主にしか応えません。",
       "no_ai_runner_outdated": "今は返信できません。私のプランのコンピューターのプログラムを更新する必要があります。",
@@ -21804,6 +21864,8 @@
     "opening": "開いています…",
     "failed": "今は開けませんでした。少し待ってからもう一度お試しください。",
     "adminsOnly": "ワークスペースのagentes.chatプランを管理できるのは、オーナーと管理者だけです。",
+    "platformAiRefused": "AIの小さな判断が失敗しています。このワークスペースは今月のプラットフォームAIを使い切り、あなたのAIキーが{{name}}を拒否しました。プランと請求でプラットフォームAIを増やすか、キーで{{name}}を許可してください。",
+    "platformAiRefusedPhone": "AIの小さな判断が失敗しています。このワークスペースは今月のプラットフォームAIを使い切り、あなたのAIキーが{{name}}を拒否しました。キーで{{name}}を許可してください。",
     "seeOptions": "オプションを見る",
     "plan": "プラン",
     "planMonth": "{{plan}}（月払い）",
@@ -23018,6 +23080,9 @@
     "showApps": "全 {{total}} 件を表示",
     "fewer": "表示を減らす",
     "unavailable": "利用できません",
+    "pluginAsk": "管理者がインストールします",
+    "installPlugin": "インストール",
+    "pluginsRunCode": "プラグインをインストールすると、そのエージェントの「コードを実行」がオンになります。",
     "title": "エージェントパッケージ",
     "install": "パッケージをインストール",
     "review": "内容を確認",
@@ -25446,6 +25511,12 @@
     "stage": "通話",
     "connecting": "接続中",
     "reconnecting": "再接続中",
+    "drop": {
+      "title": "再接続しています…",
+      "body": "中断したところから再開します。",
+      "lost": "再接続できませんでした",
+      "lostBody": "2分以内に接続が戻りませんでした。"
+    },
     "chip": {
       "thinking": "考えています"
     },
@@ -25453,6 +25524,13 @@
     "capped": "今月の音声時間を使い切りました。{{name}}は引き続き聞いてメモを取り、チャットで返答します。音声は{{date}}に戻ります。",
     "micOff": "マイクオフ",
     "sharing": "{{name}}が画面を共有しています",
+    "roster": {
+      "hand": "挙手中",
+      "screen": "画面を共有中",
+      "camera": "カメラ オン",
+      "silenced": "あなたにはミュート",
+      "quiet": "発言を停止中"
+    },
     "captions": "字幕",
     "ring": {
       "title": "{{name}}から着信",
@@ -25511,6 +25589,9 @@
     "recap": "まとめ",
     "transcript": "文字起こし",
     "noTranscript": "この通話には文字起こしがありません。",
-    "due": "期限 {{date}}"
+    "due": "期限 {{date}}",
+    "writing": "まとめを書いています",
+    "failed": "まとめを書けませんでした",
+    "readTranscript": "文字起こしを読む"
   }
 }

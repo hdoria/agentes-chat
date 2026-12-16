@@ -352,6 +352,8 @@ export function notificationHref(
   if (n.kind === "org_standing") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
   // The month's Composio calls are counted in Uso.
   if (n.kind === "composio_limit") return "/usage";
+  // Small decisions refused past the platform AI (ADR 0079): Uso, where the month's AI is (no purchase on the phone).
+  if (n.kind === "platform_ai_refused") return "/usage";
   // A person's monthly limit (ADR 0141): Uso, where the people's months and one's own are.
   if (n.kind === "usage_limit") return "/usage";
   // A widget's alert or failure opens the widget; an agent asking to publish a dashboard, the dashboard (ADR 0135).

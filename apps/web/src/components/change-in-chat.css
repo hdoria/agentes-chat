@@ -124,3 +124,23 @@
 .ag-chg__diff {
   margin-top: var(--space-3);
 }
+/*
+ * Waiting for the viewer's click where requests dock over the composer: a request card there (`RequestCard`), its
+ * sentence the card's words and, under them, what changes as its bubble says it.
+ */
+.ag-chg__what {
+  margin-top: var(--space-1);
+}
+.ag-chg__what > p {
+  margin: 0;
+}
+/* "See the change" on the words' edge, its plate reaching out by its padding, as a request's own "See …". */
+.ag-chg__what > .rq__more {
+  margin: var(--space-1) 0 0 calc(-1 * var(--space-2));
+}
+/* "Ver" in the bar: the question lights up for a moment where it landed, as every request does. */
+@media (prefers-reduced-motion: no-preference) {
+  .ag-chg.rq--flash {
+    animation: rq-flash 1.4s var(--out);
+  }
+}

@@ -56,6 +56,7 @@ import {
   listsAgentTo,
   listTeamTemplates,
   type Membership,
+  mergeAgentGroups,
   modelListOrgsOf,
   moveAgentToGroup,
   NEW_AGENT_DEFAULTS,
@@ -449,6 +450,11 @@ export function agentRoutes(deps: AppDeps) {
         200: json(
           z.object({
             agents: z.array(z.record(z.string(), z.unknown())),
+            mcps: z.array(z.record(z.string(), z.unknown())).optional(),
+            plugins: z
+              .array(z.object({ plugin: z.string(), agent: z.string(), why: z.string() }))
+              .optional()
+              .openapi({ description: "Plugins asked for, each on one agent by handle (ADR 0301, 2026-12-15)." }),
             skills: z.array(z.record(z.string(), z.unknown())),
             wiki: z.array(z.record(z.string(), z.unknown())),
             board: z.record(z.string(), z.unknown()).optional(),
@@ -2089,6 +2095,24 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, groupId } = c.req.valid("param");
       return c.json({ groups: await deleteAgentGroup(groups, c.get("user").id, orgId, groupId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agent-groups/{groupId}/merge",
+      tags,
+      security,
+      summary:
+        "Merge a group into another: its agents and channels move to the end of `into`'s, and it is deleted (who manages every agent in it)",
+      request: { params: GroupParams, body: body(z.object({ into: z.uuid() })) },
+      responses: { 200: json(Groups), ...errors },
+    }),
+    async (c) => {
+      const { orgId, groupId } = c.req.valid("param");
+      const { into } = c.req.valid("json");
+      return c.json({ groups: await mergeAgentGroups(groups, c.get("user").id, orgId, groupId, into) }, 200);
     },
   );
 

@@ -195,12 +195,13 @@ describe("the app store: a dialog", () => {
     expect(notion.querySelector(".store-item__chev")).not.toBeNull();
     // The brand icon is a mask of our own file; Notion takes the ink.
     expect(notion.querySelector(".connector-icon__mark")?.getAttribute("style")).toContain("/connectors/notion.svg");
-    // Canva's mark keeps its colors: drawn as it is, not as a mask. No icon (Slack here): a monogram.
+    // Canva's mark keeps its colors: drawn as it is, not as a mask. No icon (Slack here): a plug, never initials.
     await searchStore(store, "canva");
     expect(line(store, "Canva").querySelector("img")?.getAttribute("src")).toBe("/brands/canva.svg");
     await searchStore(store, "slack");
     const slack = line(store, "Slack");
-    expect(slack.querySelector(".connector-icon--mono")?.textContent).toBe("S");
+    const plain = slack.querySelector(".connector-icon--mono");
+    expect([plain?.textContent, Boolean(plain?.querySelector(".ac-icon"))]).toEqual(["", true]);
     // Not configured on this server: "Coming soon" with a lock, and its dialog can't connect.
     expect([slack.hasAttribute("data-soon"), slack.querySelector(".store-state")?.textContent]).toEqual([
       true,
@@ -445,6 +446,15 @@ describe("the app store: a dialog", () => {
       "Como conectaUm clique ou chave de API",
       "Quem usaTodos os agentes",
     ]);
+  });
+
+  test("a service with no mark of its own has no art band: its dialog's head starts at the dialog's top", async () => {
+    const { store } = await open();
+    expect((await openService(store, "Notion")).querySelector(".ac-dialog__cover canvas")).not.toBeNull();
+    await backToList();
+    const slack = await openService(storeRoot(), "Slack");
+    expect(slack.querySelector(".ac-dialog__cover")).toBeNull();
+    expect(slack.querySelector(".ac-dialog__title")?.textContent).toContain("Slack");
   });
 
   test("with nothing to choose (a member, a key-only service), the foot holds Connect alone: the strip says how", async () => {

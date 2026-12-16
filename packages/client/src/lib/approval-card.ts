@@ -1,5 +1,5 @@
 import type { Approval } from "../api/types";
-import { aheadPhase, approveAlwaysOffered } from "./approval-kind";
+import { aheadPhase, approvalEndedAt, approveAlwaysOffered } from "./approval-kind";
 
 /** The longest reason a person gives with a decision. Mirror: `APPROVAL_REASON_MAX` in packages/engine approvals.ts. */
 export const APPROVAL_REASON_MAX = 1000;
@@ -139,6 +139,40 @@ export function approvalLine(
   return out;
 }
 
+/**
+ * A card's decided requests in runs that read as one line ("6 × Dismiss alert"): next to each other, with the same title
+ * (`titleOf`, as the card says it), outcome, decider, who they covered and the app they decided through, ended in the
+ * same minute. One that says more than how it ended (a refusal's reason, approved ahead, replaced, not run, waiting in
+ * line: `alone`) stands on its own.
+ */
+export function decidedRuns(
+  items: readonly Approval[],
+  titleOf: (a: Approval) => string,
+  alone: (a: Approval) => boolean = () => false,
+): Approval[][] {
+  const runs: Approval[][] = [];
+  let last: string | null = null;
+  for (const a of items) {
+    const ended = approvalEndedAt(a);
+    const single = !ended || a.reason || a.runAt || a.supersededById || a.result?.notRunAfter || alone(a);
+    const key = single
+      ? null
+      : JSON.stringify([
+          titleOf(a),
+          a.status,
+          a.decidedByUserId,
+          a.decidedForUserId,
+          a.decidedViaApp,
+          ended?.slice(0, 16),
+        ]);
+    const run = runs.at(-1);
+    if (key && key === last && run) run.push(a);
+    else runs.push([a]);
+    last = key;
+  }
+  return runs;
+}
+
 /** `approvalLine` of every card in a list, by request id. */
 export function approvalLines(list: readonly Approval[], now = Date.now()): Map<string, LinePlace> {
   return new Map(approvalCards(list).flatMap((card) => [...approvalLine(card, list, now)]));
@@ -166,6 +200,18 @@ const sameKind = (a: Approval, b: Approval) => kindOf(a) === kindOf(b);
 export function approveAlwaysAlso(card: readonly Approval[], a: Approval): string[] {
   if (!a.approveAlways) return [];
   return card.filter((x) => x.id !== a.id && x.status === "pending" && x.canDecide && sameKind(x, a)).map((x) => x.id);
+}
+
+/**
+ * "Aprovar sempre" on the ⋯ at the foot of a card of several (ADR 0273, addendum of 2026-12-16): each kind offered,
+ * on its first request with the others of that kind it approves too (`approveAlwaysOn`, `approveAlwaysAlso`). None
+ * offered: the first request this person may decide, whose reason the faint "Aprovar sempre" says (`faint`).
+ */
+export function approveAlwaysKinds(items: readonly Approval[], now = Date.now()) {
+  const on = approveAlwaysOn(items);
+  const kinds = items.filter((a) => on.has(a.id)).map((a) => ({ approval: a, also: approveAlwaysAlso(items, a) }));
+  const decides = (a: Approval) => asOfNow(a, now).status === "pending" && a.canDecide;
+  return { kinds, faint: kinds.length > 0 ? null : (items.find(decides) ?? null) };
 }
 
 /**

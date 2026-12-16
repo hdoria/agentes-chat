@@ -108,13 +108,17 @@ const entryName = (item: HTMLElement) => {
   return label?.querySelector(":scope > span:not(.ac-menu__desc)")?.textContent ?? label?.textContent ?? "";
 };
 
-/** The entries of the ⋯ inside `scope`, by name, with what each says under it and at its end; then it closes. */
+/**
+ * The entries of the ⋯ inside `scope`, by name, with what each says under it and at its end, and `faint` on one that
+ * shows but can't be picked; then it closes.
+ */
 export async function moreItems(scope: HTMLElement) {
   const menu = await openMore(scope);
   const items = menu.getAllByRole("menuitem").map((i) => ({
     name: entryName(i),
     description: i.querySelector(".ac-menu__desc")?.textContent ?? null,
     hint: i.querySelector(".ac-menu__hint")?.textContent ?? null,
+    ...(i.hasAttribute("data-disabled") ? { faint: true } : {}),
   }));
   await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
   await settle(2);
@@ -189,7 +193,15 @@ export function talkState(line: Element | null | undefined) {
  * never answers): what streams only while on screen, like the browser card in the conversation, streams. Returns
  * the undo.
  */
-export function onScreen(selector: string) {
+export const onScreen = (selector: string) => observedAs(selector, true);
+
+/**
+ * Elements matching `selector` are out of view once observed: a request waiting for you (`[data-ask-id]`) is then
+ * one the activity bar speaks for. Returns the undo.
+ */
+export const offScreen = (selector: string) => observedAs(selector, false);
+
+function observedAs(selector: string, isIntersecting: boolean) {
   const native = globalThis.IntersectionObserver;
   globalThis.IntersectionObserver = class {
     answer: IntersectionObserverCallback;
@@ -198,7 +210,7 @@ export function onScreen(selector: string) {
     }
     observe(target: Element) {
       if (target.matches(selector))
-        this.answer([{ isIntersecting: true, target } as IntersectionObserverEntry], this as never);
+        this.answer([{ isIntersecting, target } as IntersectionObserverEntry], this as never);
     }
     unobserve() {}
     disconnect() {}

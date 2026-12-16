@@ -1,11 +1,18 @@
 import { and, eq, schema } from "@agenteschat/db";
-import { type AgentGroupPatch, createAgentGroup, deleteAgentGroup, updateAgentGroup } from "../agent-groups";
+import {
+  type AgentGroupPatch,
+  createAgentGroup,
+  deleteAgentGroup,
+  mergeAgentGroups,
+  updateAgentGroup,
+} from "../agent-groups";
 import { duplicateChannel } from "../channel-duplicate";
 import { archiveChannel, joinChannel, removeChannelMember, unarchiveChannel } from "../channels";
 import { setChannelMuted } from "../dms";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { ROLE_COLORS, ROLE_ICONS } from "../permissions";
 import { pinMessage, unpinMessage } from "../pins";
+import { place } from "../places";
 import { setThreadFollow } from "../threads";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, WorkspaceAction } from "../workspace-actions";
@@ -36,12 +43,13 @@ async function leadOf(ctx: Pick<ToolContext, "db" | "orgId">, who: unknown) {
 
 const departmentAction: WorkspaceAction = {
   id: "department",
-  does: "Create a department (Setor) of agents, rename it, change its color or icon, set who leads it and who covers for them, or delete it (its agents and channels go back to none). Moving an agent into one is propose_settings_change group.",
+  does: `Create a department (Setor) of agents, rename it, change its color or icon, set who leads it and who covers for them, merge it into another (its agents and channels move there), or delete it (its agents and channels go back to none). Names are unique: reuse one that exists. People manage them in ${place("sectors")}. Moving an agent into one is propose_settings_change group.`,
   input: {
     type: "object",
     properties: {
-      op: { enum: ["create", "update", "delete"] },
-      department: { type: "string", maxLength: 80, description: "Its name (update, delete)." },
+      op: { enum: ["create", "update", "merge", "delete"] },
+      department: { type: "string", maxLength: 80, description: "Its name (update, merge, delete)." },
+      into: { type: "string", maxLength: 80, description: "The department it merges into (merge)." },
       name: { type: "string", minLength: 1, maxLength: 80, description: "The new or created name." },
       color: { enum: [...ROLE_COLORS] },
       icon: { enum: [...ROLE_ICONS] },
@@ -52,7 +60,7 @@ const departmentAction: WorkspaceAction = {
     additionalProperties: false,
   },
   mode: "now",
-  cardOps: ["delete"],
+  cardOps: ["merge", "delete"],
   needs: "manage_agents",
   async resolve(ctx, _person, input) {
     const op = str(input.op);
@@ -67,12 +75,44 @@ const departmentAction: WorkspaceAction = {
       ...(lead ? { leadUserId: lead.id } : {}),
       ...(backup ? { backupUserId: backup.id } : {}),
     };
+    const groups = await groupsOf(ctx.db, ctx.orgId);
+    const taken = (name: string | undefined, self?: string) =>
+      groups.find((g) => g.id !== self && g.name.trim().toLowerCase() === name?.trim().toLowerCase());
     if (op === "create") {
       if (!look.name) return "Say its name.";
+      const same = taken(look.name);
+      if (same) return `There is already a department called ${same.name}: use it.`;
       return { input: { op, ...look }, words: words({ name: look.name, variant: "create" }) };
     }
-    const group = oneNamed(await groupsOf(ctx.db, ctx.orgId), str(input.department), "department");
+    const named = (name: string) => groups.filter((g) => g.name.trim().toLowerCase() === name.trim().toLowerCase());
+    const twins = named(str(input.department));
+    // Two of one name (made before names were unique), merged by naming it twice: the later goes into the first.
+    if (
+      op === "merge" &&
+      twins.length === 2 &&
+      named(str(input.into)).length === 2 &&
+      twins[0] === named(str(input.into))[0]
+    ) {
+      const [into, from] = twins.sort((a, b) => a.position - b.position || +a.createdAt - +b.createdAt);
+      if (into && from)
+        return {
+          input: { op, groupId: from.id, intoId: into.id },
+          words: words({ name: from.name, into: into.name, variant: "merge" }),
+        };
+    }
+    const group = oneNamed(groups, str(input.department), "department");
     if (typeof group === "string") return group;
+    if (op === "merge") {
+      const into = oneNamed(groups, str(input.into), "department");
+      if (typeof into === "string") return into;
+      if (into.id === group.id) return "Say another department to merge it into.";
+      return {
+        input: { op, groupId: group.id, intoId: into.id },
+        words: words({ name: group.name, into: into.name, variant: "merge" }),
+      };
+    }
+    if (look.name && taken(look.name, group.id))
+      return `There is already a department called ${look.name}: merge into it instead.`;
     if (op === "delete")
       return { input: { op, groupId: group.id }, words: words({ name: group.name, variant: "delete" }) };
     if (Object.keys(look).length === 0) return "Say what changes: its name, color, icon, lead or backup.";
@@ -96,6 +136,16 @@ const departmentAction: WorkspaceAction = {
     }
     const group = (await groupsOf(deps.db, orgId)).find((g) => g.id === str(input.groupId));
     if (!group) throw new NotFoundError("The department is gone", "action.target_gone");
+    if (op === "merge") {
+      const into = (await groupsOf(deps.db, orgId)).find((g) => g.id === str(input.intoId));
+      if (!into) throw new NotFoundError("The department is gone", "action.target_gone");
+      await mergeAgentGroups(deps, actorId, orgId, group.id, into.id);
+      return {
+        target: { type: "workspace", id: into.id, title: into.name },
+        words: words({ name: group.name, into: into.name, variant: "merge" }),
+        final: true,
+      };
+    }
     if (op === "delete") {
       await deleteAgentGroup(deps, actorId, orgId, group.id);
       return {

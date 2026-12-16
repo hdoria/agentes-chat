@@ -36,7 +36,7 @@ import {
 } from "@agenteschat/client/lib/connected";
 import { MCP_ICON, MCP_MARK, signInUnreachable, whoCanUseText } from "@agenteschat/client/lib/connector-use";
 import {
-  isHttpsUrl,
+  isGitHostAddress,
   isServerUrl,
   KEY_GUIDES,
   type KeyGuideId,
@@ -83,7 +83,7 @@ import {
 import { useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { BrandArt } from "@/components/BrandArt";
+import { brandCover } from "@/components/BrandArt";
 import { asksWho, ConnectedWho, ConnectorDialog, connectionLook, HeaderNames } from "@/components/ConnectorDialog";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { offerTaken, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
@@ -612,8 +612,8 @@ function ConnectStep({
 
   const typedAddress = def?.address ? address.trim() : "";
   const addressError =
-    def?.address && (typedAddress ? !isHttpsUrl(typedAddress) : def.address === "required")
-      ? t("connectors.serverUrlInvalid")
+    def?.address && (typedAddress ? !isGitHostAddress(typedAddress) : def.address === "required")
+      ? t("connectFlow.git.addressInvalid")
       : undefined;
   const submitKey = () => {
     setTouched("key");
@@ -711,6 +711,7 @@ function ConnectStep({
   const keyForm = (
     <form
       className="cflow__key"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         if (keyed) submitKey();
@@ -838,7 +839,7 @@ function ConnectStep({
       description={description || undefined}
       closeLabel={t("common.close")}
       className="store-dialog cflow"
-      cover={<BrandArt look={look} template="pattern" surface="--surface-raised" />}
+      cover={brandCover(look)}
     >
       <Locked when={busy}>
         <DialogBody className="cflow__body">

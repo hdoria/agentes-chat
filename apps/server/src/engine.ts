@@ -141,10 +141,12 @@ import {
   missionTurnPermissions,
   noteWakeIntent,
   notifyOwnerOnBudget,
+  notifyPlatformAiRefused,
   OpencodeBrain,
   officeLiveExporter,
   outboundFetch,
   ownMcpFields,
+  platformCapFallback,
   platformCapJudge,
   prepareAgentCode,
   probeMcpServer,
@@ -320,7 +322,10 @@ export function buildEngine(o: EngineOptions) {
       gateway,
       resolveModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
     });
-    context.judge = withJudgeFallback(
+    // Past the platform AI, the workspace's own key refusing its small model is the cap too, and its admins hear it
+    // once a month (ADR 0079 amendment of 2026-12-16).
+    const toldRefused = new Set<string>();
+    const fallback = withJudgeFallback(
       platformCapJudge(
         db,
         createJevJudge({
@@ -334,6 +339,12 @@ export function buildEngine(o: EngineOptions) {
       llmJudge,
       () => jevKey.usable(),
     );
+    context.judge = platformCapFallback(db, fallback, async (orgId, model, reason) => {
+      const month = new Date().toISOString().slice(0, 7);
+      if (toldRefused.has(`${orgId}:${month}`)) return;
+      toldRefused.add(`${orgId}:${month}`);
+      await notifyPlatformAiRefused({ db, pubsub: adapters.pubsub }, orgId, month, { model, reason });
+    });
   }
   context.intents =
     o.intents === undefined

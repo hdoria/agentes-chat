@@ -132,6 +132,13 @@ export const NOTIFICATION_KINDS = [
    */
   "composio_limit",
   /**
+   * Past its platform AI for the month, the workspace's own AI key refused the small model that decides in its place
+   * (ADR 0079 amendment of 2026-12-16): who manages billing or AI keys hears it once that month, the model in
+   * `source.label`, the month in `latest.title`, the provider's reason in `latest.text`. Inbox only (no category, so
+   * never a push).
+   */
+  "platform_ai_refused",
+  /**
    * An agent's owner asks for one more browser profile for it (ADR 0110): the people who can grant profiles
    * (`manage_connectors`), one row per agent, `source.agentId` and its name in `source.label`. Waiting until seen.
    */

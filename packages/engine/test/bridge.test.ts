@@ -4,6 +4,7 @@ import { and, eq, schema } from "@agenteschat/db";
 import {
   createMission,
   createMissionRunToolSource,
+  createNotebookToolSource,
   grantScopes,
   issueRunToolToken,
   type MachineHub,
@@ -215,6 +216,56 @@ describe("runner MCP bridge (ADR 0032)", () => {
     expect(asked).toHaveLength(3);
     expect(new Set(asked.map((a) => a.messageId))).toEqual(new Set([approval?.messageId ?? null]));
     expect(gh.executed).toHaveLength(1);
+  });
+
+  test("while it waits on a card, the notebook and follow-ups still run; any other call is refused", async () => {
+    const gh = fakeGithub();
+    f = await setup({
+      machines: true,
+      followUps: true,
+      toolSources: [gh.source, createNotebookToolSource()],
+      reply: () => ({ chunks: ["ok"] }),
+    });
+    const paired = await pairedMachine(f);
+    await grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId: null, scope: "github:pr.read" },
+      { connectionId: null, scope: "github:pr.merge" },
+    ]);
+    const runner = bridgeRunner(f.machineHub as MachineHub);
+    await runner.hello(paired.token);
+    const run = await runningRun();
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: { messages: [] } })
+      .where(eq(schema.agentRuns.id, run.id));
+    const token = await issueRunToolToken(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      machineId: paired.machineId,
+      runId: run.id,
+    });
+    const merge = await runner.call(token, "github_merge_pr", {
+      repo: "a/b",
+      pr: 3,
+      why: "The checks passed and the change was reviewed: this action finishes what was asked.",
+    });
+    expect(merge.ok && merge.text).toContain("Asked a person to approve");
+    const [after] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.id));
+    expect(after?.status).toBe("waiting_approval");
+
+    expect(await runner.call(token, "notebook_write", { content: "Next: merge a/b#3 once approved." })).toMatchObject({
+      ok: true,
+    });
+    const read = await runner.call(token, "notebook_read", {});
+    expect(read.ok && read.text).toContain("merge a/b#3");
+    expect(
+      await runner.call(token, "follow_up", { minutes: 30, note: "Check the merge", about: "check the merge" }),
+    ).toMatchObject({ ok: true });
+    expect(await runner.call(token, "github_get_pr", { repo: "a/b", pr: 4 })).toMatchObject({
+      ok: false,
+      error: { code: "bridge.run_waiting" },
+    });
+    expect(gh.executed).toEqual([]);
   });
 
   test("a token from another machine, of an ended run, revoked or unknown is refused", async () => {

@@ -1,3 +1,4 @@
+import { type RosterMark, type RosterVoiceMark, rosterMarks } from "@agenteschat/client/lib/call-roster";
 import type { RippleMode } from "@agenteschat/ui/sky/ripples";
 import { videoClock } from "../files/logic";
 import type {
@@ -160,6 +161,18 @@ export const agentsIn = (call: CallView | undefined) =>
       .map((p) => p.id),
   );
 
+/** A mark on a face in the call strip: what that device told the server, so people not in the call see it too. */
+export type StripMark = RosterMark | RosterVoiceMark;
+
+/** Who is in a live call, each with their marks: the phone's twin of the web sidebar's roster under a voice channel. */
+export const stripFaces = (call: CallView) =>
+  call.participants
+    .filter((p) => p.state === "in" || p.state === "joining")
+    .map((p) => {
+      const { marks, voice } = rosterMarks(p);
+      return { kind: p.kind, id: p.id, marks: voice ? [...marks, voice] : marks };
+    });
+
 /** The live call in a conversation, if any. */
 export const liveCallIn = (calls: readonly CallView[] | undefined, channelId: string) =>
   calls?.find((c) => c.channelId === channelId && c.state === "live") ?? null;
@@ -281,6 +294,17 @@ export function captionsAfter(lines: readonly CaptionLine[], caption: Caption, n
 /** A call's running time as a clock: "4:07", "1:02:09". */
 export const callClock = (ms: number) => videoClock(ms / 1000);
 
+/** A dropped call's look on its tiles: the loader while it reconnects, a mark once it gave up, nothing otherwise. */
+export const callDropOf = (status: string): "trying" | "lost" | undefined =>
+  status === "reconnecting" ? "trying" : status === "lost" ? "lost" : undefined;
+
+/**
+ * What the line over the tabs and the stage's title say instead of the clock: a dropped call never reads as one going
+ * on as usual. The words' key, or null for the clock.
+ */
+export const callDropWords = (status: string): "call.drop.title" | "call.drop.lost" | null =>
+  status === "reconnecting" ? "call.drop.title" : status === "lost" ? "call.drop.lost" : null;
+
 /** Minutes a call lasted, at least one. */
 export const callMinutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));
 
@@ -336,7 +360,7 @@ export function callRecapOf(meta: unknown): CallRecapCard | null {
       return text ? [{ title: str(o.title, 200) ?? "", text, atMs: typeof o.atMs === "number" ? o.atMs : null }] : [];
     }),
     words: typeof c.words === "number" ? c.words : 0,
-    state: c.state === "tasks_made" ? "tasks_made" : "posted",
+    state: c.state === "writing" || c.state === "tasks_made" || c.state === "failed" ? c.state : "posted",
   };
 }
 

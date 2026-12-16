@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { bubbleFaceAt, CHAT_TEXT, CHAT_TEXT_MAX_SCALE, chatTitleOf, workCardTop } from "../../src/features/chat/logic";
+import {
+  bareLineInset,
+  bubbleFaceAt,
+  CHAT_TEXT,
+  CHAT_TEXT_MAX_SCALE,
+  chatTitleOf,
+  HEADING_FACE,
+  workCardTop,
+} from "../../src/features/chat/logic";
 import { variantMetrics } from "../../src/ui/type-scale";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
@@ -182,4 +190,15 @@ test("Stop stays on the first line with a full iOS and Android target across all
       }
     }
   }
+});
+
+test("in bubbles, a stopped reply's line with no bubble behind it starts where the name does", () => {
+  const bubbleX = 14;
+  // Alone in its turn, the face on the name's line: past the face and its gap, under the name.
+  expect(bareLineInset(bubbleFaceAt("solo", false), true, bubbleX)).toBe(4 + HEADING_FACE + 8);
+  // In the face's lane: on the bubbles' words' edge, a grouped row's (no name over it) too.
+  expect(bareLineInset(bubbleFaceAt("start", false), true, bubbleX)).toBe(bubbleX);
+  expect(bareLineInset(bubbleFaceAt("end", false), false, bubbleX)).toBe(bubbleX);
+  // No bubbles, or no faces: the words' edge itself.
+  expect(bareLineInset(null, true, bubbleX)).toBe(0);
 });

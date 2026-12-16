@@ -1,7 +1,16 @@
 import { type ApiClient, createRequester, enc } from "@agenteschat/client";
 import { authedFetch } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
-import type { CallJoin, CallLook, CallPresence, CallStart, CallView, TranscriptItem, VoiceOption } from "./types";
+import type {
+  CallJoin,
+  CallLook,
+  CallMedia,
+  CallPresence,
+  CallStart,
+  CallView,
+  TranscriptItem,
+  VoiceOption,
+} from "./types";
 
 /** The calls routes (`/api/app/organizations/{orgId}/…`, ADR 0297). */
 export interface CallsApi {
@@ -16,6 +25,8 @@ export interface CallsApi {
   leave(orgId: string, callId: string): Promise<void>;
   decline(orgId: string, callId: string): Promise<void>;
   activity(orgId: string, callId: string): Promise<void>;
+  /** This phone's microphone, camera and screen now, for the sidebars of people outside the call. */
+  media(orgId: string, callId: string, media: CallMedia): Promise<void>;
   addAgent(orgId: string, callId: string, agentId: string): Promise<CallView>;
   removeAgent(orgId: string, callId: string, agentId: string): Promise<void>;
   transcript(orgId: string, callId: string): Promise<{ items: TranscriptItem[] }>;
@@ -44,6 +55,7 @@ function httpCalls(): CallsApi {
     leave: (orgId, callId) => request(`${call(orgId, callId)}/leave`, { method: "POST", json: {} }),
     decline: (orgId, callId) => request(`${call(orgId, callId)}/decline`, { method: "POST", json: {} }),
     activity: (orgId, callId) => request(`${call(orgId, callId)}/activity`, { method: "POST", json: {} }),
+    media: (orgId, callId, media) => request(`${call(orgId, callId)}/media`, { method: "POST", json: media }),
     addAgent: (orgId, callId, agentId) =>
       request(`${call(orgId, callId)}/agents`, { method: "POST", json: { agentId } }),
     removeAgent: (orgId, callId, agentId) =>

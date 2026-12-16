@@ -389,6 +389,8 @@ export async function localToolPrompt(
         expiresAt: new Date(now.getTime() + PERMISSION_WAIT_MS),
         // "Aprovar sempre" keeps the whole tool; an agent that always asks keeps nothing for good (ADR 0173).
         approveAlways: level === "risky" && !outside ? { tool: name, actions: [] } : null,
+        // Why not, for the card (ADR 0273, addendum of 2026-12-16). An agent that never asks got its answer above.
+        approveAlwaysOff: level === "always" ? "level" : outside ? "outside" : null,
         highRisk: false,
       })
       .onConflictDoNothing()

@@ -956,6 +956,16 @@ describe("folders and tools on the machine (protocol 10)", () => {
     const cloud = machineAccessText({ ...own, tools: { claude: true, codex: true, commands: true } });
     expect(cloud).toContain("read and upload from your home");
     expect(cloud).not.toContain("request_folder_access");
+    expect(cloud).toContain("sudo doesn't work on this computer.");
+    const connected = machineAccessText({
+      ...own,
+      managed: false,
+      tools: { claude: true, codex: true, commands: true },
+    });
+    expect(connected).toContain(
+      "sudo and changes to the system (services, /etc, system packages) follow your approvals",
+    );
+    expect(text).not.toContain("sudo");
     expect(cloud.length).toBeLessThan(
       machineAccessText({ ...own, managed: false, tools: { claude: true, codex: true, commands: true } }).length,
     );

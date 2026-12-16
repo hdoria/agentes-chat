@@ -32,6 +32,22 @@ export const exposedTools = (server: CustomServer) =>
 export const isHttpsUrl = (v: string) => /^https:\/\/[^\s/]+/.test(v.trim());
 
 /**
+ * A git host's address as the server takes it: an https:// address, or a bare host it puts https:// before. No other
+ * scheme, and no user or password in it. The server is still the one that checks where it resolves.
+ */
+export const isGitHostAddress = (v: string) => {
+  const s = v.trim();
+  if (!s) return false;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+  try {
+    const url = new URL(withScheme);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+};
+
+/**
  * An address a custom MCP server may have: https://, or http:// for a self-hosted server whose operator listed that
  * private host (the server decides and says why it refuses one).
  */

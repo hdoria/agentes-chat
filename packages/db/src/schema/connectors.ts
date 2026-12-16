@@ -180,7 +180,9 @@ export const oauthStates = pgTable(
  * OAuth clients agentes.chat registered with an MCP server's authorization
  * server (Dynamic Client Registration, RFC 7591), one per org and issuer, or
  * one an admin pasted (`provided_by_person`) for a server that takes only
- * clients it approved. A client secret is sealed like other secrets.
+ * clients it approved. A client secret is sealed like other secrets. Beside
+ * that one, retired clients (`retired_at`) serve only the accounts that
+ * still renew with them.
  */
 export const oauthClients = pgTable(
   "oauth_clients",
@@ -210,13 +212,19 @@ export const oauthClients = pgTable(
     providedByPerson: boolean().notNull().default(false),
     /**
      * The return addresses it was registered with. Null: `PUBLIC_URL`'s callback alone (registered before the
-     * loopback one existed, or an admin's own client). A native server registers its loopback callback too
-     * (ADR 0265 §5), so a sign-in started there comes back there.
+     * loopback one existed, or an admin's own client), as `PUBLIC_URL` was then. A native server registers its
+     * loopback callback too (ADR 0265 §5), so a sign-in started there comes back there.
      */
     redirectUris: text().array(),
+    /**
+     * When a client registered for this server's address now took its place: this one lists none of it (its
+     * `PUBLIC_URL` changed while accounts signed in with it). It stays for the accounts that renew with it (their
+     * refresh tokens are its own) and never starts a sign-in again (ADR 0297 addendum of 2026-12-16).
+     */
+    retiredAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("oauth_clients_org_issuer").on(t.orgId, t.issuer)],
+  (t) => [uniqueIndex("oauth_clients_org_issuer").on(t.orgId, t.issuer).where(sql`${t.retiredAt} is null`)],
 );
 
 /**

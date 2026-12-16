@@ -26,6 +26,7 @@ import {
 } from "@agenteschat/client/lib/consult-group";
 import { consultationsOf, withoutRelayLine } from "@agenteschat/client/lib/consultations";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { linedTasksOf } from "@agenteschat/client/lib/issues";
 import { talkStateOfPair } from "@agenteschat/client/lib/talk-line";
 import { Icon, useMorph } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -79,6 +80,12 @@ export const useOpenConsultation = () => useContext(ConsultGroupsContext).open;
 const NO_WORKS: readonly WorkView[] = [];
 /** The works this message's run handed over that draw their lines under it: the run's last message here. */
 export const useHandedWorks = (messageId: string) => useContext(ConsultGroupsContext).works.get(messageId) ?? NO_WORKS;
+const NO_TASKS: ReadonlySet<string> = new Set();
+/** The tasks this conversation's hand-off lines follow: no chip says them again (`chippedTasksOf`). */
+export function useLinedTasks() {
+  const works = useContext(ConsultGroupsContext).works;
+  return useMemo(() => (works.size === 0 ? NO_TASKS : linedTasksOf(works)), [works]);
+}
 /** The exchanges right above a message's first hand-off line that the line stands for (`ConsultPlaces.earlier`). */
 export const useEarlierTalks = (workId: string | undefined) =>
   useContext(ConsultGroupsContext).earlier.get(workId ?? "");

@@ -29,7 +29,7 @@ export { ConnectorIcon };
 
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { BrandArt } from "@/components/BrandArt";
+import { BrandArt, brandCover } from "@/components/BrandArt";
 import { DatabaseIcon } from "@/components/DatabaseConnect";
 import { FlowTitle } from "@/components/FlowTitle";
 import { MailIcon, mailAuthKind, mailChoiceName } from "@/components/MailConnect";
@@ -694,7 +694,7 @@ export function ServiceDialog({
       description={<EntryDescription entry={entry} />}
       closeLabel={t("common.close")}
       className="store-dialog"
-      cover={<BrandArt look={entry.look} template="pattern" surface="--surface-raised" />}
+      cover={brandCover(entry.look)}
     >
       <DialogBody className="store-dialog__body">
         <dl className="store-strip">
@@ -840,7 +840,7 @@ function PluginDialog({
       description={<EntryDescription entry={entry} />}
       closeLabel={t("common.close")}
       className="store-dialog"
-      cover={<BrandArt look={entry.look} template="pattern" surface="--surface-raised" />}
+      cover={brandCover(entry.look)}
     >
       <DialogBody className="store-dialog__body">
         <PluginNotice recipe={plugin.recipe} onOther={other && onOpenKey ? () => onOpenKey(other) : undefined} />

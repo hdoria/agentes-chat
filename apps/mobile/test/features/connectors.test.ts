@@ -44,7 +44,6 @@ import {
   isFinishing,
   isHttpsUrl,
   markFinishing,
-  monogram,
   needsKeyText,
   ownMarkUri,
   packageHandoffLink,
@@ -439,7 +438,7 @@ describe("the browser round trip", () => {
   });
 });
 
-test("icons only from our own path; brand colors only as #rrggbb; monograms; https addresses", () => {
+test("icons only from our own path; brand colors only as #rrggbb; https addresses", () => {
   expect(iconUri("https://app.agentes.chat", "/connectors/github.svg")).toBe(
     "https://app.agentes.chat/connectors/github.svg",
   );
@@ -455,8 +454,6 @@ test("icons only from our own path; brand colors only as #rrggbb; monograms; htt
   expect(ownMarkUri("https://app.agentes.chat", "https://evil.example/brands/x.svg")).toBeNull();
   expect(brandOf("#1a2b3c")).toBe("#1a2b3c");
   expect(brandOf("red")).toBeNull();
-  expect(monogram("Google Drive")).toBe("GD");
-  expect(monogram("acme")).toBe("A");
   expect(isHttpsUrl("https://mcp.acme.dev/sse")).toBe(true);
   expect(isHttpsUrl("http://mcp.acme.dev")).toBe(false);
   // A custom server's address may be http:// too: a self-hosted server reaches one on a host its operator listed.

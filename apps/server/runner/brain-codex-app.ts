@@ -17,6 +17,7 @@ import { accountEnv, withoutContainers, yieldRoute } from "./accounts";
 import { awakeClock } from "./awake";
 import {
   CODEX_DIRECT_MCP_CONFIG,
+  CODEX_LIVE_SEARCH,
   CODEX_NO_NETWORK,
   type CodexAppRunner,
   type CodexBrainEvent,
@@ -30,6 +31,7 @@ import {
   codexProblem,
   codexSandbox,
   codexThreadKey,
+  codexWebSearchCall,
   reasoningNotes,
   shellScript,
   unwrapShell,
@@ -205,6 +207,8 @@ export function codexAppServerArgs(input: {
     "features.fast_mode=true",
     "-c",
     CODEX_NO_NETWORK,
+    "-c",
+    CODEX_LIVE_SEARCH,
     "-c",
     codexWritableRoots(input.writableRoots ?? []),
     ...(input.windows ? codexWindowsConfig(input.windows).flatMap((c) => ["-c", c]) : []),
@@ -627,6 +631,8 @@ export class CodexAppMapper {
       }
       case "imageGeneration":
         return { events: codexImageEvents(item, id, this.opts.folder, (t) => this.clean(t)) };
+      case "webSearch":
+        return { events: [codexWebSearchCall(id, this.clean(str(item.query)))] };
       default:
         // Our bridge's calls (`mcpToolCall`) aren't repeated (the engine ran them); the rest isn't a tool call.
         return { events: [] };

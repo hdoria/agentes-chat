@@ -20,6 +20,40 @@
   font-size: var(--text-sm);
 }
 
+/* The connection dropped: one quiet line at the stage's top, the stage's own elevation around it. */
+.call-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+.call-drop__words {
+  flex: 1 1 240px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.call-drop__mark {
+  display: inline-grid;
+  color: var(--warn);
+}
+.call-drop .call-clock {
+  margin-inline-end: var(--space-1);
+}
+.call-drop__why {
+  color: var(--muted);
+}
+/* In the call's bar and the small window: the words, the time, Try again once it gave up. */
+.call-drop-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
 .call-stage__tiles {
   display: grid;
   /* Many tiles scroll in their own box: the messages under the call keep room on a short window. */
@@ -75,6 +109,8 @@
   border-radius: var(--radius-md);
   background: var(--surface-raised);
   box-shadow: var(--e2);
+  /* The faces' rings are cut out of this floating card, not the page under it. */
+  --stack-ring: var(--surface-raised);
 }
 
 .call-notice p {
@@ -89,11 +125,6 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.call-strip__faces {
-  display: inline-flex;
-  gap: var(--space-2);
 }
 
 .call-strip__acts,
@@ -247,17 +278,59 @@
   min-width: 0;
 }
 
+/*
+ * A voice channel's call as a tree under its row: a trunk dropping from the middle of the channel's speaker icon, a
+ * rounded elbow out to each face, the faces where the channel's name starts. The one speaking gets its branch in full
+ * colour. Its numbers are the channel row's: 8 of padding, then a 16 box for the 14px icon (1 each side), so the
+ * icon's middle is 16 in; the name starts 8 after the box, at 32. Lines are 2 wide so the trunk's middle lands on a
+ * whole pixel at any density. The tint is mixed with the sidebar's own ground (not see-through), so where the trunk
+ * and a branch overlap the line stays one colour.
+ */
 .voice-roster {
+  --tree-row: 32px;
+  --tree-x: 16px;
+  --tree-w: 2px;
+  --tree-r: 6px;
+  --tree-face: 32px;
+  /* The face's middle in its row: the row's 32 halved, then the first line's capitals (`.ac-iconline`). */
+  --tree-mid: calc(var(--tree-row) / 2 - var(--cap-mid));
+  /* Where the trunk starts, above the list: up half the channel row and the 1 between rows, back down past the icon's
+     lower half (7) and 3 of air. */
+  --tree-from: calc(var(--tree-row) / -2 - 1px + 7px + 3px);
+  --tree-mix: 32%;
+  --tree-lift: 0%;
+  --tree-ink: color-mix(in srgb, var(--agent) calc(var(--tree-mix) + var(--tree-lift)), var(--side));
   margin: 0;
-  /* Apart from its channel's row above and the next row below, indented under the channel's name. */
-  padding: var(--space-2) 0 var(--space-2) var(--space-6);
+  padding: 0 0 var(--space-1) var(--tree-face);
   list-style: none;
 }
 
+/* Dark grounds need a stronger share of the blue to read as the same faint line. */
+[data-theme="dark"] .voice-roster {
+  --tree-mix: 40%;
+}
+
+/* The channel row hovered or open, or the tree itself hovered: the lines a step stronger, so they read as its own. */
+:is(.sidebar__item:is(:hover, [data-status="active"]), .sidebar__row:is(:hover, :has(> [data-status="active"])))
++ .voice-roster,
+.voice-roster:hover {
+  --tree-lift: 20%;
+}
+
+/* Phones and touch screens: the channel row is 36 tall (layout.css), so its icon sits 2 lower. */
+@media (max-width: 760px), (pointer: coarse) {
+  .voice-roster {
+    --tree-from: calc(36px / -2 - 1px + 7px + 3px);
+  }
+}
+
 .voice-roster__row {
+  position: relative;
   gap: var(--space-2);
   /* Browsers without the lh unit: about 32 tall on the sidebar's line. */
   padding-block: var(--space-1);
+  /* The marks end where the sidebar's rows end their counts. */
+  padding-inline-end: var(--space-2);
   color: var(--ink2);
   font-size: var(--text-sm);
 }
@@ -265,16 +338,55 @@
 /* 32 tall on one line, the name in its middle: the face rides the first line (`.ac-iconline`). */
 @supports (top: 1lh) {
   .voice-roster__row {
-    padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+    padding-block: calc((var(--tree-row) - 1lh) / 2);
   }
 }
 
-.voice-roster__face,
-.call-face {
-  display: inline-flex;
-  flex-shrink: 0;
+/* The trunk through the row: from the row above (the channel's icon, for the first) to the next; the last stops
+   where its elbow starts bending. */
+.voice-roster__row::before,
+.voice-roster__row::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tree-x) - var(--tree-w) / 2 - var(--tree-face));
+  pointer-events: none;
 }
 
+.voice-roster__row::before {
+  top: 0;
+  bottom: 0;
+  width: var(--tree-w);
+  background: var(--tree-ink);
+  transition: background-color 0.15s;
+}
+
+/* Square at its top: a rounded `::before` on a row reads as its hover plate to the geometry check (`platein`). */
+.voice-roster__row:first-child::before {
+  top: var(--tree-from);
+}
+
+.voice-roster__row:last-child::before {
+  bottom: calc(100% - var(--tree-mid) + var(--tree-r));
+}
+
+/* The branch: a quarter turn off the trunk, then straight to 4 before the face, its end rounded. Over the trunk. */
+.voice-roster__row::after {
+  top: calc(var(--tree-mid) - var(--tree-r));
+  width: calc(var(--tree-face) - var(--space-1) - var(--tree-x) + var(--tree-w) / 2);
+  height: calc(var(--tree-r) + var(--tree-w) / 2);
+  box-sizing: border-box;
+  border-inline-start: var(--tree-w) solid var(--tree-ink);
+  border-block-end: var(--tree-w) solid var(--tree-ink);
+  border-end-start-radius: var(--tree-r);
+  border-end-end-radius: calc(var(--tree-w) / 2);
+  transition: border-color 0.15s;
+}
+
+.voice-roster__row[data-speaking]::after {
+  border-color: var(--agent);
+}
+
+.voice-roster__face,
 .voice-roster__row[data-joining] {
   color: var(--muted);
 }
@@ -282,6 +394,37 @@
 .voice-roster__name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The marks at the row's end, on the name's first line like the face. */
+.voice-roster__marks {
+  flex: none;
+  display: flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+  translate: 0 calc(11px - var(--cap-mid) - 8px);
+}
+
+@supports (top: 1lh) {
+  .voice-roster__marks {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 8px);
+  }
+}
+
+.voice-roster__mark,
+.voice-roster__voice {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+
+.voice-roster__mark[data-mark="hand"] {
+  color: var(--ink2);
+}
+
+.voice-roster__mark:is([data-mark="quiet"], [data-mark="capped"]) {
+  color: var(--warn);
 }
 
 .sidebar[data-rail="true"] .voice-roster {
@@ -294,6 +437,12 @@
   gap: var(--space-3);
   max-width: var(--msg-card-w);
   margin-top: var(--space-2);
+}
+
+/* "Writing the recap" and "couldn't be written": one quiet line where the items will be. */
+.call-recap__state {
+  margin: 0;
+  color: var(--muted);
 }
 
 .call-recap__sec {

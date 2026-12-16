@@ -21,8 +21,9 @@ export const WEB_USAGE_PROVIDER = "web";
  * still take one away from an agent (`deny:web_fetch`). Both only read: search asks a provider, fetch is one GET
  * through the public-URL guard. Every call is a run step (the Tool Gateway's) and a usage row.
  *
- * Search providers, first that answers: Brave (`BRAVE_SEARCH_API_KEY`), SearXNG (`SEARXNG_URL`), the agent's own
- * browser when it may use one (Google, then Bing or DuckDuckGo on a captcha or a block), DuckDuckGo's HTML page.
+ * Search providers, first that answers: Brave (`BRAVE_SEARCH_API_KEY`), SearXNG (`SEARXNG_URL`), DuckDuckGo's HTML
+ * page, and last the agent's own browser when it may use one (Google, then Bing, then DuckDuckGo on a captcha, a block
+ * or a page with no results): people watch that browser, so it opens only when nothing else answered.
  */
 export const WEB_SEARCH_TOOL = "web_search";
 export const WEB_FETCH_TOOL = "web_fetch";
@@ -120,6 +121,19 @@ const BLOCKED_PAGE =
   /captcha|unusual traffic|not a robot|are you a robot|verify you are human|access denied|enable javascript and cookies|anomaly-modal|\/sorry\/index/i;
 
 export const blockedPage = (text: string) => BLOCKED_PAGE.test(text.slice(0, 5000));
+
+/**
+ * Whether a search engine's page read in the browser lists results: another site's address in its text (a result's
+ * `https://site.example › path` or `www.site.example/…`). An engine that suspects a bot can answer with its own frame
+ * alone (search box, menus, footer) and no captcha, which is no results page.
+ */
+function listsResults(text: string, engineUrl: string): boolean {
+  const engine = new URL(engineUrl).hostname.split(".").at(-2) ?? "";
+  for (const m of text.matchAll(/(?:https?:\/\/|\bwww\.)([^\s/›"'<>()[\]]+)/gi)) {
+    if (!(m[1] ?? "").toLowerCase().includes(engine)) return true;
+  }
+  return false;
+}
 
 /** DuckDuckGo's HTML results: a link `result__a` (through its `/l/?uddg=` redirect) and a `result__snippet`. */
 export function parseDuckDuckGoHtml(html: string): SearchResult[] {
@@ -374,27 +388,6 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       },
     });
   }
-  const browser = deps.browser;
-  if (browser) {
-    providers.push({
-      id: "browser",
-      async search(query, _limit, ctx) {
-        const q = encodeURIComponent(query);
-        for (const engine of [
-          `https://www.google.com/search?q=${q}`,
-          `https://www.bing.com/search?q=${q}`,
-          `https://html.duckduckgo.com/html/?q=${q}`,
-        ]) {
-          const page = await browser(ctx, engine);
-          if (!page) throw new Error("no browser for this agent");
-          if (page.text.trim() && !blockedPage(page.text) && !/\/sorry\/|\/\/consent\./.test(page.url ?? "")) {
-            return { page: page.text, url: page.url ?? engine };
-          }
-        }
-        throw new Error("no search engine opened in the browser without a captcha or a block");
-      },
-    });
-  }
   providers.push({
     id: "duckduckgo",
     async search(query, _limit, ctx) {
@@ -409,6 +402,28 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   });
 
+  const browser = deps.browser;
+  if (browser) {
+    providers.push({
+      id: "browser",
+      async search(query, _limit, ctx) {
+        const q = encodeURIComponent(query);
+        for (const engine of [
+          `https://www.google.com/search?q=${q}`,
+          `https://www.bing.com/search?q=${q}`,
+          `https://html.duckduckgo.com/html/?q=${q}`,
+        ]) {
+          const page = await browser(ctx, engine);
+          if (!page) throw new Error("no browser for this agent");
+          const wall = blockedPage(page.text) || /\/sorry\/|\/\/consent\./.test(page.url ?? "");
+          if (!wall && listsResults(page.text, engine)) {
+            return { page: page.text, url: page.url ?? engine };
+          }
+        }
+        throw new Error("no search engine showed results in the browser (a captcha, a block or an empty page)");
+      },
+    });
+  }
   const record = (ctx: ToolContext, model: string) =>
     deps.usage
       ?.recordExternalUsage({
@@ -429,7 +444,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     scope: "",
     external: true,
     description:
-      "Search the public web: titles, links and snippets. Read a result with web_fetch (or your browser). When it finds nothing useful, change the words (shorter, other terms, another language) or the source before concluding.",
+      "Search the public web: titles, links and snippets. When you have a web search of your own (WebSearch, web_search built into your model), use that first; this one is for when it fails. Read a result with web_fetch. When it finds nothing useful, change the words (shorter, other terms, another language) or the source before concluding.",
     inputSchema: {
       type: "object",
       properties: {
@@ -454,7 +469,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         await record(ctx, p.id);
         if ("page" in found) {
           return {
-            content: `Results page (${found.url}), read in your browser:\n${cutText(found.page.trim(), 12_000)}`,
+            content: `Results page (${found.url}):\n${cutText(found.page.trim(), 12_000)}`,
             data: { provider: p.id, url: found.url },
           };
         }
@@ -472,7 +487,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         };
       }
       return {
-        content: `Nothing found for "${query}" (${failed.join("; ")}). Change the words or the language, open a site you know with web_fetch, or search in your browser if you have one.`,
+        content: `Nothing found for "${query}" (${failed.join("; ")}). Change the words or the language, or open a site you know with web_fetch.`,
         data: { provider: null, failed },
       };
     },
@@ -489,7 +504,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     scope: "",
     external: true,
     description:
-      "Read a public web page or file by its address (GET only): its text, 20,000 characters a call. For a long page, `find` is cheaper than reading it all. When a site blocks you or shows a captcha, try another source, a search, or your browser.",
+      "Read a public web page or file by its address (GET only): its text, 20,000 characters a call. For a long page, `find` is cheaper than reading it all. When a site blocks you or shows a captcha, try another source or a search.",
     inputSchema: {
       type: "object",
       properties: {
@@ -589,7 +604,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503 || blockedPage(text)) {
         return {
           ok: false,
-          text: `${at.host} answered ${res.status}${blockedPage(text) ? " with a captcha or a bot check" : ""}: it blocks this server. Try another source, a search, or open it in your browser if you have one.`,
+          text: `${at.host} answered ${res.status}${blockedPage(text) ? " with a captcha or a bot check" : ""}: it blocks this server. Try another source or a search.`,
         };
       }
       if (!res.ok) return { ok: false, text: `${at.host} answered ${res.status} for ${at.pathname}.` };

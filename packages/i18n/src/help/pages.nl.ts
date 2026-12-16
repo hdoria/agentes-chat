@@ -291,7 +291,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
       "Kopieer het blok naar `SKILL.md`. Zip alleen dat bestand als `create-agent-package.zip`. Kies het ZIP-bestand onder **Skills › Iets nieuws aanleren › .zip-bestand** op het web of **Skills › Skill installeren › .zip uploaden** op je telefoon, installeer de skill en kies de agent die hem gaat gebruiken.",
     ask: "Vraag bijvoorbeeld “Maak een .agentes-bestand voor twee videoagenten met een montagebord, een wikigids en alleen voor de scriptschrijver toegang tot Notion.”",
     description:
-      "Gebruik dit om een .agentes-pakket met agenten, skills, wiki, bord, routines en MCP-verzoeken voor Lodi te maken, te controleren of te herstellen.",
+      "Gebruik dit om een .agentes-pakket met agenten, skills, wiki, bord, routines, MCP-verzoeken en plugins voor Lodi te maken, te controleren of te herstellen.",
     plan: "Bepaal samen de rol en het resultaat van elke agent, de tijdzone en wie welke app nodig heeft. Gebruik alleen bestanden voor dit team.",
     optional:
       "Het voorbeeld in de skill toont de optionele velden. Laat weg wat niet is gevraagd. Maximaal 40 skills, 100 pagina’s, 40 kolommen, 100 taken en 20 routines. Kies voor stage uit todo, in_progress, in_review, done en canceled. Gebruik HH:mm en een IANA-tijdzone. Laat weekdays weg voor dagelijks gebruik.",
@@ -312,6 +312,12 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
       "Vraag in mcps tot 10 verbindingen aan. Zet de handles in agents en de reden in why. Gebruik connector voor een catalogus-ID of url voor een openbaar HTTPS-adres zonder parameters. Voeg geen sleutels, tokens, wachtwoorden, headers of opdrachten toe.",
     signIn:
       "Kies na installatie **Koppelen** op de kaart van Lodi en meld je aan. Voer een gevraagde sleutel alleen in op het verbindingsformulier. Een nieuw persoonlijk account geeft de genoemde agenten lees- en schrijfrechten. Kies bij een bestaand account **Toegang bekijken**. Je kunt later terugkomen.",
+    plugins: "Plugins aanvragen",
+    pluginRule:
+      "Vraag in plugins tot 10 plugins aan, elk voor één agent. Zet de ID in plugin (heygen, whatsapp, x-api, telegram, app-store-connect of google-play), de handle in agent en de reden in why. Voeg geen sleutels, accounts, telefoonnummers of opdrachten toe.",
+    pluginInstall:
+      "Kies na installatie op de kaart van Lodi **Installeren** naast elke plugin en volg de stappen. Een plugin installeren zet **Code uitvoeren** aan voor zijn agent.",
+    video: "Goedgekeurde scripts omzetten in video’s met een avatar.",
     send: "Inpakken en naar Lodi sturen",
     archive:
       "Zip de inhoud van team met manifest.json bovenaan en sla op als `team.agentes`. Je kunt deze code ook met Python 3 uitvoeren vanuit de map die team bevat.",
@@ -1073,6 +1079,14 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Agent maken** in de zijbalk maakt een nieuwe agent, of je [haalt agents uit een andere app](/help/import). Elke agent heeft een eigen pagina, die je via zijn naam opent: zijn instructies, de AI waarmee hij denkt, wie met hem mag praten en wie hem mag bewerken, zijn apps, zijn computer, zijn budget en zijn geheugen.",
           "Een agent gebruikt alleen wat zijn toegang toestaat (**Instellingen\u00a0›\u00a0Agents en toegang**), en op [een computer](/help/computers) alleen wat de persoon aan die computer toestaat.",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "Afdelingen",
+        blocks: [
+          "Een afdeling groepeert agenten en kanalen per gebied, klant of iets anders, en verandert geen rechten. **Team\u00a0›\u00a0Afdelingen** toont ze allemaal, met wie elke afdeling leidt, de agenten en de kanalen. De keuze **Afdeling** van een kanaal of agent eindigt met **Afdelingen beheren**, dat die lijst opent.",
+          "Wie agenten beheert, maakt, bewerkt, voegt samen en verwijdert daar afdelingen, via het menu van elke kaart. Twee afdelingen hebben nooit dezelfde naam. Om twee dubbele samen te voegen, kies je **Samenvoegen met een andere** bij een van beide: de agenten en kanalen gaan naar de andere, en deze wordt verwijderd. Een afdeling verwijderen verwijdert geen agenten of kanalen: die gaan naar **Geen afdeling**.",
         ],
       },
       {

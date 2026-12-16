@@ -11,7 +11,13 @@ export type CallParticipantView = {
   state: CallParticipantState;
   /** Agents only: `capped` once the workspace's voice time for the month is used up. */
   voice: CallVoice | null;
-};
+} & CallMediaView;
+
+/**
+ * What someone's device last said about its microphone, camera and shared screen while they are in the call (null: not
+ * said yet). The sidebar shows it to people outside the call, who don't see the room.
+ */
+export type CallMediaView = { micOn: boolean | null; cameraOn: boolean | null; screenOn: boolean | null };
 
 export type CallView = {
   id: string;
@@ -45,7 +51,8 @@ export type CallRecapCard = {
   decisions: string[];
   sections: { title: string; text: string; atMs: number | null }[];
   words: number;
-  state: "posted" | "tasks_made";
+  /** writing: posted as the call ended, its job still summing up; failed: the job gave up, the transcript stays. */
+  state: "writing" | "posted" | "tasks_made" | "failed";
 };
 
 export type CallUtteranceView = {
@@ -70,6 +77,7 @@ export type VoiceEvent =
       voice: CallVoice;
     }
   | { id: string; type: "activity"; callId: string; at: string }
+  | ({ id: string; type: "media"; callId: string; identity: string } & CallMediaView)
   | {
       id: string;
       type: "utterances";
@@ -77,4 +85,16 @@ export type VoiceEvent =
       items: { speaker: string; startMs: number; endMs: number; text: string; lang: string | null }[];
     }
   | { id: string; type: "transcript_closed"; callId: string }
-  | { id: string; type: "room_finished"; callId: string };
+  | { id: string; type: "room_finished"; callId: string }
+  | {
+      /** A UUID: the usage row's own id, so a batch sent again writes it once. */
+      id: string;
+      type: "speech";
+      callId: string;
+      agentId: string;
+      /** A hosted voice's provider and model: the service's own names. */
+      provider: string;
+      model: string;
+      characters: number;
+      costNanoUsd: number;
+    };

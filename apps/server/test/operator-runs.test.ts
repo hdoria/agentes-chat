@@ -247,6 +247,7 @@ const ROUTED = () => ({
   needsAgentScore: 1,
   selectedAgentIds: [org.agentId],
   reasonCodes: ["follow-up"],
+  dropped: [],
   error: "llm: the answer wasn't JSON",
 });
 

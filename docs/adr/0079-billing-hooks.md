@@ -242,3 +242,25 @@ Deploy order: either. Until the billing service answers the address, the step sh
 - Once the workspace's own computer's disk passes 95% (ADR 0115), its email says it, and the web app's Storage gives whoever pays the way there (`from` `disk_full`, back to Settings › Storage) and tells other owners and admins whom to ask. The phone says nothing of it (App Store 3.1.1), and a self-hosted server never has it.
 - Deploy order: this server first (an older one drops `biggerDisk`), then the billing service, which accepts `disk_full`
   in the same release that starts sending `biggerDisk`, so no link to it is offered before it can open one.
+
+## Amendment (2026-12-16): past the platform AI, a key that refuses the small model (§5)
+
+The amendment of 2026-11-20 sent Jev's judgments to the workspace's own small model past `platformUsdPerMonth`. When
+the workspace's key refuses that model (a provider's guardrail or a model the key may not use: a 4xx that a retry won't
+change), every judgment failed with the provider's raw error: turn ends closed as `judge_error` on every turn, so agents
+stopped mid-work, and `browser_do` checks handed the agent the provider's words. Now:
+
+- **The same cap.** `platformCapFallback` (`limits.ts`) wraps the judge: past the cap, a small-model call refused by the
+  workspace's key throws `PlatformCapRefusedError` (`platform-cap.ts`), which `isPlatformCapError` reads as the cap. A
+  turn end takes the cap's path (one self-check per run, `untried`), tool groups load as for the cap (`platform_cap`),
+  and a calibrated or image request that never reaches the key carries that month's refusal too. A timeout, overload
+  or rate limit stays the failure it was, and under the cap nothing changes. So does a refusal on the server's own key
+  (`platformKey`: the small model on the platform's key, when the workspace has none that serves): that one is ours to
+  fix, so nobody in the workspace is told and no words blame its key (`refusedByOwnKey`).
+- **Said to the agent.** A screen check, a match by words and a find on a screen fail with plain words: the platform AI
+  for the month is used up, the workspace's key refused the model (with the provider's reason), and the person should
+  be told (`platformCapWords`). A wait stops at once instead of polling a refused judge.
+- **Told to the workspace.** This replaces "Not told" of 2026-11-20 for this case: who manages billing or AI keys gets
+  `platform_ai_refused` once a month (`notifyPlatformAiRefused`, group `platform_ai_refused:<month>`), with the model and
+  the provider's reason, and the way out: raise the platform AI in Plan and billing, or allow the model on the key. On
+  the phone only the key's way out is said (App Store 3.1.1). The cap alone, with nothing refused, is still not told.

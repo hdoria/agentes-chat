@@ -87,6 +87,23 @@ export function bubbleFaceAt(run: RunPosition, hasBubble: boolean) {
   if (!hasBubble && run === "solo") return "heading";
   return run === "solo" || run === "end" ? "base" : "space";
 }
+/** In Bolhas, the face on the name's line of a turn with no bubble (`bubbleFaceAt`'s "heading"). */
+export const HEADING_FACE = 21;
+
+/**
+ * In Bolhas, how far past the words' edge a line with no bubble behind it starts (a stopped reply with no words, first
+ * under its name): where the name does, as the web's (components.css). In the face's lane the bubbles' words' edge
+ * (`bubbleX`), a grouped row's too; with the face on the name's line, past the face and its gap (`lookRows.bubbleHead`).
+ * `placement` null: no bubbles or no faces, the edge itself.
+ */
+export function bareLineInset(
+  placement: ReturnType<typeof bubbleFaceAt> | null,
+  named: boolean,
+  bubbleX: number,
+): number {
+  if (placement === "heading") return named ? space[1] + HEADING_FACE + space[2] : 0;
+  return placement ? bubbleX : 0;
+}
 
 /** In display order after the words. All visible changes share one card, even when the agent made several. */
 export function replyCards(m: Message, requests: number, summary = false) {
@@ -451,6 +468,8 @@ export type ChatRow =
       works?: readonly WorkView[];
       /** Its run's questions drawn elsewhere here, space-joined: its pair row leaves them out. */
       elsewhere?: string;
+      /** Its tasks (`meta.tasks`) a hand-off card here follows, space-joined: no chip says them again. */
+      linedTasks?: string;
       /** The exchanges right above that its first hand-off card stands for (`ConsultPlaces.earlier`). */
       before?: readonly ConsultPairItem[];
       /** Talk rows right before it folded into its one line ("Theo and Iris ⇄ Atlas"): every one it stands for. */

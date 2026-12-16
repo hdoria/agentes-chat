@@ -1,4 +1,4 @@
-import { type AgentAction, type Message, useApi } from "@agenteschat/client";
+import { type AgentAction, type Message, useApi, useCardProposalRows } from "@agenteschat/client";
 import {
   hookToCopy,
   type ReceiptRow,
@@ -8,6 +8,7 @@ import {
   receiptUnder,
 } from "@agenteschat/client/lib/actions";
 import { managesRoutinesOf } from "@agenteschat/client/lib/audience";
+import { receiptProposalId } from "@agenteschat/client/lib/shown-receipts";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -15,7 +16,7 @@ import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated
 import { Disclosure, GroupedFooter, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CHAT_CARD_EDGES } from "@/ui/rhythm";
-import { ReceiptChange } from "../agents/InstructionProposalCard";
+import { ChangeInChat } from "../agents/InstructionProposalCard";
 import { agoOf } from "../agents/logic";
 import { agoText } from "../agents/work";
 import { useColors, useOrgId } from "../shared/hooks";
@@ -33,20 +34,37 @@ import { useRowDirectory, useRowMeId } from "./row-data";
  * said once ("Criei as tarefas #58, #59 e #60") (B). Every row and every line under it wraps whole, on a card as wide
  * as its words. The bold part of a sentence opens the thing itself, where it is fixed or removed; a tap on the rest of
  * its words lists each change whole in a sheet. One undone elsewhere stays as history: struck through, with
- * "Desfeito por …".
+ * "Desfeito por …". A change of an agent's setup the person may read (`agent.settings_changed`, its proposal behind it)
+ * is the agent's change bubble instead, the one way it reads wherever it shows (ADR 0092, amendment of 2026-12-08), as
+ * on the web: who may not read that change keeps its row, its sentence alone.
  */
-export function Receipts({
-  message: m,
-  list,
-  onTap,
-  onLongPress,
-}: {
+export function Receipts(props: ReceiptsProps) {
+  const orgId = useOrgId();
+  const ids = props.list.flatMap((a) => receiptProposalId(a) ?? []);
+  const { rows: changes, settled } = useCardProposalRows(orgId, ids);
+  const drawn = new Set(changes.map((p) => p.id));
+  // Neither, until the server answers whose change it is: a row turning into a bubble would move the conversation.
+  const list = props.list.filter((a) => {
+    const id = receiptProposalId(a);
+    return !id || (settled && !drawn.has(id));
+  });
+  return (
+    <>
+      {list.length > 0 ? <ReceiptsCard {...props} list={list} /> : null}
+      {changes.length > 0 ? <ChangeInChat rows={changes} /> : null}
+    </>
+  );
+}
+
+interface ReceiptsProps {
   message: Message;
   list: readonly AgentAction[];
   /** The message's own: a double tap reacts and a long press opens its menu, on a receipt as on its words. */
   onTap?: (e: GestureResponderEvent) => void;
   onLongPress?: () => void;
-}) {
+}
+
+function ReceiptsCard({ message: m, list, onTap, onLongPress }: ReceiptsProps) {
   const { t } = useTranslation();
   const c = useColors();
   const card = useMessageCardFrame();
@@ -87,9 +105,6 @@ export function Receipts({
         {lines.files ? <UnderLine text={lines.files} /> : null}
         {lines.own ? <UnderLine text={lines.own} /> : null}
         {lines.undone ? <UndoneLine text={lines.undone} /> : r.refs ? null : <CopyHook action={a} />}
-        {a.kind === "agent.settings_changed" && typeof a.params.proposalId === "string" && !a.undoneAt ? (
-          <ReceiptChange proposalId={a.params.proposalId} />
-        ) : null}
       </View>
     );
   };

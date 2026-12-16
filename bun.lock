@@ -437,6 +437,7 @@
     "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
     "expo-router@58.0.23": "patches/expo-router@58.0.23.patch",
     "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch",
+    "@lodev09/react-native-true-sheet@4.1.0": "patches/@lodev09%2Freact-native-true-sheet@4.1.0.patch",
   },
   "packages": {
     "2g": ["2g@1.0.1", "", { "peerDependencies": { "typescript": ">=5.8.0" }, "optionalPeers": ["typescript"], "bin": { "2g": "bin/cli.js" } }, "sha512-+uViadKOS/wwR4pFu5g8TPn3QHpKqoX19JHCnp8k/3cLpImdcXozwvZA6Q/5PeW3AcU8neL8faaMidBcv7o8CA=="],

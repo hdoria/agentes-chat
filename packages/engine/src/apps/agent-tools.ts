@@ -8,6 +8,7 @@ import {
   createAgentGroup,
   deleteAgentGroup,
   listAgentGroups,
+  mergeAgentGroups,
   moveAgentToGroup,
   updateAgentGroup,
 } from "../agent-groups";
@@ -172,6 +173,7 @@ const LIFECYCLE = [
   "department_create",
   "department_rename",
   "department_delete",
+  "department_merge",
   "reports_to",
   "memory_edit",
   "memory_pin",
@@ -220,9 +222,10 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
     url: `${base}/agents/${a.id}`,
   });
   const ev = { db: deps.db, pubsub: deps.pubsub };
-  const skillIds = async (refs: string[]) => {
+  const skillIds = async (db: Database, refs: string[]) => {
     if (refs.length === 0) return [];
-    const skills = await listSkills(deps.db, p.userId, p.orgId);
+    // The caller's transaction handle: PGlite has one connection, and deps.db would wait on that transaction forever.
+    const skills = await listSkills(db, p.userId, p.orgId);
     return refs.map((ref) => {
       const s = skills.find((x) => x.id === ref || x.name === ref.trim().toLowerCase());
       if (!s) throw new ValidationError(`No skill "${ref}" here. list_skills lists them.`);
@@ -239,7 +242,7 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
     > & { model?: string },
   ) => {
     if (args.skills_on?.length || args.skills_off?.length) {
-      const [on, off] = await Promise.all([skillIds(args.skills_on ?? []), skillIds(args.skills_off ?? [])]);
+      const [on, off] = await Promise.all([skillIds(db, args.skills_on ?? []), skillIds(db, args.skills_off ?? [])]);
       await setAgentSkills(db, p.userId, p.orgId, agentId, [
         ...on.map((skillId) => ({ skillId, enabled: true })),
         ...off.map((skillId) => ({ skillId, enabled: false })),
@@ -667,7 +670,7 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
       scope: "manage",
       title: "Archive, delete and run agents",
       description:
-        "Agents' lifecycle, setup, runs, proposals, teams, departments and memory. delete: agent, confirm_name; copy_setup: agents, brain; setup_step: agent, step; stop_run, continue_run: run_id; *_proposal, *_team: message_id; use_team_template: template_id; department_*: name or department_id; reports_to: agent, reports_to; memory_*: item_id; notebook: agent, page, text; others: agent. archive, department_delete, memory_delete and undo_team need confirm: true.",
+        "Agents' lifecycle, setup, runs, proposals, teams, departments and memory. delete: agent, confirm_name; copy_setup: agents, brain; setup_step: agent, step; stop_run, continue_run: run_id; *_proposal, *_team: message_id; use_team_template: template_id; department_*: name or department_id (+ into to merge); reports_to: agent, reports_to; memory_*: item_id; notebook: agent, page, text; others: agent. archive, department_delete/merge, memory_delete and undo_team need confirm: true.",
       input: z
         .object({
           action: z.enum(LIFECYCLE),
@@ -680,6 +683,7 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
           template_id: z.enum(TEAM_TEMPLATES).optional(),
           step: z.enum(STEPS as [string, ...string[]]).optional(),
           department_id: ID.optional(),
+          into: ID.optional(),
           name: named(80).optional(),
           reports_to: AGENT_REF.nullable().optional(),
           item_id: ID.optional(),
@@ -828,6 +832,13 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
                 ? await updateAgentGroup(ev, p.userId, p.orgId, id, { name: need(a, "name", args.name) })
                 : await deleteAgentGroup(ev, p.userId, p.orgId, id);
             return done(id, { departments: groups.map(groupOut) });
+          }
+          case "department_merge": {
+            const id = need(a, "department_id", args.department_id);
+            const into = need(a, "into", args.into);
+            confirmed();
+            const groups = await mergeAgentGroups(ev, p.userId, p.orgId, id, into);
+            return done(into, { departments: groups.map(groupOut) });
           }
           case "reports_to": {
             const agent = await agentOf();

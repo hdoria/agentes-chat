@@ -1,6 +1,7 @@
 import type { Message, ThreadInfo } from "../api/types";
 import { landedAfter } from "./timeline";
 import type { Wallpaper } from "./wallpaper";
+import type { WikiView } from "./wiki-scene";
 
 /**
  * How a person's conversations look (`chatPrefs` on their membership, on every device). `comfortable` is the original
@@ -56,6 +57,8 @@ export interface ChatPrefs {
   wallpaper?: Wallpaper;
   /** A conversation's own background, by channel id, over the two above; absent: as the others. */
   wallpapers?: Record<string, Wallpaper>;
+  /** The wiki map's last view (`./wiki-scene.ts`); absent: the brain. */
+  wikiView?: WikiView;
 }
 
 /** Grouped bubbles on every device, unless the person chose a different look. */

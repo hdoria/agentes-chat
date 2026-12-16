@@ -5,6 +5,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { helpUrl } from "@agenteschat/client/lib/server";
 import { isImportedPage, outlineOf, type WikiFolder, wikiSlug, wikiTree } from "@agenteschat/client/lib/wiki";
 import {
+  AvatarStack,
   Button,
   Checkbox,
   EmptyState,
@@ -737,7 +738,7 @@ function WikiHome({
                     params={{ orgId: org.id, slug: r.slug }}
                     className="wiki-read"
                   >
-                    <span className="wiki-read__crew">
+                    <AvatarStack className="wiki-read__crew">
                       {r.agents.slice(0, 3).map((a) => (
                         <AgentAvatar
                           key={a.agentId}
@@ -746,7 +747,7 @@ function WikiHome({
                           size="sm"
                         />
                       ))}
-                    </span>
+                    </AvatarStack>
                     <span className="wiki-read__t">
                       <b>{r.title}</b>
                       <small>

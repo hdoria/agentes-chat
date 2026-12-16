@@ -23,7 +23,7 @@ describe("an agent's row mounts only the cards its message carries", () => {
       "{isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}",
       // Cards that return nothing for a message without them are not mounted at all on one: a scroll mounted them
       // under every agent's row.
-      "{isAgent && handedTasksOf(meta).length > 0 ? <HandedTaskChips message={m} /> : null}",
+      "{tasks.length > 0 ? <HandedTaskChips tasks={tasks} /> : null}",
       "{isAgent && viewRefsOf(meta).length > 0 ? <ViewChips message={m} /> : null}",
       "{isAgent && teamChecksOf(meta, m.author.id).length > 0 ? <TeamChecks message={m} /> : null}",
       "{isAgent && reachOf(meta).length > 0 ? <ReachLines message={m} /> : null}",
@@ -57,8 +57,9 @@ describe("an agent's row mounts only the cards its message carries", () => {
     );
     expect(card("right-hand/SettingsCard.tsx")).toContain('if (card?.kind === "workspace_action")');
     expect(card("chat/FeedbackOffer.tsx")).toContain("feedbackOfferFor(m.meta, meId)");
+    expect(row).toContain('const tasks = isAgent ? chippedTasksOf(meta, new Set(linedTasks?.split(" "))) : [];');
     expect(card("chat/issue-work.tsx")).toMatch(
-      /const tasks = handedTasksOf\(message\.meta\);\s*if \(tasks\.length === 0\)/,
+      /HandedTaskChips\(\{ tasks \}: \{ tasks: readonly HandedTask\[\] \}\) \{\s*if \(tasks\.length === 0\)/,
     );
     expect(card("chat/issue-work.tsx")).toMatch(
       /const views = viewRefsOf\(message\.meta\);\s*if \(views\.length === 0\)/,

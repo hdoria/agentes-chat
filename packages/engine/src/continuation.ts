@@ -19,9 +19,9 @@ import {
 } from "./follow-through";
 import { cutText, cutTextEnd } from "./format";
 import { type Judge, JudgeBudgetError, type JudgeQuestion } from "./judge";
-import { PLATFORM_CAP } from "./limits";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
+import { isPlatformCapError } from "./platform-cap";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
@@ -885,10 +885,11 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   try {
     verdict = await t.verdict();
   } catch (error) {
-    // Refused past the platform AI for the month, the check would end every turn as done: once per run, the agent
-    // checks itself instead. Any other failure (no Jev on this server, a judge down or slow) ends as done, or every
-    // reply there would wait one more turn.
-    if (canNudge && !t.state.uncheckedNudged && error instanceof Error && error.message === PLATFORM_CAP)
+    // Refused past the platform AI for the month (by Jev, or by the workspace's own key for its small model in Jev's
+    // place, ADR 0079 amendment of 2026-12-16), the check would end every turn as done: once per run, the agent checks
+    // itself instead. Any other failure (no Jev on this server, a judge down or slow) ends as done, or every reply there
+    // would wait one more turn.
+    if (canNudge && !t.state.uncheckedNudged && isPlatformCapError(error))
       return {
         outcome: "continue",
         rule: "untried",

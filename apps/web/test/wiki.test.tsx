@@ -22,6 +22,7 @@ import { HOVER_CLOSE_MS, trackInput } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
 import { graphWidth, layoutGraph, neighborsOf } from "@/components/WikiGraph";
+import { previewOf } from "@/components/WikiLinks";
 import { headingId, Markdown, parseWikiToken, wikiLinksIn } from "@/lib/markdown";
 import {
   filesFromList,
@@ -34,7 +35,7 @@ import {
   vaultBatches,
   vaultInputs,
 } from "@/lib/obsidian";
-import { ADA_ID, ADMIN_ROLE_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ADMIN_ROLE_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -567,7 +568,7 @@ describe("the wiki", () => {
   });
 
   test("Grafo: nodes are links; hover lights the neighbors", async () => {
-    await go("wiki");
+    await go("wiki", withChatPrefs(seedState(), { wikiView: "graph" }));
     await click(screen().getByRole("button", { name: /^Grafo/ }));
     await settle(4);
     const graph = screen().getByRole("region", { name: "Grafo" });
@@ -611,9 +612,10 @@ describe("the wiki", () => {
     });
     try {
       const api = createFakeApi(seedState());
+      const steps = Array.from({ length: 10 }, (_, i) => `  S${i} --> S${i + 1}`);
       const glossary = await api.wiki.get(ORG_ID, "glossario");
       await api.wiki.update(ORG_ID, "glossario", {
-        body: "```mermaid\nflowchart LR\n  PR --> Review\n  Review --> Merge\n  Merge --> Deploy\n```",
+        body: ["```mermaid", "flowchart LR", ...steps, "```"].join("\n"),
         baseVersion: glossary.version,
       });
       await renderApp(`/org/${ORG_ID}/wiki/onboarding`, { api });
@@ -623,14 +625,23 @@ describe("the wiki", () => {
       await act(async () => fireEvent.pointerEnter(link, { pointerType: "mouse" }));
       await settle(4);
       const card = document.querySelector(".wiki-preview") as HTMLElement;
+      // Eight lines: the fence, its first line and six steps.
       expect(card.querySelector(".code-card__code")?.textContent).toBe(
-        "flowchart LR\n  PR --> Review\n  Review --> Merge",
+        ["flowchart LR", ...steps.slice(0, 6)].join("\n"),
       );
       expect(card.querySelector("img")).toBeNull();
       expect(asked).toEqual([]);
     } finally {
       setMermaidRenderer(null);
     }
+  });
+
+  test("a hover card's preview of long paragraphs stops at whole lines within its length, one long line cut at a word", () => {
+    const para = (n: number) => `P${n} ${"palavra ".repeat(20).trim()}`;
+    expect(previewOf([para(1), para(2), para(3)].join("\n\n"))).toBe(`${para(1)}\n${para(2)}`);
+    const long = previewOf("palavra ".repeat(100));
+    expect(long.length).toBeLessThanOrEqual(361);
+    expect(long.endsWith("palavra…")).toBe(true);
   });
 });
 

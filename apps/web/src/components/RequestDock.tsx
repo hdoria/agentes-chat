@@ -35,6 +35,7 @@ export const DOCKS = new Set([
   "proposal",
   "agent",
   "code",
+  "event",
 ]);
 
 const byPlace = (a: DockEntry, b: DockEntry) => {

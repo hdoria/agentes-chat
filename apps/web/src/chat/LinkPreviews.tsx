@@ -1,7 +1,8 @@
 import { useLinkPreview } from "@agenteschat/client";
 import { previewLinks } from "@agenteschat/client/lib/preview-links";
 import { siteName } from "@agenteschat/client/lib/sites";
-import { useMemo, useState } from "react";
+import { useNearScreen } from "@agenteschat/ui";
+import { useMemo, useRef, useState } from "react";
 import { SiteIcon } from "@/components/browser/SiteIcon";
 import { useOrgIfAny } from "@/components/org-context";
 import { ownOrigins } from "@/lib/public-origin";
@@ -19,11 +20,20 @@ const hostOf = (href: string) => /^https:\/\/([^/?#:@]+)/i.exec(href)?.[1]?.toLo
 export function LinkPreviews({ body, messageId }: { body: string; messageId: string }) {
   const links = useMemo(() => previewLinks(body, ownOrigins()), [body]);
   if (links.length === 0) return null;
+  return <LinkPreviewList links={links} messageId={messageId} />;
+}
+
+/**
+ * The cards ask for their pages once the message comes near the screen (`useNearScreen`), as a file's cover does: a
+ * conversation opens with its last hundred messages, and asking for every link in them at once was dozens of requests
+ * on each open, past the server's limit by the second or third conversation.
+ */
+function LinkPreviewList({ links, messageId }: { links: string[]; messageId: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const near = useNearScreen(box);
   return (
-    <div className="link-previews">
-      {links.map((href) => (
-        <LinkPreviewCard key={href} href={href} messageId={messageId} />
-      ))}
+    <div ref={box} className="link-previews">
+      {near && links.map((href) => <LinkPreviewCard key={href} href={href} messageId={messageId} />)}
     </div>
   );
 }

@@ -561,7 +561,9 @@ async function gitServerUrl(deps: ConnectorDeps, def: ConnectorDefinition, given
     return checkServerUrl(def.serverUrl);
   }
   // A typed address is checked as every other one (`assertPublicHttpsUrl`): never a private network's, unless allowed.
-  const url = await assertPublicHttpsUrl(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`, deps.resolveHost);
+  // A bare host gets https:// put before it; any other scheme is left for the check to refuse.
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+  const url = await assertPublicHttpsUrl(withScheme, deps.resolveHost);
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
 

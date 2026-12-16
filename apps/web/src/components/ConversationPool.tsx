@@ -50,6 +50,13 @@ interface RouteMatch {
   evictKey: string | null;
 }
 
+/**
+ * Marks a conversation's address that says more than which conversation it is (a thread, an agent's page or a file
+ * in its panel): the conversation it leaves still reads the address while it is on screen, so a switch to or from one
+ * is drawn at once (`ConversationOutlet`).
+ */
+const WITH_SEARCH = "~";
+
 function selectConversationKey(
   orgId: string,
   leaf: { routeId?: string; params?: unknown; search?: unknown } | undefined,
@@ -62,20 +69,26 @@ function selectConversationKey(
     (typeof search.m === "string" && search.m.length > 0) ||
     (typeof search.adjust === "string" && search.adjust.length > 0);
   const prefix = hasJump ? "evict:" : "";
+  const mark = Object.keys(search).length > 0 ? WITH_SEARCH : "";
 
   if (leaf.routeId === "/org/$orgId/c/$channelId" && typeof params.channelId === "string" && params.channelId) {
-    return `${prefix}c:${params.channelId}`;
+    return `${prefix}c:${params.channelId}${mark}`;
   }
   if (leaf.routeId === "/org/$orgId/dm/agent/$agentId" && typeof params.agentId === "string" && params.agentId) {
-    return `${prefix}dm-agent:${params.agentId}`;
+    return `${prefix}dm-agent:${params.agentId}${mark}`;
   }
   if (leaf.routeId === "/org/$orgId/dm/person/$userId" && typeof params.userId === "string" && params.userId) {
-    return `${prefix}dm-person:${params.userId}`;
+    return `${prefix}dm-person:${params.userId}${mark}`;
   }
   return "";
 }
 
-function parseConversationKey(routeKey: string): RouteMatch {
+/** A conversation named by its address alone: no jump to a message, nothing in its panel. */
+const plainConversation = (routeKey: string) =>
+  routeKey !== "" && !routeKey.startsWith("evict:") && !routeKey.endsWith(WITH_SEARCH);
+
+function parseConversationKey(withMark: string): RouteMatch {
+  const routeKey = withMark.endsWith(WITH_SEARCH) ? withMark.slice(0, -WITH_SEARCH.length) : withMark;
   if (!routeKey) return { entry: null, evictKey: null };
   if (routeKey.startsWith("evict:")) return { entry: null, evictKey: routeKey.slice("evict:".length) };
   if (routeKey.startsWith("c:")) {
@@ -101,8 +114,6 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
   const routeKey = useRouterState({
     select: (s) => selectConversationKey(orgId, s.matches[s.matches.length - 1]),
   });
-  const { entry: active, evictKey } = parseConversationKey(routeKey);
-
   const [poolState, setPoolState] = useState<{ orgId: string; entries: PoolEntry[]; order: string[] }>({
     orgId,
     entries: [],
@@ -113,6 +124,18 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
   let entries = poolState.orgId === orgId ? poolState.entries : [];
   let order = poolState.orgId === orgId ? poolState.order : [];
   let changed = poolState.orgId !== orgId;
+
+  // Back to a conversation the pool keeps, the one on screen stays while React shows it in the background: a deferred
+  // render yields to the browser, and the effects of the page it shows run after it paints. Showing a kept conversation
+  // runs every effect of its rows again, and drawn in the click that froze the window for a quarter of a second and
+  // more. One not kept yet opens at once: it draws its last rows first by itself (`firstTimelineRow`). The pool is read
+  // as it was before this render adds to it: React draws the outlet again at once with the conversation it added, the
+  // newest in `order` by then, and deferring it there would open every new conversation a frame late.
+  const deferredKey = useDeferredValue(routeKey);
+  const next = parseConversationKey(routeKey).entry;
+  const kept = next !== null && entries.some((e) => e.key === next.key) && order[order.length - 1] !== next.key;
+  const shownKey = kept && plainConversation(routeKey) && plainConversation(deferredKey) ? deferredKey : routeKey;
+  const { entry: active, evictKey } = parseConversationKey(shownKey);
 
   if (evictKey && entries.some((e) => e.key === evictKey)) {
     entries = entries.filter((e) => e.key !== evictKey);

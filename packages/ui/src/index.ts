@@ -164,7 +164,6 @@ export {
   Composer,
   type ComposerCommand,
   type ComposerCommands,
-  ComposerFile,
   type ComposerFormatLabels,
   type ComposerMentions,
   type ComposerProps,
@@ -175,6 +174,7 @@ export {
   linkQuery,
   mentionQuery,
 } from "./components/Composer";
+export { ComposerFile, type ComposerFileProps, ComposerFiles } from "./components/ComposerFile";
 export {
   ComputerIcon,
   type ComputerKind,
@@ -241,6 +241,7 @@ export {
   useFieldControl,
   useLocked,
 } from "./components/Field";
+export { FillBar, type FillTone, LimitBar, type LimitSegment } from "./components/FillBar";
 export {
   FILTER_SEARCH_AFTER,
   FilterBar,

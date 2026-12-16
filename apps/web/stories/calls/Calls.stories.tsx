@@ -1,10 +1,11 @@
 import type { CallRecapCard, CallView, Message } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent, within } from "storybook/test";
+import { userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, seedDm } from "../../test/fake-api";
-import { type FakeRoom, fakeVoiceCalls } from "../../test/fakes/calls";
+import { type FakeRoom, fakeMediaRooms, fakeVoiceCalls } from "../../test/fakes/calls";
 import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, goTo, NOW, ORG_ID, screen, serverSays } from "../app";
 import { dialogOpen, onPage, press } from "../plays";
+import { openNav } from "../shell/shell";
 
 const meta = {
   title: "Web/Calls/Calls",
@@ -72,6 +73,19 @@ const speaking: FakeRoom = {
 
 /** A voice channel before I join: the call's people under it in the sidebar, Join over the chat. */
 export const VoiceChannel: StoryObj = screen(ENG, { state: standup() });
+
+/** Many in the call: the bar's faces overlap as every group of faces does, five then "+N". */
+export const VoiceChannelCrowded: StoryObj = screen(ENG, {
+  state: standup(
+    {},
+    ["u-walter", "u-joao", "u-guest-1", "u-guest-2", "u-guest-3", "u-guest-4"].map((id) => ({
+      kind: "person" as const,
+      id,
+      state: "in" as const,
+      voice: null,
+    })),
+  ),
+});
 
 /** A voice channel with no call going on: the card says no one is in it, with Start a call (the header names it). */
 export const VoiceChannelEmpty: StoryObj = screen(ENG, {
@@ -160,6 +174,55 @@ const openInvite = async () => {
   return dialogOpen("Invite an agent");
 };
 
+const joao: CallView["participants"] = [{ kind: "person", id: "u-joao", state: "in", voice: null }];
+
+/** In the call, and on a phone the sidebar's drawer open: the tree under #eng hangs from the taller row's icon there too. */
+const joinWithDrawer = async () => {
+  await press("Join");
+  await openNav();
+};
+
+/**
+ * In the call, the sidebar's tree under #eng: Ada speaking (her branch in full colour, the ring on her face), my
+ * microphone off while I share my screen, João's camera on. On a phone, with the drawer open.
+ */
+export const VoiceRosterMarks: StoryObj = screen(ENG, {
+  state: standup({ ...speaking, micOff: ["u:u-walter"], screen: ["u:u-walter"], camera: ["u:u-joao"] }, joao),
+  play: joinWithDrawer,
+});
+
+/**
+ * Not in the call: the tree still shows what João's device told the server (microphone off, screen shared, camera on).
+ * On a phone, with the drawer open.
+ */
+export const VoiceRosterOutside: StoryObj = screen(ENG, {
+  state: standup({}, [
+    { kind: "person", id: "u-joao", state: "in", voice: null, micOn: false, cameraOn: true, screenOn: true },
+  ]),
+  play: openNav,
+});
+
+/**
+ * Twelve in the call: the tree runs down every row, a long name wraps with its branch on its first line. On a phone,
+ * with the drawer open.
+ */
+export const VoiceRosterCrowded: StoryObj = screen(ENG, {
+  state: (s) => {
+    moreAgents(s);
+    const ada = s.agents.find((a) => a.id === ADA_ID);
+    const more = ["Ivo", "Jana", "Kai", "Lena", "Milo"].map((name, i) => ({
+      ...(ada as NonNullable<typeof ada>),
+      id: `00000000-0000-4000-8000-00000000e${String(i).padStart(3, "0")}`,
+      name,
+      handle: name.toLowerCase(),
+    }));
+    if (ada) s.agents.push(...more);
+    const agents = s.agents.filter((a) => a.id !== ADA_ID && a.id !== ATLAS_ID).map((a) => a.id);
+    return standup({ speaking: [`a:${ATLAS_ID}`], micOff: ["u:u-joao"] }, joao, [ADA_ID, ATLAS_ID, ...agents])(s);
+  },
+  play: joinWithDrawer,
+});
+
 /** Invite an agent: the agents not in the call yet, each the kit's list row, a search over them. */
 export const InviteAgent: StoryObj = screen(ENG, { state: toInvite, play: async () => void (await openInvite()) });
 
@@ -198,6 +261,62 @@ export const MiniWindow: StoryObj = screen(ENG, {
   play: async (context) => {
     await press("Join");
     await goTo(context as never, `/org/${ORG_ID}/c/${GENERAL_ID}`);
+  },
+});
+
+/**
+ * This tab's call drops the way the media library says it: Reconnecting… and, with `gaveUp`, past the rejoin limit at
+ * once (the page's clock moved two minutes on for the moment it gives up): Couldn't reconnect.
+ */
+async function dropCall(join: () => Promise<void>, gaveUp = false) {
+  const before = fakeMediaRooms.length;
+  await join();
+  await waitFor(() => {
+    if (fakeMediaRooms.length <= before) throw new Error("not in the call yet");
+  });
+  const room = fakeMediaRooms.at(-1);
+  room?.status("reconnecting");
+  if (gaveUp) {
+    const now = Date.now;
+    Date.now = () => now() + 3 * 60_000;
+    try {
+      room?.status("lost");
+    } finally {
+      Date.now = now;
+    }
+  }
+  await onPage(".call-drop, .call-drop-line");
+}
+
+/** The connection dropped: Reconnecting… with its time over the tiles, each dimmed under the loader; captions kept. */
+export const Reconnecting: StoryObj = screen(ENG, {
+  state: standup(speaking),
+  play: () => dropCall(() => press("Join")),
+});
+
+/** Two minutes on and still down: Couldn't reconnect, with Leave and Try again. */
+export const CouldntReconnect: StoryObj = screen(ENG, {
+  state: standup(speaking),
+  play: () => dropCall(() => press("Join"), true),
+});
+
+/** The call as a bar over a DM: Reconnecting… and its time in the clock's place. */
+export const ReconnectingBar: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+  state: (s) => {
+    seedDm(s, { type: "agent", id: ADA_ID }, { ago: 3, body: "The 10:15 deploy failed at the migration step." });
+    s.voiceCalls = fakeVoiceCalls();
+    return s;
+  },
+  play: () => dropCall(() => press("Call Ada")),
+});
+
+/** The small window while reading elsewhere, after it gave up: Couldn't reconnect with Try again beside Leave. */
+export const MiniWindowCouldntReconnect: StoryObj = screen(ENG, {
+  state: standup(speaking),
+  play: async (context) => {
+    await dropCall(() => press("Join"), true);
+    await goTo(context as never, `/org/${ORG_ID}/c/${GENERAL_ID}`);
+    await onPage(".call-mini .call-drop-line");
   },
 });
 
@@ -364,6 +483,29 @@ export const Recap: StoryObj = {
   ...screen(ENG, { state: withRecap("posted"), play: recapShown }),
   tags: ["phone-widths"],
 };
+
+/**
+ * The moment the call ends: the card is there at once, writing (who was in it and for how long), and fills in where it
+ * stands. Its end is now: a card writing long after its call reads as failed.
+ */
+export const RecapWriting: StoryObj = screen(ENG, {
+  state: (s) => {
+    withRecap("writing")(s);
+    const card = s.messages.find((m) => m.id === "m-recap")?.meta?.callRecap as CallRecapCard | undefined;
+    if (card) Object.assign(card, { endedAt: new Date().toISOString(), actionItems: [], decisions: [], sections: [] });
+    return s;
+  },
+});
+
+/** The recap couldn't be written: it says so, and its button opens the transcript. */
+export const RecapFailed: StoryObj = screen(ENG, {
+  state: (s) => {
+    withRecap("failed")(s);
+    const card = s.messages.find((m) => m.id === "m-recap")?.meta?.callRecap as CallRecapCard | undefined;
+    if (card) Object.assign(card, { actionItems: [], decisions: [], sections: [] });
+    return s;
+  },
+});
 
 /** Tasks made: each item names its task. */
 export const RecapTasksMade: StoryObj = screen(ENG, { state: withRecap("tasks_made"), play: recapShown });

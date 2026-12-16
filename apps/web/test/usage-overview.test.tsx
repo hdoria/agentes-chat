@@ -20,6 +20,8 @@ afterEach(() => cleanup());
 
 /** Text with Intl's no-break spaces as plain ones ("US$ 77,00"). */
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s/g, " ");
+/** An account's limit bars as they are read out: what is left of each window and when it renews. */
+const bars = (el: Element) => [...el.querySelectorAll("[role=meter]")].map((m) => m.getAttribute("aria-label"));
 
 /** Picks `name` in the select called `label`, as a person does with the keys. */
 async function pick(label: string, name: string | RegExp) {
@@ -71,12 +73,15 @@ test("Uso comes first: the answer, then how much was used by account, model and 
   ]);
   const shared = within(accounts).getByRole("button", { name: /^A conta que os seus agentes dividem/ });
   expect(text(shared)).toContain("Max · usada por Ada e Atlas");
-  expect(text(shared)).toContain("5h 62% · semana 41%");
+  // A bar for each window, the shortest first: what is left, in the account's tone, and when it renews.
+  expect(bars(shared)).toEqual(["5 horas: 38% livre, renova em 2 h", "Semana: 59% livre, renova em 3 d"]);
+  expect(shared.querySelectorAll("[role=meter][data-toned]")).toHaveLength(2);
   expect(text(shared)).toMatch(/96% · ≈ US\$ 76,00 · \d+ respostas/);
   expect(shared.querySelector(".uso-acc__lead i")).toBeTruthy();
+  // One the period didn't use keeps its limits, in no tone of the chart's.
   const chatgpt = within(accounts).getByRole("button", { name: /^ChatGPT/ });
-  expect(text(chatgpt)).toContain("5h 12%");
-  expect(chatgpt.querySelector(".uso-acc__lead i, [role=meter]")).toBeNull();
+  expect(bars(chatgpt)).toEqual(["5 horas: 88% livre, renova em 3 h"]);
+  expect(chatgpt.querySelector(".uso-acc__lead i, [data-toned]")).toBeNull();
   // The models' list has no tone of its own here: the chart is by account.
   const lists = within(used)
     .getAllByRole("list")
@@ -349,10 +354,17 @@ test("at the limit: every account says where it stands, one seat's logins as one
   const row = (name: RegExp) => within(accounts).getByRole("button", { name });
   // At its limit, in red.
   const lena = row(/^lena@/);
-  expect(text(lena)).toContain("semana 100% · 5h 35% · No limite até");
+  expect(text(lena.querySelector(".uso-acc__state"))).toMatch(/^No limite até .+ · atualizado há /);
   expect(lena.querySelector(".uso-acc__state")?.getAttribute("data-level")).toBe("limited");
+  expect(bars(lena)).toEqual(["5 horas: 65% livre, renova em 3 h", "Semana: 0% livre, renova em 1 d 20 h"]);
+  expect(lena.querySelector("[role=meter][data-level=limited]")?.getAttribute("aria-valuenow")).toBe("0");
   // The API's month at this pace, after what it spent.
   expect(text(row(/^Chave de API/))).toContain("US$ 2,74 de US$ 100 · ~US$ 6,60 no fim do mês");
+  expect(
+    row(/^Chave de API/)
+      .querySelector("[role=meter]")
+      ?.getAttribute("aria-valuetext"),
+  ).toBe("97% livre");
   // A maker that doesn't tell its usage says so, never an empty row.
   expect(text(row(/^Conta sem nome/))).toContain("não mostra o uso por aqui");
   expect(text(row(/^gemino/))).toContain("O Google não mostra o uso por aqui.");

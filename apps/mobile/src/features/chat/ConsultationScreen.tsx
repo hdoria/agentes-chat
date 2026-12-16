@@ -269,7 +269,11 @@ function Consultation({
           query.isError ? (
             <LoadFailed onRetry={() => void query.refetch()} />
           ) : (
-            <EmptyState size="inline" title={t("chat.consultPanel.missing")} />
+            <EmptyState
+              size="inline"
+              title={t("chat.consultPanel.missing")}
+              subtitle={t("chat.consultPanel.missingWhy")}
+            />
           )
         ) : null}
         {query.data?.others && !whole ? (

@@ -7,7 +7,17 @@ export type CallKind = "dm" | "channel";
 export type ParticipantState = "ringing" | "joining" | "in" | "left" | "declined" | "missed";
 export type VoiceState = "on" | "capped";
 
-export interface CallParticipant {
+/**
+ * What someone's device last said about its microphone, camera and shared screen in the call (null: not said yet;
+ * absent from a server older than it).
+ */
+export interface CallMedia {
+  micOn?: boolean | null;
+  cameraOn?: boolean | null;
+  screenOn?: boolean | null;
+}
+
+export interface CallParticipant extends CallMedia {
   kind: "person" | "agent";
   id: string;
   state: ParticipantState;
@@ -48,6 +58,8 @@ export interface VoiceOption {
   id: string;
   /** One of the public voice words (`mobile.phoneCall.voiceWords.*`). */
   word: string;
+  /** Other voices that sound as this one does, and stand under it. */
+  also?: string[];
 }
 
 export interface TranscriptItem {
@@ -83,7 +95,8 @@ export interface CallRecapCard {
   decisions: string[];
   sections: { title: string; text: string; atMs: number | null }[];
   words: number;
-  state: "posted" | "tasks_made";
+  /** writing: posted as the call ended, still being summed up; failed: it couldn't be, the transcript stays. */
+  state: "writing" | "posted" | "tasks_made" | "failed";
 }
 
 /** An agent's slow state in the room (its participant attributes, set by the voice service). */

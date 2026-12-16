@@ -3,6 +3,16 @@ import { z } from "@hono/zod-openapi";
 const Iso = z.string().max(40);
 const Who = z.enum(["person", "agent"]);
 
+export const CallMedia = z
+  .object({
+    micOn: z.boolean().nullable(),
+    cameraOn: z.boolean().nullable(),
+    screenOn: z.boolean().nullable(),
+  })
+  .openapi("CallMedia", {
+    description: "What someone's device last said about its microphone, camera and shared screen (null: not said yet).",
+  });
+
 export const CallParticipant = z
   .object({
     kind: Who,
@@ -12,6 +22,7 @@ export const CallParticipant = z
       description: "Agents only: `capped` once the workspace's voice time for the month is used up; it still listens.",
     }),
   })
+  .extend(CallMedia.shape)
   .openapi("CallParticipant");
 
 export const CallView = z
@@ -108,7 +119,7 @@ export const CallRecapCard = z
       .array(z.object({ title: z.string().max(200), text: z.string().max(4000), atMs: z.number().int().nullable() }))
       .max(30),
     words: z.number().int(),
-    state: z.enum(["posted", "tasks_made"]),
+    state: z.enum(["writing", "posted", "tasks_made", "failed"]),
   })
   .openapi("CallRecapCard");
 
@@ -119,5 +130,10 @@ export const VoiceWord = z
       .string()
       .max(32)
       .openapi({ description: "Key under `call.voiceWords` (clear, warm, bright and the rest)." }),
+    also: z
+      .array(z.string().max(64))
+      .max(200)
+      .optional()
+      .openapi({ description: "Other voices that sound as this one does: an agent with one of them has this voice." }),
   })
   .openapi("VoiceWord");

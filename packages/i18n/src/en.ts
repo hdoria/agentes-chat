@@ -2709,6 +2709,14 @@ export const en = {
     moveUp: "Move up",
     moveDown: "Move down",
     delete: "Delete department",
+    /** The last row of a department select, for who manages agents: opens Team › Departments. */
+    manage: "Manage departments",
+    /** A department's menu: opens the merge dialog. */
+    merge: "Merge into another",
+    mergeTitle: "Merge the department {{name}}",
+    mergeInto: "Merge into",
+    mergeText: "Its agents and channels move to the department you pick, and {{name}} is deleted.",
+    mergeAction: "Merge",
     deleteTitle: "Delete the department {{name}}?",
     deleteText: "Its agents move to No department.",
     /** After deleteText when the department holds channels (ADR 0240). */
@@ -3253,6 +3261,8 @@ export const en = {
       supervisorCleared_one: "{{count}} agent of {{sector}} no longer reports to a supervisor",
       supervisorCleared_other: "{{count}} agents of {{sector}} no longer report to a supervisor",
       nobody: "Nobody",
+      /** On a department's card when another one has the same name, with the merge button after it. */
+      sameName: "Another department has this name.",
       none: "None",
       channels: "Channels",
       routines: "Routines",
@@ -3398,6 +3408,10 @@ export const en = {
     emoji: "Emoji",
     uploading: "uploading…",
     uploadFailed: "was not uploaded",
+    /** A file's card in the composer, where its type and size go while it uploads before the share sent is known. */
+    fileUploading: "Uploading…",
+    /** The same card once the upload failed, before "Try again". */
+    fileNotSent: "Not sent",
     removeFile: "Remove {{name}}",
     dropFileTitle: "Drop to attach",
     dropFileNote: "Files stay in this conversation’s draft until you send them.",
@@ -4067,6 +4081,7 @@ export const en = {
       department: "Change the department <b>{{name}}</b>",
       department_create: "Create the department <b>{{name}}</b>",
       department_delete: "Delete the department <b>{{name}}</b> for good",
+      department_merge: "Merge the department <b>{{name}}</b> into <b>{{into}}</b>",
       duplicate_channel: "Duplicate <b>#{{channel}}</b>, without its messages",
       my_channel_join: "Join <b>#{{channel}}</b>",
       my_channel_leave: "Leave <b>#{{channel}}</b>",
@@ -4841,6 +4856,11 @@ export const en = {
       title: "Never ask",
       text: "Never asks, merge, deploy and payments included. One exception: in a run started by a routine's webhook or an integration app, it doesn't run commands on the computer or change connected apps beyond the routine's own actions, unless the webhook comes from one of your own systems.",
       when: "Never",
+      /** Its first sentence alone, under the choice on the agent's overview. */
+      short: "Never asks, merge, deploy and payments included.",
+      /** The rest, behind that row's ⓘ. */
+      exception:
+        "One exception: in a run started by a routine's webhook or an integration app, it doesn't run commands on the computer or change connected apps beyond the routine's own actions, unless the webhook comes from one of your own systems.",
     },
     /** The quiet link on a waiting approval that opens its agent's three choices in place. */
     change: "Change when it asks",
@@ -5274,6 +5294,7 @@ export const en = {
       changed_department: "Changed the department <b>{{name}}</b>",
       changed_department_create: "Created the department <b>{{name}}</b>",
       changed_department_delete: "Deleted the department <b>{{name}}</b>",
+      changed_department_merge: "Merged the department <b>{{name}}</b> into <b>{{into}}</b>",
       changed_duplicate_channel: "Duplicated <b>#{{channel}}</b>",
       changed_my_channel_join: "Added you to <b>#{{channel}}</b>",
       changed_my_channel_leave: "Took you out of <b>#{{channel}}</b>",
@@ -6578,6 +6599,24 @@ export const en = {
         "{{routine}} does {{actions}} on its own from now on, with any values. Outside this routine it still asks. To undo: the routine's settings.",
       doneRoutine: "Approved. {{routine}} won't ask for this again.",
       undoRoutine: "To undo it, go to the routine's settings.",
+      /**
+       * Under "Always approve: <request>" on the ⋯ at the foot of a card of several: the requests of that kind on the
+       * card are approved now, and the agent's next ones run without asking.
+       */
+      several_one: "Approves this one and the next ones, with any values.",
+      several_other: "Approves these {{count}} and the next ones, with any values.",
+      /** Why "Always approve" is faint on a request, in one line beside it. `name`: the agent. */
+      off: {
+        level: "{{name}} is set to Always ask.",
+        mail: "Email actions ask every time.",
+        outside: "This came from a webhook or an integrated app: this time only.",
+        asked: "{{name}} asked for this on purpose.",
+        once: "This request is for this time only.",
+        cover: "Covering for someone, you approve this time only.",
+        /** `label`: who the request names, as its card says it ("Ana and Bruno", "Board"). */
+        named: "Only {{label}} can always approve this.",
+        owner: "{{name}} changed hands after asking.",
+      },
     },
     /** One value of a request where no card is drawn (a line on an outside chat): its label, then the value. */
     valueLine: "{{label}}: {{value}}",
@@ -6626,6 +6665,9 @@ export const en = {
     group: "Approval request",
     groupDone: "Approval done",
     groupRefused: "Request refused",
+    /** The chevron that lists the requests of a decided run ("6 × Dismiss alert"). */
+    runSeeAll_one: "See the request",
+    runSeeAll_other: "See the {{count}} requests",
     groupExpired: "Request expired",
     groupCanceled: "Request canceled",
     approvedBy: "Approved by {{name}} · {{when}}",
@@ -7382,10 +7424,8 @@ export const en = {
       },
       offline: "{{computer}} is offline. {{name}} answers again when it's back.",
       open: {
-        brain: "Change who thinks",
         computer: "Change where he works",
         computer_female: "Change where she works",
-        browser: "Change the browser",
       },
       saved: {
         brain: "{{name}} now thinks with {{brain}}.",
@@ -7916,16 +7956,9 @@ export const en = {
       seeApprovals: "See requests",
       does: "What {{name}} does",
       readAll: "Read all",
-      recent: "Recent work",
       seeAll: "See all",
-      uses: "Can use",
       changeAccess: "Change access",
-      levelRead: "{{name}} · only looks",
-      levelWrite: "{{name}} · looks and changes, asks before sensitive actions",
-      levelCustom: "{{name}} · some actions",
       seeAccess: "See access",
-      noConnectors: "No apps allowed.",
-      andMore: "and {{count}} more",
       who: "Who answers for him",
       who_female: "Who answers for her",
       ownerRole: "Owner · gets approvals and budget alerts",
@@ -7938,6 +7971,28 @@ export const en = {
       spentOf: "{{spent}} of {{limit}} in {{month}}",
       percent: "{{percent}} of the agent's budget",
       percentDefault: "{{percent}} of the workspace default budget",
+      /** An app's level changed on the overview, saved at once: the toast that says it, with Undo. */
+      appsNow: {
+        read: "{{agent}} now only reads {{name}}.",
+        write: "{{agent}} now reads and writes in {{name}}.",
+        none: "{{agent}} no longer uses {{name}}.",
+      },
+      /** "Add an app": the heading over the workspace's apps the agent doesn't use yet. */
+      addFromWorkspace: "In this workspace",
+      /** Under "Connect another app" in that menu. */
+      opensStore: "Opens the app store",
+      noAppsTitle: "{{name}} doesn't use any apps yet",
+      noAppsText: "Give him an app and he works in it for you.",
+      noAppsText_female: "Give her an app and she works in it for you.",
+      /** The built-in tools' row: how many are on, of how many. */
+      builtinCount_zero: "All {{total}} off",
+      builtinCount_one: "{{count}} of {{total}} on",
+      builtinCount_other: "{{count}} of {{total}} on",
+      /** Opens them, one level each. */
+      builtinChange: "Change",
+      builtinSaved: "{{name}}'s built-in tools saved.",
+      /** While its instructions are edited on the overview: the whole tab, for more room. */
+      openInInstructions: "Open in Instructions",
     },
     instructions: {
       showDiff: "See what changed",
@@ -14277,6 +14332,31 @@ export const en = {
     graphLabel_one: "Graph with {{count}} page",
     graphLabel_other: "Graph with {{count}} pages",
     graphFilter: "Filter the graph",
+    scene: {
+      /** The segmented control over the wiki's map: how it draws. */
+      views: "Map view",
+      brain: "Brain",
+      town: "Town",
+      lines: "Lines",
+      shelves: "Shelves",
+      graph: "Graph",
+      /** One colour for pages at the root and in the smaller folders. */
+      other: "Other",
+      label_one: "{{view}} with {{count}} page",
+      label_other: "{{view}} with {{count}} pages",
+      /** The feed of what agents just read and edited, over the map. */
+      live: "Live",
+      read: "{{agent}} read {{page}}",
+      edited: "{{agent}} edited {{page}}",
+      pause: "Pause motion",
+      play: "Resume motion",
+      linked_one: "{{count}} linked page",
+      linked_other: "{{count}} linked pages",
+      open: "Open page",
+      capped: "Showing the {{shown}} most linked of {{total}} pages",
+      /** Phone app: the server it talks to is older than the map's views. */
+      unavailable: "This view needs a newer server. Showing the graph.",
+    },
     allPages: "All",
     search: "Search pages",
     noMatch: "No page with that name.",
@@ -15970,7 +16050,6 @@ export const en = {
     },
     label: "Which repositories",
     all: "All repositories",
-    allLower: "all repositories",
     none: "No repositories",
     noneChosen: "No repositories chosen.",
     count_one: "{{count}} repository",
@@ -17583,10 +17662,6 @@ export const en = {
     },
     asks_one: "{{count}} action asks your approval first",
     asks_other: "{{count}} actions ask your approval first",
-    see: "See",
-    seeAsks: "See what asks for approval",
-    agentTitle: "What {{name}} can use",
-    agentSub: "By app and subject. By default, sensitive actions ask for approval.",
     /** A server by address's own instructions (MCP's `instructions`), under its tools in the review. */
     instructions: {
       title: "Server instructions",
@@ -17897,6 +17972,7 @@ export const en = {
         gitlab: "Only for a GitLab your company runs itself. Left blank, it is gitlab.com.",
         git: "Where the git server is, like https://git.company.com.",
       },
+      addressInvalid: "Use an https:// address or a host name.",
       tokenHelp: {
         gitlab:
           "A GitLab access token (personal, group or project) with the api and write_repository scopes. It stays on the server: agents' computers never get it.",
@@ -18561,7 +18637,9 @@ export const en = {
       fillIn: "Fill in what's missing and try again.",
       checkAddress: "Check the address and try again.",
       privateNetwork:
-        "This address is on a private network. Use a public address, or on a self-hosted server allow it with `OUTBOUND_ALLOW_CIDRS`.",
+        "This address is on a private network. Use a public address, or on a self-hosted server allow the host with `OUTBOUND_ALLOW_HOSTS` or its range with `OUTBOUND_ALLOW_CIDRS`.",
+      hostNotFound:
+        "The server running agentes.chat couldn't resolve this host. Check the address. If it is on a private network, that server must be able to resolve it, and the host or its range must be allowed with `OUTBOUND_ALLOW_HOSTS` or `OUTBOUND_ALLOW_CIDRS`.",
       httpNotListed:
         "Use an https:// address. A self-hosted server reaches http:// only on private hosts its operator lists in `OUTBOUND_ALLOW_HOSTS` or `OUTBOUND_ALLOW_CIDRS`.",
       tooLong: "That's too long. Shorten it and try again.",
@@ -19069,6 +19147,9 @@ export const en = {
     agentGroup: {
       notFound: "This department no longer exists.",
       tooMany: "This workspace already has {{max}} departments. Delete one first.",
+      /** `agent_group.name_taken`: another department already has the name (any case). */
+      nameTaken: "There is already a department called {{name}}.",
+      mergeSelf: "Pick another department to merge into.",
       /** `agent_group.ambiguous`: a card names a department two of them are called; renaming one decides. */
       ambiguous: "Two departments are called {{name}}. Rename one of them, then try again.",
     },
@@ -21592,6 +21673,21 @@ export const en = {
     details: "See details",
     /** The view of one account: its windows now, under its chart. */
     limits: "Limits now",
+    /** The bars of the list by account: what is left of each window and when it renews, the time left marked. */
+    bar: {
+      /** Every bar of one account, for a screen reader. */
+      label: "Limits of {{name}}",
+      left: "{{percent}} left",
+      /** The API's month against the budgets of its agents. */
+      budget: "Budget",
+      renews: "renews in {{time}}",
+      /** How long until it renews, in the tag at the end of a bar. */
+      minutes: "{{m}} min",
+      hours: "{{h}} h",
+      hoursMinutes: "{{h}} h {{m}} min",
+      days: "{{d}} d",
+      daysHours: "{{d}} d {{h}} h",
+    },
     removedNote: "This account is no longer on any computer. Its usage still counts here.",
     oldNote: "Usage from before accounts were recorded, so which account it went through is not known.",
     apiNone: "No agent thinks through the API now.",
@@ -22356,6 +22452,8 @@ export const en = {
       steer: "To change course, talk to {{name}}.",
       talk: "Talk to {{name}}",
       missing: "This conversation is no longer here.",
+      /** Under it: why (the server answers the same for both, so neither is told apart). */
+      missingWhy: "It was deleted, or you no longer see where it was asked.",
       /** On a card the consulted agent posted where the person asked. */
       helping: "helping {{name}}",
       see: "See conversation",
@@ -22998,8 +23096,9 @@ export const en = {
       no_ai_cli_failed: "I can't answer now: my plan's AI stopped with an error.",
       no_ai_cli_failedWhy: "I can't answer now: my plan's AI stopped with an error ({{why}}).",
       no_ai_plan_limit: "I can't answer now: the plan I think with reached its limit.",
+      /** `owner`: whom the plan answers, its agent's owner ("Answers other people" off). */
       no_ai_plan_not_shared:
-        "I can't answer you on the workspace's plan: it serves only its owner. Connect your own plan and I will.",
+        "I think with {{owner}}'s plan, which answers only {{owner}}. {{owner}} or an admin can turn on “Answers other people” on my page, or connect your own plan and I'll answer.",
       no_ai_plans_not_yours: "The {{plan}} here is only {{owner}}'s. Connect your own and I'll answer.",
       no_ai_plan_unattended:
         "I didn't answer: the request didn't come from a person, and the workspace's plan serves only its owner.",
@@ -24245,6 +24344,15 @@ export const en = {
     opening: "Opening…",
     failed: "Couldn't open it now. Try again in a moment.",
     adminsOnly: "Only the workspace's owners and admins manage its agentes.chat plan.",
+    /**
+     * A notice to who manages billing or AI keys: past the platform AI for the month, their AI key refused the small
+     * model ({{name}}) that decides in its place. "Plan and billing" is the section in Settings.
+     */
+    platformAiRefused:
+      "Small AI decisions are failing: this workspace used its platform AI for the month and your AI key refused {{name}}. Raise the platform AI in Plan and billing, or allow {{name}} on your key.",
+    /** The same on the phone: no purchase and no way to one (App Store 3.1.1). */
+    platformAiRefusedPhone:
+      "Small AI decisions are failing: this workspace used its platform AI for the month and your AI key refused {{name}}. Allow {{name}} on your key.",
     seeOptions: "See options",
     /**
      * The plan card's first row, once this tab came back from buying it: `plan` its label, the others its value.
@@ -25628,6 +25736,12 @@ export const en = {
     showApps: "Show all {{total}} apps",
     fewer: "Show fewer",
     unavailable: "Unavailable",
+    /** A plugin row its reader may not install (who manages the agent and the workspace's connectors does). */
+    pluginAsk: "An admin installs it",
+    /** A plugin the package asked for, on the card once the package is in: installs it on its agent. */
+    installPlugin: "Install",
+    /** Under the card's plugins: what installing one also does for its agent, which a package's agents start without. */
+    pluginsRunCode: "Installing a plugin turns on Run code for its agent.",
     title: "Agent package",
     install: "Install package",
     review: "Review contents",
@@ -28248,6 +28362,13 @@ export const en = {
     stage: "The call",
     connecting: "Connecting",
     reconnecting: "Reconnecting",
+    /** This device's connection to the call dropped: it comes back by itself, then asks after 2 minutes. */
+    drop: {
+      title: "Reconnecting…",
+      body: "You'll rejoin where you left off.",
+      lost: "Couldn't reconnect",
+      lostBody: "The connection didn't come back in 2 minutes.",
+    },
     /** An agent's state on its tile. */
     chip: {
       thinking: "Thinking",
@@ -28259,6 +28380,14 @@ export const en = {
       "Voice time for this month is used up. {{name}} still listens, takes notes and answers in the chat. Voice comes back on {{date}}.",
     micOff: "Microphone off",
     sharing: "{{name}} is sharing the screen",
+    /** The small marks on someone in the sidebar's roster under a voice channel (their tooltips). */
+    roster: {
+      hand: "Hand raised",
+      screen: "Sharing their screen",
+      camera: "Camera on",
+      silenced: "Muted for you",
+      quiet: "Stopped from speaking",
+    },
     captions: "Captions",
     ring: {
       title: "{{name}} is calling",
@@ -28325,6 +28454,9 @@ export const en = {
     transcript: "Transcript",
     noTranscript: "This call has no transcript.",
     due: "Due {{date}}",
+    writing: "Writing the recap",
+    failed: "The recap couldn't be written",
+    readTranscript: "Read the transcript",
   },
 };
 

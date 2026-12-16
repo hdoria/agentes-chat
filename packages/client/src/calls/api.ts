@@ -2,6 +2,7 @@ import { enc, type Requester } from "../api/http";
 import { withoutTrailingSlashes } from "../lib/server";
 import type {
   CallJoin,
+  CallMediaState,
   CallPresence,
   CallPreviewLang,
   CallRecapCard,
@@ -28,6 +29,8 @@ export interface CallsApi {
   decline(orgId: string, callId: string): Promise<void>;
   /** I spoke or pressed Stay: the call isn't idle. */
   activity(orgId: string, callId: string): Promise<void>;
+  /** My microphone, camera and screen now, for the sidebars of people outside the call. */
+  media(orgId: string, callId: string, media: CallMediaState): Promise<void>;
   inviteAgent(orgId: string, callId: string, agentId: string): Promise<CallView>;
   removeAgent(orgId: string, callId: string, agentId: string): Promise<CallView>;
   transcript(orgId: string, callId: string): Promise<{ items: CallTranscriptItem[] }>;
@@ -54,6 +57,7 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
     leave: (orgId, callId) => request<void>(`${call(orgId, callId)}/leave`, { json: {} }),
     decline: (orgId, callId) => request<void>(`${call(orgId, callId)}/decline`, { json: {} }),
     activity: (orgId, callId) => request<void>(`${call(orgId, callId)}/activity`, { json: {} }),
+    media: (orgId, callId, media) => request<void>(`${call(orgId, callId)}/media`, { json: media }),
     inviteAgent: (orgId, callId, agentId) => request<CallView>(`${call(orgId, callId)}/agents`, { json: { agentId } }),
     removeAgent: (orgId, callId, agentId) =>
       request<CallView>(`${call(orgId, callId)}/agents/${enc(agentId)}`, { method: "DELETE" }),

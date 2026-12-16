@@ -27,12 +27,7 @@
 }
 .drive-group__stack {
   display: inline-flex;
-}
-.drive-group__stack > * + * {
-  margin-left: -5px;
-}
-.drive-group__stack > * {
-  box-shadow: 0 0 0 2px var(--bg);
+  --stack-ring: var(--bg);
 }
 
 /* A button whose hit area covers its card or row (the checkbox and menu sit above it). */

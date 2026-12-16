@@ -3059,12 +3059,13 @@ function wordProblem(word: string, scope: CommandScope): string | null {
 }
 
 /** Why a file a command writes is refused: the system's, a credential store (a project's `.env` aside), the runner's. */
-function writeProblem(file: string, scope: CommandScope): string | null {
+function writeProblem(file: string, scope: CommandScope, opts: BadActorOptions = {}): string | null {
   if (!file || elsewhere(file)) return null;
   if (/agentes-runner/i.test(file) && !insideFolders(scope, file)) return RUNNER;
   const r = resolveIn(scope, file);
   if (r === null) return OTHER;
-  if (SYSTEM_DIRS.test(r) || WINDOWS_SYSTEM_DIRS.test(windowsPath(scope.cwd, file))) return SYSTEM_REASON;
+  if ((SYSTEM_DIRS.test(r) && !opts.elevated) || WINDOWS_SYSTEM_DIRS.test(windowsPath(scope.cwd, file)))
+    return SYSTEM_REASON;
   if (storeSecret(file, scope)) return SECRETS;
   return otherHome(file, scope) ? OTHER : null;
 }
@@ -3451,11 +3452,24 @@ function windowsProblem(cmd: string, args: readonly string[], scope: CommandScop
   return null;
 }
 
-function commandProblem(s: Loose, scope: CommandScope): string | null {
+function commandProblem(s: Loose, scope: CommandScope, opts: BadActorOptions = {}): string | null {
   if (s.powershell !== undefined) return textProblem(s.powershell) ?? powershellProblem(s.powershell, scope);
   const [first = "", ...args] = s.argv;
   const cmd = baseName(first);
-  if (PRIVILEGE.test(cmd)) return PRIVILEGE_REASON;
+  if (PRIVILEGE.test(cmd)) {
+    // Elevated, `sudo` is read through: the command it runs meets every other rule. A root shell stays refused.
+    const inner = opts.elevated && cmd === "sudo" ? sudoCommand(args) : null;
+    if (inner === null) return PRIVILEGE_REASON;
+    // Read as at the head, wrappers and launchers too: `sudo env rm -rf /` and `sudo nohup bash` are what they run.
+    const argv = looseArgv(inner);
+    for (const run of [{ ...s, raw: inner, argv }, ...launched(inner, argv)]) {
+      if (rootShell(run.argv)) return PRIVILEGE_REASON;
+      const why = run.argv.length === 0 ? null : commandProblem(run, scope, opts);
+      if (why) return why;
+    }
+    return null;
+  }
+  if (opts.elevated && neverElevated(cmd, args)) return SYSTEM_REASON;
   if (WIPE_TOOLS.test(cmd)) return WIPE;
   if (cmd === "dd" && args.some((a) => /^of=\/dev\/(?!(null|zero|stdout|stderr|shm)(\/|$))/.test(a))) return WIPE;
   if (cmd === "diskutil" && /^(erase\w*|reformat|partitionDisk|zeroDisk|randomDisk|secureErase)$/i.test(args[0] ?? ""))
@@ -3509,15 +3523,7 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   if (/^(nc|ncat|netcat)$/.test(cmd) && args.some((a) => /^-[a-zA-Z]*[ec]|^--(exec|sh-exec|lua-exec)/.test(a)))
     return REVERSE;
   if (cmd === "socat" && args.some((a) => /(^|[,!])(exec|system):/i.test(a))) return REVERSE;
-  if (SYSTEM_TOOLS.test(cmd)) return SYSTEM_REASON;
-  if (cmd === "systemctl" && !args.includes("--user") && args.some((a) => SYSTEMCTL_CHANGES.test(a)))
-    return SYSTEM_REASON;
-  if (cmd === "service" && args.some((a) => /^(start|stop|restart|reload|force-reload)$/.test(a))) return SYSTEM_REASON;
-  if (cmd === "sysctl" && args.some((a) => /^(-w|-p|--write|--load|--system)$/.test(a) || /^[\w.]+=/.test(a)))
-    return SYSTEM_REASON;
-  if (cmd === "launchctl" && args.some((a) => /^system(\/|$)/.test(a) || a.startsWith("/Library/")))
-    return SYSTEM_REASON;
-  if (cmd === "git" && args.includes("--system")) return SYSTEM_REASON;
+  if (!opts.elevated && systemChange(cmd, args)) return SYSTEM_REASON;
   if (FIREWALL_TOOLS.test(cmd)) return NETWORK;
   // Windows' `route ADD` takes any case, and its `-f` clears every gateway.
   if (
@@ -3542,7 +3548,7 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   if (windows) return windows;
   const written = writeTargets(cmd, args, s.writes);
   for (const file of written) {
-    const why = writeProblem(file, scope);
+    const why = writeProblem(file, scope, opts);
     if (why) return why;
   }
   const keys = new Set(s.argv.filter((_, i) => i > 0 && sshKeyArg(s.argv, i)));
@@ -3553,6 +3559,122 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   }
   return null;
 }
+
+/** A change to the system: its services, users, disks, kernel settings and boot. */
+function systemChange(cmd: string, args: readonly string[]): boolean {
+  if (SYSTEM_TOOLS.test(cmd)) return true;
+  if (cmd === "systemctl" && !args.includes("--user") && args.some((a) => SYSTEMCTL_CHANGES.test(a))) return true;
+  if (cmd === "service" && args.some((a) => /^(start|stop|restart|reload|force-reload)$/.test(a))) return true;
+  if (cmd === "sysctl" && args.some((a) => /^(-w|-p|--write|--load|--system)$/.test(a) || /^[\w.]+=/.test(a)))
+    return true;
+  if (cmd === "launchctl" && args.some((a) => /^system(\/|$)/.test(a) || a.startsWith("/Library/"))) return true;
+  return cmd === "git" && args.includes("--system");
+}
+
+/**
+ * `elevated`: sudo and changes to the system are the agent's approvals level's to allow (ADR 0053 §3 as amended by
+ * ADR 0173): sudo is read through and system changes pass; everything else still holds.
+ */
+export interface BadActorOptions {
+  elevated?: boolean;
+}
+
+/** What stays refused even elevated: powering off or restarting, passwords, sudo's own rules, security switched off. */
+function neverElevated(cmd: string, args: readonly string[]): boolean {
+  if (/^(shutdown|reboot|halt|poweroff|telinit|kexec|visudo|passwd|chpasswd|chage|setenforce|csrutil|nvram)$/.test(cmd))
+    return true;
+  if (cmd === "init" && args.some((a) => /^[0-6sS]$/.test(a))) return true;
+  const power =
+    /^(reboot|soft-reboot|poweroff|halt|kexec|suspend|hibernate|hybrid-sleep|suspend-then-hibernate|emergency|rescue|isolate|default)$/;
+  return (cmd === "systemctl" || cmd === "loginctl") && args.some((a) => power.test(a));
+}
+
+/** A shell with neither a script nor a `-c` body: an interactive root shell under sudo (`sudo bash`, `sudo sh -i`). */
+const rootShell = (argv: readonly string[]) =>
+  argv.length > 0 && SHELL_NAMES.test(baseName(argv[0] ?? "")) && argv.slice(1).every((a) => a.startsWith("-"));
+
+/** sudo's options that take a value, short (`-u root`, `-uroot`) and long (`--user=root`, `--user root`). */
+const SUDO_VALUE_SHORT = new Set(["u", "g", "C", "D", "h", "p", "r", "t", "T", "U", "R"]);
+const SUDO_VALUE_LONG = new Set([
+  "--user",
+  "--group",
+  "--close-from",
+  "--chdir",
+  "--host",
+  "--prompt",
+  "--role",
+  "--type",
+  "--command-timeout",
+  "--other-user",
+  "--chroot",
+]);
+const SUDO_FLAG_SHORT = new Set(["A", "b", "E", "H", "n", "P", "S", "N", "k", "i", "s"]);
+const SUDO_FLAG_LONG =
+  /^--(askpass|background|preserve-env(=.*)?|set-home|non-interactive|preserve-groups|stdin|no-update|reset-timestamp|login|shell)$/;
+/** Options after which sudo runs nothing: validate, list, forget the timestamp, version, help. */
+const SUDO_RUNS_NOTHING_SHORT = new Set(["v", "l", "K", "V"]);
+const SUDO_RUNS_NOTHING_LONG = /^--(validate|list|remove-timestamp|version|help)$/;
+
+/**
+ * The command `sudo <args>` runs: [] when it runs nothing (`-v`, `-l`, `-K`), null for an edit (`-e`), a root shell
+ * with no command (`-i`, `-s`) or an option this doesn't know.
+ */
+function sudoCommand(args: readonly string[]): string[] | null {
+  let shell = false;
+  let i = 0;
+  while (i < args.length) {
+    const a = args[i] ?? "";
+    if (a === "--") {
+      i++;
+      break;
+    }
+    if (a.startsWith("--")) {
+      const name = a.split("=")[0] ?? a;
+      if (SUDO_VALUE_LONG.has(name)) {
+        i += a.includes("=") ? 1 : 2;
+        continue;
+      }
+      if (SUDO_RUNS_NOTHING_LONG.test(a)) return [];
+      if (!SUDO_FLAG_LONG.test(a)) return null;
+      if (a === "--login" || a === "--shell") shell = true;
+      i++;
+      continue;
+    }
+    if (a.startsWith("-") && a.length > 1) {
+      let skipNext = false;
+      for (let j = 1; j < a.length; j++) {
+        const c = a[j] ?? "";
+        if (SUDO_VALUE_SHORT.has(c)) {
+          skipNext = j === a.length - 1;
+          break;
+        }
+        if (SUDO_RUNS_NOTHING_SHORT.has(c)) return [];
+        if (!SUDO_FLAG_SHORT.has(c)) return null;
+        if (c === "i" || c === "s") shell = true;
+      }
+      i += skipNext ? 2 : 1;
+      continue;
+    }
+    if (ASSIGNMENT.test(a)) {
+      i++;
+      continue;
+    }
+    break;
+  }
+  const rest = args.slice(i);
+  if (rest.length === 0) return shell ? null : [];
+  return rest;
+}
+
+/**
+ * Whether a refusal was only for sudo or a change to the system (`strict`, without `elevated`) and the same call
+ * passes elevated (`lifted`): what the agent's approvals level decides instead of a refusal.
+ */
+export const elevationOnly = (strict: string | null, lifted: string | null) =>
+  (strict === PRIVILEGE_REASON || strict === SYSTEM_REASON) && lifted === null;
+
+/** What an `elevationOnly` call is, as its hold for a person says (`approvalMessage`). */
+export const ELEVATION_HELD = "It uses sudo or changes the system";
 
 /** What a text says as a whole: a shell handed out, a fork bomb, the proxy gone around, the runner's variables, hidden code. */
 function textProblem(flat: string): string | null {
@@ -3565,22 +3687,22 @@ function textProblem(flat: string): string | null {
 }
 
 /** `badActorReason` for a text: a shell command (`code` false) or Python/JavaScript code. */
-function badText(text: string, code: boolean, scope: CommandScope): string | null {
+function badText(text: string, code: boolean, scope: CommandScope, opts: BadActorOptions = {}): string | null {
   const flat = text.replace(/\\\r?\n/g, " ");
   const whole = textProblem(flat);
   if (whole) return whole;
   if (code && ENV_DUMP_CODE.test(flat) && NET_CODE.test(flat)) return ENV_OUT;
   const cmds: Loose[] = [];
   looseScan(flat, code, 0, cmds);
-  return badCommands(cmds, scope);
+  return badCommands(cmds, scope, opts);
 }
 
 /** Why the commands read from a text are refused: the first one's reason, or the whole environment sent out. */
-function badCommands(cmds: readonly Loose[], scope: CommandScope): string | null {
+function badCommands(cmds: readonly Loose[], scope: CommandScope, opts: BadActorOptions = {}): string | null {
   let dumps = false;
   let sends = false;
   for (const s of cmds) {
-    const why = commandProblem(s, scope);
+    const why = commandProblem(s, scope, opts);
     if (why) return why;
     dumps ||= envDump(s.raw);
     sends ||= SENDERS.test(baseName(s.argv[0] ?? ""));
@@ -3601,22 +3723,23 @@ export function badActorReason(
   toolName: string,
   input: Record<string, unknown> | null | undefined,
   scope: CommandScope,
+  opts: BadActorOptions = {},
 ): string | null {
   const file = FILE_WRITE_TOOLS.has(toolName)
     ? [input?.file_path, input?.notebook_path].find((v): v is string => typeof v === "string")
     : undefined;
-  if (file !== undefined) return namesSecret(file, scope) ? SECRETS : writeProblem(file, scope);
+  if (file !== undefined) return namesSecret(file, scope) ? SECRETS : writeProblem(file, scope, opts);
   const call = commandCall(toolName, input);
   if (call === null) return null;
-  if (!call.powershell) return badText(call.command, false, scope);
+  if (!call.powershell) return badText(call.command, false, scope, opts);
   const cmds: Loose[] = [];
   windowsScan("powershell", call.command, 0, cmds);
   return badCommands(cmds, scope);
 }
 
 /** `badActorReason` for `run_code`'s code (`language`: bash, python or node), where the computer's folders aren't known. */
-export const badActorCode = (code: string, language: string) =>
-  badText(code, language !== "bash", { cwd: "/nonexistent", folders: [] });
+export const badActorCode = (code: string, language: string, opts: BadActorOptions = {}) =>
+  badText(code, language !== "bash", { cwd: "/nonexistent", folders: [] }, opts);
 
 // ── "Aprovar sempre" for a command: its kind ──────────────────────────────────
 
@@ -3647,12 +3770,24 @@ export function commandKind(command: string, held = false): string | null {
   const cmds = simpleCommands(command);
   const s = cmds?.length === 1 ? cmds[0] : undefined;
   if (!s || s.writes.length > 0 || s.reads.length > 0) return null;
-  const [program = "", ...rest] = s.argv;
+  return argvKind(s.argv, command, held);
+}
+
+/** `commandKind` of one plain command's words; a held `sudo <command>` is kept as `sudo` and its command's kind. */
+function argvKind(argv: readonly string[], command: string, held: boolean): string | null {
+  const [program = "", ...rest] = argv;
+  if (program === "sudo") {
+    const inner = held ? sudoCommand(rest) : null;
+    // A launcher's kind (`sudo screen`, `sudo tmux`) would cover whatever it runs as root.
+    const plain = inner?.length && inner[0] !== "sudo" && !LAUNCHERS.test(inner[0] ?? "") && !rootShell(inner);
+    const kind = plain && inner ? argvKind(inner, command, true) : null;
+    return kind ? `sudo ${kind}` : null;
+  }
   if (!KIND_WORD.test(program) || WRAPPERS.has(program) || SHELL_NAMES.test(program) || PASS_THROUGH.has(program))
     return null;
   if (SYSTEM.has(program) || REMOTE.has(program) || INTERPRETERS.has(program) || WRITERS.has(program)) return null;
   const input = { command };
-  if (secretRead("Bash", input) || inlineCode(s.argv) || outboundCallProblem("Bash", input)) return null;
+  if (secretRead("Bash", input) || inlineCode(argv) || outboundCallProblem("Bash", input)) return null;
   const denied = deniedMessage("Bash", input);
   if (denied === SECRET_MESSAGE || (!held && (denied || gitPushes(command)?.length !== 0))) return null;
   // curl and wget only ask when they send or save: their kind would cover every upload.

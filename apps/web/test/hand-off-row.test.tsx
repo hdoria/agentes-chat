@@ -107,6 +107,18 @@ describe("another agent's request in my DM with the agent it went to", () => {
     (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
   });
 
+  test("an exchange that is no longer there says so, and why, in place of the messages", async () => {
+    const state = withHandOff("answered");
+    state.consultationConversations = {};
+    await open(state);
+    await act(async () => fireEvent.click(row()?.querySelector(".talk-line__open") as HTMLElement));
+    await settle(3);
+    const gone = document.querySelector(".consult-dialog .ac-empty");
+    expect(gone?.textContent).toContain("Essa conversa não está mais aqui.");
+    expect(gone?.textContent).toContain("Foi apagada, ou você não vê mais onde ela foi pedida.");
+    (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
+  });
+
   test("while it is out, the line says nothing about its state (its working line does)", async () => {
     await open(withHandOff("open"));
     expect(words()).toBe("Atlas ⇄ Ada");

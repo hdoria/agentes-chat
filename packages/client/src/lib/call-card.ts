@@ -4,6 +4,7 @@ import type {
   CallRecapCard,
   CallRecapItem,
   CallRecapOwner,
+  CallRecapState,
   CallTranscriptItem,
 } from "../calls/types";
 
@@ -67,8 +68,18 @@ export function callRecapOf(meta: unknown): CallRecapCard | null {
       return [{ title: str(s.title) ?? "", text, atMs: typeof s.atMs === "number" ? s.atMs : null }];
     }),
     words: typeof c.words === "number" ? c.words : 0,
-    state: c.state === "tasks_made" ? "tasks_made" : "posted",
+    state: RECAP_STATES.find((st) => st === c.state) ?? "posted",
   };
+}
+
+const RECAP_STATES: readonly CallRecapState[] = ["writing", "posted", "tasks_made", "failed"];
+
+/** Past this after its call ended, a card still writing lost its job (its worker stopped): it reads as failed. */
+export const RECAP_WRITING_MAX_MS = 10 * 60_000;
+
+/** A card's state as it shows: one still writing long after its call is failed, never a loader forever. */
+export function recapStateOf(card: CallRecapCard, now = Date.now()): CallRecapState {
+  return card.state === "writing" && now - Date.parse(card.endedAt) > RECAP_WRITING_MAX_MS ? "failed" : card.state;
 }
 
 /** Whether "Make tasks" can still be pressed: once, and only with items to make. */
@@ -100,6 +111,18 @@ export function transcriptTurns(items: readonly CallTranscriptItem[]): CallTrans
 /** When a workspace's voice time comes back after the monthly cap: the first of next month, UTC. */
 export function voiceBackDate(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+}
+
+/**
+ * The listed voice an agent's `voiceId` stands under: itself, or the entry whose `also` names it (the voice service may
+ * give several voices one sound and list only the first). An id the list doesn't know comes back as it is.
+ */
+export function listedVoiceId(
+  voices: readonly { id: string; also?: readonly string[] }[],
+  voiceId: string | null | undefined,
+): string | null {
+  if (!voiceId) return null;
+  return voices.find((v) => v.id === voiceId || v.also?.includes(voiceId))?.id ?? voiceId;
 }
 
 /** Each voice's word and, when two share a word, its number ("Warm 2"); unknown words read as the first word. */

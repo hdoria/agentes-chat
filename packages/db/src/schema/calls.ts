@@ -74,6 +74,13 @@ export const callParticipants = pgTable(
     state: text().$type<"ringing" | "joining" | "in" | "left" | "declined" | "missed">().notNull(),
     /** Agents only: `capped` once the workspace's voice time for the month is used up (it still listens). */
     voice: text().$type<"on" | "capped">(),
+    /**
+     * What their device last said while they are in the call (null: not said yet, or they left), so the sidebar shows
+     * it to people outside the call too: the room itself tells only the people in it.
+     */
+    micOn: boolean(),
+    cameraOn: boolean(),
+    screenOn: boolean(),
     invitedByUserId: text().references(() => users.id, { onDelete: "set null" }),
     joinedAt: timestamp({ withTimezone: true }),
     leftAt: timestamp({ withTimezone: true }),

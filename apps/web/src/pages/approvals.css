@@ -732,15 +732,36 @@ html:not([data-pointer]) .ap-li:focus-visible {
 .ap-review__body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-3);
   min-width: 0;
 }
-.ap-review__facts .connector-icon,
-.ap-review__facts .ap-conn__own {
+/* Where it acts, the first line under the title: the service's mark on the words' capitals, the place after it. */
+.ap-review__where {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 22px;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.ap-review__where > .connector-icon,
+.ap-review__where > .ap-conn__own {
   width: 16px;
   height: 16px;
   box-shadow: none;
   background: none;
+}
+/* Bare at the line's icon size, the plug of a service without a mark fills its box as a mark does. */
+.ap-review__where > .connector-icon--initial > svg {
+  width: 100%;
+  height: 100%;
+}
+/* Over `.rq__warning`'s own margin, whichever sheet loads last: the body's gap spaces it. */
+.rq__warning.ap-review__warning {
+  margin: 0;
+}
+/* Everything technical, folded under one "Detalhes", set apart by space. */
+.ap-review__more {
+  margin-top: var(--space-2);
 }
 /* The request's sections on one surface: a list heading, then what it says, 8 apart. */
 .ap-review__sect {
@@ -754,9 +775,17 @@ html:not([data-pointer]) .ap-li:focus-visible {
 }
 .ap-review__why {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: var(--text-md);
+  line-height: 22px;
   color: var(--ink);
+}
+/* Two lines until "Ver mais": the why is context, the decision is what the dialog is for. */
+.ap-review__why.is-folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 /* A long text to publish, folded until "Ver mais": a mask, not a plate, so the fade ends on whatever is behind it in
    either theme. */
@@ -868,7 +897,7 @@ html:not([data-pointer]) .ap-li:focus-visible {
   min-width: 0;
 }
 
-/* What became of it: one card among the review's, its state's color on the head's key. */
+/* An improvement's outcome (`InboxImprovements`): one card, its state's color on the head's key. */
 .ap-outcome--done .ac-card__key,
 .ap-outcome--scheduled .ac-card__key {
   color: var(--success);
@@ -876,7 +905,39 @@ html:not([data-pointer]) .ap-li:focus-visible {
 .ap-outcome--failed .ac-card__key {
   color: var(--attention);
 }
-.ap-outcome__lesson {
+/* What became of a request, in its details: one line, its mark in its state's color, who decided and when quiet after
+   the state. */
+.ap-ended {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ap-ended__line {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 22px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ap-ended__line > svg {
+  color: var(--muted);
+}
+.ap-ended__line b {
+  font-weight: 600;
+}
+.ap-ended__sub {
+  color: var(--muted);
+}
+.ap-ended--done .ap-ended__line > svg,
+.ap-ended--scheduled .ap-ended__line > svg {
+  color: var(--success);
+}
+.ap-ended--failed .ap-ended__line > svg {
+  color: var(--attention);
+}
+.ap-ended__lesson {
   margin: 0;
   font-size: 13.5px;
   color: var(--muted);

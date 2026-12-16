@@ -218,6 +218,12 @@ export const CODEX_CHAT_OFF = [
 export const CODEX_DIRECT_MCP_CONFIG = `features.code_mode.direct_only_tool_namespaces=${JSON.stringify([`mcp__${CODEX_MCP_SERVER}`])}`;
 
 /**
+ * A `plan` or `work` turn's web search (ADR 0109, amended 2026-12-15): Codex's own, live, run on the provider's side,
+ * is the agent's first way to search; our `web_search` stays for when it fails. A `chat` turn keeps it off.
+ */
+export const CODEX_LIVE_SEARCH = 'web_search="live"';
+
+/**
  * A `chat` turn's `-c` overrides: no approvals (`exec` forces it anyway), no web search, no `AGENTS.md`, and our
  * bridge's tools offered to the model directly. `agents.enabled=false` drops the `collaboration` tools the catalog
  * turns on for gpt-6 although `multi_agent_v2` is off: a `spawn_agent` emits no item, and the sub-agent it starts
@@ -545,6 +551,7 @@ export function codexTurnArgs(input: {
           ...codexBridgeOverrides({ runId: input.runId, ...input.mcp }).flatMap((o) => ["-c", o]),
         ]
       : []),
+    ...(input.chat ? [] : ["-c", CODEX_LIVE_SEARCH]),
     ...(isBrainEffort(input.effort)
       ? ["-c", `model_reasoning_effort=${JSON.stringify(codexEffort(input.effort))}`]
       : []),
@@ -652,6 +659,18 @@ export function codexCommandCall(
     },
   };
 }
+
+/**
+ * A search with Codex's own web search (exec's `web_search`, app-server's `webSearch`), as an executed `tool_call`
+ * named as Claude Code's: the run counts what it read as outside content (`HARNESS_OUTSIDE`, ADR 0117).
+ */
+export const codexWebSearchCall = (id: string, query: string): CodexBrainEvent => ({
+  type: "tool_call",
+  id,
+  name: "WebSearch",
+  input: { query },
+  executed: { content: "" },
+});
 
 /** Files Codex changed (exec's `file_change`, app-server's `fileChange`), as an executed `tool_call`. */
 export function codexFileChangeCall(item: {
@@ -788,6 +807,8 @@ export class CodexEventMapper {
             );
             return [codexFileChangeCall({ id, changes, failed: item.status === "failed" })];
           }
+          case "web_search":
+            return [codexWebSearchCall(id, this.clean(str(item.query)))];
           default:
             return [];
         }

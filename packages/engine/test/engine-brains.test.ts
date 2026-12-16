@@ -1219,7 +1219,7 @@ test("two decisions of one pause: the resume that finds the run running under th
   expect(fromAgent.map((m) => m.body)).toEqual(["Tests took 9 min, lint 2."]);
 });
 
-test("a question asked through the bridge: the text written before it comes first, what follows isn't posted", async () => {
+test("a question asked through the bridge: the text written before it comes first, what it says after it in a few words isn't posted", async () => {
   f = await setup({ askUser: true });
   const machineId = await computerAgent(f);
   const { brain } = scriptedComputerBrain(async function* (n, turn) {
@@ -1240,11 +1240,9 @@ test("a question asked through the bridge: the text written before it comes firs
     yield { type: "tool_call", id: "ask-1", name: "ask_user", input: {}, executed: result };
     // After the call the brain repeats itself (what the person saw in production).
     await Bun.sleep(400);
-    yield { type: "text_delta", text: "\n\nQuais datas eu coloco: você me passa a ida e a volta?" };
-    yield {
-      type: "done",
-      text: "Estou criando a viagem no meu navegador; o formulário pede as datas.\n\nQuais datas eu coloco: você me passa a ida e a volta?",
-    };
+    const after = "\n\nQuais datas eu coloco: você me passa a ida e a volta?\n\nMe manda as duas e eu sigo daqui.";
+    yield { type: "text_delta", text: after };
+    yield { type: "done", text: `Estou criando a viagem no meu navegador; o formulário pede as datas.${after}` };
   });
   const handlers = createJobHandlers({
     ...f.jobDeps,
@@ -1264,6 +1262,50 @@ test("a question asked through the bridge: the text written before it comes firs
     "card",
   ]);
   expect(main.some((m) => m.body.includes("você me passa a ida e a volta"))).toBe(false);
+  expect(main.some((m) => m.body.includes("eu sigo daqui"))).toBe(false);
+});
+
+test("a question asked through the bridge before the draft it asks about: the draft is posted before the card", async () => {
+  f = await setup({ askUser: true });
+  const machineId = await computerAgent(f);
+  const draft =
+    "Bom dia, time! Hoje às 15h a gente revisa o roteiro da feira, na sala grande do segundo andar.\n\n" +
+    "Cada área traz a lista do que ainda falta para o estande, quem cuida de cada item e até quando fica pronto.\n\n" +
+    "Quem não puder ir, me avisa até o almoço que eu mando o resumo depois. Tragam as dúvidas de vocês.";
+  const { brain } = scriptedComputerBrain(async function* (n, turn) {
+    if (n > 0) return;
+    const result = await executeToolForRun(
+      f.jobDeps,
+      { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+      {
+        id: "ask-1",
+        name: "ask_user",
+        input: {
+          why: "The notice goes to the whole channel, so a person approves its words first.",
+          question: "Posso mandar este aviso no canal?",
+          choices: ["Pode mandar", "Não mande"],
+        },
+      },
+    );
+    yield { type: "tool_call", id: "ask-1", name: "ask_user", input: {}, executed: result };
+    // The brain writes what it asks about after the call, then says the card again.
+    await Bun.sleep(400);
+    const after = `Este é o aviso:\n\n${draft}\n\nPosso mandar este aviso no canal?\n- Pode mandar\n- Não mande`;
+    yield { type: "text_delta", text: after };
+    yield { type: "done", text: after };
+  });
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev escreve um aviso da revisão de hoje");
+  await drainOutbox(f.db, handlers);
+
+  expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("waiting_input");
+  const fromAgent = (await timeline(f)).filter((m) => m.author.type === "agent");
+  // The draft first, then the card; the lines that only repeat the card are left out.
+  expect(fromAgent.map((m) => (m.meta.question ? "card" : m.body))).toEqual([`Este é o aviso:\n\n${draft}`, "card"]);
 });
 
 test("a question for one person, through the bridge: it is theirs alone", async () => {

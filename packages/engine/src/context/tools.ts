@@ -1086,7 +1086,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             level?: "none" | "read" | "write";
             tools?: { name: string; on: boolean }[];
           }[];
-          const changesText = target !== "agents" || handles.length > 0;
+          // Agents listed for roles or access they're given here change only those when no text change comes.
+          const textGiven = whole !== undefined || replaces !== undefined || change.trim().length > 0;
+          const covered = new Set([...roles.map((r) => handleOf(r.agent)), ...access.map((a) => handleOf(a.agent))]);
+          const textHandles = textGiven ? handles : handles.filter((h) => !covered.has(h));
+          const changesText = target !== "agents" || textHandles.length > 0;
           if (target !== "agents" && (handles.length > 0 || roles.length > 0 || access.length > 0))
             return fail("agents, roles and access go with target agents.");
           if (target === "agents" && !changesText && roles.length === 0 && access.length === 0)
@@ -1132,7 +1136,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             orgId: ctx.orgId,
             agentId: ctx.agentId,
             target: target === "org_context" ? "org_context" : "agent_instructions",
-            agentIds: target === "agents" ? handles.map(idOf) : undefined,
+            agentIds: target === "agents" ? textHandles.map(idOf) : undefined,
             change,
             replaces,
             whole,

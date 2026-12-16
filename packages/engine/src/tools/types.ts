@@ -48,7 +48,8 @@ export interface ToolContext {
   bridge?: { machineId: string; taskId?: string };
   /**
    * The run waits on a card its computer brain's call posted this turn (`BridgeIdentity.askOnly`): a call that needs an
-   * approval joins that card, any other (a question or a secret's ask included) is refused, never run.
+   * approval joins that card, and the notebook, memory and follow-up tools still run (`keepsPlan` in gateway.ts); any
+   * other (a question or a secret's ask included) is refused, never run.
    */
   askOnly?: boolean;
   /**

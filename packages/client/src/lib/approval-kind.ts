@@ -1,4 +1,4 @@
-import type { Approval, ApprovalEmail } from "../api/types";
+import type { Approval, ApprovalEmail, ApprovalsLevel } from "../api/types";
 import { serviceKey } from "./activity";
 import { escapeRegExp } from "./format";
 import type { Words } from "./routine-view";
@@ -125,10 +125,27 @@ export function sqlReadsTarget(action: string | undefined): string | null {
  * "Aprovar sempre" shows on the card: the server offers it on this request and the person may decide it. The server
  * says where (ADR 0173): on every request of an agent that asks only for what is risky, a merge, a deploy and a send
  * too. "Sempre nesta rotina" reaches a routine's own job: the server left merges, deploys, payments and deletions
- * out of that one.
+ * out of that one. Not where it says why it's off for this person (`approveAlwaysOff`): the card shows it faint.
  */
-export const approveAlwaysOffered = (a: Pick<Approval, "status" | "canDecide" | "approveAlways">) =>
-  a.status === "pending" && a.canDecide && Boolean(a.approveAlways);
+export const approveAlwaysOffered = (
+  a: Pick<Approval, "status" | "canDecide" | "approveAlways" | "approveAlwaysOff">,
+) => a.status === "pending" && a.canDecide && Boolean(a.approveAlways) && !a.approveAlwaysOff;
+
+/**
+ * A waiting request as its agent's new approvals level leaves "Aprovar sempre", the way the server reads it
+ * (`alwaysOffOf`, ADR 0273 addendum of 2026-12-16): off with `level` once the agent always asks, a rule then covering
+ * nothing, and on again when it no longer does. Only a request offered it when it asked moves: one asked with none
+ * keeps the reason it was given, and one off for another reason keeps that one, which the server says first.
+ * `level` undefined: its agent's level didn't change.
+ */
+export function alwaysOffAtLevel<
+  A extends Pick<Approval, "status" | "canDecide" | "approveAlways" | "approveAlwaysOff">,
+>(a: A, level: ApprovalsLevel | undefined): A {
+  if (!level || a.status !== "pending" || !a.canDecide || !a.approveAlways) return a;
+  const off =
+    level === "always" ? (a.approveAlwaysOff ?? "level") : a.approveAlwaysOff === "level" ? null : a.approveAlwaysOff;
+  return off === a.approveAlwaysOff ? a : { ...a, approveAlwaysOff: off };
+}
 
 /**
  * Where an action prepared ahead (`runAt`, `schedule_action`) stands: waiting for a person (`asking`), approved and

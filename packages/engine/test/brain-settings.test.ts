@@ -97,6 +97,16 @@ describe("brain settings", () => {
       contextWindow: 1_050_000,
     });
     expect(normalizeBrainModel("codex", "gpt-6-astra")).toBe("gpt-6-astra");
+    // An image model never thinks: one the catalog doesn't know yet is refused too, on every brain.
+    for (const [kind, model] of [
+      ["codex", "gpt-image-2.5"],
+      ["codex", "gpt-image-1"],
+      ["antigravity", "imagen-4"],
+      ["opencode", "openai/gpt-image-1"],
+    ] as const)
+      expect(() => normalizeBrainModel(kind, model)).toThrow("is an image model");
+    expect(() => normalizeBrainModel("codex", "gpt-image-2.5", "gpt-image-2.5")).toThrow("is an image model");
+    expect(normalizeBrainModel("codex", "gpt-6.3-astra")).toBe("gpt-6.3-astra");
     // A plan runs its maker's models alone: another maker's is refused, not stored for runs that can't use it.
     for (const [kind, model] of [
       ["codex", "claude-opus-5-5"],
@@ -1442,5 +1452,29 @@ describe("the key an agent on the API thinks with (the picker's Conta)", () => {
       .set({ revokedAt: new Date() })
       .where(eq(schema.providerCredentials.id, fx.credential.id));
     expect(await keyId()).toBeNull();
+  });
+
+  test("returns the stored API model on the API brain (and null on a plan) while keeping model/effectiveModel null", async () => {
+    const { fx, deps } = await world();
+    const agent = (patch: Partial<typeof schema.agents.$inferInsert>) =>
+      fx.db.update(schema.agents).set(patch).where(eq(schema.agents.id, fx.agent.id));
+    const customModel = `custom:${fx.credential.id}:deepseek-v4.1-flash`;
+    await agent({ brain: "model", model: customModel, brainEffort: "medium" });
+    const onApi = await getAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id);
+    expect(onApi.model).toBeNull();
+    expect(onApi.effectiveModel).toBeNull();
+    expect(onApi.apiModel).toBe(customModel);
+    expect(onApi.effort).toBe("medium");
+    // PUT .../brain keeps apiModel on the returned view too.
+    const afterEffort = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, {
+      brain: "model",
+      effort: "high",
+    });
+    expect(afterEffort.apiModel).toBe(customModel);
+    expect(afterEffort.effort).toBe("high");
+    // On a plan, apiModel is null.
+    await agent({ brain: "claude_code" });
+    const onPlan = await getAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id);
+    expect(onPlan.apiModel).toBeNull();
   });
 });

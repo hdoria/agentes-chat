@@ -7128,6 +7128,24 @@
                       },
                       "description": "The router's own marks on the pick (`follow-up`, `default`, `alone`, `talking to`, `for people`, `held back`…), never a model's words about the message. When nobody was picked: `under need gate` (the message's need for an agent scored under the gate) and `default cap` (the pick it would have had by default was past the hour's limit)."
                     },
+                    "dropped": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agentId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": ["out_of_office"]
+                          }
+                        },
+                        "required": ["agentId", "why"]
+                      },
+                      "description": "Agents left out of `candidates` before any step read the message, and why: `out_of_office`, its plan or budget read as used up. Empty from a core before this was kept."
+                    },
                     "error": {
                       "type": ["string", "null"],
                       "description": "`no_ai`, `platform_cap`, or the steps that failed before one decided, cut to 300 characters."
@@ -7143,6 +7161,7 @@
                     "needsAgentScore",
                     "selectedAgentIds",
                     "reasonCodes",
+                    "dropped",
                     "error"
                   ]
                 },
@@ -7779,6 +7798,24 @@
                 },
                 "description": "The router's own marks on the pick (`follow-up`, `default`, `alone`, `talking to`, `for people`, `held back`…), never a model's words about the message. When nobody was picked: `under need gate` (the message's need for an agent scored under the gate) and `default cap` (the pick it would have had by default was past the hour's limit)."
               },
+              "dropped": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "why": {
+                      "type": "string",
+                      "enum": ["out_of_office"]
+                    }
+                  },
+                  "required": ["agentId", "why"]
+                },
+                "description": "Agents left out of `candidates` before any step read the message, and why: `out_of_office`, its plan or budget read as used up. Empty from a core before this was kept."
+              },
               "error": {
                 "type": ["string", "null"],
                 "description": "`no_ai`, `platform_cap`, or the steps that failed before one decided, cut to 300 characters."
@@ -7793,6 +7830,7 @@
               "needsAgentScore",
               "selectedAgentIds",
               "reasonCodes",
+              "dropped",
               "error"
             ],
             "description": "Null: no decision was stored for it."

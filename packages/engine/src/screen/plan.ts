@@ -1,5 +1,6 @@
 import type { ScreenKind } from "@agenteschat/adapters";
 import type { Judge } from "../judge";
+import { isPlatformCapError, platformCapWords } from "../platform-cap";
 import { type ConditionResult, checkCondition, findDismiss, findInPage } from "./checks";
 import {
   diffObservations,
@@ -516,7 +517,7 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
         failures = 0;
       } catch (error) {
         // A look or a judgment that failed once (a page loading, a slow answer) isn't the end of the wait.
-        if (++failures >= WAIT_FAILURES) throw error;
+        if (isPlatformCapError(error) || ++failures >= WAIT_FAILURES) throw error;
       }
       if (now() + POLL_MS > deadline) throw new Stop(`waited ${Math.round(ms / 1000)} s and it didn't happen`);
       await deps.surface.perform({ kind: "pause", ms: POLL_MS }, { settle: false });
@@ -569,7 +570,7 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       r.reason === "unsure"
         ? `"${words}" could be more than one thing on the ${noun}`
         : r.reason === "unjudged"
-          ? `couldn't match "${words}" to an element by its words here: give its number or its exact name (read the ${noun} for them)`
+          ? `couldn't match "${words}" to an element by its words here${r.why ? ` (${r.why})` : ""}: give its number or its exact name (read the ${noun} for them)`
           : `couldn't find "${words}" on the ${noun}`,
       r.candidates,
     );
@@ -766,7 +767,7 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
           } catch (error) {
             // A look or a judgment that failed once (the page navigating, a slow answer) isn't the end of the
             // grace, nor a quiet page.
-            if (++failures >= WAIT_FAILURES) throw error;
+            if (isPlatformCapError(error) || ++failures >= WAIT_FAILURES) throw error;
             changedAt = now();
           }
         }
@@ -783,7 +784,12 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       report.status = "done";
     } catch (error) {
       report.status = "failed";
-      const reason = error instanceof Error ? error.message : String(error);
+      // Past the platform AI for the month, why in words the agent passes on, never the bare code (ADR 0079).
+      const reason = isPlatformCapError(error)
+        ? platformCapWords(error)
+        : error instanceof Error
+          ? error.message
+          : String(error);
       // A step that ran keeps saying what it did: only its check failed.
       if (!report.ran) report.note = report.note ? `${report.note}: ${reason}` : reason;
       stopped = {

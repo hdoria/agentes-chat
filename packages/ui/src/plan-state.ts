@@ -119,6 +119,10 @@ const NOT_A_MODEL = new Set([EXTRA_USAGE_LABEL, "OAuth apps"]);
 /** A model's own quota: an `other` window named for a model or a group of them (Claude's `model_scoped`, Antigravity's groups). */
 const modelOwn = (w: { kind: string; label?: string }) => w.kind === "other" && !!w.label && !NOT_A_MODEL.has(w.label);
 
+/** A window that limits the plan or some of its models: never its paid extra usage nor its OAuth apps' count. */
+export const limitWindow = (w: { kind: string; label?: string }) =>
+  !(w.kind === "other" && w.label !== undefined && NOT_A_MODEL.has(w.label));
+
 /**
  * A model group's own quota as the runner names it (`<group> · 5h|7d`, the Antigravity CLI's groups): the group
  * ("Claude and GPT models" → "Claude and GPT") and the window it is. Null for any other window, a model's own week

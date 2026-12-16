@@ -156,6 +156,10 @@ function unknownTool(
   all: ReadonlyMap<string, ToolDefinition>,
   within: DirectoryRole | null,
 ) {
+  const find = within?.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND;
+  // A use_tool call that named no tool by any key it is read by (`useToolInput`): how to name one.
+  if (within && !name)
+    return `Name the tool in "tool" and give its input in "arguments". Find the exact name with ${find}.`;
   const head = within ? `No ${within.label} tool named "${name}".` : `Unknown tool ${name}`;
   const near = nearNames(name, [...all.keys(), ...shown.filter((t) => roles.has(t)).map((t) => t.name)]);
   const via = (exact: string) => {
@@ -166,9 +170,38 @@ function unknownTool(
   const end = within ? "" : ".";
   if (near.length === 1) return `${head}${end} The exact name is ${near[0]}${via(near[0] as string)}.`;
   if (near.length > 1) return `${head}${end} Exact names close to it: ${near.join(", ")}.`;
-  return within
-    ? `${head} Find the exact name with ${within.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND}.`
-    : head;
+  return within ? `${head} Find the exact name with ${find}.` : head;
+}
+
+/** The keys a `use_tool` call names its tool by: ours first, then how models spell it when they guess. */
+const TOOL_KEYS = ["tool", "ToolName", "toolName", "tool_name", "name"] as const;
+/** The keys a `use_tool` call gives the tool's input by, the same way. */
+const ARGUMENT_KEYS = ["arguments", "Arguments", "args", "input", "parameters"] as const;
+
+const objectOf = (value: unknown): Record<string, unknown> | null => {
+  if (typeof value === "string" && value.trim().startsWith("{")) {
+    try {
+      return objectOf(JSON.parse(value));
+    } catch {
+      return null;
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+};
+
+/**
+ * The tool a `use_tool` call names and its input. Models don't all spell the schema's keys (`{"ToolName": …,
+ * "Arguments": {…}}`), nor give the input as an object (a JSON string of one): read as the call meant it, never as a
+ * tool named "".
+ */
+export function useToolInput(input: Record<string, unknown>): { named: string; args: Record<string, unknown> } {
+  const key = TOOL_KEYS.find((k) => typeof input[k] === "string" && (input[k] as string).trim());
+  const named = key ? (input[key] as string).trim() : "";
+  for (const k of ARGUMENT_KEYS) {
+    const args = objectOf(input[k]);
+    if (args) return { named, args };
+  }
+  return { named, args: {} };
 }
 
 /**
@@ -197,14 +230,13 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
       return { call: listed.name === current.name ? current : { ...current, name: listed.name }, find: listed };
     }
     if (hop === 3) break;
-    const named = typeof current.input.tool === "string" ? current.input.tool : "";
+    const { named, args } = useToolInput(current.input);
     const spelled = spellings(role, named);
-    const args = current.input.arguments;
     current = {
       ...current,
       // The directory's own first, then any tool by those names: one the agent may not use is refused as itself.
       name: resolveDirectoryTool(role, named)?.name ?? spelled.find((n) => all.has(n)) ?? (spelled[0] as string),
-      input: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {},
+      input: args,
     };
     within = role;
   }

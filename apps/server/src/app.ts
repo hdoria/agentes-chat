@@ -410,6 +410,14 @@ export function createApp(options: AppOptions) {
         allowWith: "OUTBOUND_ALLOW_HOSTS or OUTBOUND_ALLOW_CIDRS",
       });
     }
+    if (error instanceof ValidationError && error.code === "url.not_found") {
+      log.warn("outbound address refused: host not found", {
+        host: error.params?.host,
+        route: routeOf(c),
+        orgId: c.req.param("orgId"),
+        resolveOn: "this server",
+      });
+    }
     const mapped = domainErrorResponse(error, c);
     if (mapped) return mapped;
     // The file storage failing on its own side (after the adapter's tries again) is ours to report, the person's

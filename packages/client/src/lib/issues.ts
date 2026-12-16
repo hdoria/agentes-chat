@@ -212,6 +212,28 @@ export function handedTasksOf(meta: Record<string, unknown> | null | undefined):
 }
 
 /**
+ * The tasks a conversation's hand-off lines follow (`ConsultPlaces.works`: every line drawn here), by issue id. A task
+ * handed over is the taking agent's work (ADR 0121, addendum of 2026-11-15): its line says how the task stands.
+ */
+export function linedTasksOf(
+  works: ReadonlyMap<string, readonly { issue: { id: string } | null }[]>,
+): ReadonlySet<string> {
+  return new Set([...works.values()].flatMap((list) => list.flatMap((w) => (w.issue ? [w.issue.id] : []))));
+}
+
+/**
+ * A reply's task chips: `meta.tasks` but the tasks a hand-off line here follows (`linedTasksOf`). A chip beside that
+ * line would say the same task twice, on whichever message of the run each lands.
+ */
+export function chippedTasksOf(
+  meta: Record<string, unknown> | null | undefined,
+  lined: ReadonlySet<string>,
+): HandedTask[] {
+  const tasks = handedTasksOf(meta);
+  return lined.size === 0 ? tasks : tasks.filter((task) => !lined.has(task.issueId));
+}
+
+/**
  * `meta.taskConversation`: the root of a task's conversation (ADR 0145). It stands for the task and is never drawn:
  * the task's own screen is right there.
  */

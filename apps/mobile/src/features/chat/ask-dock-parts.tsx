@@ -3,9 +3,10 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Icon, IconButton, type IconName, PressScale, Text } from "@/ui";
-import { SPACE } from "@/ui/rhythm";
+import { BUBBLE_X, SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
 import { typeStyle, weightOn, weights } from "@/ui/type-scale";
+import { useBubblePart } from "../shared/bubble-part";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import type { AskKind, AskStore, DockState } from "./ask-store";
@@ -84,11 +85,12 @@ const STUB_ICONS: Partial<Record<AskKind, IconName>> = {
 
 /**
  * A docked request's place in its message: one quiet line with its kind's icon, what it asks and "View". Pressed, its
- * card comes to the front of the dock, open.
+ * card comes to the front of the dock, open. Among bubbles its icon starts where their words do (the web's `rq-stub`).
  */
 export function AskStub({ store, ids }: { store: AskStore; ids: readonly string[] }) {
   const { t } = useTranslation();
   const c = useColors();
+  const bubbled = useBubblePart() !== null;
   const ask = store.waitingOf(ids);
   if (!ask) return null;
   const kind = askKindWords(t, ask.kind, true);
@@ -102,7 +104,7 @@ export function AskStub({ store, ids }: { store: AskStore; ids: readonly string[
       accessibilityLabel={`${kind}: ${ask.what}. ${t("ask.dock.below")}`}
       fill={false}
       style={styles.stub}
-      contentStyle={styles.stubRow}
+      contentStyle={[styles.stubRow, bubbled ? styles.stubInBubbles : null]}
     >
       <View style={styles.stubIcon}>
         <Icon name={STUB_ICONS[ask.kind] ?? "clock"} size={16} color={c.amber} />
@@ -159,6 +161,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingVertical: SPACE[3],
   },
+  // Among bubbles: from their edge, the icon on their words' edge.
+  stubInBubbles: { paddingHorizontal: BUBBLE_X },
   // The icon on the words' first line: a line's height, centred in it.
   stubIcon: { height: typeStyle(os, "footnote").lineHeight, justifyContent: "center" },
   words: { flexShrink: 1 },

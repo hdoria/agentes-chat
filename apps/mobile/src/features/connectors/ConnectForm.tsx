@@ -10,7 +10,13 @@ import { brandLook } from "@agenteschat/client/lib/brand-look";
 import { composioConnectText } from "@agenteschat/client/lib/composio";
 import { connectedItems, itemName, personalAllowed } from "@agenteschat/client/lib/connected";
 import { MCP_ICON, signInUnreachable } from "@agenteschat/client/lib/connector-use";
-import { KEY_GUIDES, type KeyGuideId, keyGuideOf, sameServer } from "@agenteschat/client/lib/custom-tools";
+import {
+  isGitHostAddress,
+  KEY_GUIDES,
+  type KeyGuideId,
+  keyGuideOf,
+  sameServer,
+} from "@agenteschat/client/lib/custom-tools";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   BLANK_HEADER,
@@ -34,6 +40,7 @@ import {
   CARD_PAD,
   CodeWords,
   EmptyState,
+  FacePile,
   fieldText,
   GROUPED_ROW,
   GroupedField,
@@ -343,8 +350,8 @@ function Form({
     if (canHeaders && connectsWithoutKey(headers, savedHeaders) && key.trim() === "") return signIn();
     setError(null);
     setRefused(null);
-    if (def?.address && (typedAddress ? !isHttpsUrl(typedAddress) : def.address === "required")) {
-      return oops(t("mobile.connectors.addressInvalid"));
+    if (def?.address && (typedAddress ? !isGitHostAddress(typedAddress) : def.address === "required")) {
+      return oops(t("connectFlow.git.addressInvalid"));
     }
     if (key.trim().length < 8) return oops(t("mobile.connectors.keyShort"));
     if (byAddress) {
@@ -461,11 +468,11 @@ function Form({
             {guidance && <Text style={styles.center}>{guidance}</Text>}
           </View>
           <View style={styles.recipients}>
-            <View style={styles.faces}>
+            <FacePile size={28} ground={c.bg}>
               {initialAgentIds.slice(0, 3).map((id) => (
                 <AgentFace key={id} agentId={id} size={28} live={false} />
               ))}
-            </View>
+            </FacePile>
             <Text variant="subhead">
               {t("agentPackage.grant", {
                 agents: initialAgentIds.map((id) => `@${directory.agentById.get(id)?.handle}`).join(" · "),
@@ -653,7 +660,6 @@ const styles = StyleSheet.create({
   mark: { borderRadius: 22, marginBottom: 4, boxShadow: MARK_SHADOW },
   center: { textAlign: "center" },
   recipients: { gap: 8, paddingHorizontal: 4 },
-  faces: { flexDirection: "row", gap: 4 },
   input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   // A row of the list on its own: a grouped row's height and sides (`GROUPED_ROW`), "Colar" at its end.
   keyRow: {

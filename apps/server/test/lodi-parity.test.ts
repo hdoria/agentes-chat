@@ -200,6 +200,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /calls/:callId/leave": AT_THE_SCREEN,
   "POST /calls/:callId/decline": AT_THE_SCREEN,
   "POST /calls/:callId/activity": AT_THE_SCREEN,
+  "POST /calls/:callId/media": AT_THE_SCREEN,
   "POST /calls/:callId/agents": AT_THE_SCREEN,
   "DELETE /calls/:callId/agents/:agentId": AT_THE_SCREEN,
   "POST /calls/:callId/recap/tasks": CARD_TAP,
@@ -584,6 +585,7 @@ const LODI: Record<string, string> = {
   "POST /agent-groups": `${ACTION}department`,
   "PATCH /agent-groups/:groupId": `${ACTION}department`,
   "DELETE /agent-groups/:groupId": `${ACTION}department`,
+  "POST /agent-groups/:groupId/merge": `${ACTION}department`,
   // Channels and threads
   "POST /channels": "create_channel",
   "PATCH /channels/:channelId": `${ACTION}update_channel`,

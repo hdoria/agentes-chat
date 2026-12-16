@@ -35,6 +35,7 @@ import { ApplyProposal, ChangeInChat, UndoProposal } from "../agents/Instruction
 import { proposalOutcome } from "../agents/logic";
 import { AgentProposalView } from "../agents/ProposalCard";
 import { useDelegateUndoAction } from "../agents/RightHandDelegate";
+import { useInDock } from "../chat/ask-dock-parts";
 import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
@@ -47,6 +48,7 @@ import { RuleChoiceView } from "./RuleChoiceCard";
  */
 export function SettingsProposals({ message: m }: { message: Message }) {
   const { orgId } = useOrg();
+  const inDock = useInDock();
   const card = actionCardOf(m.meta);
   const ids = card?.kind === "settings_proposal" ? card.proposalIds : [];
   const rows = useCardProposals(orgId, ids);
@@ -62,6 +64,8 @@ export function SettingsProposals({ message: m }: { message: Message }) {
       />
     );
   const delegated = card?.kind === "settings_proposal" && card.delegate;
+  // Over the composer (`AskDock`) only its question, while it asks.
+  if (inDock && (delegated || changeView(rows) !== "ask")) return null;
   if (!delegated && changeView(rows) !== "card") return <ChangeInChat rows={rows} />;
   return (
     <>

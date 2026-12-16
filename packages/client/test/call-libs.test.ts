@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { applyCallEvent, callKeys, callRingEndedOf, callRingingOf } from "../src/calls";
-import { callIdentity, callRecapOf, parseCallIdentity, recapCanMakeTasks, transcriptTurns } from "../src/lib/call-card";
+import {
+  callIdentity,
+  callRecapOf,
+  parseCallIdentity,
+  RECAP_WRITING_MAX_MS,
+  recapCanMakeTasks,
+  recapStateOf,
+  transcriptTurns,
+} from "../src/lib/call-card";
 import { applyFaceEvent, FACE_IDLE, gazeToward, parseCaption, parseFaceEvent, rmsOfBytes } from "../src/lib/call-faces";
 import {
   CALL_IDLE_LEAVE_MS,
@@ -122,6 +130,17 @@ describe("call recap card", () => {
     expect(callRecapOf(null)).toBeNull();
   });
 
+  test("a card writing as its call ends, and one whose writing stopped long ago, reads as failed", () => {
+    const writing = callRecapOf({ callRecap: { ...meta.callRecap, state: "writing" } });
+    expect(writing?.state).toBe("writing");
+    expect(callRecapOf({ callRecap: { ...meta.callRecap, state: "failed" } })?.state).toBe("failed");
+    expect(callRecapOf({ callRecap: { ...meta.callRecap, state: "later" } })?.state).toBe("posted");
+    const ended = Date.parse(meta.callRecap.endedAt);
+    expect(writing && recapStateOf(writing, ended + 30_000)).toBe("writing");
+    expect(writing && recapStateOf(writing, ended + RECAP_WRITING_MAX_MS + 1)).toBe("failed");
+    expect(writing && recapCanMakeTasks(writing)).toBe(false);
+  });
+
   test("identities both ways, and one speaker's lines run together", () => {
     expect(callIdentity("agent", "a1")).toBe("a:a1");
     expect(parseCallIdentity("u:user-1")).toEqual({ kind: "person", id: "user-1" });
@@ -237,4 +256,17 @@ test("a call event carries the whole call: the live list takes it, an ended one 
   expect(
     callRecapUpdateOf({ type: "call_recap.updated", channelId: "ch", messageId: "m", recap: {} } as never),
   ).toBeNull();
+});
+
+test("an agent finds its voice under the listed voice that sounds the same", async () => {
+  const { listedVoiceId } = await import("../src/lib/call-card");
+  const voices = [
+    { id: "a", word: "warm", also: ["c", "d"] },
+    { id: "b", word: "clear" },
+  ];
+  expect(listedVoiceId(voices, "a")).toBe("a");
+  expect(listedVoiceId(voices, "d")).toBe("a");
+  expect(listedVoiceId(voices, "b")).toBe("b");
+  expect(listedVoiceId(voices, "zz")).toBe("zz");
+  expect(listedVoiceId(voices, null)).toBeNull();
 });

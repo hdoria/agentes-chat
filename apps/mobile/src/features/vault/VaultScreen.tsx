@@ -388,7 +388,9 @@ function ItemRow({
   const host = item.kind === "login" ? hostOf(item.website) : null;
   return (
     <GroupedRow
-      {...(host ? { leading: <SiteIcon host={host} size={ROW_TILE} fallback={<IconTile icon={icon} />} /> } : { icon })}
+      {...(host
+        ? { leading: <SiteIcon host={host} size={ROW_TILE} tile fallback={<IconTile icon={icon} />} /> }
+        : { icon })}
       label={item.title}
       {...(line ? { sub: line } : {})}
       belowText={facts}

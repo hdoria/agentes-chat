@@ -764,3 +764,13 @@ the person making it. On the phone, the picker stays in the right hand's profile
   `thoughtWith` step), with names the viewer already sees.
 - Its profile says how it works in four lines: acts as you, your chat and memory stay yours, thinks with your AI or
   the workspace's (left out where an AI picker already says it), acts for whoever asked in channels. Apps and databases an admin gave it work for everyone (behind an ⓘ).
+
+## Amendment (2026-12-16): a task handed on is one row (§14)
+
+Handing a task over makes it the taking agent's long work, and the conversation draws that work's hand-off line (ADR
+0121, addendum of 2026-11-15): the two agents and how the work stands. The task's chip stayed beside it, so one task
+showed twice, in two looks. A task whose hand-off line the conversation draws has no chip now: the line is the task.
+It holds for the whole conversation, not only one message, since the chip sits on the message posted after the task
+was made and the line under the run's last message here (`linedTasksOf` and `chippedTasksOf`,
+`packages/client/src/lib/issues.ts`; `HandedTaskChips` on the web, `useChatRows` and `MessageRow` on the phone). A task
+with no line here keeps its chip. Its `issue.created` receipt stays left out either way.

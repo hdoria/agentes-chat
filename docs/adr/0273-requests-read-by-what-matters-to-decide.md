@@ -295,3 +295,45 @@ Code: `packages/client/src/lib/approval-review.ts` (`approvalWarning`, `approval
 Code: `packages/engine/src/approvals.ts` (`approvalTrigger`), `useApprovalTrigger` in `packages/client`, web
 `ApprovalAsk.tsx` (`ApprovalTriggerQuote`), `ApprovalRead.tsx`, `ApprovalItem.tsx` (`ApprovalMore`), phone
 `approvals/ApprovalSheet.tsx`, `chat/cards.tsx`.
+
+## Addendum (2026-12-16): the ⋯ on every card, and "Approve always" faint with why
+
+The ⋯ of the addendum above showed only where "Approve always" was offered or the person could change when the agent
+asks: a member who could decide a request often saw no ⋯ at all, a card of several had none at its foot, the phone had
+none on any card, and where the server refuses approving for good (a person deciding as someone's cover, a request
+that names who decides, an agent handed to someone else since it asked) the choice showed anyway and failed once
+picked. Prototyped and approved:
+
+1. **Every card a person can decide has its ⋯**, after its buttons: the card of one, a card of several's foot after
+   "Approve all" and "Refuse all", the one left to decide on it, the inbox read, on the web and the phone. On the phone
+   it is a key of the card before Refuse, in the other choice's half (`DecisionMore`, `DecisionRow`'s `more`), so the
+   halves stay halves.
+2. **On a card of several, one "Approve always: <request>" per kind** offered there. It approves that kind's requests
+   on the card and the agent's next ones, and says how many under its name ("Approves these 2 and the next ones, with
+   any values"). The card's other kinds keep waiting. Each request's own ⋯ in its details stays as it is.
+3. **Off for this person, it shows faint with why, never hidden**, in one line under its name: the agent always asks,
+   a mailbox's action, a run a webhook or an integrated app fed, a request the agent made on purpose, this time only,
+   deciding while covering someone, a request that names who decides, an agent that changed hands since it asked.
+4. **The server says why, per reader.** When the Tool Gateway asks without offering a kind it stores its reason on the
+   request (`approvals.approve_always_off`: `level`, `mail`, `outside`, `asked`, `once`, from `alwaysOffAt`). Each
+   reader's view adds what `decideApproval` would refuse them (`cover`, `named`, `owner`) and `level` when the agent
+   now always asks (`alwaysOffOf`), in `GET /approvals` and in the reader's own `approval.*` event. A channel's event
+   says nothing of its reader, so the apps keep their own reason until their own event or read replaces it.
+5. **A change of when the agent asks moves its waiting cards at once.** Set to "Always ask" (from the card's own ⋯,
+   the agent's page or the workspace's level), its waiting cards show "Approve always" faint with `level` before they
+   are read again, and offer it again on Undo (`alwaysOffAtLevel`); a change of level or owner reads them again, in
+   every other tab and for everyone else too (`agents.changed`). A card read before the change still sends it:
+   `decideApproval` keeps no rule for an agent that always asks now, a 409 `approval.always_unavailable` like the
+   others, the decision goes back, and the card reads why. A rule kept then would cover nothing while the agent asks
+   for everything, and the toast would say it no longer asks.
+
+Code: `packages/engine/src/tools/gateway.ts` (`alwaysOffAt`), `approval-rules.ts` (`APPROVE_ALWAYS_OFF`), `approvals.ts`
+(`alwaysOffOf`, `askedOf`), `local-mcp.ts`; client `lib/approval-kind.ts` (`approveAlwaysOffered`, `alwaysOffAtLevel`),
+`lib/approval-words.ts` (`approveAlwaysOffWhy`, `approveAlwaysSeveralHint`), `lib/approval-card.ts`
+(`approveAlwaysKinds`), `api/queries.ts` (`keepOwnRights`, `showLevels`); web `ApprovalItem.tsx` (`ApprovalMore`,
+`ApprovalGroupMore`), `ApprovalAsk.tsx`; phone `ui/DecisionMore.tsx`, `ui/Decision.tsx`,
+`features/approvals/ApprovalDecision.tsx`, `logic.ts` (`approveAlwaysEntry`, `approveAlwaysGroupEntries`),
+`ApprovalSheet.tsx`, `chat/cards.tsx`, `shared/parts.tsx` (an off action row's reason stays readable); tests
+`packages/engine/test/approve-always.test.ts`, `approval-covers.test.ts`, `apps/server/test/approve-always.test.ts`,
+`packages/client/test/when-asks-save.test.ts`, `apps/web/test/approve-always.test.tsx`,
+`apps/mobile/test/features/approvals-missions.test.ts`.

@@ -8,7 +8,7 @@ import { formatTime } from "@agenteschat/client/lib/format";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
-import { type FakeRoom, fakeVoiceCalls } from "./fakes/calls";
+import { type FakeRoom, fakeMediaRooms, fakeVoiceCalls } from "./fakes/calls";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -119,6 +119,50 @@ describe("calls in a conversation", () => {
     }
   });
 
+  test("the sidebar's roster: before I join, each one's marks as their device told the server; in the call, the room's and who speaks", async () => {
+    const state = withCall(seedState(), { speaking: [`a:${ADA_ID}`], micOff: ["u:u-walter"], screen: ["u:u-walter"] });
+    state.voiceCalls?.live[0]?.participants.push({
+      kind: "person",
+      id: "u-joao",
+      state: "in",
+      voice: null,
+      micOn: false,
+      cameraOn: true,
+      screenOn: true,
+    });
+    await open(state);
+    const roster = () => document.querySelector<HTMLElement>(".voice-roster");
+    const row = (name: string) =>
+      [...(roster()?.querySelectorAll<HTMLElement>(".voice-roster__row") ?? [])].find((r) =>
+        r.textContent?.includes(name),
+      );
+    // Not in the call: what João's device told the server still shows, as Discord's sidebar does.
+    const joao = row("João");
+    if (!joao) throw new Error("no row for João");
+    expect(within(joao).getByRole("img", { name: "Microfone desligado" })).toBeTruthy();
+    expect(within(joao).getByRole("img", { name: "Compartilhando a tela" })).toBeTruthy();
+    expect(within(joao).getByRole("img", { name: "Câmera ligada" })).toBeTruthy();
+    expect(row("Ada")?.querySelector(".voice-roster__marks")).toBeNull();
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    // Joined, this tab tells the server its own microphone, camera and screen.
+    expect(state.calls.find((c) => c.method === "calls.media")?.args).toEqual([
+      "call-eng",
+      { micOn: true, cameraOn: false, screenOn: false },
+    ]);
+    const me = row("Walter");
+    if (!me) throw new Error("no row for me");
+    expect(within(me).getByRole("img", { name: "Microfone desligado" })).toBeTruthy();
+    expect(within(me).getByRole("img", { name: "Compartilhando a tela" })).toBeTruthy();
+    // The microphone sits in the slot at the row's end; the rest come before it.
+    expect(me.querySelector(".voice-roster__voice [data-mark='micOff']")).not.toBeNull();
+    const ada = row("Ada");
+    expect(ada?.hasAttribute("data-speaking")).toBe(true);
+    expect(ada?.querySelector(".voice-roster__face [data-speaking]")).not.toBeNull();
+    // Nothing to mark: the slot is still there, empty, so a mark coming never moves the name.
+    expect(ada?.querySelector(".voice-roster__voice")?.childElementCount).toBe(0);
+    expect(me.hasAttribute("data-speaking")).toBe(false);
+  });
+
   test("at the month's voice cap: the muted mark tells why and when voice comes back", async () => {
     await open(withCall(seedState(), { capped: true }));
     await click(screen().getByRole("button", { name: "Entrar" }));
@@ -210,10 +254,11 @@ describe("calls in a conversation", () => {
     await click(screen().getByRole("button", { name: "Entrar" }));
     const bar = document.querySelector<HTMLElement>(".call-strip[data-channel]");
     if (!bar) throw new Error("no call bar");
-    const faces = [...bar.querySelectorAll<HTMLElement>(".call-strip__faces .call-face")];
+    // The kit's face pile: each face over the one before it.
+    const faces = [...bar.querySelectorAll<HTMLElement>(".call-strip__faces.ac-avatar-stack > .ac-avatar")];
     expect(faces).toHaveLength(2);
     expect(bar.querySelector(".call-strip__who b")?.textContent).toBe("2 na chamada");
-    const speaking = faces.filter((f) => f.querySelector<HTMLElement>(".ac-avatar")?.dataset.speaking !== undefined);
+    const speaking = faces.filter((f) => f.dataset.speaking !== undefined);
     expect(speaking.map((f) => f.getAttribute("aria-label"))).toEqual(["Ada"]);
     // The kit lays out its controls and what sits after leave in one row, icons only.
     const row = bar.querySelector(".ac-call-controls--sm .ac-call-controls__row");
@@ -323,6 +368,51 @@ describe("the call's recap", () => {
     expect(panel.textContent).toContain("O login foi corrigido.");
   });
 
+  test("the card is there as the call ends, writing, and fills in where it stands", async () => {
+    const state = seedState();
+    state.voiceCalls = fakeVoiceCalls();
+    const writing = recap({ state: "writing", endedAt: new Date().toISOString(), actionItems: [], decisions: [] });
+    state.messages.push(recapMessage(writing));
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(6);
+    const card = screen().getByRole("region", { name: "Abrir o resumo" });
+    expect(within(card).getByRole("status").textContent).toContain("Escrevendo o resumo");
+    expect((within(card).getByRole("button", { name: "Abrir o resumo" }) as HTMLButtonElement).disabled).toBe(true);
+    // Its job wrote it: the same message, now the recap.
+    const socket = r.sockets.last();
+    await act(async () => socket.open());
+    const event = {
+      type: "call_recap.updated",
+      channelId: ENG_ID,
+      threadId: null,
+      messageId: "m-recap",
+      recap: recap(),
+    };
+    await act(async () => socket.push({ type: "event", channelId: ENG_ID, event }));
+    await settle(4);
+    expect(within(card).queryByRole("status")).toBeNull();
+    expect(card.textContent).toContain("Tentar a migração de novo");
+    expect((within(card).getByRole("button", { name: "Abrir o resumo" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("a recap that couldn't be written says so, and opens on the transcript", async () => {
+    const state = seedState();
+    state.voiceCalls = fakeVoiceCalls({
+      transcripts: {
+        "call-eng": [
+          { speaker: `a:${ADA_ID}`, startMs: 3000, endMs: 6000, text: "O login foi corrigido.", lang: "pt" },
+        ],
+      },
+    });
+    state.messages.push(recapMessage(recap({ state: "failed", actionItems: [], decisions: [] })));
+    await open(state);
+    const card = screen().getByRole("region", { name: "Abrir o resumo" });
+    expect(within(card).getByRole("status").textContent).toContain("Não foi possível escrever o resumo");
+    await click(within(card).getByRole("button", { name: "Ler a transcrição" }));
+    await settle(8);
+    expect(screen().getByRole("dialog", { name: "Standup" }).textContent).toContain("O login foi corrigido.");
+  });
+
   test("tasks made: the button stays, done and disabled", async () => {
     const state = seedState();
     state.voiceCalls = fakeVoiceCalls();
@@ -392,6 +482,140 @@ describe("the call's sounds", () => {
     } finally {
       setSoundPlayer(null);
     }
+  });
+});
+
+describe("a dropped call", () => {
+  /** The room this tab is in now drops this way. */
+  const drop = async (status: "reconnecting" | "lost" | "gone") => {
+    const room = fakeMediaRooms.at(-1);
+    if (!room) throw new Error("no room");
+    await act(async () => room.status(status));
+    await settle(6);
+  };
+  /** Back online: the next rejoin goes at once. */
+  const online = async () => {
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await settle(10);
+  };
+  const tiles = () => [...stage().querySelectorAll<HTMLElement>(".ac-call-tile")];
+
+  test("Reconnecting with its time on the stage and every tile, then back in the same call: mic and captions as they were", async () => {
+    const played: SoundName[] = [];
+    setSoundPlayer((name) => played.push(name));
+    try {
+      const state = withCall(seedState(), {
+        captions: [{ id: "k1", speaker: `a:${ADA_ID}`, text: "O deploy falhou.", final: true, lang: "pt" }],
+      });
+      await open(state);
+      await click(screen().getByRole("button", { name: "Entrar" }));
+      await click(within(stage()).getByRole("button", { name: "Silenciar" }));
+      const rooms = fakeMediaRooms.length;
+
+      await drop("reconnecting");
+      expect(within(stage()).getByRole("status").textContent).toContain("Reconectando…");
+      expect(within(stage()).getByRole("status").textContent).toMatch(/0:0\d/);
+      expect(tiles().length).toBeGreaterThan(1);
+      for (const tile of tiles()) expect(tile.hasAttribute("data-dropped")).toBe(true);
+      expect(within(stage()).getAllByRole("img", { name: "Reconectando" }).length).toBe(tiles().length);
+      await act(async () => new Promise((r) => setTimeout(r, 1_100)));
+      expect(played).toContain("callDown");
+      expect(played).not.toContain("callEnd");
+
+      // The media library gave up: our own rejoin asks core for a fresh join and connects a new room.
+      await drop("lost");
+      expect(stage().textContent).toContain("Reconectando…");
+      await online();
+      expect(state.calls.some((c) => c.method === "calls.token")).toBe(true);
+      expect(fakeMediaRooms.length).toBe(rooms + 1);
+      expect(stage().textContent).not.toContain("Reconectando");
+      for (const tile of tiles()) expect(tile.hasAttribute("data-dropped")).toBe(false);
+      expect(within(stage()).getByRole("button", { name: "Silenciar" }).getAttribute("aria-pressed")).toBe("true");
+      expect(within(stage()).getByRole("region", { name: "Legendas" }).textContent).toContain("O deploy falhou.");
+      expect(played.at(-1)).toBe("reconnected");
+      expect(state.calls.some((c) => c.method === "calls.leave")).toBe(false);
+    } finally {
+      setSoundPlayer(null);
+    }
+  });
+
+  test("past the limit: Couldn't reconnect, with Leave and Try again; Try again rejoins", async () => {
+    const state = withCall(seedState(), { down: true });
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const realNow = Date.now;
+    try {
+      await drop("lost");
+      Date.now = () => realNow() + 3 * 60_000;
+      await online();
+    } finally {
+      Date.now = realNow;
+    }
+    const alert = within(stage()).getByRole("alert");
+    expect(alert.textContent).toContain("Não foi possível reconectar");
+    expect(within(alert).getByRole("button", { name: "Sair" })).toBeTruthy();
+    for (const tile of tiles()) expect(tile.hasAttribute("data-dropped")).toBe(true);
+    expect(within(stage()).getAllByRole("img", { name: "Não foi possível reconectar" }).length).toBe(tiles().length);
+
+    if (state.voiceCalls?.room) state.voiceCalls.room.down = false;
+    await click(within(alert).getByRole("button", { name: "Tentar de novo" }));
+    expect(stage().textContent).toContain("Reconectando…");
+    await online();
+    expect(stage().textContent).not.toContain("Reconectando");
+    expect(within(stage()).queryByRole("alert")).toBeNull();
+  });
+
+  test("Leave after Couldn't reconnect leaves the call", async () => {
+    const state = withCall(seedState(), { down: true });
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const realNow = Date.now;
+    try {
+      await drop("lost");
+      Date.now = () => realNow() + 3 * 60_000;
+      await online();
+    } finally {
+      Date.now = realNow;
+    }
+    await click(within(within(stage()).getByRole("alert")).getByRole("button", { name: "Sair" }));
+    expect(screen().getByText("Você saiu da chamada.")).toBeTruthy();
+    expect(state.calls.some((c) => c.method === "calls.leave")).toBe(true);
+  });
+
+  test("the room deleted because the call ended says it ended, never Reconnecting", async () => {
+    const state = withCall(seedState());
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const call = state.voiceCalls?.live[0];
+    if (call) call.state = "ended";
+    await drop("gone");
+    expect(screen().queryByText(/Reconectando/)).toBeNull();
+    expect(screen().getByText("A chamada terminou.")).toBeTruthy();
+    expect(state.calls.some((c) => c.method === "calls.token")).toBe(false);
+  });
+
+  test("the room gone while the call is live (the media server restarted) is rejoined", async () => {
+    const state = withCall(seedState());
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    await drop("gone");
+    expect(stage().textContent).toContain("Reconectando…");
+    await online();
+    expect(state.calls.some((c) => c.method === "calls.token")).toBe(true);
+    expect(stage().textContent).not.toContain("Reconectando");
+  });
+
+  test("in the call's bar: Reconnecting with its time in place of the clock", async () => {
+    const state = withCall(seedState());
+    const eng = state.channels.find((c) => c.id === ENG_ID);
+    if (eng) eng.voice = false;
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    await drop("reconnecting");
+    const bar = document.querySelector<HTMLElement>(".call-strip[data-channel]");
+    if (!bar) throw new Error("no call bar");
+    expect(bar.textContent).toContain("Reconectando…");
+    expect(bar.querySelector(".call-drop-line")).not.toBeNull();
   });
 });
 
@@ -552,7 +776,8 @@ describe("worst-case data", () => {
     await click(screen().getByRole("button", { name: "Entrar" }));
     const bar = document.querySelector<HTMLElement>(".call-strip[data-channel]");
     if (!bar) throw new Error("no call bar");
-    expect(bar.querySelectorAll(".call-face")).toHaveLength(5);
+    expect(bar.querySelectorAll(".call-strip__faces.ac-avatar-stack > .ac-avatar")).toHaveLength(5);
+    expect(bar.querySelector(".ac-avatar-stack__more")?.textContent).toBe("+9");
     for (const name of ["Silenciar", "Legendas", "Sair", "Abrir a chamada"])
       expect(within(bar).getByRole("button", { name })).toBeTruthy();
   });

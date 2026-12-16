@@ -127,6 +127,18 @@ test("a voice service that doesn't answer is a 503 with its own code, never our 
   expect(error.message).not.toContain("/v1/");
 });
 
+test("my microphone, camera and screen reach the live list the sidebar reads; a bad body is refused", async () => {
+  const { owner, orgId, channelId } = await start();
+  const { call } = (await (await callIn(owner, orgId, channelId)).json()) as { call: { id: string } };
+  const media = (body: unknown) => owner(`/api/app/organizations/${orgId}/calls/${call.id}/media`, { json: body });
+  expect((await media({ micOn: false, cameraOn: true, screenOn: false })).status).toBe(204);
+  expect((await media({ micOn: "off", cameraOn: true, screenOn: false })).status).toBe(400);
+  const live = (await (await owner(`/api/app/organizations/${orgId}/calls/live`)).json()) as {
+    participants: { micOn: boolean | null; cameraOn: boolean | null; screenOn: boolean | null }[];
+  }[];
+  expect(live[0]?.participants[0]).toMatchObject({ micOn: false, cameraOn: true, screenOn: false });
+});
+
 test("the activity ping is rate limited, and voices list and preview", async () => {
   const { owner, orgId, channelId } = await start();
   const { call } = (await (await callIn(owner, orgId, channelId)).json()) as { call: { id: string } };

@@ -1,4 +1,6 @@
 import type { Message } from "@agenteschat/client";
+import { actionCardOf } from "@agenteschat/client/lib/action-cards";
+import { messageProposalCards } from "@agenteschat/client/lib/proposals";
 
 /**
  * The requests waiting in a conversation, without React Native, so they are unit-tested: which wait on the person,
@@ -295,9 +297,18 @@ export class AskStore {
 
 /**
  * The keys of `meta` a request comes in (what they hold is the probes' to read). A change an agent proposed
- * (`memoryUpdates`, `proposalId`) asks nobody: its review applies it or leaves it out (ADR 0219).
+ * (`memoryUpdates`, `proposalId`) asks the person when it is theirs to make (ADR 0092, amendments of 2026-12-07 and
+ * 2026-12-08).
  */
-const ASK_KEYS = ["approvalId", "question", "secretRequest", "browserHandoff", "actionCard"] as const;
+const ASK_KEYS = [
+  "approvalId",
+  "question",
+  "secretRequest",
+  "browserHandoff",
+  "actionCard",
+  "memoryUpdates",
+  "proposalId",
+] as const;
 
 /**
  * Whether a message may carry a request, by its keys alone: cheap enough to run over every loaded message whenever
@@ -309,6 +320,17 @@ export function mayAsk(m: Pick<Message, "author" | "meta">): boolean {
 }
 
 export { secretRequestOf } from "@agenteschat/client/lib/secret-requests";
+
+/**
+ * The cards of changes a message carries that ask the person to make the rows theirs to make (`ChangeInChat`'s
+ * question): an agent's cards (`meta.memoryUpdates`, an older `meta.proposalId`) and the right hand's card of a
+ * teammate's settings, unless its decision was handed to the right hand (each row is then a card of its own).
+ */
+export function changeCardsOf(meta: Message["meta"]): string[][] {
+  const card = actionCardOf(meta);
+  const settings = card?.kind === "settings_proposal" && !card.delegate ? [card.proposalIds] : [];
+  return [...messageProposalCards(meta), ...settings];
+}
 
 /**
  * How long an approval waits before it expires: the engine's `APPROVAL_TTL_MS`

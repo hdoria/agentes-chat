@@ -1,6 +1,6 @@
 {
-  "id": "37dea3e1-a928-4248-a515-385aa5b8da04",
-  "prevId": "25c01d39-c42c-4e46-8a6e-ac4df6a97afc",
+  "id": "d913f170-771e-440d-ac44-3abe6771cb4e",
+  "prevId": "a412900a-edc3-410c-9ce6-a96bbf9df7f6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -238,12 +238,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::uuid[]"
-        },
-        "dm_audience_user_ids": {
-          "name": "dm_audience_user_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
         },
         "consultable": {
           "name": "consultable",
@@ -977,13 +971,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
-        },
-        "skip_member_agent_onboarding": {
-          "name": "skip_member_agent_onboarding",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "right_hand_learns": {
           "name": "right_hand_learns",
@@ -3758,6 +3745,24 @@
         "voice": {
           "name": "voice",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mic_on": {
+          "name": "mic_on",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "camera_on": {
+          "name": "camera_on",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "screen_on": {
+          "name": "screen_on",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": false
         },

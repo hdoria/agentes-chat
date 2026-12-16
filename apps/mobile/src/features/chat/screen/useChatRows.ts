@@ -15,7 +15,7 @@ import {
   placeConsults,
 } from "@agenteschat/client/lib/consult-group";
 import { consultationsOf } from "@agenteschat/client/lib/consultations";
-import { taskConversationOf } from "@agenteschat/client/lib/issues";
+import { handedTasksOf, linedTasksOf, taskConversationOf } from "@agenteschat/client/lib/issues";
 import { handedReportsShown } from "@agenteschat/client/lib/long-work";
 import { supersededBrainNotices } from "@agenteschat/client/lib/machine-outages";
 import { talkFolds } from "@agenteschat/client/lib/talk-line";
@@ -235,6 +235,7 @@ export function useChatRows({
     const { works, elsewhere } = relaysNow;
     if (works.size === 0 && elsewhere.size === 0) return messageRows;
     const asked = groupsByRun(consultList);
+    const lined = linedTasksOf(works);
     return messageRows.map((row) => {
       // A thread's root carries every work handed into the thread, whoever wrote it.
       if (row.kind !== "message" || (!row.message.agentRunId && !works.has(row.message.id))) return row;
@@ -244,7 +245,9 @@ export function useChatRows({
         ...((agentRunId && asked.get(agentRunId)) || []).map((c) => c.id),
         ...consultationsOf(meta).map((c) => c.consultationId),
       ].filter((c) => elsewhere.has(c));
-      if (!mine && own.length === 0) return row;
+      // A task it handed whose work has its card here: that card is the task, no chip says it again.
+      const taken = handedTasksOf(meta).flatMap((task) => (lined.has(task.issueId) ? [task.issueId] : []));
+      if (!mine && own.length === 0 && taken.length === 0) return row;
       const before = mine?.[0] ? earlier.get(mine[0].id) : undefined;
       return {
         ...row,
@@ -252,6 +255,7 @@ export function useChatRows({
         ...(mine ? { works: sameItems(handedWorks ?? [], mine) } : {}),
         ...(before ? { before } : {}),
         ...(own.length > 0 ? { elsewhere: own.join(" ") } : {}),
+        ...(taken.length > 0 ? { linedTasks: taken.join(" ") } : {}),
       };
     });
   }, [messageRows, relaysNow, consultList, earlier]);

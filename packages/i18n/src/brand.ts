@@ -74,6 +74,15 @@ export function brandText(text: string, brand: Brand, short = false): string {
 const listed = (keys: readonly string[], path: string) => keys.some((k) => path === k || path.startsWith(`${k}_`));
 
 /**
+ * The string under `key` with `brand`'s name, by the lists: a key in `BRAND_KEPT_KEYS` as written, one in
+ * `SHORT_NAME_KEYS` with the short name too. Every reader of keyed strings goes through it.
+ */
+export function brandKeyed(key: string, text: string, brand: Brand): string {
+  if (isDefaultBrand(brand) || listed(BRAND_KEPT_KEYS, key)) return text;
+  return brandText(text, brand, listed(SHORT_NAME_KEYS, key));
+}
+
+/**
  * A language's strings with `brand`'s name, for the default brand the very same object. Keys in `BRAND_KEPT_KEYS` stay
  * as written; keys in `SHORT_NAME_KEYS` also get the short name.
  */
@@ -84,8 +93,7 @@ export function applyBrand<T extends LocaleStrings>(strings: T, brand: Brand): T
       Object.entries(node).map(([key, value]) => {
         const path = prefix ? `${prefix}.${key}` : key;
         if (typeof value !== "string") return [key, value && typeof value === "object" ? walk(value, path) : value];
-        if (listed(BRAND_KEPT_KEYS, path)) return [key, value];
-        return [key, brandText(value, brand, listed(SHORT_NAME_KEYS, path))];
+        return [key, brandKeyed(path, value, brand)];
       }),
     );
   return walk(strings, "") as T;
@@ -96,4 +104,35 @@ export function brandOf(name: string | undefined, shortName?: string | undefined
   const trimmed = name?.trim();
   if (!trimmed) return DEFAULT_BRAND;
   return { name: trimmed, shortName: shortName?.trim() || trimmed };
+}
+
+/**
+ * `value` with `brand`'s name in every string it holds or, for a function, returns: for words written in code, as the
+ * emails' and pushes' are, where a sentence is built from what the call is given. The full name only: those words
+ * never say the short one.
+ */
+export function brandDeep<T>(value: T, brand: Brand): T {
+  if (isDefaultBrand(brand)) return value;
+  const walk = (node: unknown): unknown => {
+    if (typeof node === "string") return brandText(node, brand);
+    if (typeof node === "function")
+      return (...args: unknown[]) => walk((node as (...a: unknown[]) => unknown)(...args));
+    if (Array.isArray(node)) return node.map(walk);
+    if (node && typeof node === "object" && Object.getPrototypeOf(node) === Object.prototype)
+      return Object.fromEntries(Object.entries(node).map(([key, inner]) => [key, walk(inner)]));
+    return node;
+  };
+  return walk(value) as T;
+}
+
+let current: Brand = DEFAULT_BRAND;
+
+/**
+ * The brand of this process: one server or one page speaks for one brand. The server sets it when it starts, from
+ * `BRAND_DIR`; a page from what its server wrote on it.
+ */
+export const currentBrand = (): Brand => current;
+
+export function setBrand(brand: Brand) {
+  current = brand;
 }

@@ -4,6 +4,7 @@ import {
   applyBrand,
   BRAND_KEPT_KEYS,
   type Brand,
+  brandDeep,
   brandOf,
   brandText,
   DEFAULT_BRAND,
@@ -49,6 +50,25 @@ describe("brandText", () => {
 
   test("the default brand changes nothing", () => {
     expect(brandText("Open agentes.chat", DEFAULT_BRAND, true)).toBe("Open agentes.chat");
+  });
+});
+
+describe("brandDeep", () => {
+  test("strings, lists, records and what functions return; other values as they are", () => {
+    const words = {
+      subject: "Welcome to agentes.chat",
+      parts: ["agentes.chat", { b: "agentes.chat" }],
+      invited: (who: string) => [`${who} invited you to agentes.chat`],
+      when: new Date(0),
+      count: 3,
+    };
+    const branded = brandDeep(words, ACME);
+    expect(branded.subject).toBe("Welcome to Acme Chat");
+    expect(branded.parts).toEqual(["Acme Chat", { b: "Acme Chat" }]);
+    expect(branded.invited("ana@agentes.chat")).toEqual(["ana@agentes.chat invited you to Acme Chat"]);
+    expect(branded.when).toBe(words.when);
+    expect(branded.count).toBe(3);
+    expect(brandDeep(words, DEFAULT_BRAND)).toBe(words);
   });
 });
 

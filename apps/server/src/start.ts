@@ -119,6 +119,7 @@ import {
   vapidSubject,
   widenDmHowTos,
 } from "@agenteschat/engine";
+import { setBrand } from "@agenteschat/i18n/brand";
 import { type AgentesModule, type Edition, type ModuleContext, resolveAdapters } from "@agenteschat/modules";
 import { createModelProviders, enableOpenRouterModels } from "@agenteschat/providers";
 import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
@@ -219,6 +220,8 @@ export async function startServer(options: StartOptions) {
   if (config.BRAND_DIR) {
     try {
       brandKit = loadBrandKit(config.BRAND_DIR);
+      // Emails, pushes and every word the server writes itself say this brand from here on.
+      setBrand(brandKit.brand);
     } catch (error) {
       if (error instanceof BrandKitError) {
         console.error(error.message);

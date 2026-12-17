@@ -1,3 +1,4 @@
+import { brandDeep, currentBrand } from "@agenteschat/i18n/brand";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { strings as de } from "./de";
 import { en, type PushStrings } from "./en";
@@ -34,5 +35,5 @@ export const PUSH: Record<AppLocale, Partial<PushStrings>> = {
   ru,
 };
 
-/** A language's push words, English where it has none. */
-export const pushStrings = (locale: AppLocale): PushStrings => ({ ...en, ...PUSH[locale] });
+/** A language's push words, English where it has none, with this server's brand (ADR 0316). */
+export const pushStrings = (locale: AppLocale): PushStrings => brandDeep({ ...en, ...PUSH[locale] }, currentBrand());

@@ -648,7 +648,7 @@ ${
 ${doc.scene ? scene(doc.scene, src) : ""}<h1 class="h1 ink" style="margin:0 0 16px;${pw};font-size:24px;line-height:30px;font-weight:600;letter-spacing:-0.01em;color:${L.ink};text-wrap:balance">${html(doc.headline, ROOM.heading)}</h1>
 ${body}
 </td></tr>
-<tr><td style="padding:${GAP}px 0 0"><img class="sky" src="${esc(src("sky-band.png"))}" width="${SKY.width}" height="${SKY.height}" alt="" style="display:block;border:0;outline:none;width:${SKY.width}px;max-width:100%;height:auto"></td></tr>
+${brand ? "" : `<tr><td style="padding:${GAP}px 0 0"><img class="sky" src="${esc(src("sky-band.png"))}" width="${SKY.width}" height="${SKY.height}" alt="" style="display:block;border:0;outline:none;width:${SKY.width}px;max-width:100%;height:auto"></td></tr>`}
 <tr><td style="padding:${GAP - FOOT_LEAD}px 0 40px">
 ${doc.footer.map((f) => `<p class="fa" style="margin:0 0 6px;${pw};font-size:13px;line-height:19px;color:${L.faint}">${html(f, ROOM.footer)}</p>`).join("\n")}
 </td></tr>

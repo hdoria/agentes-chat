@@ -5,6 +5,9 @@ setupDom();
 
 import { DEFAULT_BRAND, setBrand } from "@agenteschat/i18n/brand";
 import { loadStrings } from "@agenteschat/i18n/load";
+import { setBrandArt } from "@agenteschat/ui";
+import { cleanup, render } from "@testing-library/react";
+import { ProductAvatar } from "@/components/AgentAvatar";
 import { productName } from "@/i18n";
 import { keepBrandIcon, picksAppIcon } from "@/lib/app-icon";
 import { readPageArt, readPageBrand } from "@/lib/brand";
@@ -12,6 +15,8 @@ import { readPageArt, readPageBrand } from "@/lib/brand";
 /** ADR 0316: the page carries its server's brand, read before the app's words load. */
 
 afterEach(() => {
+  cleanup();
+  setBrandArt(null);
   setBrand(DEFAULT_BRAND);
   document.head.innerHTML = "";
 });
@@ -57,5 +62,20 @@ describe("the page's brand", () => {
     expect(productName()).toBe("Acme Chat");
     setBrand(DEFAULT_BRAND);
     expect(((await loadStrings.en()).app as Record<string, string>).name).toBe("agentes");
+  });
+});
+
+describe("the product speaking as itself", () => {
+  test("under a brand, its mark in the avatar's frame, never agentes.chat's agent", () => {
+    setBrandArt({ name: "Acme Chat", mark: "/brand/mark.svg" });
+    const { container } = render(<ProductAvatar size="lg" />);
+    expect(container.innerHTML).toContain("/brand/mark.svg");
+    expect(container.textContent).not.toContain("agentes");
+  });
+
+  test("agentes.chat's own agent with no brand", () => {
+    const { container } = render(<ProductAvatar size="lg" />);
+    expect(container.innerHTML).not.toContain("/brand/");
+    expect(container.querySelector("svg, canvas, img")).not.toBeNull();
   });
 });

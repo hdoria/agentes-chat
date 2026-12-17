@@ -53,6 +53,8 @@ describe("a brand's head on its emails (ADR 0316)", () => {
     );
     expect(html).not.toContain("logo-ink-tile.png");
     expect(html).not.toContain("logo-bone.png");
+    // The sky band carries agentes.chat's agents: not under another brand.
+    expect(html).not.toContain("sky-band.png");
     expect(inline).toEqual([]);
   });
 

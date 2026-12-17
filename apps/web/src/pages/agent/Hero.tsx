@@ -165,7 +165,8 @@ export function AgentHero({
             {ownsOrManages(viewer) ? (
               <AgentPicturePopover
                 agent={agent}
-                onLookSaved={() => revert("look")}
+                onEditLook={identity ? undefined : () => goTo("settings", "identity")}
+                onPictureSaved={() => revert("look")}
                 trigger={
                   <Button
                     variant="bare"

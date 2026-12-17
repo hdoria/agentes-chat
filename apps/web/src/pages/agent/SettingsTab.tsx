@@ -61,6 +61,7 @@ import {
   FIELD_PLACE,
   isAgentSection,
   ownsOrManages,
+  sameLook,
 } from "@/lib/agent-edit";
 import { BLANK_LOOK, cleanHandle } from "@/lib/new-agent";
 import { BrakesCard } from "./BrakesCard";
@@ -367,6 +368,13 @@ export function SettingsTab({
               {can("look") ? (
                 <>
                   <LookRows compact look={look} onChange={(next) => set("look", next)} />
+                  {!sameLook(look, BLANK_LOOK) && (
+                    <div className="agp-row">
+                      <Button size="sm" variant="ghost" icon="undo" onClick={() => set("look", { ...BLANK_LOOK })}>
+                        {t("agentPicture.reset")}
+                      </Button>
+                    </div>
+                  )}
                   <WasLine changeKey="look" />
                 </>
               ) : (

@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { ADA_ID, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-/** An agent's picture (ADR 0314): the popover under its face, its three tabs, and the picture where the agent shows. */
+/** An agent's picture (ADR 0314): the popover under its face, its photo actions, and the picture where the agent shows. */
 
 afterEach(() => cleanup());
 
@@ -76,29 +76,31 @@ describe("who may change it", () => {
 });
 
 describe("the popover", () => {
-  test("Look: three tabs; a pick saves the look at once; Voltar ao padrão goes back to the default", async () => {
+  test("the face links to the only look editor and reset stays in the draft", async () => {
     const state = seedState();
+    const agent = ada(state);
+    if (agent) agent.appearance = { color: "rose", eyes: "happy", accessory: "crown" };
     const popover = await openPopover(state);
-    expect(
-      within(popover)
-        .getAllByRole("tab")
-        .map((t) => t.textContent),
-    ).toEqual(["Aparência", "Gerar", "Enviar"]);
-    await click(within(within(popover).getByRole("group", { name: "Cor" })).getByRole("button", { name: "Rosa" }));
-    await settle(4);
-    const updates = () => state.calls.filter((c) => c.method === "agents.update").map((c) => c.args[2]);
-    expect(updates().at(-1)).toMatchObject({ appearance: { color: "rose" } });
-    await click(within(popover).getByRole("button", { name: "Voltar ao padrão" }));
-    await settle(4);
-    expect(updates().at(-1)).toEqual({ appearance: { color: "sky", eyes: "round", accessory: "none" } });
+    await click(within(popover).getByRole("button", { name: "Identidade e jeito" }));
+    await settle(6);
+    expect(screen().queryByRole("dialog", { name: "Imagem de Ada" })).toBeNull();
+    expect(screen().getByRole("combobox", { name: "Olhos" })).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Voltar ao padrão" }));
+    expect(state.calls.some((c) => c.method === "agents.update")).toBe(false);
+    const bar = screen().getByRole("region", { name: "Alterações não salvas" });
+    await click(within(bar).getByRole("button", { name: /^Salvar/ }));
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "agents.update")?.args[2]).toEqual({
+      appearance: { color: "sky", eyes: "round", accessory: "none" },
+    });
   });
 
-  test("Look with a picture: says so, and Usar o símbolo takes it away", async () => {
+  test("Usar o símbolo removes the photo and keeps the look", async () => {
     const state = seedState();
     const agent = ada(state);
     if (agent) agent.appearance = { color: "rose", eyes: "round", accessory: "none", picture: PICTURE };
     const popover = await openPopover(state);
-    expect(popover.textContent).toContain("Uma imagem aparece no lugar do símbolo.");
+
     await click(within(popover).getByRole("button", { name: "Usar o símbolo" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "agents.removePicture")).toBe(true);
@@ -147,8 +149,18 @@ describe("the popover", () => {
 
   test("Enviar: a dropped image shows first and is kept with Usar esta imagem; anything else is refused", async () => {
     const state = seedState();
-    const popover = await openPopover(state);
-    await tab(popover, "Enviar");
+    const api = createFakeApi(state);
+    const upload = api.agents.setPicture;
+    const pending = Promise.withResolvers<void>();
+    api.agents.setPicture = async (...args) => {
+      await pending.promise;
+      return upload(...args);
+    };
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
+    await settle(8);
+    await click(within(screen().getByRole("group", { name: "Cor" })).getByRole("button", { name: "Rosa" }));
+    await click(screen().getByRole("button", { name: "Mudar a imagem de Ada" }));
+    const popover = screen().getByRole("dialog", { name: "Imagem de Ada" });
     const drop = popover.querySelector(".agpic__drop") as HTMLElement;
     const text = new File(["hello"], "notes.txt", { type: "text/plain" });
     await act(async () => fireEvent.drop(drop, { dataTransfer: { files: [text], types: ["Files"] } }));
@@ -160,15 +172,29 @@ describe("the popover", () => {
     expect(within(popover).getByRole("img", { name: "A imagem como vai aparecer" })).toBeTruthy();
     expect(state.calls.some((c) => c.method === "agents.setPicture")).toBe(false);
     await click(within(popover).getByRole("button", { name: "Usar esta imagem" }));
+    // Changing tabs unmounts Upload while the server is saving the picture.
+    await tab(popover, "Gerar");
+    expect(screen().queryByRole("region", { name: "Alterações não salvas" })).toBeTruthy();
+    pending.resolve();
     await settle(6);
     const call = state.calls.find((c) => c.method === "agents.setPicture");
     expect(call?.args[2]).toBe("image/png");
     expect(ada(state)?.appearance?.picture).toBeTruthy();
+    expect(screen().queryAllByRole("region", { name: "Alterações não salvas" }).length).toBe(0);
+    expect(document.querySelector(".agp-face img.ac-avatar__picture")).toBeTruthy();
   });
 
-  test("on the agent's settings its face opens the same popover", async () => {
+  test("Settings keeps a single look editor when opening the photo menu", async () => {
     const popover = await openPopover(seedState(), "?tab=settings");
-    expect(within(popover).getAllByRole("tab")).toHaveLength(3);
+    expect(
+      within(popover)
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
+    ).toEqual(["Enviar", "Gerar"]);
+    expect(within(popover).queryByRole("button", { name: "Identidade e jeito" })).toBeNull();
+    expect(screen().getAllByRole("group", { name: "Cor" })).toHaveLength(1);
+    expect(screen().getAllByRole("combobox", { name: "Olhos" })).toHaveLength(1);
+    expect(screen().getAllByRole("combobox", { name: "Acessório" })).toHaveLength(1);
   });
 });
 

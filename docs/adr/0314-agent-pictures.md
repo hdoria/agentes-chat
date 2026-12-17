@@ -55,9 +55,10 @@ they already read.
    picture away and its files with it: who picks a symbol wants to see it. "Use the symbol" takes it away and keeps
    the look.
 8. **The web.** The agent's face on its page and in its settings, for who may change it, is a button that opens a
-   popover under it with three tabs (`AgentPicturePopover`, `apps/web/src/components/AgentPicture.tsx`): Look (the
-   look's rows, saved at each pick, and "Back to default"), Generate and Upload (drag, drop, paste or pick; squared
-   and sent as a 512 pixel PNG, shown before it is kept). The kit's `Avatar` draws `picture` in its tile's shape at
+   popover with Upload and Generate (`AgentPicturePopover`, `apps/web/src/components/AgentPicture.tsx`). Upload accepts
+   drag, drop, paste or pick. Both show a preview before sending a square 512 pixel PNG. Only confirming a new picture
+   clears a pending look edit. The symbol's colour, eyes, accessory and reset share the Settings draft and save bar.
+   Outside Settings the popover links to that editor. The kit's `Avatar` draws `picture` in its tile's shape at
    every size, the small file up to 56 pixels, with the agent's aura and badge, and the symbol while it can't load.
    `AgentAvatar` takes it from the agent's look; a look being edited on the page shows the symbol until it is saved.
 9. **The phone** draws the picture wherever it draws the agent (`AgentPictureFace` in `apps/mobile/src/agent`, from

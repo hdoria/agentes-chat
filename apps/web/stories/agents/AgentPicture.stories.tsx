@@ -4,7 +4,7 @@ import type { FakeState } from "../../test/fake-api";
 import { ADA_ID, ORG_ID, screen } from "../app";
 import { press } from "../plays";
 
-/** An agent's picture (ADR 0314): its face on its page opens a popover with Look, Generate and Upload. */
+/** An agent's picture (ADR 0314): its face on its page opens a photo picker with a shortcut to Settings. */
 const meta = {
   title: "Web/Agents/Agent picture",
   parameters: {
@@ -80,8 +80,8 @@ function drawnFox() {
   return { imageBase64: url.slice(url.indexOf(",") + 1), contentType: "image/png" };
 }
 
-/** Look: the symbol's colours, eyes and what it wears, saved at each pick, and Back to default. */
-export const Look: StoryObj = screen(agentPage, { play: () => open() });
+/** The photo picker in Settings leaves the symbol editor on the page. */
+export const InSettings: StoryObj = screen(`${agentPage}?tab=settings`, { play: () => open() });
 
 /** Generate: a description, the model that will make it named under it. */
 export const Generate: StoryObj = screen(agentPage, {

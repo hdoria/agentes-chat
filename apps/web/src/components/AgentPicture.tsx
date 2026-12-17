@@ -1,6 +1,5 @@
-import { type Agent, useAgentPicture, useAgentPictureModel, useUpdateAgent } from "@agenteschat/client";
+import { type Agent, useAgentPicture, useAgentPictureModel } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { BLANK_LOOK } from "@agenteschat/client/lib/new-agent";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   agentPictureOf,
@@ -18,38 +17,30 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { type ClipboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LookRows } from "@/components/AgentFields";
 import { useOrg } from "@/components/org-context";
 import { MAX_PHOTO_BYTES } from "@/components/ProfilePhoto";
 import { type PictureImage, pickImageFile, squarePicture } from "@/lib/agent-picture";
-import { fullLook, lookOf } from "@/lib/look";
 import "./agent-picture.css";
 
-export type PictureTab = "look" | "generate" | "upload";
-
-/**
- * Changing an agent's picture (ADR 0314): a popover under its face with three ways in, its look (the symbol's color,
- * eyes and what it wears, and Reset), a picture made from a description, and an image of one's own. Each saves at once;
- * a picture made or chosen shows first and is kept with "Use this picture". `trigger` is the face, a button.
- */
+/** The face handles photos. The symbol has a single editor and draft in Settings (ADR 0314). */
 export function AgentPicturePopover({
   agent,
   trigger,
-  initialTab = "look",
-  defaultOpen = false,
-  onLookSaved,
+  onEditLook,
+  onPictureSaved,
 }: {
   agent: Agent;
   trigger: ReactNode;
-  initialTab?: PictureTab;
-  /** Open from the start (its catalog stories). */
-  defaultOpen?: boolean;
-  /** A look was saved here: the page drops a look it was editing, so the saved one shows. */
-  onLookSaved?: () => void;
+  onEditLook?: () => void;
+  onPictureSaved: () => void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(defaultOpen);
-  const [tab, setTab] = useState<PictureTab>(initialTab);
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"upload" | "generate">("upload");
+  const used = () => {
+    onPictureSaved();
+    setOpen(false);
+  };
   return (
     <Popover
       label={t("agentPicture.title", { name: agent.name })}
@@ -66,61 +57,58 @@ export function AgentPicturePopover({
         onValueChange={setTab}
         label={t("agentPicture.ways")}
         items={[
-          { value: "look", label: t("agentPicture.look") },
-          { value: "generate", label: t("agentPicture.generate") },
           { value: "upload", label: t("agentPicture.upload") },
+          { value: "generate", label: t("agentPicture.generate") },
         ]}
       >
-        <TabPanel value="look">
-          <LookTab agent={agent} onSaved={onLookSaved} />
+        <TabPanel value="upload">
+          <UploadTab agent={agent} onUsed={used} />
         </TabPanel>
         <TabPanel value="generate">
-          <GenerateTab agent={agent} onUsed={() => setOpen(false)} />
-        </TabPanel>
-        <TabPanel value="upload">
-          <UploadTab agent={agent} onUsed={() => setOpen(false)} />
+          <GenerateTab agent={agent} onUsed={used} />
         </TabPanel>
       </Tabs>
+      {agentPictureOf(agent.appearance) && <UseSymbol agent={agent} onRemoved={() => setOpen(false)} />}
+      {onEditLook && (
+        <Button
+          block
+          variant="ghost"
+          size="sm"
+          icon="edit"
+          onClick={() => {
+            setOpen(false);
+            onEditLook();
+          }}
+        >
+          {t("agentPage.settings.identity")}
+        </Button>
+      )}
     </Popover>
   );
 }
 
-/** The symbol's look, saved at each pick: a pick, or Reset, drops a picture, as choosing the symbol means seeing it. */
-function LookTab({ agent, onSaved }: { agent: Agent; onSaved: (() => void) | undefined }) {
+function UseSymbol({ agent, onRemoved }: { agent: Agent; onRemoved: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const update = useUpdateAgent(org.id, agent.id);
-  const picture = useAgentPicture(org.id, agent.id);
-  const hasPicture = Boolean(agentPictureOf(agent.appearance));
-  const save = (appearance: NonNullable<Agent["appearance"]>) =>
-    update.mutate({ appearance }, { onSuccess: () => onSaved?.() });
-  const failure = update.error ?? picture.remove.error;
+  const { remove } = useAgentPicture(org.id, agent.id);
   return (
-    <div className="agpic__pane">
-      {hasPicture && (
-        <Notice
-          icon="image"
-          action={
-            <Button size="sm" loading={picture.remove.isPending} onClick={() => picture.remove.mutate()}>
-              {t("agentPicture.useSymbol")}
-            </Button>
-          }
-        >
-          {t("agentPicture.showingPicture")}
-        </Notice>
-      )}
-      <LookRows look={fullLook(lookOf(agent))} onChange={save} />
-      {failure && (
+    <>
+      <Button
+        block
+        size="sm"
+        variant="ghost"
+        icon="undo"
+        loading={remove.isPending}
+        onClick={() => remove.mutate(undefined, { onSuccess: onRemoved })}
+      >
+        {t("agentPicture.useSymbol")}
+      </Button>
+      {remove.error && (
         <p className="agpic__error" role="alert">
-          {errorText(t, failure)}
+          {errorText(t, remove.error)}
         </p>
       )}
-      <div className="agpic__foot">
-        <Button size="sm" variant="ghost" icon="undo" onClick={() => save({ ...BLANK_LOOK })}>
-          {t("agentPicture.reset")}
-        </Button>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -301,7 +289,7 @@ function UploadTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
             size="sm"
             variant="primary"
             loading={picture.set.isPending}
-            onClick={() => picture.set.mutate(chosen, { onSuccess: onUsed })}
+            onClick={() => void picture.set.mutateAsync(chosen).then(onUsed, () => undefined)}
           >
             {t("agentPicture.use")}
           </Button>

@@ -107,14 +107,16 @@ import { AgentPublicCard } from "./agent/PublicCard";
 import { AgentNotFound, useVisibleChannels } from "./agent/pieces";
 import { RepoDialog } from "./agent/Repos";
 import { SaveBar } from "./agent/SaveBar";
-import { SettingsTab } from "./agent/SettingsTab";
+import { IdentityFields, SettingsTab } from "./agent/SettingsTab";
 import { SkillsTab } from "./agent/SkillsTab";
 import { UsageTab } from "./agent/UsageTab";
 import { type WorkDialog, WorkDialogs } from "./agent/Work";
 
 const scrollSection = (sec: AgentSection) => {
   const options = { block: "start", behavior: scrollMotion(), container: "nearest" } as const;
-  document.getElementById(`agp-sec-${sec}`)?.scrollIntoView?.(options);
+  // The editable identity starts in the cover, before its appearance controls.
+  const target = sec === "identity" ? "agp-profile" : `agp-sec-${sec}`;
+  document.getElementById(target)?.scrollIntoView?.(options);
 };
 
 const sortIds = (ids: string[]) => [...ids].sort();
@@ -547,8 +549,11 @@ function AgentProfile({
   const discard = () => setEdits({});
 
   const goTo = (next: AgentTab, sec?: AgentSection) => {
-    if (sec && sec !== "brain" && sec === section && next === view) return scrollSection(sec);
+    if (sec && sec !== "brain" && sec === section && shownAgentTab(next, sec, personal) === view) {
+      return scrollSection(sec);
+    }
     onNavigate(next, sec);
+    if (sec && sec !== "brain") return;
     const el = top.current;
     // The tabs stay where they are; the content starts from the top of the tabs.
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: "start" });
@@ -863,7 +868,7 @@ function AgentProfile({
       ) : (
         <div className={cx("page page--full agp", onClose && "agp--panel")} data-dirty={dirty || undefined}>
           <AgentHero
-            compact={view === "settings"}
+            identity={view === "settings" && <IdentityFields />}
             onArchive={() => setArchiving(true)}
             panel={Boolean(onClose)}
             onExpand={

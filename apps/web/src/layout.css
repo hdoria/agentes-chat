@@ -9932,46 +9932,8 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   display: flex;
   flex-direction: column;
 }
-/* Settings already shows the editable profile. Keep a small live face, name and actions above the tabs. */
-.agp-hero[data-compact] .agp-idcard {
-  flex-direction: row-reverse;
-  justify-content: space-between;
-  padding-top: calc(var(--space-3) + var(--space-half));
-  padding-inline-end: var(--agp-gutter);
-}
-.agp--panel .agp-hero[data-compact] .agp-idcard {
-  padding-inline-end: calc(var(--control-h-sm) + var(--space-4) + var(--space-1h));
-}
-.agp-hero[data-compact] .agp-cover {
-  flex: none;
-  height: auto;
-  overflow: visible;
-  background: transparent;
-}
-.agp-hero[data-compact] .agp-cover__acts {
-  position: static;
-}
-.agp-hero[data-compact] .agp-idrow {
-  flex-direction: row;
-  align-items: center;
-  min-width: 0;
-  gap: var(--space-3);
-}
-.agp-hero[data-compact] .agp-face {
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
-  margin: 0;
-  box-shadow: none;
-}
-.agp-hero[data-compact] .agp-ident {
-  padding: 0;
-}
-.agp-hero[data-compact] .noai-chip {
+.agp-hero .noai-chip {
   max-width: 100%;
-}
-.agp-hero[data-compact] .agp-name {
-  flex-basis: auto;
-  font-size: var(--text-h2);
 }
 /* The name on its own line; the handle and role, then its chips ("Sem IA"), share the next one. */
 .agp-ident {
@@ -11391,41 +11353,32 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
   min-width: 0;
 }
 
-/* ── The agent's identity, compact: the agent on its color beside its card (the name big, then "@handle · role",
-   each edited where it is); then the colors, and the eyes and what it wears as one sliding row each (Carousel). The
-   card is about as tall as the tile, so both start on one top edge: what the card adds under its line (a "before",
-   an error, the group) grows it down without moving the agent. ── */
+/* In Settings the profile's name, handle and role edit in place. */
+.agp-hero:has(.agp-id) .agp-idrow {
+  flex-flow: row wrap;
+}
 .agp-id {
-  display: flex;
+  flex: 1 1 180px;
   align-items: flex-start;
-  gap: 16px;
-  min-width: 0;
+  padding-top: var(--space-2);
 }
-.agp-id__look {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 96px;
-  height: 96px;
-  overflow: hidden;
-  border-radius: var(--radius-section) var(--radius-section) var(--radius-section) var(--radius-cut);
-  background: linear-gradient(170deg, var(--a), var(--b));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shine) 30%, transparent);
+.agp-id .agp-roleedit {
+  flex: 1 1 auto;
 }
-/* The body in the middle of its tile, 6px low: a hat reaches up to half a body above it (the engine's ACCESSORY_REACH
-   leaves 9/16), drawn on the canvas that reaches past the body's box (`.ac-avatar__canvas`) and is cut by the tile. */
-.agp-id__look > .ac-avatar {
-  top: 6px;
+.agp-id .agp-roles {
+  max-width: 100%;
 }
 .agp-id__fields {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-half);
   min-width: 0;
 }
 .agp-id__name {
   display: flex;
+  margin: 0;
+  font-family: var(--font-display);
   min-width: 0;
   color: var(--ink);
   font-size: 26px;
@@ -11458,7 +11411,7 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 .agp-id__fields > .newag__err {
   margin-top: 0;
 }
-/* Its group and who it reports to, under the face and its two lines, the card's width theirs. */
+/* Its group and who it reports to share the appearance card. */
 .agp-id__more {
   display: flex;
   flex-direction: column;
@@ -11724,9 +11677,7 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   gap: 8px;
   font-size: 11.5px;
 }
-/* Phones: the tile above its card, both on the left edge, the card as wide as the page (sized to its words, a long
-   role or name ran past the edge); the role's field takes the rest of its line (wrapping under the @ when that is
-   short), its list as wide as it. */
+/* On phones, the role editor and its list share the space below the name. */
 @media (max-width: 640px) {
   .agp-id {
     flex-direction: column;

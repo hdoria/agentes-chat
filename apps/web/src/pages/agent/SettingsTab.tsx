@@ -16,8 +16,6 @@ import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   type AgentAppearance,
-  agentGradient,
-  agentPictureOf,
   Button,
   Card,
   CheckboxPill,
@@ -33,11 +31,10 @@ import {
   randomAppearance,
   SettingNote,
 } from "@agenteschat/ui";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { VoiceCallsCard } from "@/calls/VoiceCallsCard";
 import { AudienceChoice, AudiencePeoplePicker, EditorsChoice } from "@/components/AgentAudience";
-import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentComputerPanel } from "@/components/AgentComputer";
 import {
   BudgetField,
@@ -49,12 +46,10 @@ import {
   RoleTag,
   usd,
 } from "@/components/AgentFields";
-import { AgentPicturePopover } from "@/components/AgentPicture";
 import { AgentSecretsList } from "@/components/AgentSecrets";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SectorSelect } from "@/components/SectorSelect";
-import { agentLightGround } from "@/components/Sky";
 import { ReportsList, ReportsToField } from "@/components/team/ReportsTo";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -200,17 +195,14 @@ function Section({
 /** A read-only value where an input would be (members, or what the owner can't change). */
 const ReadValue = ({ children }: { children: ReactNode }) => <span className="agp-ro">{children}</span>;
 
-/**
- * The agent's identity as a card: its name big, then "@handle · role". Each piece edits where it is (into the draft,
- * which the page's save bar saves) and reads as a plain value for who can't change it.
- */
-function IdentityCard() {
+/** Edit the identity directly beside the live avatar, using the same draft as the settings below. */
+export function IdentityFields() {
   const { t } = useTranslation();
   const { agent, draft, set, can, errors, changeOf } = useAgentEdit();
   const changed = (["name", "handle", "role"] as const).some((k) => changeOf(k)?.was);
   return (
-    <>
-      <div className="agp-id__name ac-captop">
+    <div className="agp-id__fields">
+      <h1 className="agp-id__name ac-captop">
         {can("name") ? (
           <InPlaceText
             id="agp-name"
@@ -225,7 +217,7 @@ function IdentityCard() {
         ) : (
           draft.name
         )}
-      </div>
+      </h1>
       <div className="agp-id__line">
         <span className="agp-id__handle">
           {can("handle") ? (
@@ -274,7 +266,7 @@ function IdentityCard() {
       {draft.handle !== agent.handle && !errors.handle && (
         <span className="small muted">{t("agent.handleMoves", { handle: draft.handle, old: agent.handle })}</span>
       )}
-    </>
+    </div>
   );
 }
 
@@ -310,7 +302,7 @@ export function SettingsTab({
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const edition = useComputerEdition(org.id);
-  const { agent, g, viewer, draft, set, can, ownerLabel, openWork, changeOf, revert } = useAgentEdit();
+  const { agent, g, viewer, draft, set, can, ownerLabel, openWork } = useAgentEdit();
   const admin = viewer === "admin";
   const groups = useAgentGroups(org.id).data ?? [];
   const inGroup = groupOf(groups, agent.id);
@@ -357,52 +349,22 @@ export function SettingsTab({
                 ) : undefined
               }
             >
-              <div className="agp-id">
-                <span
-                  className="agp-id__look"
-                  style={{ "--a": agentGradient(look.color)[0], "--b": agentGradient(look.color)[1] } as CSSProperties}
-                >
-                  {/* Its picture (ADR 0314) unless a look being edited would replace it; who may change its look
-                      opens the popover from it, as on the page's hero. */}
-                  {can("look") ? (
-                    <AgentPicturePopover
-                      agent={agent}
-                      onLookSaved={() => revert("look")}
-                      trigger={
-                        <Button
-                          variant="bare"
-                          className="agp-face__edit"
-                          data-symbol={changeOf("look") || !agentPictureOf(agent.appearance) ? "" : undefined}
-                          aria-label={t("agentPicture.change", { name: draft.name || agent.name })}
-                          title={t("agentPicture.change", { name: draft.name || agent.name })}
-                        >
-                          <AgentAvatar
-                            size="lg"
-                            framed={false}
-                            ground={agentLightGround(look.color)}
-                            name={draft.name || agent.name}
-                            appearance={look}
-                            picture={changeOf("look") ? null : agentPictureOf(agent.appearance)}
-                          />
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    <AgentAvatar
-                      size="lg"
-                      framed={false}
-                      ground={agentLightGround(look.color)}
-                      name={draft.name || agent.name}
-                      appearance={look}
-                      picture={agentPictureOf(agent.appearance)}
-                    />
-                  )}
+              {can("look") ? (
+                <>
+                  <LookRows look={look} onChange={(next) => set("look", next)} />
+                  <WasLine changeKey="look" />
+                </>
+              ) : (
+                <span className="agp-chips">
+                  <Chip icon="agent">
+                    {[
+                      t(`look.colors.${colorKey(look.color)}`),
+                      t(`look.eyesNames.${look.eyes}`),
+                      ...(look.accessory !== "none" ? [t(`look.accessories.${look.accessory}`)] : []),
+                    ].join(" · ")}
+                  </Chip>
                 </span>
-                <div className="agp-id__fields">
-                  <IdentityCard />
-                </div>
-              </div>
-              {/* Under the face and its two lines, the card's width theirs (a face never owns a column beside them). */}
+              )}
               <div className="agp-id__more">
                 {/* Only once the workspace has groups (ADR 0083); they are made on Equipe › Setores. */}
                 {groups.length > 0 && can("group") ? (
@@ -427,22 +389,6 @@ export function SettingsTab({
                     personal workspace it is in Advanced, with its owner. */}
                 {part === "all" && <ReportsTo />}
               </div>
-              {can("look") ? (
-                <>
-                  <LookRows look={look} onChange={(next) => set("look", next)} />
-                  <WasLine changeKey="look" />
-                </>
-              ) : (
-                <span className="agp-chips">
-                  <Chip icon="agent">
-                    {[
-                      t(`look.colors.${colorKey(look.color)}`),
-                      t(`look.eyesNames.${look.eyes}`),
-                      ...(look.accessory !== "none" ? [t(`look.accessories.${look.accessory}`)] : []),
-                    ].join(" · ")}
-                  </Chip>
-                </span>
-              )}
             </Section>
           )}
 

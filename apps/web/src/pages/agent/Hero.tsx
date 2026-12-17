@@ -3,7 +3,7 @@ import { startsDm } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type AgentColor, Button, Icon, MenuItem, MenuSeparator, MoreMenu } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentPicturePopover } from "@/components/AgentPicture";
@@ -52,12 +52,12 @@ function useLiveRun(agentId: string) {
 /** `panel` / `onExpand`: in the panel beside its DM, where "Conversar" is the conversation next to it (its × is the panel's). */
 export function AgentHero({
   onArchive,
-  compact,
+  identity,
   panel,
   onExpand,
 }: {
   onArchive: () => void;
-  compact: boolean;
+  identity?: ReactNode;
   panel?: boolean;
   onExpand?: () => void;
 }) {
@@ -78,13 +78,11 @@ export function AgentHero({
   const face = useRef<HTMLSpanElement>(null);
   const acts = useRef<HTMLDivElement>(null);
   return (
-    <header className="agp-hero" data-compact={compact || undefined}>
+    <header className="agp-hero" id={identity ? "agp-profile" : undefined}>
       {/* Open sky: the cover edge to edge, the agent on its bottom edge, no card. */}
       <section className="agp-idcard" aria-label={name}>
         <div className="agp-cover" data-busy={busy || undefined}>
-          {!compact && (
-            <AgentCover color={draft.look.color as AgentColor} busy={busy} clear={() => [face.current, acts.current]} />
-          )}
+          <AgentCover color={draft.look.color as AgentColor} busy={busy} clear={() => [face.current, acts.current]} />
           <div className="agp-cover__acts" ref={acts}>
             {/* Its DM, where the server opens it: someone its "Who can edit" names reaches its page from Team without
                 talking to it (ADR 0085 addendum of 2026-11-17). */}
@@ -190,9 +188,13 @@ export function AgentHero({
               <AgentAvatar agentId={agent.id} appearance={draft.look} size="xl" name={name} running={busy} />
             )}
           </span>
-          <div className="agp-ident">
-            <h1 className="agp-name">{name}</h1>
-            {!compact && <HandleLine>{handleLine}</HandleLine>}
+          <div className={identity ? "agp-ident agp-id" : "agp-ident"}>
+            {identity || (
+              <>
+                <h1 className="agp-name">{name}</h1>
+                <HandleLine>{handleLine}</HandleLine>
+              </>
+            )}
             <NoAiChip agentId={agent.id} />
             <UsageQueueChip agentId={agent.id} />
           </div>

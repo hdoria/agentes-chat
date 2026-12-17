@@ -380,6 +380,7 @@ export function createApp(options: AppOptions) {
             sender,
             rateLimiter: deps.adapters.rateLimiter,
             trustedProxies: deps.config.TRUSTED_PROXIES,
+            ...(deps.config.PUSH_RELAY_JOIN_TOKEN ? { joinToken: deps.config.PUSH_RELAY_JOIN_TOKEN } : {}),
             log,
           }),
         );

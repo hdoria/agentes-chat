@@ -325,6 +325,7 @@ async function boot(
           url: config.PUSH_RELAY_URL,
           credentials: relayCredentials(database.db, keyWrappers, config.PUSH_RELAY_URL),
           version: release,
+          ...(config.PUSH_RELAY_JOIN_TOKEN ? { joinToken: config.PUSH_RELAY_JOIN_TOKEN } : {}),
         })
       : null;
   const phoneSender = (platform: "android" | "ios") =>

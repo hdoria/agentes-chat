@@ -55,6 +55,18 @@ fork that renames all of this by hand conflicts with every upstream change it me
    on one phone, the official one and a fork's, then share the scheme, and a return may open the other one: making the
    scheme configurable is left for later.
 
+9. **A relay for the installations it was given to.** Whoever runs one phone app for many servers of theirs sends
+   every push through their own server as the relay (ADR 0152). `PUSH_RELAY_JOIN_TOKEN` keeps that relay to those
+   servers: with it the relay takes a registration only with the header `x-push-relay-join` (compared in constant
+   time, 403 `not_allowed`, never retried), and a server that sends through a relay brings it when it registers.
+   Unset, the relay takes every installation, as before.
+10. **Where the brand reaches.** `/brand/<file>` serves `art/` (its fixed list only); the page points its icons,
+    share picture and loading picture there or drops them, and the icon names browsers ask at the root answer the
+    brand's file or nothing. The kit's `Logo` and `LogoMark` draw the brand's art, else its name and initial
+    (`setBrandArt`), and the web turns the person's pick of agentes.chat's app icons off. Emails carry
+    `email-logo.png` (its size read from the PNG) or the name. `/terms` and `/privacy` show `legal/`
+    (`GET /api/legal/{kind}`), and the sign-in screens link there.
+
 ## Consequences
 
 - A fork renames itself with a folder and one variable, and its apps with build variables, with no edit to shared

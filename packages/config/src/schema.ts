@@ -1210,6 +1210,17 @@ export const envVars = {
       "The push relay phone pushes go through with `PUSH_SENDER=relay` (or `auto` without the platform's own credentials).",
     section: "Push",
   },
+  PUSH_RELAY_JOIN_TOKEN: {
+    schema: z
+      .string()
+      .min(24, "must be at least 24 characters. Generate one with `openssl rand -base64 32`")
+      .optional(),
+    description:
+      "A secret that keeps a push relay to the installations it was given to (ADR 0316). With `PUSH_RELAY_SERVE=on`, only a registration that brings it is accepted (`POST /api/push-relay/v1/instances`, header `x-push-relay-join`); a server that sends through a relay brings it when it registers there. Unset: the relay takes every installation, and registrations bring none.",
+    section: "Push",
+    example: "<output of openssl rand -base64 32>",
+    secret: true,
+  },
   PUSH_RELAY_SERVE: {
     schema: z
       .stringbool()

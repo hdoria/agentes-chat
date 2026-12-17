@@ -11,7 +11,18 @@ import type { CallMediaHandlers, CallMediaStatus } from "../src/calls/media";
 class FakeRoom {
   static last: FakeRoom | null = null;
   readonly listeners = new Map<string, ((...args: unknown[]) => void)[]>();
-  readonly localParticipant = { identity: "u:u-me", attributes: {}, isSpeaking: false };
+  /** My camera: published once turned on, its track stopped (muted) while it is off. */
+  camera: { track: { isMuted: boolean; getProcessor(): unknown } } | undefined;
+  readonly localParticipant = {
+    identity: "u:u-me",
+    attributes: {},
+    isSpeaking: false,
+    getTrackPublication: (source: string) => (source === mediaLib.Track.Source.Camera ? this.camera : undefined),
+    setCameraEnabled: async (on: boolean) => {
+      this.camera ??= { track: { isMuted: false, getProcessor: () => undefined } };
+      this.camera.track.isMuted = !on;
+    },
+  };
   readonly remoteParticipants = new Map();
   disconnects = 0;
   constructor(readonly options: Record<string, unknown>) {
@@ -35,6 +46,12 @@ class FakeRoom {
 }
 
 mock.module("livekit-client", () => ({ ...mediaLib, Room: FakeRoom }));
+/** The backgrounds put on my camera's track, in order. */
+const applied: string[] = [];
+mock.module("../src/calls/backgrounds", () => ({
+  applyBackground: async (_track: unknown, b: { id: string }) => void applied.push(b.id),
+  processorFor: async () => ({}),
+}));
 const { connectRoom } = await import("../src/calls/media-room");
 
 const statuses: CallMediaStatus[] = [];
@@ -57,6 +74,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 afterEach(() => {
   statuses.length = 0;
+  applied.length = 0;
+  localStorage.clear();
 });
 
 describe("the call's room", () => {
@@ -95,6 +114,20 @@ describe("the call's room", () => {
     room.emit(mediaLib.RoomEvent.Reconnected);
     await wait(SIGNAL_GRACE_MS);
     expect(statuses).toEqual(["connected"]);
+    media.disconnect();
+  });
+
+  test("a background picked with the camera off waits for it, and goes on when the camera does", async () => {
+    let failed = 0;
+    const media = await connectRoom(join as never, { on: { ...on, backgroundFailed: () => void failed++ } });
+    await media.setCamera(true);
+    await media.setCamera(false);
+    // The track turned off is stopped: nothing is put on it, and the pick is no failure.
+    await media.setBackground({ id: "blur-strong", kind: "blur", radius: 20 } as never);
+    expect(applied).toEqual([]);
+    await media.setCamera(true);
+    expect(applied).toEqual(["blur-strong"]);
+    expect(failed).toBe(0);
     media.disconnect();
   });
 });

@@ -952,12 +952,12 @@ const recorded =
     return s;
   };
 
-/** Recording: the red mark over the tiles' top left, with its clock, and the bar's Record pressed (Stop recording). */
+/** Recording: the red mark in the call's header with its clock, and the bar's Record pressed (Stop recording). */
 export const Recording: StoryObj = screen(ENG, {
   state: recorded(speaking),
   play: async () => {
     await press("Join");
-    await onPage(".call-stage .ac-rec-mark");
+    await onPage(".call-page__facts .ac-rec-mark");
   },
 });
 

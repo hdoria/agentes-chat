@@ -1076,6 +1076,8 @@ except one a sign-in provider confirmed, which needs email to change.
 
 **Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as agentes.chat's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `AGENTES_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `AGENTES_SPEECH_IMAGE=agentes-speech:local`.
 
+**Calls.** Voice and video calls, with people and with agents, need a voice service: it carries the calls' audio and video, hears what is said and gives agents their voices. agentes.chat Cloud provides it; this project doesn't include one. Without `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN` (all three or none) a self-hosted server has no calls, and the apps show no call button. The protocol a voice service speaks is in `docs/adr/0298-calls.md`.
+
 Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAYS` (90 by default; 0 keeps them forever). A daily sweep then deletes the audio; the message and its words stay for agents and search, and the player says the recording is gone.
 
 **Search by words, out of the box.** With only Postgres (no embeddings, `EMBEDDINGS_PROVIDER` unset), search and agents' memory match words forgivingly: accents don't matter ("anuncio" finds "anúncio"), a word of four letters or more finds its longer forms ("anúncio" finds "anúncios", ranked after the exact word), and when the words match nothing, a near spelling still finds the newest documents that hold it ("planejamneto"). Accents fold with Postgres's `unaccent` extension and near spellings come from `pg_trgm`; both ship with Postgres (the compose file's image has them) and the migrations create them. A Postgres without them, or a database user not allowed to create extensions, still works: Latin accents are folded without `unaccent`, and there is no near-spelling search without `pg_trgm` (create it later with `CREATE EXTENSION pg_trgm;` and restart). The migration that brings this builds one index over the search index with `CREATE INDEX CONCURRENTLY`: writes go on meanwhile, and on a big install the first start after the upgrade takes longer.
@@ -1546,6 +1548,31 @@ your organization. Then it installs a background service
 `~/.agentes-runner/bin/agentes-runner start` and keep it running. Options go after `sh -s --`:
 `--dir <folder>` (where agents work, default `~/agentes`), `--name <name>`, `--no-exec` (files only,
 no commands) and `--no-service`.
+
+**Give your agents a desktop.** Out of the box an agent on a connected computer has its browser, which
+you watch and take control of from its page. A desktop of its own (a whole screen with its browser,
+files and a terminal, that you watch live and take control of) takes one more step, by system:
+
+- **Linux, x64 or ARM (arm64), Debian or Ubuntu.** On that computer, install the desktop's packages
+  as root, then turn the desktop on (`sudo` before `agentes-runner` when it was installed with `--system`):
+
+  ```sh
+  curl -fsSL https://chat.example.com/api/machines/install.sh | sudo sh -s -- --requirements desktop
+  agentes-runner tools enable desktop terminal
+  ```
+
+  The first line installs only the packages (TigerVNC, XFCE and fonts, the same on x64 and ARM) and
+  leaves the runner as it is; on a computer installed with `--system --desktop` they are already there.
+  Within a minute the computer tells your server, and the agent's page shows its screen. The
+  computer's page in **Settings › Devices** says what is still missing there, with the command to
+  copy, and `agentes-runner status` says it on the computer. On other distributions, install the
+  packages listed under Desktops and terminal (below) with their own names.
+- **macOS and Windows.** Agents get no desktop of their own there: they work in their browser, which
+  you watch and take control of. For a desktop, connect a Linux VM instead (UTM, Parallels or
+  OrbStack on a Mac, Hyper-V or VirtualBox on Windows, ARM or x64 to match the computer)
+  and follow the Linux step inside it.
+
+The details (memory, the look, who may take control) are under **Desktops and terminal (Linux)** below.
 
 That computer runs the commands agents execute, the browser they drive (the computer's own Google
 Chrome, which must be installed there: get it from google.com/chrome; it keeps itself up to date, and

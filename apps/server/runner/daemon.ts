@@ -244,6 +244,8 @@ const MEMORY_READ = process.platform === "linux";
 /** How often the tasks' room is read for the server (sent only when it changed). */
 const TASK_ROOM_REPORT_MS = 15_000;
 const IDLE_TMP_SWEEP_MS = 60 * 60_000;
+/** How often the desktops' packages are looked at again: a person who just installed them waits on the app. */
+const SCREENS_LOOK_MS = 60_000;
 
 /**
  * Background tasks at once, sized to the computer's memory: one per 1.5 GiB left after 4 GiB for the system and the
@@ -485,6 +487,8 @@ export interface DaemonOptions {
   selfCheck?: () => Promise<string | null>;
   /** Tests: how soon a failed self-check runs again (`SELF_CHECK_RETRY_MS`). */
   selfCheckRetryMs?: number;
+  /** Tests: how often the desktops' packages are looked at again (`SCREENS_LOOK_MS`). */
+  screensLookMs?: number;
   /** Tests: what `hello.toolchains` says instead of a look at the computer's tools. */
   toolchains?: () => RunnerToolchains | undefined;
   /** Tests: whether macOS's Screen Recording is on for the app (`screenAllowed`), and how often a wait is read again. */
@@ -641,6 +645,8 @@ export class RunnerDaemon implements RequestObserver {
   private phones: PhoneManager | null = null;
   /** The phones the last `hello` carried (JSON). */
   private toldPhones = "[]";
+  /** The desktops' and desktop use's availability the last `hello` carried (JSON). */
+  private toldScreens = "";
   /** What this computer builds with, cached (`hello.toolchains`); looked at from the first session on. */
   private toolchains: { get(): RunnerToolchains | undefined; stop(): void; lookApple?(): Promise<void> } | null = null;
   /** The Mac's side of an iPhone's setup (the desktop app asks), made on its first request. */
@@ -1111,6 +1117,10 @@ export class RunnerDaemon implements RequestObserver {
     }, EXECUTORS_TTL_MS);
     clis.unref?.();
     this.timers.push(clis);
+    // Packages for the desktops installed (or removed) while the runner stays up: only `hello` carries them.
+    const screens = setInterval(() => this.screensLook(), this.opts.screensLookMs ?? SCREENS_LOOK_MS);
+    screens.unref?.();
+    this.timers.push(screens);
     const sample = () => {
       const s = this.session;
       this.traffic.add((s?.supervisor ?? s?.browser)?.takeTraffic() ?? { up: 0, down: 0 });
@@ -2006,9 +2016,8 @@ export class RunnerDaemon implements RequestObserver {
           permissions: this.permissionNeeds.list(),
           ...this.info(workspaceReal),
           browser: browser.info(),
-          desktop: this.desktops.info(),
+          ...this.screens(desktopUse),
           terminal: this.terminals.info(),
-          desktopUse: desktopUse.info(),
           apps: apps.info(),
           ...(this.copies ? { clis: this.copies.info() } : {}),
           ...(accounts ? { accounts } : {}),
@@ -2598,6 +2607,24 @@ export class RunnerDaemon implements RequestObserver {
     // Not filtered by the tools turned on: those reach the server on every change (`access.changed`),
     // while `hello` only goes out on connect, so a tool turned on later looked "not installed".
     return found;
+  }
+
+  /** `hello.desktop` and `hello.desktopUse` as they are now, kept as told. */
+  private screens(desktopUse: DesktopManager) {
+    const now = { desktop: this.desktops.info(), desktopUse: desktopUse.info() };
+    this.toldScreens = JSON.stringify(now);
+    return now;
+  }
+
+  /** The desktops became available (or not) since `hello`: a new one tells the server, which reads them nowhere else. */
+  private screensLook() {
+    const s = this.session;
+    if (!s || this.toldScreens === "") return;
+    const now = JSON.stringify({ desktop: this.desktops.info(), desktopUse: s.desktopUse.info() });
+    if (now === this.toldScreens) return;
+    this.opts.log("the agents' desktops changed on this computer: connecting again to say so");
+    this.toldScreens = now;
+    s.connection.reconnect();
   }
 
   /**

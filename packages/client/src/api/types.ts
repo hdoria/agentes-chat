@@ -6357,6 +6357,11 @@ export interface Machine {
   /** ADR 0040 (protocol 12): whether the agent browser can run there; null or absent when its runner doesn't say. */
   browser?: MachineBrowser | null;
   /**
+   * ADR 0058 (protocol 18): whether the agents' desktops can run there; `reason`, in the runner's words, says what to
+   * install. Null or absent when its runner doesn't say.
+   */
+  desktop?: { available: boolean; reason: string | null; code?: string | null } | null;
+  /**
    * ADR 0062 (protocol 21): whether agents can use their own desktops there (only where each agent is its own OS
    * user); `reason`, in the runner's words, says what is missing. Null or absent when its runner doesn't say.
    */

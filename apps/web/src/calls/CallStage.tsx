@@ -38,6 +38,7 @@ import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar
 import { LoadingList } from "@/components/Loading";
 import { FilePanelContext } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
+import { RecordingMark as VoiceBars } from "@/components/WorkingLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { BackgroundPicker } from "./BackgroundPicker";
@@ -45,7 +46,7 @@ import { useCallState, useCalls } from "./CallProvider";
 import { CallTile, useCallName } from "./CallTile";
 import { useOpenConversation } from "./conversation";
 import { backgroundsSupported, screenShareSupported } from "./media";
-import { RecordingBadge, useRecordControl } from "./recording";
+import { useRecordControl } from "./recording";
 import { useStageWork } from "./stage-work";
 
 /** An agent's live file on the stage: its editors load only when work comes on. */
@@ -174,7 +175,8 @@ export function CallCaptions() {
   const me = useOrg().me.user.id;
   const box = useRef<HTMLElement>(null);
   const pinned = useRef(true);
-  // My own words on their way: my face and the loader while I speak, until the hearing writes them (agents hear).
+  // My own words on their way: my face and the voice's bars while I speak, until the hearing writes them (agents
+  // hear). Bars, not a loader: nothing is loading, I am speaking.
   const mySpeech = useCallState((s) => s.mySpeech);
   const heard = useCallState((s) => s.members.some((m) => m.kind === "agent"));
   const waiting = on && heard && mySpeech.since !== null && (mySpeech.captionAt ?? 0) < mySpeech.since;
@@ -219,7 +221,9 @@ export function CallCaptions() {
         <p className="call-captions__line ac-iconline" data-pending>
           <ActorAvatar actor={{ type: "person", id: me }} name={name("person", me)} size="xs" />
           <span className="call-captions__words">
-            <b>{t("call.you")}</b> <PixelSpinner size={14} label={t("call.captionPending")} />
+            <b>{t("call.you")}</b>
+            <VoiceBars />
+            <span className="ac-visually-hidden">{t("call.captionPending")}</span>
           </span>
         </p>
       )}
@@ -565,9 +569,6 @@ export function CallStage({
         ) : (
           <CallGrid channelId={channelId} onMore={onMore} plain={!controls} />
         )}
-        <div className="call-stage__mark">
-          <RecordingBadge channelId={channelId} />
-        </div>
       </div>
       <CallCaptions />
       {controls && <CallControls />}

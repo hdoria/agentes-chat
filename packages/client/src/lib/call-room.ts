@@ -81,8 +81,8 @@ export function marksOf(raw: unknown): CallMarks {
 export const HAND_SPEECH_MS = 1500;
 
 /**
- * Who a small call window shows, most relevant first: whoever speaks now, then who spoke last, then agents before
- * people, me last (my own face only when nobody else is there).
+ * Who a small call window shows, most relevant first: whoever speaks now (me too, so a window one face wide shows me
+ * while I talk), then who spoke last, then agents before people, me last while I'm quiet.
  */
 export function speakerOrder<T extends { identity: string; kind: "person" | "agent"; speaking: boolean }>(
   members: readonly T[],
@@ -90,13 +90,13 @@ export function speakerOrder<T extends { identity: string; kind: "person" | "age
   me: string,
 ): T[] {
   const score = (m: T) => (m.speaking ? Number.MAX_SAFE_INTEGER : (spokeAt[m.identity] ?? 0));
+  const quietMe = (m: T) => m.identity === me && !m.speaking;
   const others = members
-    .filter((m) => m.identity !== me)
+    .filter((m) => !quietMe(m))
     .map((m, i) => ({ m, i }))
     .sort((a, b) => score(b.m) - score(a.m) || Number(b.m.kind === "agent") - Number(a.m.kind === "agent") || a.i - b.i)
     .map((x) => x.m);
-  const mine = members.filter((m) => m.identity === me);
-  return [...others, ...mine];
+  return [...others, ...members.filter(quietMe)];
 }
 
 /** When each identity last spoke: `prev` with whoever speaks now stamped `now`. Unchanged, the same object. */

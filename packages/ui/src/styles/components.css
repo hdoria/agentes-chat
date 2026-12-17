@@ -9283,8 +9283,17 @@ article.ac-msg[data-bubble-face]:is([data-run="end"], [data-run="solo"]) {
 .ac-msg[data-look="bubbles"] .ac-msg__text .md > :is(.code-card, .md__table):last-child {
   margin-bottom: calc(var(--bubble-x) - var(--space-2));
 }
+/* An address's pill has no plate on a bubble, where it made a third gray (ADR 0259): its words take a message link's
+   underline in its place, so it still reads as a link. Nothing pads it from the stop after it. */
 .ac-msg[data-look="bubbles"] .ac-msg__text .link-pill {
+  padding-right: 0;
   background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.ac-msg[data-look="bubbles"] .ac-msg__text .link-pill:hover {
+  text-decoration-color: currentColor;
 }
 .ac-msg--own[data-look="bubbles"]:not([data-tone="light"]) .ac-msg__text .md > :not(.md__table, .code-card) {
   --ink: var(--own-words);
@@ -9294,16 +9303,24 @@ article.ac-msg[data-bubble-face]:is([data-run="end"], [data-run="solo"]) {
   --faint: var(--own-words);
   --line: color-mix(in srgb, var(--own-words) 20%, transparent);
   --line2: color-mix(in srgb, var(--own-words) 32%, transparent);
+  /* A link's underline: the page's gray faded into a colored bubble. */
+  --line-strong: color-mix(in srgb, var(--own-words) 50%, transparent);
 }
 .ac-msg--own[data-look="bubbles"]:not([data-tone="light"])
   .ac-msg__text
   :is(a, .ac-mention, code:not(pre code)):not(.md__table *) {
   color: var(--own-words);
 }
+/* A solid bubble of mine: a mention, code and a #channel's, a message's or a file's pill on a plate of its words, never
+   the page's (white words on white in the light theme). A service's logo in the words' color too: a brand's own (a
+   blue, a yellow) faded into the bubble. */
 .ac-msg--own[data-look="bubbles"]:not([data-tone="light"])
   .ac-msg__text
-  :is(.ac-mention, code:not(pre code)):not(.md__table *) {
+  :is(.ac-mention, code:not(pre code), .channel-ref:not(.link-pill)):not(.md__table *) {
   background: color-mix(in srgb, var(--own-words) 14%, transparent);
+}
+.ac-msg--own[data-look="bubbles"]:not([data-tone="light"]) .ac-msg__text .link-pill__mark {
+  background: var(--own-words);
 }
 .ac-msg--own[data-look="bubbles"] .ac-msg__text :is(.md__table, .code-card) {
   color: var(--ink);

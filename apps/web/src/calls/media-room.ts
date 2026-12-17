@@ -207,9 +207,12 @@ export async function connectRoom(join: CallJoinRoom, options: { on: CallMediaHa
 
   let background = savedBackground();
   // The cut-out lives on the camera's own track, across off and on; `turnCamera` attaches it on the first turn-on.
+  // A camera turned off has a stopped track, which takes no new cut-out: the pick waits for it to turn back on.
   const applyBackground = async () => {
-    const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as CameraTrack | undefined;
-    if (!track || (background.kind === "off" && !track.getProcessor())) return;
+    const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as
+      | (CameraTrack & { isMuted: boolean })
+      | undefined;
+    if (!track || track.isMuted || (background.kind === "off" && !track.getProcessor())) return;
     const { applyBackground: apply } = await import("./backgrounds");
     await apply(track, background);
   };
@@ -225,14 +228,17 @@ export async function connectRoom(join: CallJoinRoom, options: { on: CallMediaHa
       }
     },
     async setCamera(next) {
+      const published = room.localParticipant.getTrackPublication(Track.Source.Camera) !== undefined;
       await turnCamera(
         room.localParticipant,
         next,
-        room.localParticipant.getTrackPublication(Track.Source.Camera) !== undefined,
+        published,
         background,
         async (b) => (await import("./backgrounds")).processorFor(b),
         options.on.backgroundFailed,
       ).finally(publish);
+      // Back on: a background picked while it was off goes on now.
+      if (next && published) await applyBackground().catch(options.on.backgroundFailed);
     },
     async setBackground(next) {
       background = next;

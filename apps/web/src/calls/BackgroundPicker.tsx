@@ -45,6 +45,9 @@ export function BackgroundPicker({ size = "md" }: { size?: "md" | "sm" }) {
     <Popover
       label={t("call.background.title")}
       className="call-bg"
+      onOpenChange={(open) => {
+        if (open) void import("./backgrounds").then((b) => b.warmBackgrounds()).catch(() => {});
+      }}
       trigger={
         <Button
           size={size}

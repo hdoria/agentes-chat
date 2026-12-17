@@ -403,6 +403,8 @@ export const SELF_TESTED = [
   "textclip",
   "stripcut",
   "collapse",
+  "headbase",
+  "ratio",
   "ghostedge",
   "focusring",
   "covered",

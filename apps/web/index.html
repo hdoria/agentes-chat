@@ -36,6 +36,22 @@
     <script>
       // Apply the saved or system theme before the first paint (no flash).
       try {
+        // This server's look for a browser that never chose (STORAGE_KEYS.appearanceSeeded): dark Tokyo, Inter and
+        // Phosphor, written once and only where nothing was kept, so a pick in Settings › Appearance stays. The mode
+        // and the colors go together: Tokyo draws dark only, so a kept mode or theme keeps both as they were.
+        if (!localStorage.getItem("agentes.appearanceSeeded")) {
+          var keep = function (k, v) {
+            if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
+          };
+          if (localStorage.getItem("agentes.theme") === null && localStorage.getItem("agentes.themeId") === null) {
+            localStorage.setItem("agentes.theme", "dark");
+            localStorage.setItem("agentes.themeId", "tokyo");
+            localStorage.setItem("agentes.themeAppearance", "dark");
+          }
+          keep("agentes.typeface", "inter");
+          keep("agentes.iconSet", "phosphor");
+          localStorage.setItem("agentes.appearanceSeeded", "1");
+        }
         var t = localStorage.getItem("agentes.theme");
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         // A theme of one mode (STORAGE_KEYS.themeAppearance, lib/theme.tsx) shows that mode whatever was chosen.

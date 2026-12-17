@@ -107,16 +107,14 @@ import { AgentPublicCard } from "./agent/PublicCard";
 import { AgentNotFound, useVisibleChannels } from "./agent/pieces";
 import { RepoDialog } from "./agent/Repos";
 import { SaveBar } from "./agent/SaveBar";
-import { IdentityFields, SettingsTab } from "./agent/SettingsTab";
+import { IdentityFields, SettingsTab, sectionTarget } from "./agent/SettingsTab";
 import { SkillsTab } from "./agent/SkillsTab";
 import { UsageTab } from "./agent/UsageTab";
 import { type WorkDialog, WorkDialogs } from "./agent/Work";
 
 const scrollSection = (sec: AgentSection) => {
   const options = { block: "start", behavior: scrollMotion(), container: "nearest" } as const;
-  // The editable identity starts in the cover, before its appearance controls.
-  const target = sec === "identity" ? "agp-profile" : `agp-sec-${sec}`;
-  document.getElementById(target)?.scrollIntoView?.(options);
+  sectionTarget(sec)?.scrollIntoView?.(options);
 };
 
 const sortIds = (ids: string[]) => [...ids].sort();

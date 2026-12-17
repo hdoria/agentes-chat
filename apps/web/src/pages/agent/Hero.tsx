@@ -78,7 +78,7 @@ export function AgentHero({
   const face = useRef<HTMLSpanElement>(null);
   const acts = useRef<HTMLDivElement>(null);
   return (
-    <header className="agp-hero" id={identity ? "agp-profile" : undefined}>
+    <header className="agp-hero" id={identity ? "agp-profile" : undefined} tabIndex={identity ? -1 : undefined}>
       {/* Open sky: the cover edge to edge, the agent on its bottom edge, no card. */}
       <section className="agp-idcard" aria-label={name}>
         <div className="agp-cover" data-busy={busy || undefined}>

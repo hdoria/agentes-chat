@@ -1,6 +1,6 @@
 import type { AgentSignedOut } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, LODI_ID, withRightHand } from "../../test/fake-api";
 import { ADA_ID, ORG_ID, screen } from "../app";
 import { onPage } from "../plays";
@@ -110,7 +110,14 @@ export const SettingsSections: StoryObj = {
       const menu = await body().findByRole("menu");
       await expect(within(menu).getByRole("menuitemradio", { name: "Budget" })).toBeChecked();
       await userEvent.keyboard("{ArrowDown}{End}{Enter}");
-      await expect(await body().findByRole("button", { name: "Settings sections" })).toBeVisible();
+      const destination = await onPage("#agp-sec-danger");
+      await waitFor(
+        async () => {
+          await expect(destination).toHaveFocus();
+          await expect(destination.getBoundingClientRect().top).toBeLessThan(window.innerHeight);
+        },
+        { timeout: 5000 },
+      );
       await userEvent.click(picker);
       const reopened = await body().findByRole("menu");
       await expect(within(reopened).getByRole("menuitemradio", { name: "Archive or delete" })).toBeChecked();

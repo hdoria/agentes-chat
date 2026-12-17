@@ -31,7 +31,7 @@ import {
   randomAppearance,
   SettingNote,
 } from "@agenteschat/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { VoiceCallsCard } from "@/calls/VoiceCallsCard";
 import { AudienceChoice, AudiencePeoplePicker, EditorsChoice } from "@/components/AgentAudience";
@@ -79,6 +79,11 @@ const SECTION_ICON: Record<AgentSection, IconName> = {
   danger: "archiveBox",
 };
 
+/** The editable identity starts in the cover, before the appearance controls. */
+export function sectionTarget(section: AgentSection) {
+  return document.getElementById(section === "identity" ? "agp-profile" : `agp-sec-${section}`);
+}
+
 /** Both widths navigate the same visible sections and mark the same unsaved edits. */
 function SectionNav({
   sections,
@@ -91,6 +96,7 @@ function SectionNav({
 }) {
   const { t } = useTranslation();
   const { changes } = useAgentEdit();
+  const pending = useRef<AgentSection | null>(null);
   const title = t("agentPage.settings.sections");
   const current = section && sections.includes(section) ? section : sections[0];
   const items = sections.map((value) => {
@@ -116,6 +122,14 @@ function SectionNav({
       <div className="agp-subnav__jump">
         <Menu
           label={title}
+          onClosed={() => {
+            // Returning focus to the sticky trigger interrupts a smooth jump. Tab should enter the chosen card.
+            const next = pending.current;
+            pending.current = null;
+            if (!next) return;
+            sectionTarget(next)?.focus({ preventScroll: true });
+            onSection(next);
+          }}
           trigger={
             <Button block icon="list">
               <span className="agp-subnav__label">{title}</span>
@@ -128,7 +142,7 @@ function SectionNav({
             value={current ?? ""}
             options={items}
             onValueChange={(next) => {
-              if (isAgentSection(next)) onSection(next);
+              if (isAgentSection(next)) pending.current = next;
             }}
           />
         </Menu>
@@ -175,6 +189,7 @@ function Section({
       as="section"
       id={`agp-sec-${id}`}
       className="agp-card agp-sec"
+      tabIndex={-1}
       data-changed={keys.length > 0 || undefined}
       aria-labelledby={`agp-h-${id}`}
     >

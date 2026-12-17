@@ -17584,6 +17584,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Zu groß für eine Vorschau. Lad sie herunter, um sie zu öffnen.",
     "downloadOnly": "Keine Vorschau für diesen Dateityp. Lad sie herunter, um sie zu öffnen.",
+    "downloading": "„{{name}}“ wird geladen",
+    "downloadingTo": "In deinen Downloads-Ordner",
     "video": {
       "play": "Abspielen",
       "pause": "Pausieren",

@@ -18090,6 +18090,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Demasiado grande para la vista previa. Descárgalo para abrirlo.",
     "downloadOnly": "No hay vista previa para este tipo de archivo. Descárgalo para abrirlo.",
+    "downloading": "Descargando «{{name}}»",
+    "downloadingTo": "En tu carpeta Descargas",
     "video": {
       "play": "Reproducir",
       "pause": "Pausar",

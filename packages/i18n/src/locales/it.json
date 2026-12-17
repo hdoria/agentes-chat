@@ -18189,6 +18189,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Troppo grande per l'anteprima. Scaricalo per aprirlo.",
     "downloadOnly": "Nessuna anteprima per questo tipo di file. Scaricalo per aprirlo.",
+    "downloading": "Download di «{{name}}»",
+    "downloadingTo": "Nella tua cartella Download",
     "video": {
       "play": "Riproduci",
       "pause": "Pausa",

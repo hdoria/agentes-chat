@@ -18779,6 +18779,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Za duży na podgląd. Pobierz go, żeby otworzyć.",
     "downloadOnly": "Brak podglądu dla tego typu pliku. Pobierz go, żeby otworzyć.",
+    "downloading": "Pobieranie „{{name}}”",
+    "downloadingTo": "Do folderu Pobrane",
     "video": {
       "play": "Odtwórz",
       "pause": "Wstrzymaj",

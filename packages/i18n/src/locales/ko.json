@@ -16936,6 +16936,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "너무 커서 미리 볼 수 없어요. 다운로드해서 여세요.",
     "downloadOnly": "이 유형의 파일은 미리보기가 없어요. 다운로드해서 여세요.",
+    "downloading": "‘{{name}}’ 다운로드 중",
+    "downloadingTo": "다운로드 폴더로",
     "video": {
       "play": "재생",
       "pause": "일시정지",

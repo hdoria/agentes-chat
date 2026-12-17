@@ -42911,6 +42911,12 @@
   "files.downloadOnly": {
     "value": "No preview for this type of file. Download it to open."
   },
+  "files.downloading": {
+    "value": "Downloading “{{name}}”"
+  },
+  "files.downloadingTo": {
+    "value": "To your Downloads folder"
+  },
   "files.video.play": {
     "value": "Play"
   },

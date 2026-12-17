@@ -18303,6 +18303,9 @@ export const ptBR = {
     pdfFrame: "PDF: {{title}}",
     tooBigToPreview: "Arquivo grande demais para a prévia. Baixe para abrir.",
     downloadOnly: "Sem prévia para este tipo de arquivo. Baixe para abrir.",
+    /** The desktop app, which has no download bar: a download said as it starts. */
+    downloading: "Baixando “{{name}}”",
+    downloadingTo: "Na sua pasta Downloads",
     /** The video player's controls (chat tile and viewer). */
     video: {
       play: "Tocar",

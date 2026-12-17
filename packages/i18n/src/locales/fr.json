@@ -18165,6 +18165,8 @@
     "pdfFrame": "PDF : {{title}}",
     "tooBigToPreview": "Trop volumineux pour l'aperçu. Téléchargez-le pour l'ouvrir.",
     "downloadOnly": "Pas d'aperçu pour ce type de fichier. Téléchargez-le pour l'ouvrir.",
+    "downloading": "Téléchargement de « {{name}} »",
+    "downloadingTo": "Dans votre dossier Téléchargements",
     "video": {
       "play": "Lire",
       "pause": "Pause",

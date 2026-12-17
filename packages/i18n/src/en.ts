@@ -18630,6 +18630,9 @@ export const en = {
     pdfFrame: "PDF: {{title}}",
     tooBigToPreview: "Too large to preview. Download it to open.",
     downloadOnly: "No preview for this type of file. Download it to open.",
+    /** The desktop app, which has no download bar: a download said as it starts. */
+    downloading: "Downloading “{{name}}”",
+    downloadingTo: "To your Downloads folder",
     /** The video player's controls (chat tile and viewer). */
     video: {
       play: "Play",

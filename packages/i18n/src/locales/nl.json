@@ -17648,6 +17648,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Te groot voor een voorbeeld. Download het om het te openen.",
     "downloadOnly": "Geen voorbeeld voor dit soort bestand. Download het om het te openen.",
+    "downloading": "‘{{name}}’ wordt gedownload",
+    "downloadingTo": "Naar je map Downloads",
     "video": {
       "play": "Afspelen",
       "pause": "Pauzeren",

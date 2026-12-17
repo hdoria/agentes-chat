@@ -24,6 +24,7 @@ import { createQueryClient } from "./app/query-client";
 import { backToSignIn } from "./app/unauthorized";
 import { createBetterAuthClient } from "./auth/better-auth";
 import { copyPillAddresses } from "./chat/link-pill-copy";
+import { fileSaver } from "./components/artifacts/fileSaver";
 import { mountWindowButtons } from "./components/DesktopWindowButtons";
 import { ErrorScreen } from "./components/ErrorScreen";
 import { onUnknownHost, showUnknownHost } from "./components/UnknownHost";
@@ -156,6 +157,11 @@ trackInput();
 // Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
 const toasts = createToastStore();
+// The desktop app's window has no browser's download bar: a download says itself where it goes.
+if (inDesktopApp()) {
+  fileSaver.saving = (name) =>
+    toasts.show(i18n.t("files.downloading", { name }), "neutral", undefined, i18n.t("files.downloadingTo"), "download");
+}
 // The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
 installSounds();
 // The app icon this device picked (ADR 0179): the tab's, or the desktop app's Dock.

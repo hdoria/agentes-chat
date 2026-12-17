@@ -16942,6 +16942,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "大きすぎてプレビューできません。ダウンロードして開いてください。",
     "downloadOnly": "この種類のファイルはプレビューできません。ダウンロードして開いてください。",
+    "downloading": "「{{name}}」をダウンロード中",
+    "downloadingTo": "ダウンロードフォルダへ",
     "video": {
       "play": "再生",
       "pause": "一時停止",

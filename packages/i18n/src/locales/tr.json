@@ -17508,6 +17508,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Önizleme için çok büyük. Açmak için indirin.",
     "downloadOnly": "Bu dosya türü için önizleme yok. Açmak için indirin.",
+    "downloading": "“{{name}}” indiriliyor",
+    "downloadingTo": "İndirilenler klasörünüze",
     "video": {
       "play": "Oynat",
       "pause": "Duraklat",

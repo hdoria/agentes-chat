@@ -5,6 +5,8 @@ import * as Notifications from "expo-notifications";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
+import { answerHref } from "@/features/calls/logic";
+import { registerCallActions, runCallAction } from "@/features/calls/push";
 import { registerDeviceActions, runDeviceAction } from "@/features/devices/push";
 import { useAfterLaunch } from "@/features/launch/after-launch";
 import { landsOnRoot } from "@/features/links/landing";
@@ -124,7 +126,9 @@ export function PushProvider({ children }: { children: ReactNode }) {
 
   // A device notification's buttons on the lock screen, in the person's language.
   useEffect(() => {
-    if (registering) void registerDeviceActions(t);
+    if (!registering) return;
+    void registerDeviceActions(t);
+    void registerCallActions(t);
   }, [registering, t]);
 
   // The system may hand the app a new token while it runs; it's registered again (ADR 0152, ADR 0178).
@@ -168,8 +172,11 @@ export function PushProvider({ children }: { children: ReactNode }) {
       // Another workspace of this server: it comes on screen with the notification's screen, in one change (below).
       const switching = Boolean(orgId && orgId !== orgIdRef.current);
       // A button pressed on the notification (Stop, Let it join…): done first, then its screen opens as a tap would.
-      if (orgId && response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER)
+      if (orgId && response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) {
+        // Decline on a ringing call opens nothing: the person said no from where they are.
+        if (runCallAction(api, orgId, data, response.actionIdentifier)) return;
         runDeviceAction(api, orgId, data, response.actionIdentifier);
+      }
       // The computer being ready opens Connect an AI while no agent has one: its AI status is asked first.
       const ai: Promise<AiStatus | undefined> =
         data.kind === "computer_ready" && orgId
@@ -182,7 +189,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
               .catch(() => undefined)
           : Promise.resolve(undefined);
       void ai.then((status) => {
-        const href = hrefForPush(data, status);
+        const href = answerHref(hrefForPush(data, status), data.kind, response.actionIdentifier);
         // No screen of its own in the app (the workspace's billing hold): its page on the web, in the in-app browser.
         const web = href || !orgId ? null : notificationWebPath(pushAsNotification(data), orgId);
         const to = href ?? "/activity";

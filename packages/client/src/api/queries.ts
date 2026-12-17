@@ -53,10 +53,12 @@ import {
   answerWithin,
   isGone,
   noAnswer,
+  type SendRetryWait,
   sendFailureOf,
+  sendRetries,
   sendWaits,
   sessionEnded,
-  voiceSendRetries,
+  withServerTries,
 } from "../lib/errors";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
@@ -1712,6 +1714,9 @@ function agentPatchOf(input: Partial<AgentInput>, agent: Agent): Partial<Agent> 
   if (input.mediaReplies !== undefined) patch.mediaReplies = input.mediaReplies;
   if (input.voiceId !== undefined) patch.voiceId = input.voiceId;
   if (input.callLook !== undefined) patch.callLook = input.callLook;
+  // Null goes back to the default room: which one that is, the answer says.
+  if (input.cameraScene) patch.cameraScene = input.cameraScene;
+  if (input.shareOffice !== undefined) patch.shareOffice = input.shareOffice;
   if (input.brakes !== undefined) patch.brakes = { ...BRAKES_DEFAULTS, ...agent.brakes, ...input.brakes };
   // Null follows the workspace's level again: which one that is, the answer says.
   if (input.approvalsLevel) {
@@ -2674,7 +2679,9 @@ export function useSendDm(orgId: string) {
   return useMutation({
     mutationFn: async ({ body, ...target }: DmTarget & { body: string }) => {
       const { channelId } = await api.dms.open(orgId, target);
-      return api.chat.post(orgId, channelId, { body, clientId: newClientId() });
+      // A failure of the server's own goes again by itself, with the same `clientId`: written once.
+      const clientId = newClientId();
+      return withServerTries(() => api.chat.post(orgId, channelId, { body, clientId }));
     },
     onSuccess: (message) => {
       cacheMessage(qc, orgId, message);
@@ -3120,10 +3127,27 @@ function cacheSent(
 }
 
 /**
+ * My message to the server, as `chat.post` takes it. A POST a dead connection holds would keep it "enviando…" for good:
+ * past `SEND_ANSWER_MS` it counts as unanswered (and waits in the outbox). One the server failed on its side (a 5xx of
+ * its own, its busy limit) goes again by itself a few times first (`withServerTries`), with the same `clientId`, which
+ * the server writes once: a hiccup of a second never turns it "Não enviada".
+ */
+function postMine(
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  input: PostInput,
+  wait?: SendRetryWait,
+): Promise<Message> {
+  return withServerTries(() => answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS), wait);
+}
+
+/**
  * Sends a message optimistically: it appears at once (`local: "pending"`),
  * is replaced by the server's copy (matched by `clientId`, from the response
  * or the WebSocket, whichever comes first), or turns `failed` with a retry.
- * One with no answer from the server waits in the `outbox` instead.
+ * One the server failed on its side is tried again by itself first, staying "enviando…" (`postMine`); one with no
+ * answer from the server waits in the `outbox` instead.
  *
  * The component that sends draws the copy in the same render as the send: the cache tells the lists that read it on
  * its next tick (on the phone, the next frame), so the field emptied first and the message showed a frame or more
@@ -3155,6 +3179,8 @@ export interface PostMessageOptions {
    * the `outbox` when `waits`). `clientId` is the failed message's (its optimistic copy's).
    */
   onFailed?: (error: unknown, failed: { clientId: string; waits: boolean }) => void;
+  /** Between the tries of a send the server failed on its side (`withServerTries`): its own timer unless given. */
+  wait?: SendRetryWait;
 }
 
 /** `usePostMessage`'s mutation, for a `MutationObserver` outside React (tests). */
@@ -3171,9 +3197,9 @@ export function postMessageMutation(
     // Always tried: paused while the browser says offline, it would stay "enviando…" (and out of the outbox) until an
     // `online` event a sleep or a webview may never fire. Offline it fails at once and waits in the outbox instead.
     networkMode: "always",
-    // A POST a dead connection holds would keep it "enviando…" for good: past `SEND_ANSWER_MS` it waits in the outbox
-    // and goes again with the same `clientId` (written once), unless its copy comes over the socket first.
-    mutationFn: (input: PostInput) => answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS),
+    // Unanswered, it waits in the outbox and goes again with the same `clientId` (written once), unless its copy comes
+    // over the socket first. Its copy stays "enviando…" through the tries `postMine` makes by itself.
+    mutationFn: (input: PostInput) => postMine(api, orgId, channelId, input, options.wait),
     onMutate: ({ body, clientId, threadId, meta }) => {
       const local: Message = {
         id: `local-${clientId}`,
@@ -3377,7 +3403,7 @@ export async function sendVoiceMessage(
           await wait(attempt);
           continue;
         }
-        if (voiceSendRetries(error) && serverTries < VOICE_SERVER_TRIES) {
+        if (sendRetries(error) && serverTries < VOICE_SERVER_TRIES) {
           await wait(serverTries++);
           continue;
         }
@@ -3450,16 +3476,35 @@ export function sendHelpers(mutation: ReturnType<typeof usePostMessage>) {
 const flushing = new Map<string, Promise<boolean>>();
 
 /**
+ * What a waiting message needs done before it goes, by the app that holds it: the phone uploads the files it kept on
+ * the device, then the message goes with them. Answers the message to post (its `meta` as `chat.post` takes it).
+ * `keep` saves its progress on the waiting copy, so a file that went up never goes again. Throws as the request it
+ * made did: no answer keeps the message waiting, a refusal turns it "Não enviada".
+ */
+export type ReadyToSend = (
+  local: Message,
+  how: { api: ApiClient; qc: QueryClient; orgId: string; keep: (next: Message) => void },
+) => Promise<Message>;
+
+/** How `flushOutbox` sends: what each message needs before it goes (`ready`), and the wait between server tries. */
+export interface FlushOptions {
+  ready?: ReadyToSend;
+  wait?: SendRetryWait;
+}
+
+/**
  * Sends my messages that wait in the organization (`outbox`), whatever screen is open: in the order they were
  * written, and one run at a time, so none goes out twice at once. The server's copy takes the waiting one's place.
- * While the server still doesn't answer, the rest keeps waiting. One it refuses leaves the outbox and turns
- * "Não enviada" (`onRefused`). True while something still waits.
+ * While the server still doesn't answer, the rest keeps waiting; one it failed on its side is tried again by itself
+ * first (`postMine`). One it refuses leaves the outbox and turns "Não enviada" (`onRefused`). True while something
+ * still waits.
  */
 export function flushOutbox(
   api: ApiClient,
   qc: QueryClient,
   orgId: string,
   onRefused?: (error: unknown) => void,
+  { ready, wait }: FlushOptions = {},
 ): Promise<boolean> {
   const running = flushing.get(orgId);
   if (running) return running;
@@ -3473,9 +3518,12 @@ export function flushOutbox(
         outbox.remove(clientId);
         continue;
       }
-      const input: PostInput = { body: local.body, clientId, threadId: local.threadId, meta: local.meta };
       try {
-        const message = await answerWithin(api.chat.post(orgId, local.channelId, postBody(input)), SEND_ANSWER_MS);
+        const going = ready
+          ? await ready(local, { api, qc, orgId, keep: (next) => outbox.update(clientId, next) })
+          : local;
+        const input: PostInput = { body: going.body, clientId, threadId: going.threadId, meta: going.meta };
+        const message = await postMine(api, orgId, local.channelId, input, wait);
         outbox.remove(clientId);
         // A conversation the cache let go meanwhile reads it from the server when it opens.
         if (qc.getQueryData(keys.messages(orgId, local.channelId)))
@@ -3498,19 +3546,25 @@ export function flushOutbox(
 /**
  * What I sent while the connection was down goes out when it's back, whatever screen is open (`flushOutbox`), and
  * again every `OUTBOX_RETRY_MS` while the socket stays open and it still waits. `onRefused`: the server refused one.
+ * `ready`: what a message needs before it goes (the phone's files).
  */
 export function useSendWaiting(
   orgId: string,
   connection: RealtimeConnection | null,
   onRefused: (error: unknown) => void,
+  ready?: ReadyToSend,
 ) {
   const api = useApi();
   const qc = useQueryClient();
   const refused = useRef(onRefused);
   refused.current = onRefused;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
   useEffect(() => {
     if (!connection) return;
-    return keepSending(connection, () => flushOutbox(api, qc, orgId, (error) => refused.current(error)));
+    return keepSending(connection, () =>
+      flushOutbox(api, qc, orgId, (error) => refused.current(error), { ready: readyRef.current }),
+    );
   }, [api, qc, orgId, connection]);
 }
 
@@ -9396,11 +9450,15 @@ export function useNotificationReply(orgId: string) {
     mutationFn: async ({ target, text, choice }: { target: ReplyTarget; text: string; choice?: boolean }) => {
       switch (target.kind) {
         case "message": {
-          const message = await api.chat.post(orgId, target.channelId, {
-            body: text,
-            clientId: newClientId(),
-            ...(target.threadId ? { threadId: target.threadId } : {}),
-          });
+          // A failure of the server's own goes again by itself, with the same `clientId`: written once.
+          const clientId = newClientId();
+          const message = await withServerTries(() =>
+            api.chat.post(orgId, target.channelId, {
+              body: text,
+              clientId,
+              ...(target.threadId ? { threadId: target.threadId } : {}),
+            }),
+          );
           cacheMessage(qc, orgId, message);
           return { kind: "message" as const, message };
         }

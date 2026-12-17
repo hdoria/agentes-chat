@@ -121,6 +121,7 @@ export type ActivityKind =
   | "sendingDm"
   | "settingStatus"
   | "settingReplyStyle"
+  | "settingVoice"
   | "settingCommitLine"
   | "sendingFeedback"
   | "offeringFeedback"
@@ -377,6 +378,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   send_dm: "sendingDm",
   set_status: "settingStatus",
   set_reply_style: "settingReplyStyle",
+  set_call_voice: "settingVoice",
   commit_co_author: "settingCommitLine",
   send_feedback: "sendingFeedback",
   offer_feedback: "offeringFeedback",

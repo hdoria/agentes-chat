@@ -182,3 +182,23 @@ Code: engine `threads.ts` (`countWaitingThreads`); server `routes/app/threads.ts
 `{ count, waiting }`; an older server's answer reads as none waiting); client `lib/unread.ts` (`UnreadThreads`,
 `unreadThreadsOf`); web `Sidebar.tsx` (`markOf`'s `dot`), `layout.css` (`.sidebar__tile-dot`); phone
 `features/shared/queries.ts` (`useThreadMarks`), `MeScreen.tsx`, `shared/parts.tsx` (`UnreadDot`).
+
+## Addendum (2026-12-17): the phone's Seções lists the agents apart too
+
+The addendum of 2026-11-29 (§4) left the phone out of "Agentes na lista": its Agentes tab already listed the agents by
+sector. Whoever listed them apart on the web still found every agent in Mensagens diretas in the phone's Seções. Now:
+
+1. **The same choice on both.** The phone's Seções reads the person's `chatPrefs.agentList`. `dms`, the default, stays
+   as §8 says. `sections` lists it as the web does: the person's own sections, Canais, then Agentes (the DMs with
+   agents in no sector), then a part per sector, in the workspace's order of sectors, holding the DMs with its agents,
+   then Mensagens diretas with the people. Each part by latest activity, an empty one left out, no sector's mark.
+   Recentes groups nothing and stays as it was.
+2. **A sector's part is like a section's.** It opens and closes, remembered on the phone (`sector:<id>`); closed, it
+   keeps the agents at work or that wrote to the person in sight, with one count. Agentes, like Canais and Mensagens
+   diretas, keeps nothing in sight when closed.
+3. **Where the phone changes it.** Você › Personalizar Conversas, while Conversas shows Seções, has "Agentes na lista"
+   (Com as pessoas, Separados), the web's words and the web's setting: saved on the server, so it changes the web's
+   sidebar too. "Voltar ao padrão" puts back only what is kept on the phone.
+
+Code: phone `features/chats/logic.ts` (`sectorSections`, its `sectors`), `ChatsScreen.tsx`,
+`features/me/HomeLayoutPage.tsx`.

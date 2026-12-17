@@ -202,6 +202,44 @@ describe("conversations load fast", () => {
     }
   }, 15_000);
 
+  test("wheeling up where the list can't scroll further, the rows above come and then the page before, with no scroll", async () => {
+    const state = seedState();
+    state.messages = [...history(230), ...state.messages];
+    const api = createFakeApi(state);
+    const pages: { before?: string }[] = [];
+    const real = api.chat.messages;
+    api.chat.messages = (orgId, channelId, options) => {
+      if (channelId === GENERAL_ID && !options?.threadId) pages.push({ before: options?.before });
+      return real(orgId, channelId, options);
+    };
+    const ownLayout = layOutList(300);
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+      await settle(8);
+      const list = screen().getByRole("region", { name: "Mensagens" });
+      list.scrollTop = 20;
+      for (let i = 0; i < 10 && !pages.some((p) => p.before); i++) {
+        await act(async () => fireEvent.wheel(list, { deltaY: -60 }));
+        await settle(2);
+      }
+      expect(list.querySelector('[data-message-id="h-130"]')).not.toBeNull();
+      expect(pages.at(-1)?.before).toBe(history(230)[130]?.createdAt);
+      await settle(6);
+      // A wheel and the scroll it brings, in one frame: one page asked for, not one each.
+      await act(async () => {
+        fireEvent.wheel(list, { deltaY: -60 });
+        fireEvent.scroll(list, { target: { scrollTop: 0 } });
+      });
+      await settle(6);
+      expect(pages.filter((p) => p.before).map((p) => p.before)).toEqual([
+        history(230)[130]?.createdAt,
+        history(230)[80]?.createdAt,
+      ]);
+    } finally {
+      ownLayout();
+    }
+  }, 15_000);
+
   test("rows drawn above as the list reaches them land above the same row, also where the browser has no row on screen to anchor on", async () => {
     const state = seedState();
     state.messages = [...history(130), ...state.messages];

@@ -374,9 +374,14 @@ export const coverBarOptions: NativeStackNavigationOptions = {
   headerStyle: { backgroundColor: "transparent" },
 };
 
-/** A conversation draws its soft edge past the name. Start with that clear bar instead of changing it at layout. */
-export const chatBarOptions: NativeStackNavigationOptions =
-  Platform.OS === "ios" ? { ...coverBarOptions, scrollEdgeEffects: { top: "hidden" } } : {};
+/**
+ * A conversation draws its soft edge past the name. Start with that clear bar instead of changing it at layout. The
+ * system's top edge under it is turned off on the conversation's own list while it is on screen (`chatScrollAnchor`),
+ * never through these options: the navigator turns off the edge of the first list it finds and never turns it back on,
+ * and React Native hands that list to the next screen that mounts one (You, Settings), whose bar then had no edge
+ * effect under it.
+ */
+export const chatBarOptions: NativeStackNavigationOptions = Platform.OS === "ios" ? coverBarOptions : {};
 
 /**
  * A pushed screen's opaque bar on Android once its page scrolls under it: the bars' tone (`colors.chrome`, Material 3's

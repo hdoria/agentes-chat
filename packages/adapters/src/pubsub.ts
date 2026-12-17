@@ -39,6 +39,9 @@ export function holdEvents<T extends PubSub | undefined>(target: T) {
 /** Topic of everything happening in one channel. */
 export const channelTopic = (channelId: string) => `channel:${channelId}`;
 
+/** What a call's hidden recording viewer hears besides the channel's call events (`stop`, and the media lanes' own). */
+export const recorderTopic = (callId: string) => `recorder:${callId}`;
+
 /** Server-side: every `user.typing`, also published on its channel's topic (an agent's quiet window, ADR 0112). */
 export const typingTopic = "typing";
 

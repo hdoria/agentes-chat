@@ -866,6 +866,15 @@
   "permissions.create_channels.short": {
     "value": "create channels"
   },
+  "permissions.record_calls.title": {
+    "value": "Record calls"
+  },
+  "permissions.record_calls.desc": {
+    "value": "Start and stop a call's recording. Everyone in the call is told, and the video is saved in its conversation."
+  },
+  "permissions.record_calls.short": {
+    "value": "record calls"
+  },
   "permissions.mention_everyone.title": {
     "value": "Mention everyone"
   },
@@ -4586,6 +4595,9 @@
   },
   "desktopNotice.secret_request": {
     "value": "An agent needs a secret from you"
+  },
+  "desktopNotice.call_incoming": {
+    "value": "Incoming call"
   },
   "desktopNotice.waiting": {
     "value": "Something is waiting for you"
@@ -16143,6 +16155,336 @@
   "agentPage.voice.looks.expressive": {
     "value": "Expressive"
   },
+  "agentPage.camera.title": {
+    "value": "Camera"
+  },
+  "agentPage.camera.sub": {
+    "value": "The room {{name}} shows on camera in calls."
+  },
+  "agentPage.camera.shareOffice": {
+    "value": "Share an office with teammates"
+  },
+  "agentPage.camera.shareOfficeSub": {
+    "value": "When the room is an office, {{name}} sits with teammates in offices too, and they see each other on camera."
+  },
+  "agentPage.camera.kinds.home": {
+    "value": "Home"
+  },
+  "agentPage.camera.kinds.offices": {
+    "value": "Offices"
+  },
+  "agentPage.camera.kinds.studios": {
+    "value": "Studios"
+  },
+  "agentPage.camera.kinds.cafes": {
+    "value": "Cafés and books"
+  },
+  "agentPage.camera.kinds.moving": {
+    "value": "On the move"
+  },
+  "agentPage.camera.kinds.outside": {
+    "value": "Out there"
+  },
+  "agentPage.camera.kinds.far": {
+    "value": "Far away"
+  },
+  "agentPage.camera.kinds.weather": {
+    "value": "Weather and time"
+  },
+  "agentPage.camera.kinds.home-gear": {
+    "value": "Home: screens and gear"
+  },
+  "agentPage.camera.kinds.home-bright": {
+    "value": "Home: bright and minimal"
+  },
+  "agentPage.camera.kinds.home-cosy": {
+    "value": "Home: cosy"
+  },
+  "agentPage.camera.kinds.home-small": {
+    "value": "Home: small spaces"
+  },
+  "agentPage.camera.kinds.home-family": {
+    "value": "Home: family and pets"
+  },
+  "agentPage.camera.kinds.home-craft": {
+    "value": "Home: makers and artists"
+  },
+  "agentPage.camera.kinds.home-world": {
+    "value": "Home: around the world"
+  },
+  "agentPage.camera.scenes.office": {
+    "value": "Home office"
+  },
+  "agentPage.camera.scenes.bedroom": {
+    "value": "Bedroom desk at night"
+  },
+  "agentPage.camera.scenes.lounge": {
+    "value": "Lounge"
+  },
+  "agentPage.camera.scenes.minimal": {
+    "value": "Bright minimal room"
+  },
+  "agentPage.camera.scenes.attic": {
+    "value": "Attic in the rain"
+  },
+  "agentPage.camera.scenes.retro": {
+    "value": "Retro den"
+  },
+  "agentPage.camera.scenes.night-desk": {
+    "value": "Desk by the city at night"
+  },
+  "agentPage.camera.scenes.jungle": {
+    "value": "Room full of plants"
+  },
+  "agentPage.camera.scenes.gamer": {
+    "value": "Gamer bedroom"
+  },
+  "agentPage.camera.scenes.sunrise": {
+    "value": "Bedroom at sunrise"
+  },
+  "agentPage.camera.scenes.kitchen": {
+    "value": "Kitchen table"
+  },
+  "agentPage.camera.scenes.balcony": {
+    "value": "Balcony at night"
+  },
+  "agentPage.camera.scenes.garden": {
+    "value": "Garden office"
+  },
+  "agentPage.camera.scenes.office-rain": {
+    "value": "Home office, rainy morning"
+  },
+  "agentPage.camera.scenes.open": {
+    "value": "Open office"
+  },
+  "agentPage.camera.scenes.cowork": {
+    "value": "Coworking loft"
+  },
+  "agentPage.camera.scenes.tidy": {
+    "value": "Tidy office"
+  },
+  "agentPage.camera.scenes.corner": {
+    "value": "Corner office"
+  },
+  "agentPage.camera.scenes.meeting": {
+    "value": "Meeting room"
+  },
+  "agentPage.camera.scenes.support": {
+    "value": "Support desk"
+  },
+  "agentPage.camera.scenes.servers": {
+    "value": "Server room"
+  },
+  "agentPage.camera.scenes.studio": {
+    "value": "Studio"
+  },
+  "agentPage.camera.scenes.design": {
+    "value": "Design studio"
+  },
+  "agentPage.camera.scenes.recording": {
+    "value": "Recording studio"
+  },
+  "agentPage.camera.scenes.painter": {
+    "value": "Painter's loft"
+  },
+  "agentPage.camera.scenes.garage": {
+    "value": "Garage workshop"
+  },
+  "agentPage.camera.scenes.lab": {
+    "value": "Lab"
+  },
+  "agentPage.camera.scenes.greenhouse": {
+    "value": "Greenhouse"
+  },
+  "agentPage.camera.scenes.cafe": {
+    "value": "Café"
+  },
+  "agentPage.camera.scenes.terrace": {
+    "value": "Café terrace"
+  },
+  "agentPage.camera.scenes.diner": {
+    "value": "Night diner"
+  },
+  "agentPage.camera.scenes.teahouse": {
+    "value": "Tea house"
+  },
+  "agentPage.camera.scenes.library": {
+    "value": "Library"
+  },
+  "agentPage.camera.scenes.bookshop": {
+    "value": "Bookshop"
+  },
+  "agentPage.camera.scenes.train": {
+    "value": "Train window"
+  },
+  "agentPage.camera.scenes.subway": {
+    "value": "Subway car"
+  },
+  "agentPage.camera.scenes.boat": {
+    "value": "Boat cabin"
+  },
+  "agentPage.camera.scenes.plane": {
+    "value": "Plane window seat"
+  },
+  "agentPage.camera.scenes.rooftop": {
+    "value": "Rooftop at dusk"
+  },
+  "agentPage.camera.scenes.cabin": {
+    "value": "Cabin in the snow"
+  },
+  "agentPage.camera.scenes.mountain": {
+    "value": "Mountain cabin"
+  },
+  "agentPage.camera.scenes.beach": {
+    "value": "Beach hut"
+  },
+  "agentPage.camera.scenes.treehouse": {
+    "value": "Treehouse"
+  },
+  "agentPage.camera.scenes.desert": {
+    "value": "Desert camp at dusk"
+  },
+  "agentPage.camera.scenes.ski": {
+    "value": "Ski lodge"
+  },
+  "agentPage.camera.scenes.lighthouse": {
+    "value": "Lighthouse"
+  },
+  "agentPage.camera.scenes.observatory": {
+    "value": "Observatory"
+  },
+  "agentPage.camera.scenes.cockpit": {
+    "value": "Spaceship cockpit"
+  },
+  "agentPage.camera.scenes.underwater": {
+    "value": "Underwater base"
+  },
+  "agentPage.camera.scenes.moon": {
+    "value": "Moon base"
+  },
+  "agentPage.camera.scenes.garden-rain": {
+    "value": "Garden office in the rain"
+  },
+  "agentPage.camera.scenes.terrace-night": {
+    "value": "Café terrace at night"
+  },
+  "agentPage.camera.scenes.library-night": {
+    "value": "Library at night"
+  },
+  "agentPage.camera.scenes.corner-night": {
+    "value": "Corner office at night"
+  },
+  "agentPage.camera.scenes.train-night": {
+    "value": "Train at night"
+  },
+  "agentPage.camera.scenes.beach-dawn": {
+    "value": "Beach hut at sunrise"
+  },
+  "agentPage.camera.scenes.h-rgb": {
+    "value": "Triple-monitor RGB rig"
+  },
+  "agentPage.camera.scenes.h-dark": {
+    "value": "Coder's dark room"
+  },
+  "agentPage.camera.scenes.h-trader": {
+    "value": "Trading desk at dawn"
+  },
+  "agentPage.camera.scenes.h-lab": {
+    "value": "Homelab in the spare room"
+  },
+  "agentPage.camera.scenes.h-stream": {
+    "value": "Streamer corner"
+  },
+  "agentPage.camera.scenes.h-ultra": {
+    "value": "Ultrawide and split keyboard"
+  },
+  "agentPage.camera.scenes.h-scandi": {
+    "value": "Scandinavian birch desk"
+  },
+  "agentPage.camera.scenes.h-stand": {
+    "value": "Standing desk by the window"
+  },
+  "agentPage.camera.scenes.h-loft": {
+    "value": "Concrete loft"
+  },
+  "agentPage.camera.scenes.h-white": {
+    "value": "Laptop on a white table"
+  },
+  "agentPage.camera.scenes.h-sunlit": {
+    "value": "Sunlit loft with skylight"
+  },
+  "agentPage.camera.scenes.h-nook": {
+    "value": "Armchair reading nook"
+  },
+  "agentPage.camera.scenes.h-fire": {
+    "value": "Living room with a fireplace"
+  },
+  "agentPage.camera.scenes.h-window": {
+    "value": "Window seat in the rain"
+  },
+  "agentPage.camera.scenes.h-vintage": {
+    "value": "Vintage study"
+  },
+  "agentPage.camera.scenes.h-cabin": {
+    "value": "Cottage desk, aurora outside"
+  },
+  "agentPage.camera.scenes.h-student": {
+    "value": "Cluttered student desk"
+  },
+  "agentPage.camera.scenes.h-studio": {
+    "value": "Small-apartment corner"
+  },
+  "agentPage.camera.scenes.h-cloffice": {
+    "value": "Desk in a closet"
+  },
+  "agentPage.camera.scenes.h-stairs": {
+    "value": "Desk under the stairs"
+  },
+  "agentPage.camera.scenes.h-dorm": {
+    "value": "Dorm room with a bunk bed"
+  },
+  "agentPage.camera.scenes.h-sofa": {
+    "value": "Laptop on the sofa"
+  },
+  "agentPage.camera.scenes.h-parent": {
+    "value": "Parent's desk with toys"
+  },
+  "agentPage.camera.scenes.h-dog": {
+    "value": "Desk with the dog's bed"
+  },
+  "agentPage.camera.scenes.h-cat": {
+    "value": "Cat on the desk"
+  },
+  "agentPage.camera.scenes.h-shed": {
+    "value": "Shed at the bottom of the garden"
+  },
+  "agentPage.camera.scenes.h-music": {
+    "value": "Musician's home studio"
+  },
+  "agentPage.camera.scenes.h-artist": {
+    "value": "Artist's desk"
+  },
+  "agentPage.camera.scenes.h-maker": {
+    "value": "Maker's bench"
+  },
+  "agentPage.camera.scenes.h-tatami": {
+    "value": "Tatami room, low desk"
+  },
+  "agentPage.camera.scenes.h-riad": {
+    "value": "Tiled room off a courtyard"
+  },
+  "agentPage.camera.scenes.h-greek": {
+    "value": "Whitewashed room by the sea"
+  },
+  "agentPage.camera.scenes.h-veranda": {
+    "value": "Veranda with a hammock"
+  },
+  "agentPage.camera.scenes.h-highrise": {
+    "value": "High-rise flat at night"
+  },
+  "agentPage.camera.scenes.h-van": {
+    "value": "Camper van desk"
+  },
   "agentPage.work.cell.label": {
     "value": "How he works",
     "female": "How she works"
@@ -27367,11 +27709,17 @@
   "calendar.confirm": {
     "value": "Confirm and invite"
   },
+  "calendar.confirmAlone": {
+    "value": "Confirm"
+  },
   "calendar.otherTime": {
     "value": "Another time"
   },
   "calendar.confirmed": {
     "value": "Event created and invitations sent."
+  },
+  "calendar.confirmedAlone": {
+    "value": "Event created."
   },
   "calendar.proposalDismissed": {
     "value": "Proposal dismissed"
@@ -42713,6 +43061,42 @@
   "errors.call.agentNotMember": {
     "value": "{{agentName}} isn't in this channel, and only its owner or an admin can add it. Ask one of them to add it first."
   },
+  "errors.call.removeForbidden": {
+    "value": "Only owners and admins can take someone out of a call."
+  },
+  "errors.call.removeSelf": {
+    "value": "To leave the call yourself, press Leave."
+  },
+  "errors.call.muteForbidden": {
+    "value": "Only owners and admins can turn off someone else's microphone."
+  },
+  "errors.call.personNotHere": {
+    "value": "Only the people in this conversation join its call. Call anyone else from a channel you share."
+  },
+  "errors.call.personNotMember": {
+    "value": "{{personName}} isn't in this channel, and only its creator or an admin can add people. Ask one of them to add {{personName}} first."
+  },
+  "errors.call.personSelf": {
+    "value": "You're in this call already."
+  },
+  "errors.call.notIn": {
+    "value": "Join the call first to record it."
+  },
+  "errors.call.recording.forbidden": {
+    "value": "Your role can't record calls. An admin can allow it in Roles."
+  },
+  "errors.call.recording.busy": {
+    "value": "Recording can't start right now: too many calls are recording. Try again in a few minutes."
+  },
+  "errors.call.recording.storageUnsupported": {
+    "value": "Recording needs file storage that takes direct uploads. An admin can change it in Settings, Storage."
+  },
+  "errors.call.recording.storageFull": {
+    "value": "There's no room left in this workspace's files for a recording. Free some space in the Drive."
+  },
+  "errors.call.recording.off": {
+    "value": "Call recording isn't turned on here."
+  },
   "errors.surface.off": {
     "value": "Linking chat apps was turned off. Reload to see your settings as they are now."
   },
@@ -51855,6 +52239,9 @@
   "chat.work.step.settingReplyStyle": {
     "value": "Adjusted how it replies"
   },
+  "chat.work.step.settingVoice": {
+    "value": "Changed its voice"
+  },
   "chat.work.step.settingCommitLine": {
     "value": "Adjusted the agents' line on commits"
   },
@@ -52230,6 +52617,9 @@
   "chat.activity.settingReplyStyle": {
     "value": "adjusting how it replies"
   },
+  "chat.activity.settingVoice": {
+    "value": "changing its voice"
+  },
   "chat.activity.settingCommitLine": {
     "value": "adjusting the agents' line on commits"
   },
@@ -52406,6 +52796,9 @@
   },
   "chat.body.call_recap": {
     "value": "Call recap: {{name}}"
+  },
+  "chat.body.call_recording": {
+    "value": "Call recording: {{name}}"
   },
   "chat.body.call_voice_capped": {
     "value": "Voice time for this month is used up. Agents in this call still listen, take notes and answer here in the chat. Voice comes back on {{date}}."
@@ -63960,6 +64353,57 @@
   "plugins.error.failed": {
     "value": "Something went wrong with the install."
   },
+  "call.background.button": {
+    "value": "Background"
+  },
+  "call.background.title": {
+    "value": "Background"
+  },
+  "call.background.cameraOff": {
+    "value": "It shows when your camera is on."
+  },
+  "call.background.failed": {
+    "value": "This browser can't change your background, so your camera stays as it is. An up-to-date browser can."
+  },
+  "call.background.choice.off": {
+    "value": "None"
+  },
+  "call.background.choice.blur-light": {
+    "value": "Blur a little"
+  },
+  "call.background.choice.blur-strong": {
+    "value": "Blur a lot"
+  },
+  "call.background.choice.sky": {
+    "value": "Day sky"
+  },
+  "call.background.choice.night": {
+    "value": "Night sky"
+  },
+  "call.background.choice.dusk": {
+    "value": "Dusk"
+  },
+  "call.background.choice.meadow": {
+    "value": "Meadow"
+  },
+  "call.background.choice.agents": {
+    "value": "Agents"
+  },
+  "call.background.choice.agents-night": {
+    "value": "Agents at night"
+  },
+  "call.work.label": {
+    "value": "{{name}} working in {{title}}"
+  },
+  "call.work.open": {
+    "value": "Open the file"
+  },
+  "call.work.follow": {
+    "value": "Follow {{name}}"
+  },
+  "call.work.people": {
+    "value": "People in the call"
+  },
   "call.callName": {
     "value": "Call {{name}}"
   },
@@ -63987,11 +64431,35 @@
   "call.shareOn": {
     "value": "Share your screen"
   },
+  "call.shareWithAgents": {
+    "value": "Share your screen, agents in the call see it too"
+  },
   "call.invite": {
-    "value": "Invite an agent"
+    "value": "Invite"
+  },
+  "call.inviteTitle": {
+    "value": "Invite to the call"
   },
   "call.inviteNone": {
-    "value": "Every agent you can call is already here."
+    "value": "Everyone you can call is already here."
+  },
+  "call.inviteSearch": {
+    "value": "Search people and agents"
+  },
+  "call.inviteEmpty": {
+    "value": "No one matches “{{q}}”"
+  },
+  "call.invitePeople": {
+    "value": "People"
+  },
+  "call.inviteAgents": {
+    "value": "Agents"
+  },
+  "call.inviteJoins": {
+    "value": "Not in this channel yet"
+  },
+  "call.ringing": {
+    "value": "Ringing"
   },
   "call.inProgress": {
     "value": "Call in progress"
@@ -64035,6 +64503,84 @@
   "call.chip.thinking": {
     "value": "Thinking"
   },
+  "call.chip.working": {
+    "value": "Working"
+  },
+  "call.page.people": {
+    "value": "People"
+  },
+  "call.page.chat": {
+    "value": "Chat"
+  },
+  "call.page.beside": {
+    "value": "Beside the call"
+  },
+  "call.page.fullScreen": {
+    "value": "Full screen"
+  },
+  "call.page.inCall": {
+    "value": "In the call"
+  },
+  "call.page.hands": {
+    "value": "Raised hands"
+  },
+  "call.page.agent": {
+    "value": "Agent"
+  },
+  "call.page.more": {
+    "value": {
+      "one": "{{count}} more in the call",
+      "other": "{{count}} more in the call"
+    }
+  },
+  "call.raiseHand": {
+    "value": "Raise your hand"
+  },
+  "call.popOut": {
+    "value": "Pop out"
+  },
+  "call.backToApp": {
+    "value": "Back to the app"
+  },
+  "call.captionPending": {
+    "value": "Writing down what you say"
+  },
+  "call.quiet": {
+    "value": "Stopped from speaking. {{name}} still listens and answers in the chat."
+  },
+  "call.tile.actions": {
+    "value": "Actions for {{name}}"
+  },
+  "call.tile.handRaised": {
+    "value": "{{name}} raised a hand"
+  },
+  "call.tile.handPlace": {
+    "value": "{{name}} raised a hand, number {{place}} in line"
+  },
+  "call.tile.lowerHand": {
+    "value": "Lower your hand"
+  },
+  "call.tile.stopSpeaking": {
+    "value": "Stop speaking"
+  },
+  "call.tile.letSpeak": {
+    "value": "Let speak again"
+  },
+  "call.tile.muteForMe": {
+    "value": "Mute for me"
+  },
+  "call.tile.unmuteForMe": {
+    "value": "Unmute for me"
+  },
+  "call.tile.muteForAll": {
+    "value": "Mute for everyone"
+  },
+  "call.tile.mutedForYou": {
+    "value": "Muted for you"
+  },
+  "call.tile.remove": {
+    "value": "Remove from the call"
+  },
   "call.joiningSoon": {
     "value": "{{name}} will join in a moment"
   },
@@ -64047,8 +64593,20 @@
   "call.sharing": {
     "value": "{{name}} is sharing the screen"
   },
+  "call.cameraOffFor": {
+    "value": "Turn off {{name}}'s camera"
+  },
+  "call.cameraOnFor": {
+    "value": "Turn on {{name}}'s camera"
+  },
+  "call.cameraOf": {
+    "value": "{{name}}'s camera: {{scene}}"
+  },
   "call.roster.hand": {
     "value": "Hand raised"
+  },
+  "call.roster.handPlace": {
+    "value": "Hand raised, number {{place}} in line"
   },
   "call.roster.screen": {
     "value": "Sharing their screen"
@@ -64098,8 +64656,17 @@
   "call.ended.left": {
     "value": "You left the call."
   },
+  "call.ended.moved": {
+    "value": "You joined this call on another device."
+  },
+  "call.ended.removed": {
+    "value": "You were removed from the call."
+  },
   "call.ended.again": {
     "value": "Call again"
+  },
+  "call.ended.joinHere": {
+    "value": "Join here"
   },
   "call.problem.micBlocked": {
     "value": "Your microphone is blocked for this site. Allow it in the browser's site settings, then try again."
@@ -64161,6 +64728,96 @@
   "call.voiceNumbered": {
     "value": "{{word}} {{n}}"
   },
+  "call.spoken.question": {
+    "value": "{{question}} You can answer in the chat."
+  },
+  "call.spoken.approval": {
+    "value": "I need your OK in the chat before I go on."
+  },
+  "call.spoken.input": {
+    "value": "I need something from you in the chat before I go on."
+  },
+  "call.spoken.failed": {
+    "value": "I couldn't finish that. Ask me again in a moment."
+  },
+  "call.record": {
+    "value": "Record"
+  },
+  "call.stopRecording": {
+    "value": "Stop recording"
+  },
+  "call.recording": {
+    "value": "Recording"
+  },
+  "call.recordConfirm.title": {
+    "value": "Record this call?"
+  },
+  "call.recordConfirm.body": {
+    "value": "Everyone in the call will be notified and see that it's recording. The video is saved in this conversation."
+  },
+  "call.recordConfirm.record": {
+    "value": "Record"
+  },
+  "call.recordToast.youStarted": {
+    "value": "You started recording"
+  },
+  "call.recordToast.started": {
+    "value": "{{name}} started recording"
+  },
+  "call.recordToast.youStopped": {
+    "value": "You stopped recording"
+  },
+  "call.recordToast.stopped": {
+    "value": "{{name}} stopped recording"
+  },
+  "call.recordToast.callEnded": {
+    "value": "Recording stopped: the call ended"
+  },
+  "call.recordToast.maxLength": {
+    "value": "Recording stopped at the 3-hour limit"
+  },
+  "call.recordToast.noStart": {
+    "value": "Recording didn't start. Try again in a minute."
+  },
+  "call.recordToast.recorder": {
+    "value": "Recording stopped: the recorder ran into a problem. Press Record to start a new one."
+  },
+  "call.recordToast.disk": {
+    "value": "Recording stopped: the recording server ran out of room. Try again in a few minutes."
+  },
+  "call.recordToast.ongoing": {
+    "value": "This call is being recorded"
+  },
+  "callRecording.title": {
+    "value": "Call recording"
+  },
+  "callRecording.titleOf": {
+    "value": "Recording of {{title}}"
+  },
+  "callRecording.saving": {
+    "value": "Saving the recording"
+  },
+  "callRecording.download": {
+    "value": "Download"
+  },
+  "callRecording.open": {
+    "value": "Open"
+  },
+  "callRecording.failed.recorder": {
+    "value": "The recorder stopped before the video was saved."
+  },
+  "callRecording.failed.upload": {
+    "value": "The video couldn't be uploaded to this workspace's files."
+  },
+  "callRecording.failed.disk": {
+    "value": "The recording server ran out of room before the video was saved."
+  },
+  "callRecording.failed.storage": {
+    "value": "This workspace's file storage refused the video."
+  },
+  "callRecording.failed.other": {
+    "value": "The video couldn't be saved."
+  },
   "callRecap.title": {
     "value": "{{title}} ended"
   },
@@ -64217,5 +64874,26 @@
   },
   "callRecap.readTranscript": {
     "value": "Read the transcript"
+  },
+  "callRecap.downloadText": {
+    "value": "Download text"
+  },
+  "callRecap.downloadCsv": {
+    "value": "Download CSV"
+  },
+  "callRecap.csvTime": {
+    "value": "Time"
+  },
+  "callRecap.csvSpeaker": {
+    "value": "Speaker"
+  },
+  "callRecap.csvText": {
+    "value": "Words"
+  },
+  "callRecap.recorded": {
+    "value": "Recorded"
+  },
+  "callRecap.watch": {
+    "value": "Watch"
   }
 }

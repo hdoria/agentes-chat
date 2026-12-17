@@ -388,6 +388,13 @@ export const agents = pgTable(
     voiceSource: text().$type<"auto" | "chosen">(),
     /** How lively its face is in calls (ADR 0298): it scales how often it nods and glances. */
     callLook: text().$type<"calm" | "natural" | "expressive">().notNull().default("calm"),
+    /** The room its camera shows in calls (`CAMERA_SCENES`), as a person chose it. Null: its default room. */
+    cameraScene: text(),
+    /**
+     * In a call, it sits in one office with the other agents of its channel or team whose rooms are offices too, and
+     * they see each other on camera. Off: it keeps its own room.
+     */
+    shareOffice: boolean().notNull().default(true),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp({ withTimezone: true }),

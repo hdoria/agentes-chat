@@ -127,6 +127,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { CallDock } from "@/calls/CallDock";
 import { InCallLine, useInCallLine } from "@/calls/presence";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
@@ -1018,6 +1019,9 @@ export const Sidebar = memo(function Sidebar() {
               .map((id) => sectionOrder.block(id, personalBlocks[id], !rail))
           : teamList}
       </div>
+
+      {/* While this tab is in a call: where, how long, who, and its controls, wherever the person reads. */}
+      {!rail && <CallDock />}
 
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight. */}
       {personal && (

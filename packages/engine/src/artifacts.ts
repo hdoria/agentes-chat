@@ -1561,6 +1561,8 @@ interface Stored {
   fileName?: string | null;
 }
 
+type WrittenBlob = Awaited<ReturnType<typeof writeBlob>>;
+
 async function writeBlob(deps: ArtifactDeps, orgId: string, artifactId: string, version: number, stored: Stored) {
   const location = await deps.blobs.forOrg(orgId);
   const { body, contentType } = stored;
@@ -1662,6 +1664,8 @@ async function insertArtifact(
     author?: ArtifactAuthor;
     /** Its id, chosen before (a live file's pictures are stored under it first). */
     id?: string;
+    /** Bytes already in the store (a call's recording, uploaded straight to the bucket): nothing is written. */
+    written?: WrittenBlob;
     /** More rows of the same file, in the same transaction (a live file's document and pictures, ADR 0196). */
     inTx?: (tx: Executor, row: ArtifactRow) => Promise<void>;
     /**
@@ -1674,7 +1678,7 @@ async function insertArtifact(
   const { db } = deps;
   const id = input.id ?? Bun.randomUUIDv7();
   const sharing = input.sharing ?? (input.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE);
-  const blob = await writeBlob(deps, orgId, id, 1, input.stored);
+  const blob = input.written ?? (await writeBlob(deps, orgId, id, 1, input.stored));
   const author = input.author ?? authorOf(actor);
   const row = await db.transaction(async (tx) => {
     const [a] = await tx
@@ -2020,6 +2024,31 @@ export async function createFileArtifact(
     author: input.author,
   });
   return detail(artifact, 1, storedFileContent(file.name, blob, input.bytes));
+}
+
+/**
+ * A `file` artifact (version 1) of bytes already in the workspace's store, in a conversation, with no check of who
+ * may add files there: a call's recording, uploaded by the recorder, lands in its call's conversation. Its size is
+ * counted like any file's, never refused after the fact.
+ */
+export async function createFileArtifactFromBlob(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  input: { id: string; orgId: string; title: string; name: string; channelId: string; blob: WrittenBlob },
+): Promise<ArtifactView> {
+  const name = cleanFileName(input.name);
+  const { artifact } = await insertArtifact(deps, actor, input.orgId, {
+    id: input.id,
+    kind: "file",
+    title: input.title.trim().slice(0, ARTIFACT_LIMITS.titleChars),
+    channelId: input.channelId,
+    threadId: null,
+    untrusted: true,
+    excerpt: name,
+    stored: { body: new Uint8Array(0), contentType: input.blob.contentType, fileName: name },
+    written: input.blob,
+  });
+  return artifact;
 }
 
 /** A new version of a `file` artifact from bytes (who may: like documents and tables). */

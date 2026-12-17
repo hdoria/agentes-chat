@@ -797,6 +797,35 @@ describe("Android push (FCM)", () => {
     expect(push.sent[1]).toMatchObject({ data: { orgId: f.org.id, kind: "mention", notificationId: id } });
   });
 
+  test("a call that rings: Android's calls channel, an iPhone's Decline and Answer; a missed one is any push", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "en" });
+    await registerPushDevice(f.db, bia.id, { token: TOKEN_BIA, platform: "ios", locale: "en" });
+    const push = createFakePushSender();
+    const ringing = async (kind: "call_incoming" | "call_missed") => {
+      const [n] = await notify(deps(), {
+        orgId: f.org.id,
+        userIds: [bia.id],
+        kind,
+        groupKey: `${kind}:c1`,
+        waiting: kind === "call_incoming",
+        actor: { type: "user", id: f.owner.id },
+        source: { callId: crypto.randomUUID(), channelId: f.general.id },
+      });
+      push.sent.length = 0;
+      await deliverPush({ db: f.db, push }, n?.id ?? "");
+      return Object.fromEntries(push.sent.map((m) => [m.platform, m]));
+    };
+    const rung = await ringing("call_incoming");
+    expect(rung.android).toMatchObject({ ring: true, priority: "high" });
+    expect(rung.ios).toMatchObject({ category: "call_incoming", priority: "high" });
+    expect(rung.ios).not.toHaveProperty("ring");
+    const missed = await ringing("call_missed");
+    expect(missed.android).not.toHaveProperty("ring");
+    expect(missed.ios).not.toHaveProperty("category");
+  });
+
   test("a server that sends no Android push: the phone stays registered, and it is no failure", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");

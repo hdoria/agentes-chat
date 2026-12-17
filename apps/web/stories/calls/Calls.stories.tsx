@@ -1,11 +1,23 @@
-import type { CallRecapCard, CallView, Message } from "@agenteschat/client";
+import type { CallRecapCard, CallRecordingCard, CallView, Message } from "@agenteschat/client";
+import { RECORD_CONFIRMED_KEY } from "@agenteschat/client/lib/call-store";
+import {
+  agentClientId,
+  colIds,
+  renameSheet,
+  rowIds,
+  SYSTEM,
+  setValues,
+  sheetIds,
+  sheetLocale,
+} from "@agenteschat/live";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor, within } from "storybook/test";
-import { type FakeState, seedDm } from "../../test/fake-api";
+import { type FakeState, fakeLiveOf, seedDm } from "../../test/fake-api";
 import { type FakeRoom, fakeMediaRooms, fakeVoiceCalls } from "../../test/fakes/calls";
 import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, goTo, NOW, ORG_ID, screen, serverSays } from "../app";
-import { dialogOpen, onPage, press } from "../plays";
+import { dialogOpen, onPage, openMenu, press } from "../plays";
 import { openNav } from "../shell/shell";
+import "./mini-arrangement-b.css";
 
 const meta = {
   title: "Web/Calls/Calls",
@@ -14,10 +26,16 @@ const meta = {
       route: "/org/$orgId/c/$channelId",
       files: [
         "calls/CallOverlays.tsx",
+        "calls/CallPage.tsx",
+        "calls/CallDock.tsx",
         "calls/CallStage.tsx",
+        "calls/CallWork.tsx",
         "calls/ConversationCall.tsx",
         "calls/RecapCard.tsx",
+        "calls/RecordingCard.tsx",
+        "calls/recording.tsx",
         "calls/VoiceCallsCard.tsx",
+        "calls/CameraCard.tsx",
         "calls/VoiceRoster.tsx",
         "calls/CallTile.tsx",
         "calls/CallButton.tsx",
@@ -103,6 +121,86 @@ export const Stage: StoryObj = screen(ENG, {
   play: async () => press("Join"),
 });
 
+/** The call's view the live-work story gives its file to, once the fake server has the file. */
+let workCall: CallView | null = null;
+
+/**
+ * Live work (B10): Ada edits the forecast in the call, and it takes the stage, following her selection, everyone in a
+ * strip of small tiles under it; she asks the room whether they see it.
+ */
+export const LiveWork: StoryObj = screen(ENG, {
+  state: (s: FakeState) => {
+    const eng = s.channels.find((c) => c.id === ENG_ID);
+    if (eng) eng.voice = true;
+    workCall = call(ENG_ID, [ADA_ID, ATLAS_ID], [{ kind: "person", id: "u-joao", state: "in", voice: null }]);
+    s.voiceCalls = fakeVoiceCalls({
+      room: {
+        speaking: [`a:${ADA_ID}`],
+        activity: { [`a:${ADA_ID}`]: "working" },
+        captions: [
+          {
+            id: "w1",
+            speaker: "u:u-maya",
+            text: "Ada, can you add next month to the forecast?",
+            final: true,
+            lang: "en",
+          },
+          {
+            id: "w2",
+            speaker: `a:${ADA_ID}`,
+            text: "Are you seeing it? Next month comes to $22,101 at this quarter's growth.",
+            final: false,
+            lang: "en",
+          },
+        ],
+      },
+      live: [workCall],
+    });
+    return s;
+  },
+  prepare: async (api) => {
+    const live = fakeLiveOf.get(api);
+    if (!live || !workCall) throw new Error("no live fake");
+    const file = await live.addFile(ORG_ID, {
+      kind: "spreadsheet",
+      title: "Q4 forecast",
+      init: (doc) => {
+        const sheet = sheetIds(doc)[0] as string;
+        renameSheet(doc, sheet, "Forecast", SYSTEM);
+        setValues(
+          doc,
+          { sheet, row: 0, col: 0 },
+          [
+            ["Plan", "Seats", "Price", "MRR"],
+            ["Starter", "412", "12", "4944"],
+            ["Team", "238", "29", "6902"],
+            ["Business", "61", "79", "4819"],
+            ["Enterprise", "9", "420", "3780"],
+            ["Total", "720", "", "20445"],
+            ["", "", "", ""],
+            ["Next month", "", "", "22101"],
+          ],
+          sheetLocale("en-US"),
+          SYSTEM,
+        );
+      },
+    });
+    workCall.work = { agentId: ADA_ID, fileId: file.id, kind: "spreadsheet" };
+    const doc = live.server.file(file.id).doc;
+    const sheet = sheetIds(doc)[0] as string;
+    const rows = rowIds(doc, sheet);
+    const cols = colIds(doc, sheet);
+    live.server.setPeer(file.id, agentClientId("run-1", ADA_ID), {
+      user: { kind: "agent", id: ADA_ID },
+      mode: "editing",
+      sel: {
+        sheet: { sheet, r1: rows[7] as string, c1: cols[3] as string, r2: rows[7] as string, c2: cols[3] as string },
+      },
+    });
+  },
+  play: async () => press("Join"),
+});
+
 const longTalk = [
   "Morning. Ada, what failed in the last deploy?",
   "The migration step timed out on a table lock held by the nightly report.",
@@ -140,9 +238,114 @@ export const AgentJoining: StoryObj = screen(ENG, {
   play: async () => press("Join"),
 });
 
-/** More agents for "Invite an agent": a long name and role among them, as Ada's but their own. */
+/** Each agent's room, as Settings › Camera chose it. */
+const rooms = (s: FakeState) => {
+  for (const [id, scene] of [
+    [ADA_ID, "cafe"],
+    [ATLAS_ID, "servers"],
+  ])
+    for (const a of s.agents) if (a.id === id) a.cameraScene = scene;
+  return s;
+};
+
+/** Agents on camera (on by default): Ada in the café laughing at a joke, Atlas in the server room waving hello. */
+export const AgentCameras: StoryObj = screen(ENG, {
+  state: (s) => rooms(standup({ reactions: { [`a:${ADA_ID}`]: "laugh", [`a:${ATLAS_ID}`]: "hello" } })(s)),
+  play: async () => press("Join"),
+});
+
+/** Someone turned Atlas's camera off: its face on its sky again, Ada still on camera. */
+export const AgentCameraOff: StoryObj = screen(ENG, {
+  state: (s) => rooms(standup({ cameraOff: [`a:${ATLAS_ID}`] })(s)),
+  play: async () => press("Join"),
+});
+
+/**
+ * Raised hands, the pixel hand: Ada raised hers on camera (her hand beside her head, first in line), Atlas with its
+ * camera off raised its own on its sky tile (second), João third. Each tile's corner and the sidebar carry the hand in
+ * its owner's tones with the place in line.
+ */
+export const RaisedHands: StoryObj = screen(ENG, {
+  state: (s) =>
+    rooms(
+      standup(
+        {
+          hands: { [`a:${ADA_ID}`]: 1, [`a:${ATLAS_ID}`]: 2, "u:u-joao": 3 },
+          cameraOff: [`a:${ATLAS_ID}`],
+          speaking: ["u:u-maya"],
+        },
+        [{ kind: "person", id: "u-joao", state: "in", voice: null }],
+      )(s),
+    ),
+  play: async () => press("Join"),
+});
+
+/** Ada and Atlas share the channel and both work from office rooms: one office, each camera from its own desk. */
+const sharedOffice = (room: FakeRoom) => (s: FakeState) => {
+  standup(room)(s);
+  for (const a of s.agents) {
+    if (a.id === ADA_ID) a.cameraScene = "open";
+    if (a.id === ATLAS_ID) a.cameraScene = "tidy";
+  }
+  for (const c of s.voiceCalls?.live ?? []) for (const p of c.participants) if (p.kind === "agent") p.office = ADA_ID;
+  return s;
+};
+
+/** The shared office: Ada at her desk with Atlas behind at his, typing; in Atlas's camera, Ada behind him. */
+export const SharedOffice: StoryObj = screen(ENG, {
+  state: sharedOffice({}),
+  play: async () => press("Join"),
+});
+
+/** Ada asked Atlas something: she walked over and stands at his desk, her own chair empty; he turns to her. */
+export const SharedOfficeWalk: StoryObj = screen(ENG, {
+  state: sharedOffice({
+    walks: { [`a:${ADA_ID}`]: { to: `a:${ATLAS_ID}`, ago: 6000 } },
+    speaking: [`a:${ATLAS_ID}`],
+    activity: { [`a:${ATLAS_ID}`]: "speaking" },
+  }),
+  play: async () => press("Join"),
+});
+
+/** An agent tile's right click: its menu, with its camera off for everyone among what can be done to it. */
+export const AgentCameraMenu: StoryObj = screen(ENG, {
+  state: (s) => rooms(standup()(s)),
+  play: async () => {
+    await press("Join");
+    await within(document.body).findAllByRole("img", { name: /Atlas/ }, { timeout: 5000 });
+    const tile = document.querySelector<HTMLElement>(`[data-call-identity="a:${ATLAS_ID}"] .ac-call-tile`);
+    if (!tile) throw new Error("no tile for Atlas");
+    const box = tile.getBoundingClientRect();
+    tile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: box.left + 40, clientY: box.top + 40 }));
+  },
+});
+
+/** Settings › Camera on the agent's page: every room by kind, the one in use checked and moving. */
+export const AgentCameraSettings: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, {
+  state: (s) => {
+    s.voiceCalls = fakeVoiceCalls();
+    return rooms(s);
+  },
+  play: async () => {
+    const head = await within(document.body).findByRole("heading", { name: "Camera" }, { timeout: 5000 });
+    head.scrollIntoView({ block: "start" });
+  },
+});
+
+/**
+ * More agents and people for Invite: a long name and role among the agents, as Ada's but their own; a long-named
+ * person outside #eng, whom inviting adds to it.
+ */
 const moreAgents = (s: FakeState) => {
   const ada = s.agents.find((a) => a.id === ADA_ID);
+  const joao = s.members.find((m) => m.userId === "u-joao");
+  if (joao)
+    s.members.push({
+      ...joao,
+      userId: "u-anastasia",
+      name: "Anastasia Konstantinopoulou-Vasquez",
+      handle: "anastasia",
+    });
   if (!ada) return;
   const more = [
     ["Bea", "Support"],
@@ -161,17 +364,20 @@ const moreAgents = (s: FakeState) => {
   });
 };
 
-/** #eng's call with only Atlas in it, and more agents in the workspace to invite. */
+/** #eng's call with only Atlas in it, more agents in the workspace to invite, and me managing #eng (I may add people). */
 const toInvite = (s: FakeState) => {
   moreAgents(s);
+  const eng = s.channels.find((c) => c.id === ENG_ID);
+  if (eng) eng.can = { post: true, callAgents: true, manage: true };
   return standup({}, [], [ATLAS_ID])(s);
 };
 
 const openInvite = async () => {
   await onPage(".ac-msg");
   await press("Join");
-  await press("Invite an agent");
-  return dialogOpen("Invite an agent");
+  const stage = await within(document.body).findByRole("region", { name: "The call" }, { timeout: 5000 });
+  await userEvent.click(within(stage).getByRole("button", { name: "Invite" }));
+  return dialogOpen("Invite to the call");
 };
 
 const joao: CallView["participants"] = [{ kind: "person", id: "u-joao", state: "in", voice: null }];
@@ -187,8 +393,31 @@ const joinWithDrawer = async () => {
  * microphone off while I share my screen, João's camera on. On a phone, with the drawer open.
  */
 export const VoiceRosterMarks: StoryObj = screen(ENG, {
-  state: standup({ ...speaking, micOff: ["u:u-walter"], screen: ["u:u-walter"], camera: ["u:u-joao"] }, joao),
+  state: standup({ ...speaking, micOff: ["u:u-walter"], screens: ["u:u-walter"], camera: ["u:u-joao"] }, joao),
   play: joinWithDrawer,
+});
+
+/**
+ * In the call with a long list of channels above #eng, at a laptop's 800 px tall window: the list scrolls so the
+ * call's tree shows whole above the call's panel at the sidebar's foot.
+ */
+export const VoiceRosterInSight: StoryObj = screen(ENG, {
+  state: (s) => {
+    for (let i = 1; i <= 14; i++) {
+      const id = `00000000-0000-4000-8000-00000000f${String(i).padStart(3, "0")}`;
+      s.channels.push({
+        id,
+        name: `design-${String(i).padStart(2, "0")}`,
+        topic: "",
+        visibility: "public",
+        isMember: true,
+        createdAt: "2026-09-01T10:00:00Z",
+      });
+      s.channelMembers[id] = [{ type: "person", id: "u-walter" }];
+    }
+    return standup(speaking, joao)(s);
+  },
+  play: async () => press("Join"),
 });
 
 /**
@@ -223,7 +452,10 @@ export const VoiceRosterCrowded: StoryObj = screen(ENG, {
   play: joinWithDrawer,
 });
 
-/** Invite an agent: the agents not in the call yet, each the kit's list row, a search over them. */
+/**
+ * Invite: the channel's people (and, for who may add them, everyone else, "Not in this channel yet"), then the agents
+ * not in the call yet, each the kit's list row, a search over them.
+ */
 export const InviteAgent: StoryObj = screen(ENG, { state: toInvite, play: async () => void (await openInvite()) });
 
 /** The search narrows the rows by name and role. */
@@ -231,7 +463,7 @@ export const InviteAgentSearch: StoryObj = screen(ENG, {
   state: toInvite,
   play: async () => {
     const dialog = await openInvite();
-    await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search agents" }), "sup");
+    await userEvent.type(within(dialog).getByRole("searchbox", { name: "Search people and agents" }), "sup");
   },
 });
 
@@ -249,10 +481,51 @@ export const InviteAgentInviting: StoryObj = screen(ENG, {
   },
 });
 
-/** Every agent is in the call already: the dialog says so, with no search. */
+/** João invited: his tile rings on the stage until he answers, and he is no longer offered. */
+export const InvitePersonRinging: StoryObj = screen(ENG, {
+  state: toInvite,
+  play: async () => {
+    const dialog = await openInvite();
+    await userEvent.click(within(dialog).getByRole("button", { name: /^João/ }));
+    await onPage('[data-call-identity="u:u-joao"]');
+  },
+});
+
+/** Everyone is in the call already: the dialog says so, with no search. */
 export const InviteAgentAllHere: StoryObj = screen(ENG, {
-  state: standup(),
+  state: standup({}, [{ kind: "person", id: "u-joao", state: "in", voice: null }]),
   play: async () => void (await openInvite()),
+});
+
+/**
+ * A busy call: João raised his hand, Ada was stopped from speaking (it answers in the chat), Atlas works on a longer
+ * job from the call and wears its aura round its tile.
+ */
+export const HandsAndWork: StoryObj = screen(ENG, {
+  state: standup(
+    {
+      hands: { "u:u-joao": 1 },
+      quiet: [`a:${ADA_ID}`],
+      activity: { [`a:${ATLAS_ID}`]: "working" },
+    },
+    [{ kind: "person", id: "u-joao", state: "in", voice: null }],
+  ),
+  play: async () => press("Join"),
+});
+
+/** A tile's ⋯ open on Ada: stop speaking, mute for me, view profile, remove from the call. */
+export const TileMenu: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await openMenu("Actions for Ada");
+  },
+});
+
+/** I speak: my caption line waits with my face and the loader until my words arrive. */
+export const MyCaptionWaiting: StoryObj = screen(ENG, {
+  state: standup({ speakingLater: ["u:u-walter"] }),
+  play: async () => press("Join"),
 });
 
 /** The call keeps going in a small window while I read another channel. */
@@ -320,6 +593,68 @@ export const MiniWindowCouldntReconnect: StoryObj = screen(ENG, {
   },
 });
 
+/** The small window grown: more faces, whoever speaks first (Atlas), snapped to the left side. */
+export const MiniWindowLarge: StoryObj = screen(ENG, {
+  state: standup({ speakingLater: [`a:${ATLAS_ID}`] }),
+  play: async (context) => {
+    localStorage.setItem("agentes.call.mini", JSON.stringify({ x: 16, y: 16, w: 520, h: 360 }));
+    await press("Join");
+    await goTo(context as never, `/org/${ORG_ID}/c/${GENERAL_ID}`);
+  },
+});
+
+/**
+ * The small window's other arrangement, pictured to compare: a title row (where and how long, pop out and back) over the
+ * faces, the controls alone under them. The app ships the one above (MiniWindow): one bar, the ways out in the corner.
+ */
+export const MiniWindowArrangementB: StoryObj = screen(ENG, {
+  state: standup(speaking),
+  play: async (context) => {
+    await press("Join");
+    await goTo(context as never, `/org/${ORG_ID}/c/${GENERAL_ID}`);
+    const mini = await onPage(".call-mini");
+    mini.setAttribute("data-arrangement", "b");
+  },
+});
+
+/** Nine more people in the workspace, by made-up names, for a crowded call. */
+const GUESTS = [
+  "Priya Nair",
+  "Tomás Silva",
+  "Lena Park",
+  "Omar Haddad",
+  "Kenji Mori",
+  "Sofia Rossi",
+  "Amara Obi",
+  "Lukas Berg",
+  "Mei Lin",
+];
+const crowd = (s: FakeState) => {
+  const joao = s.members.find((m) => m.userId === "u-joao");
+  if (joao)
+    GUESTS.forEach((name, i) => {
+      s.members.push({ ...joao, userId: `u-guest-${i}`, name, handle: name.split(" ")[0]?.toLowerCase() ?? "" });
+    });
+  return standup(
+    { ...speaking, hands: { "u:u-guest-1": 1 } },
+    GUESTS.map((_, i) => ({ kind: "person" as const, id: `u-guest-${i}`, state: "in" as const, voice: null })),
+  )(s);
+};
+
+/** Twelve in the call on its page: more columns as the window grows; a phone-wide page shows six, the last "+N". */
+export const CallPageCrowded: StoryObj = screen(ENG, { state: crowd, play: async () => press("Join") });
+
+/** The call's people beside the tiles: raised hands first, in the order raised, then everyone with their marks. */
+export const CallPagePeople: StoryObj = screen(ENG, {
+  state: standup({ hands: { "u:u-joao": 2, [`a:${ATLAS_ID}`]: 1 }, activity: { [`a:${ATLAS_ID}`]: "thinking" } }, [
+    { kind: "person", id: "u-joao", state: "in", voice: null },
+  ]),
+  play: async () => {
+    await press("Join");
+    await press("People");
+  },
+});
+
 /** A DM with Ada: the header's call button starts the call as a bar over the chat. */
 export const DmCall: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   state: (s) => {
@@ -362,6 +697,25 @@ export const RingingPerson: StoryObj = screen(ENG, {
       type: "call.ringing",
       callId: "call-ring-dm",
       channelId: "dm-u-joao",
+      from: { kind: "person", id: "u-joao" },
+    });
+    await dialogOpen(/is calling/);
+  },
+});
+
+/** Someone invited me to a channel's call I'm not in yet: who calls, "Voice call", never a place with no name. */
+export const RingingInvited: StoryObj = screen(ENG, {
+  state: (s) => {
+    s.voiceCalls = fakeVoiceCalls();
+    return s;
+  },
+  play: async (context) => {
+    await onPage(".ac-msg");
+    serverSays(context as never, "user", {
+      type: "call.ringing",
+      callId: "call-invited",
+      channelId: "c-not-mine-yet",
+      kind: "channel",
       from: { kind: "person", id: "u-joao" },
     });
     await dialogOpen(/is calling/);
@@ -585,4 +939,138 @@ export const AgentVoice: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=
     if (ada) ada.voiceId = "v-warm";
     return s;
   },
+});
+
+/** The call is being recorded: its row says so, as the server's `call.updated` does for everyone. */
+const recorded =
+  (room: FakeRoom = {}, channelId = ENG_ID) =>
+  (s: FakeState) => {
+    if (channelId === ENG_ID) standup(room)(s);
+    else s.voiceCalls = fakeVoiceCalls({ room, live: [call(channelId, [ADA_ID, ATLAS_ID])] });
+    const live = s.voiceCalls?.live[0];
+    if (live) live.recording = { id: "rec-standup", startedAt: at(-1), state: "recording" };
+    return s;
+  };
+
+/** Recording: the red mark over the tiles' top left, with its clock, and the bar's Record pressed (Stop recording). */
+export const Recording: StoryObj = screen(ENG, {
+  state: recorded(speaking),
+  play: async () => {
+    await press("Join");
+    await onPage(".call-stage .ac-rec-mark");
+  },
+});
+
+/** The first Record on a device asks: everyone in the call is told, and the video is saved in the conversation. */
+export const RecordConfirm: StoryObj = screen(ENG, {
+  state: standup(speaking),
+  play: async () => {
+    await press("Join");
+    await press("Record");
+    await dialogOpen("Record this call?");
+  },
+});
+
+/** Record pressed, the recorder starting: the button waits, off, with the kit's loader; nobody is told yet. */
+export const RecordStarting: StoryObj = screen(ENG, {
+  state: (s) => {
+    standup(speaking)(s);
+    if (s.voiceCalls) s.voiceCalls.recordAnswer = "starting";
+    localStorage.setItem(RECORD_CONFIRMED_KEY, "1");
+    return s;
+  },
+  play: async () => {
+    await press("Join");
+    await press("Record");
+  },
+});
+
+/** A voice channel being recorded, before I join: the sidebar's voice list and the card over the chat say so. */
+export const VoiceChannelRecording: StoryObj = screen(ENG, { state: recorded() });
+
+/** In a call in a text channel, the bar over the chat: the mark beside the call's time. */
+export const RecordingBar: StoryObj = screen(`/org/${ORG_ID}/c/${GENERAL_ID}`, {
+  state: recorded(speaking, GENERAL_ID),
+  play: async () => {
+    await press("Start a call");
+    await onPage(".call-strip .ac-rec-mark");
+  },
+});
+
+/** The small window while I read elsewhere: the mark under the call's name, beside its time. */
+export const MiniWindowRecording: StoryObj = screen(ENG, {
+  state: recorded(speaking),
+  play: async (context) => {
+    await press("Join");
+    await goTo(context as never, `/org/${ORG_ID}/c/${GENERAL_ID}`);
+    await onPage(".call-mini .ac-rec-mark");
+  },
+});
+
+const recordingCard = (patch: Partial<CallRecordingCard> = {}): CallRecordingCard => ({
+  v: 1,
+  recordingId: "rec-standup",
+  callId: "call-standup",
+  title: "Standup",
+  by: { kind: "person", id: "u-walter", name: "Walter" },
+  startedAt: at(-47),
+  endedAt: at(-15),
+  durationMs: 32 * 60_000 + 10_000,
+  state: "ready",
+  artifactId: "f-recording",
+  size: 280_000_000,
+  width: 1920,
+  height: 1080,
+  reason: null,
+  ...patch,
+});
+
+const withRecording = (card: CallRecordingCard) => (s: FakeState) => {
+  s.voiceCalls = fakeVoiceCalls();
+  s.messages.push({
+    id: "m-recording",
+    channelId: ENG_ID,
+    threadId: null,
+    author: { type: "agent", id: ATLAS_ID },
+    body: "Call recording: Standup",
+    mentionedAgentIds: [],
+    agentRunId: null,
+    meta: { bodyCode: "call_recording", bodyParams: { name: "Standup" }, callRecording: card },
+    createdAt: at(-14),
+  } as Message);
+  return s;
+};
+
+const recordingShown = async () => void (await onPage(".call-recording"));
+
+/** The recording's card, saved: the video in its 16:9 box, who recorded it and for how long, Download and Open. */
+export const RecordingReady: StoryObj = {
+  ...screen(ENG, { state: withRecording(recordingCard()), play: recordingShown }),
+  tags: ["phone-widths"],
+};
+
+/** The moment it stops: the card is there at once, saving, its box already the video's size. */
+export const RecordingSaving: StoryObj = screen(ENG, {
+  state: withRecording(recordingCard({ state: "processing", artifactId: null, endedAt: new Date().toISOString() })),
+  play: recordingShown,
+});
+
+/** It couldn't be saved: the card says why, in the same box. */
+export const RecordingFailed: StoryObj = screen(ENG, {
+  state: withRecording(recordingCard({ state: "failed", artifactId: null, reason: "upload" })),
+  play: recordingShown,
+});
+
+/** The recap of a recorded call: one line per recording, with Watch. */
+export const RecapRecorded: StoryObj = screen(ENG, {
+  state: (s) => {
+    withRecap("posted")(s);
+    const card = s.messages.find((m) => m.id === "m-recap")?.meta?.callRecap as CallRecapCard | undefined;
+    if (card)
+      card.recordings = [
+        { recordingId: "rec-standup", messageId: "m-recording", artifactId: "f-recording", durationMs: 1_930_000 },
+      ];
+    return s;
+  },
+  play: recapShown,
 });

@@ -1,15 +1,15 @@
 import { useChannelCall } from "@agenteschat/client";
 import type { CallProblem } from "@agenteschat/client/lib/call-store";
-import { taskClock } from "@agenteschat/client/lib/task-manager";
-import { AvatarStack, Button, CloseButton, useNow } from "@agenteschat/ui";
+import { AvatarStack, Button, CloseButton } from "@agenteschat/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useCallState, useCalls } from "./CallProvider";
-import { CallControls, CallDrop, CallStage, useStageMembers } from "./CallStage";
+import { CallClock, CallControls, CallDrop, useStageMembers } from "./CallStage";
 import { useCallName } from "./CallTile";
-import { useConversationName, useIsDm } from "./conversation";
+import { useConversationName, useIsDm, useOpenCall } from "./conversation";
+import { RecordingBadge } from "./recording";
 
 const PROBLEM_KEY = {
   mic_blocked: "call.problem.micBlocked",
@@ -24,13 +24,6 @@ function useCallTitle(channelId: string) {
   const { t } = useTranslation();
   const name = useConversationName()(channelId);
   return useIsDm()(channelId) ? t("call.withName", { name }) : name;
-}
-
-/** "3:12" since the call started, ticking. */
-export function CallClock({ since }: { since: string | null }) {
-  const now = useNow(since ? 1000 : false);
-  if (!since) return null;
-  return <span className="call-clock">{taskClock(now - Date.parse(since))}</span>;
 }
 
 /** Why the call didn't start or the mic is off, with its one way out. */
@@ -67,7 +60,11 @@ function CallProblemNotice({ problem, channelId }: { problem: CallProblem; chann
 const STRIP_FACES = 5;
 
 /** Who is in the call, overlapping as every group of faces does, each named on hover and to a screen reader. */
-function StripFaces({ faces }: { faces: { key: string; kind: "person" | "agent"; id: string; speaking?: boolean }[] }) {
+export function StripFaces({
+  faces,
+}: {
+  faces: { key: string; kind: "person" | "agent"; id: string; speaking?: boolean }[];
+}) {
   const name = useCallName();
   if (faces.length === 0) return null;
   const more = faces.length - STRIP_FACES;
@@ -92,6 +89,7 @@ function StripFaces({ faces }: { faces: { key: string; kind: "person" | "agent";
 function CallStrip({ title, channelId }: { title: string; channelId: string }) {
   const { t } = useTranslation();
   const calls = useCalls();
+  const openCall = useOpenCall();
   const startedAt = useCallState((s) => s.startedAt);
   const status = useCallState((s) => s.status);
   const { members, joining } = useStageMembers(channelId);
@@ -110,6 +108,7 @@ function CallStrip({ title, channelId }: { title: string; channelId: string }) {
         ) : (
           <CallDrop inline />
         )}
+        <RecordingBadge channelId={channelId} size="sm" />
         <StripFaces
           faces={[...members, ...joining].map((m) => ({
             key: m.identity,
@@ -130,7 +129,7 @@ function CallStrip({ title, channelId }: { title: string; channelId: string }) {
               icon={"expand"}
               aria-label={t("call.expand")}
               title={t("call.expand")}
-              onClick={() => calls.setExpanded(true)}
+              onClick={() => openCall(channelId)}
             />
           }
         />
@@ -140,12 +139,13 @@ function CallStrip({ title, channelId }: { title: string; channelId: string }) {
 }
 
 /**
- * What a conversation shows about its call (ADR 0297): the stage while this tab is in it (always in a voice channel,
- * else when opened), a bar otherwise; someone else's call to join; how the last one ended; a problem with its way out.
+ * What a conversation shows about its call (ADR 0297): a bar while this tab is in it, whose Open goes to the call's own
+ * page; someone else's call to join; how the last one ended; a problem with its way out.
  * Nothing while calls are off for the workspace.
  */
 export function ConversationCall({ channelId, voice = false }: { channelId: string; voice?: boolean }) {
   const { t } = useTranslation();
+  const openCall = useOpenCall();
   const { org } = useOrg();
   const calls = useCalls();
   const mine = useCallState((s) => s.channelId === channelId);
@@ -156,20 +156,18 @@ export function ConversationCall({ channelId, voice = false }: { channelId: stri
   useEffect(() => markShown?.(channelId), [markShown, channelId]);
   if (!calls || (!calls.available && !mine)) return null;
   if (mine && s.problem) return <CallProblemNotice problem={s.problem} channelId={channelId} />;
-  if (mine && (s.callId || s.status === "connecting")) {
-    return s.expanded || voice ? (
-      <CallStage channelId={channelId} />
-    ) : (
-      <CallStrip title={title} channelId={channelId} />
-    );
-  }
+  if (mine && (s.callId || s.status === "connecting")) return <CallStrip title={title} channelId={channelId} />;
+  const join = () => {
+    openCall(channelId);
+    void calls.start(channelId);
+  };
   if (mine && s.ended) {
     return (
       <div className="call-notice" role="status">
         <p>{t(`call.ended.${s.ended}`)}</p>
         <div className="call-notice__acts">
-          <Button size="sm" icon={"call"} onClick={() => void calls.start(channelId)}>
-            {t("call.ended.again")}
+          <Button size="sm" icon={"call"} onClick={join}>
+            {t(s.ended === "moved" ? "call.ended.joinHere" : "call.ended.again")}
           </Button>
           <CloseButton onClick={calls.clearEnded} />
         </div>
@@ -183,10 +181,11 @@ export function ConversationCall({ channelId, voice = false }: { channelId: stri
       <span className="call-strip__who">
         <b>{live ? t("call.inProgress") : t("call.nobody")}</b>
         {live && <CallClock since={live.startedAt} />}
+        {live && <RecordingBadge channelId={channelId} size="sm" />}
         <StripFaces faces={inLive.map((p) => ({ key: `${p.kind}:${p.id}`, kind: p.kind, id: p.id }))} />
       </span>
       <span className="call-strip__acts">
-        <Button size="sm" variant="primary" icon={"call"} onClick={() => void calls.start(channelId)}>
+        <Button size="sm" variant="primary" icon={"call"} onClick={join}>
           {live ? t("call.join") : t("call.start")}
         </Button>
       </span>

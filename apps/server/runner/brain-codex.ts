@@ -8,6 +8,7 @@ import { type CommandProfile, shellWords } from "@agenteschat/adapters/command-p
 import {
   type AgentScope,
   type BrainEffort,
+  type BrainRefusedBy,
   type BrainSpeed,
   type BrainTurnTimings,
   type CodexSandbox,
@@ -147,7 +148,9 @@ export type CodexBrainEvent =
   | { type: "speed_fallback"; message: string }
   | { type: "session_fresh" }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
-  | { type: "file"; path: string };
+  | { type: "file"; path: string }
+  /** App-server only: what Codex refused on its own (its automatic review, an MCP call it declined), on the trail. */
+  | { type: "refused"; by: BrainRefusedBy; tool: string; label?: string; why?: string };
 
 /** `brain.turn` with `kind: "codex"` (contract: "Runner"). */
 export interface CodexBrainTurnRequest {
@@ -276,6 +279,12 @@ export const codexSandbox = (profile: CommandProfile) => (profile === "plan" ? "
  * (`codexWritableRoots`, an empty list when the agent has no folder besides its own).
  */
 export const CODEX_NO_NETWORK = "sandbox_workspace_write.network_access=false";
+
+/**
+ * Codex's approvals come to the runner, whatever the Codex home says: its `auto_review` has a model on the person's
+ * plan judge them instead, and its refusals never reach the command policy, the person or the run's steps.
+ */
+export const CODEX_OUR_APPROVALS = 'approvals_reviewer="user"';
 
 /** The Codex home a turn runs in: its account's folder (ADR 0041), else the computer's own. */
 export const codexHomeOf = (account?: { home: string }) =>

@@ -24,6 +24,7 @@ import {
   CodexBrain,
   type ContextDeps,
   CursorBrain,
+  callStageChanged,
   codeSessionTurnPermissions,
   composioConnectorsOf,
   connectOverHttp,
@@ -41,6 +42,7 @@ import {
   createBrowserLive,
   createBrowserToolSource,
   createCalendarToolSource,
+  createCallVoiceToolSource,
   createChatToolSource,
   createClaudeCodeBrain,
   createCoAuthorToolSource,
@@ -406,6 +408,8 @@ export function buildEngine(o: EngineOptions) {
       warn: (message: string, data?: Record<string, unknown>) => o.log?.warn(message, data),
       error: (message: string, data?: Record<string, unknown>) => (o.log?.error ?? o.log?.warn)?.(message, data),
     },
+    // An agent in a call that opens or edits a live file puts it on the call's stage (ADR 0298).
+    ...(adapters.voice ? { onAgentHere: (input) => callStageChanged({ db, pubsub: adapters.pubsub }, input) } : {}),
   };
   const live = createLiveDocs(liveDeps);
   // Live files' downloads as Excel, PowerPoint, CSV and PDF, versions included (ADR 0198).
@@ -537,6 +541,8 @@ export function buildEngine(o: EngineOptions) {
       createSetStatusToolSource({ pubsub: adapters.pubsub }),
       // How the person asked agents to talk to them (ADR 0147).
       createAgentStyleToolSource(),
+      // Its own voice in calls, changed when someone in the call asks (ADR 0298): only with a voice service.
+      ...(adapters.voice ? [createCallVoiceToolSource(adapters.voice)] : []),
       // The agents' own line on their commits, off or on again when a person asks any agent (ADR 0156).
       createCoAuthorToolSource(),
       // A person's feedback, sent by the agent they asked or offered by it when the app fails, where the server takes
@@ -988,7 +994,11 @@ export function buildEngine(o: EngineOptions) {
         voice: adapters.voice,
         gateway,
         replyModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
+        judge: context.judge,
+        whoModel: config.VOICE_WHO_MODEL ?? "reply",
         recapModel: (orgId) => resolveSummaryModel(context, orgId),
+        files: artifacts,
+        recordings: { blobs: artifacts.blobs, appUrl: config.PUBLIC_URL },
         ...(config.VOICE_REPLY_URL &&
         config.VOICE_REPLY_API_KEY &&
         config.VOICE_REPLY_MODEL &&

@@ -9,6 +9,9 @@ import { AgentFace } from "../shared/Face";
 import { useDirectory } from "../shared/hooks";
 import { useCallPlace } from "./entry";
 import { callClock, callDropWords, identityOf } from "./logic";
+import { useCall } from "./queries";
+import { RecordingDotSaid } from "./RecordingMark";
+import { isCapturing, liveRecordingOf } from "./recording";
 import { type CallSession, leaveCall, setMic, useCallSession } from "./session";
 
 const ANDROID = Platform.OS === "android";
@@ -40,6 +43,7 @@ export function CallLine({ session, inline = false }: { session: CallSession; in
   // A dropped call says so in place of its clock: the line never looks like a call going on as usual.
   const drop = callDropWords(session.status);
   const clock = drop ? t(drop) : callClock(Date.now() - session.startedAt);
+  const recording = isCapturing(liveRecordingOf(useCall(session.callId).data));
   const line =
     who && session.status === "connected"
       ? t("mobile.phoneCall.speaking", { name: dir.nameOf({ type: who.kind, id: who.id }) })
@@ -52,6 +56,7 @@ export function CallLine({ session, inline = false }: { session: CallSession; in
       android_ripple={rippleOf(colors.ripple)}
       style={({ pressed }) => [styles.row, inline && styles.inline, pressed && !ANDROID && styles.pressed]}
     >
+      {recording ? <RecordingDotSaid /> : null}
       {agentId ? <AgentFace agentId={agentId} size={24} live={false} /> : null}
       <View style={styles.words}>
         {inline ? (

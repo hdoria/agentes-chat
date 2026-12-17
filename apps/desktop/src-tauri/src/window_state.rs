@@ -197,7 +197,11 @@ pub fn remember(window: &tauri::Window, throttle: bool) {
         }
         *at = Some(Instant::now());
     }
-    if crate::main_window::in_full_screen(window) || window.is_minimized().unwrap_or(false) {
+    // Full screen, minimized or floating small for a call: not the frame to come back to.
+    if crate::main_window::in_full_screen(window)
+        || window.is_minimized().unwrap_or(false)
+        || crate::call_float::is_on(app)
+    {
         return;
     }
     let maximized = window.is_maximized().unwrap_or(false);

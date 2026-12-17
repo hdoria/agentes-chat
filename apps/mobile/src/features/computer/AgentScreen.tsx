@@ -11,6 +11,7 @@ import {
   handoffScreen,
   isWaitingHandoff,
   type LiveRun,
+  newClientId,
   type ScreenStep,
   screenSteps,
   useApi,
@@ -19,6 +20,7 @@ import {
 import { liveSubLine } from "@agenteschat/client/lib/agent-computer";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { computerName } from "@agenteschat/client/lib/computer";
+import { withServerTries } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   BUTTON,
@@ -1497,7 +1499,9 @@ function Watching({
   const send = (body: string, how: SendHow) => {
     if (!body.trim() || !channelId) return;
     const steer = how === "now" ? { steer: "now" as const } : {};
-    api.chat.post(orgId, channelId, { body: body.trim(), ...steer }).catch(failed);
+    // A failure of the server's own goes again by itself, with the same `clientId`: written once.
+    const clientId = newClientId();
+    withServerTries(() => api.chat.post(orgId, channelId, { body: body.trim(), clientId, ...steer })).catch(failed);
   };
   const atWork = run !== null && (run.status === "thinking" || run.status === "queued" || run.status === "running");
   // Who may stop it here: its owner and who manages it (the server's `canManage`; the conversation's own rule also

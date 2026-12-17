@@ -62,6 +62,8 @@ export type Shot = {
   sheet?: true;
   /** The walk starts the app again for it: a screen that reads its link only as it opens, after one of its route. */
   cold?: true;
+  /** Reached only from the shot before it (a first run's step over its first page): pictured in that shot's part. */
+  after?: true;
 };
 
 /** A route file pushed under the tabs (and, on the iPhone, in a section's sheet). */
@@ -799,7 +801,7 @@ const SU = inWorld("setting-up");
  */
 const FIRST_RUN: Shot[] = [
   N("Onboarding", "First run", "No workspace yet", "onboarding/index.tsx", "/onboarding"),
-  N("Onboarding", "First run", "Workspace name", "onboarding/[step].tsx", "/onboarding/name"),
+  { ...N("Onboarding", "First run", "Workspace name", "onboarding/[step].tsx", "/onboarding/name"), after: true },
   SU("Onboarding", "First run", "First agent's work", "onboarding/[step].tsx", "/onboarding/area"),
   SU("Onboarding", "First run", "Agent to make", "onboarding/[step].tsx", "/onboarding/agent"),
   SU(
@@ -932,6 +934,7 @@ const CALLS: Shot[] = [
   C("Chat", "Call", "On, not joined yet", "(app)/call/[callId].tsx", `/call/${CALL_LIVE_ID}`, "sheet"),
   C("Agents", "Agent access", "Voice and calls", main("agent-view/[id].tsx"), `/agent-view/${ADA_ID}?v=access`),
   C("Agents", "Agent voice", "Voices with samples", main("agent-voice/[id].tsx"), `/agent-voice/${ADA_ID}`),
+  C("Agents", "Agent camera", "Rooms with previews", main("agent-camera/[id].tsx"), `/agent-camera/${ADA_ID}`),
   C("Chat", "Channel members", "In a call", main("channel-members.tsx"), `/channel-members?channelId=${ENG_ID}`),
   C("Agents", "Agent profile", "In a call", main("agent/[id].tsx"), `/agent/${ADA_ID}`),
   C("Chat", "Chats", "In a call", main("(tabs)/(chats)/index.tsx"), "/"),
@@ -957,6 +960,74 @@ const CALLS: Shot[] = [
     "(app)/call/[callId].tsx",
     `/call/${CALL_STAGE_ID}`,
     "sheet",
+  ),
+  inWorld("call-hands")(
+    "Chat",
+    "Call",
+    "Raised hands: the pixel hand on camera, camera off and a person, each with its place in line",
+    "(app)/call/[callId].tsx",
+    `/call/${CALL_STAGE_ID}`,
+    "sheet",
+  ),
+  inWorld("call-office")(
+    "Chat",
+    "Call",
+    "A shared office: Ada at Atlas's desk, her own chair empty",
+    "(app)/call/[callId].tsx",
+    `/call/${CALL_STAGE_ID}`,
+    "sheet",
+  ),
+  inWorld("call-work")(
+    "Chat",
+    "Call",
+    "Live work: Ada's sheet on top, the people under it",
+    "(app)/call/[callId].tsx",
+    `/call/${CALL_STAGE_ID}`,
+    "sheet",
+  ),
+  inWorld("call-stage-recording")(
+    "Chat",
+    "Call",
+    "Recording: the mark beside the clock",
+    "(app)/call/[callId].tsx",
+    `/call/${CALL_STAGE_ID}`,
+    "sheet",
+  ),
+  inWorld("calls-recording-live")(
+    "Chat",
+    "Conversation",
+    "A call recording here, the dot over the composer",
+    main("chat/[channelId].tsx"),
+    `/chat/${DM_ADA_ID}`,
+  ),
+  inWorld("calls-recording-live")(
+    "Chat",
+    "Call",
+    "On and recording, not joined yet",
+    "(app)/call/[callId].tsx",
+    `/call/${CALL_LIVE_ID}`,
+    "sheet",
+  ),
+  inWorld("calls-recording-saving")(
+    "Chat",
+    "Conversation",
+    "A call's recording card, saving",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("calls-recording-ready")(
+    "Chat",
+    "Conversation",
+    "A call's recording card, saved",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("calls-recording-failed")(
+    "Chat",
+    "Conversation",
+    "A call's recording card, not saved",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
   ),
 ];
 

@@ -136,7 +136,8 @@ describe("the calendar's day", () => {
       "Conversa às 15, 15:00–15:30, Proposta de evento",
     ]);
     await click(proposals[1] as HTMLElement);
-    expect(screen().getByRole("button", { name: "Confirmar e convidar" })).toBeTruthy();
+    // It names nobody to invite: the button only confirms.
+    expect(screen().getByRole("button", { name: "Confirmar" })).toBeTruthy();
     await click(screen().getByRole("button", { name: "Próximo dia" }));
     expect(screen().queryByRole("button", { name: /Proposta de evento/ })).toBeNull();
     expect(screen().getByText("Agenda livre nos próximos 30 dias")).toBeTruthy();

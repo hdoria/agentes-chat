@@ -457,9 +457,11 @@ describe("viewer", () => {
 
   test("photos, videos and files go up as parts Expo's fetch sends, never React Native's { uri } part", () => {
     // Expo's fetch refuses `{ uri, name, type }` ("Unsupported FormDataPart implementation"): no upload ever left.
-    const chat = chatScreenSource();
-    expect(chat).toContain("api.artifacts.upload(orgId, uploadPart(file), {");
-    expect(chat).not.toContain("as unknown as Parameters<typeof api.artifacts.upload>[1]");
+    // A message's files go up from `send-files.ts`, from the chat and from what waits for the connection alike.
+    const sending = src("features/chat/send-files.ts");
+    expect(sending).toContain("api.artifacts.upload(orgId, uploadPart(file), {");
+    for (const code of [chatScreenSource(), sending])
+      expect(code).not.toContain("as unknown as Parameters<typeof api.artifacts.upload>[1]");
     expect(src("features/drive/useDriveUpload.ts")).toContain(
       "api.artifacts.upload(orgId, uploadPart(file), folderId ? { folderId } : {})",
     );
@@ -493,9 +495,12 @@ describe("viewer", () => {
       "qc.setQueryData<Message[]>(keys.messages(orgId, channelId), (list) => upsertMessage(list, local));",
     );
     expect(chat).toContain("[LOCAL_FILES]: files.map(");
-    // Then up, then sent with the same clientId; a failure turns it "Não foi enviada" and retry starts over.
+    // Then up, then sent with the same clientId; a refusal turns it "Não foi enviada", and with no connection it waits
+    // for it (the outbox), what went up kept, so a retry sends only the rest (`uploadMessageFiles`).
     expect(chat).toContain("clientId: local.clientId ?? newClientId(),");
-    expect(chat).toContain('? { ...m, local: "failed" as const, sendFailure: sendFailureOf(failed.reason) }');
+    expect(chat).toContain(
+      '? { ...m, local: "failed" as const, sendFailure: waits ? undefined : sendFailureOf(error) }',
+    );
     // (In its turn behind other files of mine still going up: what is sent goes in the order it was sent.)
     expect(chat).toContain("behindFiles(() => deliverFilesRef.current(m));");
     // No more waiting in the field while they upload.

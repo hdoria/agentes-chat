@@ -570,24 +570,31 @@ export type HomeView = "recent" | "sectors";
 
 export const homeViewOf = (stored: string | null): HomeView => (stored === "sectors" ? "sectors" : "recent");
 
-/** One part of Seções: one of the person's channel sections, the channels in none, the direct messages. */
+/**
+ * One part of Seções: one of the person's channel sections, the channels in none, the direct messages; with the agents
+ * apart, Agentes and each sector too.
+ */
 export interface HomeSectorSection {
-  /** Remembered collapsed by it: `section:<id>`, or `channels`, `dms`. */
+  /** Remembered collapsed by it: `section:<id>`, `sector:<id>`, or `channels`, `agents`, `dms`. */
   key: string;
-  kind: "section" | "channels" | "dms";
-  /** The section's own (its name); null for the other two. */
+  kind: "section" | "channels" | "agents" | "sector" | "dms";
+  /** The section's or the sector's own (its name); null for the other three. */
   group: { id: string; name: string } | null;
   rows: ConversationRow[];
 }
 
 /**
  * Seções, as the web's sidebar (ADR 0260): each of the person's own sections with its channels in their order, then
- * the channels in none, then Mensagens diretas with people and agents together, by latest activity. Threads and
- * missions stay in Recentes and Threads. An empty part is left out.
+ * the channels in none, then Mensagens diretas with people and agents together, by latest activity. With the agents
+ * apart (`sectors`: the person's "Agentes na lista", ADR 0260's addendum of 2026-11-29 §4, the workspace's sectors in
+ * their order) the DMs with agents leave Mensagens diretas, as on the web: Agentes holds the ones in no sector, then
+ * each sector its own, each by latest activity, and Mensagens diretas the people. Threads and missions stay in
+ * Recentes and Threads. An empty part is left out.
  */
 export function sectorSections(
   rows: readonly ConversationRow[],
   sections: readonly { id: string; name: string; channelIds: readonly string[] }[],
+  sectors: readonly { id: string; name: string; agentIds: readonly string[] }[] | null = null,
 ): HomeSectorSection[] {
   const ordered = recentRows([...rows]);
   const channelRows = ordered.filter((r) => r.kind === "channel");
@@ -602,14 +609,38 @@ export function sectorSections(
     });
     return { key: `section:${g.id}`, kind: "section", group: { id: g.id, name: g.name }, rows: mine };
   });
+  parts.push({
+    key: "channels",
+    kind: "channels",
+    group: null,
+    rows: channelRows.filter((r) => r.kind === "channel" && !placed.has(r.channelId)),
+  });
+  const dms = ordered.filter((r) => r.kind === "dm");
+  if (!sectors) {
+    parts.push({ key: "dms", kind: "dms", group: null, rows: dms });
+    return parts.filter((s) => s.rows.length > 0);
+  }
+  // An agent is in one sector at most; were it listed in two, the first holds it.
+  const sectorOf = new Map<string, string>();
+  for (const g of sectors) for (const id of g.agentIds) if (!sectorOf.has(id)) sectorOf.set(id, g.id);
+  const agentOf = (r: ConversationRow) => (r.kind === "dm" && r.with.type === "agent" ? r.with.id : null);
+  const agentDms = dms.filter((r) => agentOf(r) !== null);
   parts.push(
     {
-      key: "channels",
-      kind: "channels",
+      key: "agents",
+      kind: "agents",
       group: null,
-      rows: channelRows.filter((r) => r.kind === "channel" && !placed.has(r.channelId)),
+      rows: agentDms.filter((r) => !sectorOf.has(agentOf(r) ?? "")),
     },
-    { key: "dms", kind: "dms", group: null, rows: ordered.filter((r) => r.kind === "dm") },
+    ...sectors.map(
+      (g): HomeSectorSection => ({
+        key: `sector:${g.id}`,
+        kind: "sector",
+        group: { id: g.id, name: g.name },
+        rows: agentDms.filter((r) => sectorOf.get(agentOf(r) ?? "") === g.id),
+      }),
+    ),
+    { key: "dms", kind: "dms", group: null, rows: dms.filter((r) => agentOf(r) === null) },
   );
   return parts.filter((s) => s.rows.length > 0);
 }

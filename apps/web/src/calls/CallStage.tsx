@@ -1,11 +1,24 @@
-import { useAgents, useChannelCall, useInviteAgentToCall } from "@agenteschat/client";
+import {
+  type CallWork,
+  useAgents,
+  useChannelCall,
+  useChannelMembers,
+  useChannels,
+  useInviteAgentToCall,
+  useInvitePersonToCall,
+  useStageLinger,
+} from "@agenteschat/client";
 import { callIdentity, parseCallIdentity, voiceBackDate } from "@agenteschat/client/lib/call-card";
+import { capTiles, fitTiles, raisedHands } from "@agenteschat/client/lib/call-grid";
+import { callInvitees } from "@agenteschat/client/lib/call-invite";
+import { myCaptionPending, speakerOrder } from "@agenteschat/client/lib/call-room";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { nearBottom } from "@agenteschat/client/lib/chat";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { dateFormat } from "@agenteschat/client/lib/format";
 import { taskClock } from "@agenteschat/client/lib/task-manager";
 import {
+  AvatarStack,
   Button,
   Dialog,
   DialogBody,
@@ -19,15 +32,31 @@ import {
   useNow,
 } from "@agenteschat/ui";
 import { matchesWords } from "@agenteschat/ui/search";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { LoadingList } from "@/components/Loading";
+import { FilePanelContext } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+import { BackgroundPicker } from "./BackgroundPicker";
 import { useCallState, useCalls } from "./CallProvider";
 import { CallTile, useCallName } from "./CallTile";
-import { screenShareSupported } from "./media";
+import { useOpenConversation } from "./conversation";
+import { backgroundsSupported, screenShareSupported } from "./media";
+import { RecordingBadge, useRecordControl } from "./recording";
+import { useStageWork } from "./stage-work";
+
+/** An agent's live file on the stage: its editors load only when work comes on. */
+const CallWorkView = lazy(() => import("./CallWork"));
+
+/** "3:12" since the call started, ticking. */
+export function CallClock({ since }: { since: string | null }) {
+  const now = useNow(since ? 1000 : false);
+  if (!since) return null;
+  return <span className="call-clock">{taskClock(now - Date.parse(since))}</span>;
+}
 
 /** "January 1": when voice comes back, in the reader's language. */
 export function useVoiceBackOn(): string {
@@ -39,7 +68,7 @@ export function useVoiceBackOn(): string {
   );
 }
 
-/** Who shows on the stage: the room's people and agents, then agents still waiting for a voice. */
+/** Who shows on the stage: the room's people and agents, then agents still waiting for a voice and people it rings. */
 export function useStageMembers(channelId: string): { members: CallMember[]; joining: CallMember[] } {
   const { org } = useOrg();
   const members = useCallState((s) => s.members);
@@ -47,10 +76,14 @@ export function useStageMembers(channelId: string): { members: CallMember[]; joi
   return useMemo(() => {
     const inRoom = new Set(members.map((m) => m.identity));
     const joining = (call?.participants ?? [])
-      .filter((p) => p.kind === "agent" && p.state === "joining" && !inRoom.has(callIdentity("agent", p.id)))
+      .filter(
+        (p) =>
+          ((p.kind === "agent" && p.state === "joining") || (p.kind === "person" && p.state === "ringing")) &&
+          !inRoom.has(callIdentity(p.kind, p.id)),
+      )
       .map<CallMember>((p) => ({
-        identity: callIdentity("agent", p.id),
-        kind: "agent",
+        identity: callIdentity(p.kind, p.id),
+        kind: p.kind,
         id: p.id,
         speaking: false,
         micOn: false,
@@ -58,8 +91,13 @@ export function useStageMembers(channelId: string): { members: CallMember[]; joi
         screenOn: false,
         activity: null,
         voice: p.voice,
+        hand: null,
+        quiet: false,
       }));
-    return { members, joining };
+    // An agent's voice time is the call's to say (the media's own word for it may lag or be missing).
+    const voices = new Map((call?.participants ?? []).map((p) => [callIdentity(p.kind, p.id), p.voice]));
+    const inCall = members.map((m) => (m.kind === "agent" ? { ...m, voice: voices.get(m.identity) ?? m.voice } : m));
+    return { members: inCall, joining };
   }, [members, call]);
 }
 
@@ -136,7 +174,13 @@ export function CallCaptions() {
   const me = useOrg().me.user.id;
   const box = useRef<HTMLElement>(null);
   const pinned = useRef(true);
-  const shown = on && captions.length > 0;
+  // My own words on their way: my face and the loader while I speak, until the hearing writes them (agents hear).
+  const mySpeech = useCallState((s) => s.mySpeech);
+  const heard = useCallState((s) => s.members.some((m) => m.kind === "agent"));
+  const waiting = on && heard && mySpeech.since !== null && (mySpeech.captionAt ?? 0) < mySpeech.since;
+  const now = useNow(waiting && !mySpeech.speaking ? 1000 : false);
+  const pending = waiting && myCaptionPending(mySpeech, now);
+  const shown = on && (captions.length > 0 || pending);
   // A box that just appeared (captions turned back on) opens on the newest line, whatever was scrolled before.
   useLayoutEffect(() => {
     if (shown) pinned.current = true;
@@ -145,7 +189,7 @@ export function CallCaptions() {
   useLayoutEffect(() => {
     const el = box.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [captions, shown]);
+  }, [captions, shown, pending]);
   if (!shown) return null;
   return (
     <ScrollArea
@@ -171,66 +215,102 @@ export function CallCaptions() {
           </p>
         );
       })}
+      {pending && (
+        <p className="call-captions__line ac-iconline" data-pending>
+          <ActorAvatar actor={{ type: "person", id: me }} name={name("person", me)} size="xs" />
+          <span className="call-captions__words">
+            <b>{t("call.you")}</b> <PixelSpinner size={14} label={t("call.captionPending")} />
+          </span>
+        </p>
+      )}
     </ScrollArea>
   );
 }
 
 /**
- * Invite an agent: the workspace's agents not in the call yet, with a search, each the kit's list row (its face, its
- * name and role) as in "Pick agents". A row invites; while it does, every row is off and the inviting one shows the
- * kit's loader after its words, where nothing moves. The server checks who may call which.
+ * Invite: the conversation's people and the workspace's agents not in the call yet, under one search, each the kit's
+ * list row (a face, a name, a role or "Not in this channel yet"). A person rings on every device of theirs; an agent
+ * joins. While one is asked, every row is off and the asked one shows the kit's loader after its words, where nothing
+ * moves. The server checks who may call whom.
  */
-function InviteAgentDialog({
+function InviteDialog({
   callId,
+  channelId,
   present,
   open,
   onOpenChange,
 }: {
   callId: string;
+  channelId: string;
   present: Set<string>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const toast = useToast();
   const agents = useAgents(org.id);
-  const invite = useInviteAgentToCall(org.id, callId);
+  const dir = useDirectory(org.id);
+  const members = useChannelMembers(org.id, channelId);
+  const channel = useChannels(org.id).data?.find((c) => c.id === channelId);
+  const call = useChannelCall(org.id, channelId);
+  const inviteAgent = useInviteAgentToCall(org.id, callId);
+  const invitePerson = useInvitePersonToCall(org.id, callId);
   const [query, setQuery] = useState("");
-  const choices = (agents.data ?? []).filter((a) => a.listed !== false && !present.has(a.id));
-  const shown = choices.filter((a) => matchesWords(`${a.name} ${a.role}`, query));
+  const pending = inviteAgent.isPending || invitePerson.isPending;
+  const choices = callInvitees({
+    me: me.user.id,
+    people: dir.members,
+    agents: (agents.data ?? []).filter((a) => a.listed !== false),
+    members: members.data,
+    mayAdd: channel?.can?.manage === true,
+    participants: call?.participants ?? [],
+    present,
+  });
+  const people = choices.people.filter((p) => matchesWords(p.name, query));
+  const shownAgents = choices.agents.filter((a) => matchesWords(`${a.name} ${a.role}`, query));
+  const none = choices.people.length + choices.agents.length === 0;
+  const done = { onSuccess: () => onOpenChange(false), onError: (error: unknown) => toast.show(errorText(t, error)) };
+  const both = people.length > 0 && shownAgents.length > 0;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t("call.invite")} closeLabel={t("common.close")}>
-      {agents.isLoading ? (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t("call.inviteTitle")} closeLabel={t("common.close")}>
+      {agents.isLoading || members.isLoading ? (
         <DialogBody>
           <LoadingList count={3} />
         </DialogBody>
       ) : (
-        <Locked when={invite.isPending}>
+        <Locked when={pending}>
           <DialogSearchList
-            search={choices.length > 0}
+            search={!none}
             query={query}
             onQueryChange={setQuery}
-            searchLabel={t("agentPicker.search")}
-            searchPlaceholder={t("agentPicker.search")}
-            listLabel={t("agentPicker.list")}
-            isEmpty={shown.length === 0}
-            emptyText={choices.length === 0 ? t("call.inviteNone") : t("agentPicker.empty", { q: query.trim() })}
+            searchLabel={t("call.inviteSearch")}
+            searchPlaceholder={t("call.inviteSearch")}
+            listLabel={t("call.inviteTitle")}
+            isEmpty={people.length + shownAgents.length === 0}
+            emptyText={none ? t("call.inviteNone") : t("call.inviteEmpty", { q: query.trim() })}
           >
             <div className="call-invite">
-              {shown.map((a) => (
+              {both && <h3 className="ac-eyebrow call-invite__group">{t("call.invitePeople")}</h3>}
+              {people.map((p) => (
+                <MediaRowButton
+                  key={p.userId}
+                  face={<PersonAvatar id={p.userId} name={p.name} size="sm" />}
+                  name={p.name}
+                  meta={p.joins ? t("call.inviteJoins") : undefined}
+                  busy={invitePerson.isPending && invitePerson.variables === p.userId}
+                  onClick={() => invitePerson.mutate(p.userId, done)}
+                />
+              ))}
+              {both && <h3 className="ac-eyebrow call-invite__group">{t("call.inviteAgents")}</h3>}
+              {shownAgents.map((a) => (
                 <MediaRowButton
                   key={a.id}
                   face={<AgentAvatar agentId={a.id} name={a.name} size="sm" />}
                   name={a.name}
                   meta={a.role || undefined}
-                  busy={invite.isPending && invite.variables === a.id}
-                  onClick={() =>
-                    invite.mutate(a.id, {
-                      onSuccess: () => onOpenChange(false),
-                      onError: (error) => toast.show(errorText(t, error)),
-                    })
-                  }
+                  busy={inviteAgent.isPending && inviteAgent.variables === a.id}
+                  onClick={() => inviteAgent.mutate(a.id, done)}
                 />
               ))}
             </div>
@@ -254,10 +334,14 @@ export function CallControls({
   const { t } = useTranslation();
   const calls = useCalls();
   const s = useCallState((x) => x);
+  const me = useOrg().me.user.id;
   const [inviting, setInviting] = useState(false);
+  const record = useRecordControl();
   if (!calls || !s.callId) return null;
   const hasAgent = s.members.some((m) => m.kind === "agent");
   const present = new Set(s.members.filter((m) => m.kind === "agent").map((m) => m.id));
+  const meId = `u:${me}`;
+  const handUp = s.members.some((m) => m.identity === meId && m.hand !== null);
   return (
     <>
       <KitCallControls
@@ -267,54 +351,226 @@ export function CallControls({
         words={{
           mute: t("call.mute"),
           cameraOff: t("call.cameraOff"),
-          share: t("call.shareOn"),
+          share: hasAgent ? t("call.shareWithAgents") : t("call.shareOn"),
           captions: t("call.captions"),
+          hand: t("call.raiseHand"),
+          record: t("call.record"),
+          stopRecording: t("call.stopRecording"),
           invite: t("call.invite"),
           leave: t("call.leave"),
         }}
         muted={!s.micOn}
         onMute={calls.toggleMic}
-        cameraOff={compact ? undefined : !s.cameraOn}
-        onCamera={compact ? undefined : calls.toggleCamera}
+        cameraOff={!s.cameraOn}
+        onCamera={calls.toggleCamera}
+        afterCamera={compact || !backgroundsSupported() ? undefined : <BackgroundPicker />}
         sharing={compact ? undefined : s.screenOn}
         onShare={compact || !screenShareSupported() ? undefined : calls.toggleScreen}
-        captions={hasAgent ? s.captionsOn : undefined}
-        onCaptions={hasAgent ? calls.toggleCaptions : undefined}
+        captions={hasAgent && !compact ? s.captionsOn : undefined}
+        onCaptions={hasAgent && !compact ? calls.toggleCaptions : undefined}
+        hand={handUp}
+        onHand={calls.toggleHand}
+        recording={compact ? undefined : record.state}
+        onRecord={compact ? undefined : record.onRecord}
         onInvite={compact ? undefined : () => setInviting(true)}
         onLeave={() => calls.leave()}
         leaving={s.status === "connecting"}
       />
-      {inviting && <InviteAgentDialog callId={s.callId} present={present} open={inviting} onOpenChange={setInviting} />}
+      {record.dialog}
+      {inviting && s.channelId && (
+        <InviteDialog
+          callId={s.callId}
+          channelId={s.channelId}
+          present={present}
+          open={inviting}
+          onOpenChange={setInviting}
+        />
+      )}
     </>
   );
 }
 
-/** The call open in its conversation: every tile, captions over them, the controls under them. */
-export function CallStage({ channelId }: { channelId: string }) {
+/** A phone-wide stage shows this many tiles at most: the one speaking and raised hands first, a "+N" tile for the rest. */
+const NARROW_CAP = 6;
+/** Under this width the stage is a phone's: square tiles, two columns at least, at most `NARROW_CAP`. */
+const NARROW_STAGE = 520;
+/** A tile never gets narrower than this on a wide stage: past it, the tiles scroll. */
+const TILE_MIN = 160;
+
+/**
+ * The call's tiles as big as the stage allows: as many columns of 16:9 tiles as make them biggest, centred, growing with
+ * the window. A phone-wide stage has square tiles, the most relevant first, and a "+N" tile that opens who is in it.
+ */
+function CallGrid({ channelId, onMore, plain }: { channelId: string; onMore?: () => void; plain: boolean }) {
+  const { t } = useTranslation();
+  const name = useCallName();
+  const { members, joining } = useStageMembers(channelId);
+  const spokeAt = useCallState((s) => s.spokeAt);
+  const meId = useOrg().me.user.id;
+  const me = `u:${meId}`;
+  const back = useVoiceBackOn();
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<{ width: number; height: number; gap: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const px = (v: string) => Number.parseFloat(v) || 0;
+      setRoom({
+        width: el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight),
+        height: el.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom),
+        gap: px(cs.columnGap),
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const narrow = room !== null && room.width > 0 && room.width < NARROW_STAGE;
+  const all = narrow
+    ? raisedHands(members).concat(
+        speakerOrder(
+          members.filter((m) => m.hand === null),
+          spokeAt,
+          me,
+        ),
+      )
+    : members;
+  const tiles = [...all.map((m) => ({ m, joining: false })), ...joining.map((m) => ({ m, joining: true }))];
+  const { shown, more } = narrow ? capTiles(tiles, NARROW_CAP) : { shown: tiles, more: [] };
+  const count = shown.length + (more.length ? 1 : 0);
+  // Unmeasured (not laid out yet, or nowhere to lay out), the stylesheet's own columns hold.
+  const fit =
+    room &&
+    room.width > 0 &&
+    room.height > 0 &&
+    fitTiles(
+      room,
+      count,
+      narrow ? { ratio: 1, gap: room.gap, minColumns: 2 } : { ratio: 16 / 9, gap: room.gap, minWidth: TILE_MIN },
+    );
+  return (
+    <div
+      ref={box}
+      className="call-grid"
+      data-call-tiles
+      data-shape={narrow ? "square" : undefined}
+      data-fit={fit ? "" : undefined}
+      style={
+        fit
+          ? ({
+              gridTemplateColumns: `repeat(${fit.columns}, ${fit.width}px)`,
+              gridAutoRows: `${fit.height}px`,
+            } as CSSProperties)
+          : undefined
+      }
+    >
+      {shown.map(({ m, joining: waits }) => (
+        <CallTile
+          key={m.identity}
+          member={m}
+          me={m.kind === "person" && m.id === meId}
+          joining={waits}
+          voiceBackOn={back}
+          plain={plain}
+        />
+      ))}
+      {more.length > 0 && (
+        <div className="call-tile-slot call-more-tile">
+          <AvatarStack>
+            {more.slice(0, 3).map(({ m }) => (
+              <ActorAvatar key={m.identity} actor={{ type: m.kind, id: m.id }} name={name(m.kind, m.id)} size="sm" />
+            ))}
+          </AvatarStack>
+          <Button size="sm" aria-label={t("call.page.more", { count: more.length })} onClick={onMore}>
+            +{more.length}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** An agent's live file on the stage; Open the file goes back to the conversation, the file beside it. */
+function StageWork({ channelId, work }: { channelId: string; work: CallWork }) {
+  const openConversation = useOpenConversation();
+  return (
+    <FilePanelContext.Provider value={(fileId) => openConversation(channelId, fileId)}>
+      <Suspense fallback={<div className="call-work" />}>
+        <CallWorkView work={work} />
+      </Suspense>
+    </FilePanelContext.Provider>
+  );
+}
+
+/** Under an agent's live work, the people in a strip of small tiles: face, name, ring and hand, no chip. */
+function WorkStrip({ channelId, plain }: { channelId: string; plain: boolean }) {
   const { t } = useTranslation();
   const { members, joining } = useStageMembers(channelId);
-  const status = useCallState((s) => s.status);
   const me = useOrg().me.user.id;
   const back = useVoiceBackOn();
-  const count = members.length + joining.length;
   return (
-    <section className="call-stage" aria-label={t("call.stage")} data-count={Math.min(count, 9)}>
+    <section className="call-stage__strip" data-call-tiles aria-label={t("call.work.people")}>
+      {members.map((m) => (
+        <CallTile
+          key={m.identity}
+          member={m}
+          me={m.kind === "person" && m.id === me}
+          voiceBackOn={back}
+          small
+          plain={plain}
+        />
+      ))}
+      {joining.map((m) => (
+        <CallTile key={m.identity} member={m} joining voiceBackOn={back} small plain={plain} />
+      ))}
+    </section>
+  );
+}
+
+/**
+ * The call on its page: every tile as big as the room allows, captions under them, the controls at the foot. An agent's
+ * live file takes the stage while it works on it, the people a strip under it.
+ */
+export function CallStage({
+  channelId,
+  onMore,
+  controls = true,
+}: {
+  channelId: string;
+  onMore?: () => void;
+  /** False: the stage alone, as the recording view films it. */
+  controls?: boolean;
+}) {
+  const { t } = useTranslation();
+  const status = useCallState((s) => s.status);
+  const { org } = useOrg();
+  const work = useStageWork(useStageLinger(useChannelCall(org.id, channelId)));
+  return (
+    <section className="call-stage" aria-label={t("call.stage")} data-work={work ? "" : undefined}>
       {status === "connecting" && (
         <p className="call-stage__status" role="status">
           {t("call.connecting")}
         </p>
       )}
       <CallDrop />
-      <div className="call-stage__tiles" data-call-tiles>
-        {members.map((m) => (
-          <CallTile key={m.identity} member={m} me={m.kind === "person" && m.id === me} voiceBackOn={back} />
-        ))}
-        {joining.map((m) => (
-          <CallTile key={m.identity} member={m} joining voiceBackOn={back} />
-        ))}
+      <div className="call-stage__room">
+        {work ? (
+          <>
+            <StageWork channelId={channelId} work={work} />
+            <WorkStrip channelId={channelId} plain={!controls} />
+          </>
+        ) : (
+          <CallGrid channelId={channelId} onMore={onMore} plain={!controls} />
+        )}
+        <div className="call-stage__mark">
+          <RecordingBadge channelId={channelId} />
+        </div>
       </div>
       <CallCaptions />
-      <CallControls />
+      {controls && <CallControls />}
     </section>
   );
 }

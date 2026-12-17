@@ -492,8 +492,23 @@ const SECRET_PATH = new RegExp(
 /** Whether a path, as written or relative to a folder, is one of those. */
 export const isSecretRead = (p: string) => SECRET_PATH.test(p);
 
+/**
+ * A file of a skill or a plugin in an AI account's folder (`accounts/<kind>/<id>/skills/…`, `…/plugins/cache/…`):
+ * instructions the CLI installed and tells its model to read, no sign-in (those sit at the folder's top,
+ * `SECRET_SIGN_IN_FILES`). Only by a literal absolute path without `..`: a shell pattern can expand to `..` (`.?`,
+ * `.[.]` and `.*` match it in bash before 5.2 and in sh, `{..,x}` everywhere). A secret by its own name stays one.
+ * Writes there stay refused (`writeProblem`), so no one plants a link to a sign-in.
+ */
+const ACCOUNT_SKILL_FILE = /\/accounts\/[^/]+\/[^/]+\/(skills|plugins\/cache)\/(.+)$/;
+const accountSkillFile = (p: string | null) => {
+  if (p === null || !/^\/[\w./@+,=:% -]*$/.test(p) || p.split("/").includes("..")) return false;
+  const inside = ACCOUNT_SKILL_FILE.exec(p)?.[2];
+  return inside !== undefined && !SECRET_PATH.test(inside);
+};
+
 function secretPath(scope: CommandScope, p: string) {
   const r = resolveIn(scope, p);
+  if (accountSkillFile(r)) return false;
   const home = scope.home;
   return (
     r === null ||
@@ -526,7 +541,7 @@ const bareWord = (w: string) => {
 const namesSecret = (p: string, scope?: CommandScope) =>
   pathsOf(p).some(
     (q) =>
-      SECRET_PATH.test(q) ||
+      (SECRET_PATH.test(q) && !accountSkillFile(q)) ||
       (scope !== undefined && (absolutePath(q) || q.startsWith("~") || q.includes("..")) && secretPath(scope, q)),
   );
 
@@ -3052,7 +3067,7 @@ function wordProblem(word: string, scope: CommandScope): string | null {
     .replace(/^[A-Za-z_]\w*=/, "")
     .replace(/^[@<]/, "")
     .replace(/^file:\/\//, "");
-  if (!p || elsewhere(p)) return null;
+  if (!p || elsewhere(p) || accountSkillFile(resolveIn(scope, p))) return null;
   if (/agentes-runner/i.test(p) && /[/\\~]/.test(p) && !insideFolders(scope, p)) return RUNNER;
   if (storeSecret(p, scope)) return SECRETS;
   return otherHome(p, scope) ? OTHER : null;

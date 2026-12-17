@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { resources } from "@agenteschat/i18n";
+import i18next, { type TFunction } from "i18next";
+import type { Actor } from "../src/api/types";
 import {
   type CalItem,
   dayEntries,
@@ -13,6 +16,9 @@ import {
   layoutBars,
   layoutDay,
   onDay,
+  proposalConfirmedText,
+  proposalConfirmText,
+  proposalDetail,
   rangeLabel,
   routinePreview,
   scheduledRoutines,
@@ -363,5 +369,41 @@ describe("upcoming", () => {
       now,
     );
     expect(next.map((it) => it.key)).toEqual(["call", "meet"]);
+  });
+});
+
+describe("an agent's event proposal", () => {
+  const i18n = i18next.createInstance();
+  void i18n.init({ lng: "pt-BR", resources, initAsync: false, interpolation: { escapeValue: false } });
+  const t = i18n.t.bind(i18n) as TFunction;
+  const me: Actor = { type: "person", id: "u-ana" };
+  const names: Record<string, string> = { "u-ana": "Ana", "u-bruno": "Bruno", theo: "Theo" };
+  const nameOf = (a: Actor) => names[a.id] ?? a.id;
+  const proposal = (participants: Actor[]) => ({
+    start: new Date(2026, 11, 17, 10, 10).toISOString(),
+    end: new Date(2026, 11, 17, 10, 40).toISOString(),
+    participants,
+  });
+
+  test("it invites only when it names someone besides who confirms: else the button only confirms", () => {
+    const words = (participants: Actor[]) => [
+      proposalConfirmText(t, proposal(participants), me.id),
+      proposalConfirmedText(t, proposal(participants), me.id),
+    ];
+    expect(words([])).toEqual(["Confirmar", "Evento criado."]);
+    // Who confirms makes the event: naming them invites nobody.
+    expect(words([me])).toEqual(["Confirmar", "Evento criado."]);
+    expect(words([me, { type: "person", id: "u-bruno" }])).toEqual([
+      "Confirmar e convidar",
+      "Evento criado e convites enviados.",
+    ]);
+    expect(words([{ type: "agent", id: "theo" }])[0]).toBe("Confirmar e convidar");
+  });
+
+  test("under its title, when it is and who goes, or its time alone when it names nobody", () => {
+    expect(proposalDetail(t, "pt-BR", proposal([]), nameOf)).toBe("qui, 17 dez, 10:10–10:40");
+    expect(proposalDetail(t, "pt-BR", proposal([me, { type: "person", id: "u-bruno" }]), nameOf)).toBe(
+      "qui, 17 dez, 10:10–10:40 · Ana e Bruno",
+    );
   });
 });

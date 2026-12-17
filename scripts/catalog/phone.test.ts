@@ -177,6 +177,14 @@ describe("parts of a run", () => {
       ["a", "s"],
       ["b", "c"],
     ]);
+    // A shot reached only from the one before it stays in that one's part.
+    const step = [
+      { id: "a", world: "one" },
+      { id: "s", world: "one", sheet: true as const },
+      { id: "b", world: "one", after: true as const },
+      { id: "c", world: "one" },
+    ];
+    expect([1, 2].map((k) => shardOf(step, k, 2).map((s) => s.id))).toEqual([["a", "s", "b"], ["c"]]);
   });
 
   test("k/n", () => {

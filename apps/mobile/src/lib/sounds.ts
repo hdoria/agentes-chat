@@ -15,7 +15,7 @@ import { type AudioPlayer, createAudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { useEffect, useSyncExternalStore } from "react";
 import { afterLaunch } from "./after-launch";
-import { appAudio } from "./audio-mode";
+import { appAudio, inCall } from "./audio-mode";
 import { readValueSync, STORED, writeValue } from "./storage";
 import { playSystemSound, systemSounds } from "./voice-session";
 
@@ -112,11 +112,17 @@ const filesOf = (style: SoundStyle, name: SoundName) => {
   if (systemSounds && AS_SYSTEM.has(name)) fileFor(style, name, true);
 };
 
+/**
+ * In a call the audio session is the call's: a player that lets the session go once its sound ends (the default on
+ * iOS) would stop the call's microphone and speaker with the call's first sound, both ways at once. During a call
+ * the sounds play on players that keep it.
+ */
 function playerFor(style: SoundStyle, name: SoundName) {
-  const key = `${style}/${name}`;
+  const calling = inCall();
+  const key = `${style}/${name}${calling ? "/call" : ""}`;
   let player = players.get(key);
   if (!player) {
-    player = createAudioPlayer({ uri: fileFor(style, name).uri });
+    player = createAudioPlayer({ uri: fileFor(style, name).uri }, { keepAudioSessionActive: calling });
     player.volume = volumeNow();
     players.set(key, player);
   }

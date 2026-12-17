@@ -8106,10 +8106,10 @@
     "value": "Hide captions"
   },
   "phoneCall.inviteAgent": {
-    "value": "Invite an agent"
+    "value": "Invite"
   },
   "phoneCall.inviteTitle": {
-    "value": "Invite an agent to the call"
+    "value": "Invite to the call"
   },
   "phoneCall.you": {
     "value": "You"
@@ -8120,11 +8120,20 @@
   "phoneCall.chip.thinking": {
     "value": "Thinking"
   },
+  "phoneCall.chip.working": {
+    "value": "Working"
+  },
   "phoneCall.chip.ringing": {
     "value": "Ringing"
   },
   "phoneCall.chip.joining": {
     "value": "{{name}} will join in a moment"
+  },
+  "phoneCall.chip.sharing": {
+    "value": "Sharing its screen"
+  },
+  "phoneCall.watchScreen": {
+    "value": "Watch {{name}}'s screen"
   },
   "phoneCall.connecting": {
     "value": "Connecting"
@@ -8174,6 +8183,9 @@
   "phoneCall.endedTitle": {
     "value": "Call ended"
   },
+  "phoneCall.endedRemoved": {
+    "value": "You were removed from the call."
+  },
   "phoneCall.endedIdle": {
     "value": "The call ended after a quiet while."
   },
@@ -8182,6 +8194,15 @@
   },
   "phoneCall.endedOther": {
     "value": "Everyone left the call."
+  },
+  "phoneCall.movedTitle": {
+    "value": "On another device"
+  },
+  "phoneCall.movedText": {
+    "value": "You joined this call on another device."
+  },
+  "phoneCall.joinHere": {
+    "value": "Join here"
   },
   "phoneCall.failedTitle": {
     "value": "The call didn't connect"
@@ -8255,6 +8276,12 @@
   "phoneCall.recap.tabTranscript": {
     "value": "Transcript"
   },
+  "phoneCall.recap.shareText": {
+    "value": "Share as text"
+  },
+  "phoneCall.recap.shareCsv": {
+    "value": "Share as CSV"
+  },
   "phoneCall.recap.noTranscript": {
     "value": "This call has no transcript"
   },
@@ -8269,6 +8296,81 @@
   },
   "phoneCall.recap.readTranscript": {
     "value": "Read the transcript"
+  },
+  "phoneCall.recording.record": {
+    "value": "Record"
+  },
+  "phoneCall.recording.stop": {
+    "value": "Stop recording"
+  },
+  "phoneCall.recording.starting": {
+    "value": "Starting the recording"
+  },
+  "phoneCall.recording.mark": {
+    "value": "Recording"
+  },
+  "phoneCall.recording.markSaid": {
+    "value": "Recording, {{time}}"
+  },
+  "phoneCall.recording.confirmTitle": {
+    "value": "Record this call?"
+  },
+  "phoneCall.recording.confirmText": {
+    "value": "Everyone in the call will be notified and see that it's recording. The video is saved in this conversation."
+  },
+  "phoneCall.recording.toast.youStarted": {
+    "value": "You started recording"
+  },
+  "phoneCall.recording.toast.started": {
+    "value": "{{name}} started recording"
+  },
+  "phoneCall.recording.toast.youStopped": {
+    "value": "You stopped recording"
+  },
+  "phoneCall.recording.toast.stopped": {
+    "value": "{{name}} stopped recording"
+  },
+  "phoneCall.recording.toast.stoppedOther": {
+    "value": "Recording stopped"
+  },
+  "phoneCall.recording.toast.callEnded": {
+    "value": "Recording stopped: the call ended"
+  },
+  "phoneCall.recording.toast.limit": {
+    "value": "Recording stopped at the 3-hour limit"
+  },
+  "phoneCall.recording.toast.noStart": {
+    "value": "Recording didn't start. Try again in a minute."
+  },
+  "phoneCall.recording.toast.recorder": {
+    "value": "Recording stopped: the recorder failed. Start it again to keep recording."
+  },
+  "phoneCall.recording.toast.disk": {
+    "value": "Recording stopped: the recording server ran out of space. Try again later."
+  },
+  "phoneCall.recording.toast.beingRecorded": {
+    "value": "This call is being recorded"
+  },
+  "phoneCall.recording.cardTitle": {
+    "value": "Call recording"
+  },
+  "phoneCall.recording.saving": {
+    "value": "Saving the recording"
+  },
+  "phoneCall.recording.download": {
+    "value": "Download"
+  },
+  "phoneCall.recording.failed.recorder": {
+    "value": "The recorder stopped, so this call has no video."
+  },
+  "phoneCall.recording.failed.upload": {
+    "value": "The video couldn't be saved to the Drive."
+  },
+  "phoneCall.recording.failed.disk": {
+    "value": "The recording server ran out of space, so this call has no video."
+  },
+  "phoneCall.recording.failed.storage": {
+    "value": "The workspace's file storage refused the video. An admin can check it in Settings › Storage."
   },
   "phoneCall.voice.title": {
     "value": "Voice and calls"

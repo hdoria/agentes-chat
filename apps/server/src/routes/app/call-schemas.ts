@@ -21,6 +21,10 @@ export const CallParticipant = z
     voice: z.enum(["on", "capped"]).nullable().openapi({
       description: "Agents only: `capped` once the workspace's voice time for the month is used up; it still listens.",
     }),
+    office: z.string().max(64).nullable().optional().openapi({
+      description:
+        "Agents only: its office group. Agents of one group whose rooms are offices sit in one office on camera; null keeps its own room.",
+    }),
   })
   .extend(CallMedia.shape)
   .openapi("CallParticipant");
@@ -35,16 +39,178 @@ export const CallView = z
     endedAt: Iso.nullable(),
     endReason: z.enum(["empty", "idle", "service", "deleted", "stale"]).nullable(),
     participants: z.array(CallParticipant).max(200),
+    work: z
+      .object({
+        agentId: z.uuid(),
+        fileId: z.uuid(),
+        kind: z.enum(["spreadsheet", "slides", "canvas", "document"]),
+      })
+      .nullable()
+      .openapi({ description: "The live file an agent in the call is working in, shown on the call's stage." }),
+    recording: z
+      .object({ id: z.uuid(), startedAt: Iso.nullable(), state: z.enum(["starting", "recording"]) })
+      .nullable()
+      .openapi({ description: "The recording running now (`startedAt`: when filming began); null: none." }),
   })
   .openapi("Call");
 
-export const CallJoin = z
+export const CallRecording = z
   .object({
-    url: z.string().max(500).openapi({ description: "The media room's address." }),
-    token: z.string().max(4000),
-    expiresAt: Iso.openapi({ description: "Ask for a new one with `POST /calls/{callId}/token` before then." }),
+    id: z.uuid(),
+    callId: z.uuid(),
+    state: z.enum(["starting", "recording", "processing", "ready", "failed"]),
+    startedBy: z.string().max(64).nullable(),
+    startedAt: Iso.nullable(),
+    stoppedAt: Iso.nullable(),
   })
-  .openapi("CallJoin");
+  .openapi("CallRecording");
+
+export const CallRecordingStart = z
+  .object({
+    captions: z.boolean().default(true).openapi({ description: "Show the call's captions in the video." }),
+    theme: z.enum(["light", "dark"]).default("dark").openapi({ description: "The look the video is drawn in." }),
+  })
+  .openapi("CallRecordingStart");
+
+const Expires = Iso.openapi({ description: "Ask for a new one with `POST /calls/{callId}/token` before then." });
+const IceServer = z.object({
+  urls: z.union([z.string().max(500), z.array(z.string().max(500)).max(10)]),
+  username: z.string().max(500).optional(),
+  credential: z.string().max(500).optional(),
+});
+
+export const CallJoin = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("room"),
+      url: z.string().max(500).openapi({ description: "The media room's address." }),
+      token: z.string().max(4000),
+      expiresAt: Expires,
+    }),
+    z.object({
+      kind: z.literal("sfu"),
+      iceServers: z.array(IceServer).max(20).openapi({ description: "For the device's `RTCPeerConnection`." }),
+      expiresAt: Expires,
+    }),
+  ])
+  .openapi("CallJoin", {
+    description:
+      "`room`: connect to the media room with `url` and `token`. `sfu`: standard WebRTC, each offer and answer " +
+      "through `POST /calls/{callId}/media/steps`.",
+  });
+
+/** The voice service's own cap (48 KiB), so a description core lets through is never refused there. */
+const SDP_MAX = 48 * 1024;
+const sdp = <T extends "offer" | "answer">(type: T) =>
+  z.object({ type: z.literal(type), sdp: z.string().min(1).max(SDP_MAX) });
+const AnySdp = z.object({ type: z.enum(["offer", "answer"]), sdp: z.string().max(SDP_MAX) });
+const TrackName = z.enum(["mic", "camera", "screen"]);
+const Layer = z.enum(["f", "h", "q"]);
+const Mid = z.string().min(1).max(32);
+const SessionId = z.string().min(1).max(128);
+const Identity = z.string().regex(/^[ua]:[A-Za-z0-9_-]{1,64}$/);
+const Published = z.object({ mid: Mid, name: TrackName, layers: z.array(Layer).max(3).optional() });
+
+export const CallMediaRequest = z
+  .discriminatedUnion("op", [
+    z.object({
+      op: z.literal("open"),
+      sessionId: SessionId.optional().openapi({
+        description: "The session this device is rebuilding. Leave it out when the device joins.",
+      }),
+      offer: sdp("offer").optional(),
+      tracks: z.array(Published).max(3).optional(),
+    }),
+    z.object({
+      op: z.literal("publish"),
+      sessionId: SessionId,
+      offer: sdp("offer"),
+      tracks: z.array(Published).min(1).max(3),
+    }),
+    z.object({
+      op: z.literal("unpublish"),
+      sessionId: SessionId,
+      offer: sdp("offer"),
+      mids: z.array(Mid).min(1).max(3),
+    }),
+    z.object({
+      op: z.literal("subscribe"),
+      sessionId: SessionId,
+      tracks: z
+        .array(z.object({ identity: Identity, name: TrackName, layer: Layer.optional() }))
+        .min(1)
+        .max(64),
+    }),
+    z.object({ op: z.literal("answer"), sessionId: SessionId, answer: sdp("answer") }),
+    z.object({ op: z.literal("unsubscribe"), sessionId: SessionId, mids: z.array(Mid).min(1).max(64) }),
+    z.object({ op: z.literal("layer"), sessionId: SessionId, mid: Mid, layer: Layer }),
+    z.object({
+      op: z.literal("state"),
+      sessionId: SessionId,
+      mic: z.boolean(),
+      camera: z.boolean(),
+      screen: z.boolean(),
+      hand: z
+        .number()
+        .int()
+        .positive()
+        .max(Number.MAX_SAFE_INTEGER)
+        .nullable()
+        .optional()
+        .openapi({ description: "My raised hand: when it went up (ms since the epoch), null while down." }),
+    }),
+    z.object({ op: z.literal("agent_camera"), sessionId: SessionId, agentId: z.uuid(), on: z.boolean() }).openapi({
+      description: "Turns an agent's camera on or off for everyone in the call.",
+    }),
+    z.object({ op: z.literal("close"), sessionId: SessionId.optional() }),
+  ])
+  .openapi("CallMediaRequest");
+
+const CallTrack = z.object({
+  identity: Identity,
+  name: TrackName,
+  gen: z.number().int(),
+  muted: z.boolean(),
+  layers: z.array(Layer).max(3),
+});
+export const CallMarks = z
+  .object({
+    hand: z.number().nullable().optional().openapi({ description: "When the hand went up (ms), null while down." }),
+    quiet: z.boolean().optional().openapi({ description: "An agent stopped from speaking." }),
+    screen: z.boolean().optional().openapi({ description: "An agent showing its computer's screen." }),
+    camera: z.boolean().optional().openapi({ description: "An agent's camera: on unless turned off." }),
+    scene: z.string().max(64).nullable().optional().openapi({ description: "The room an agent's camera moved to." }),
+  })
+  .openapi("CallMarks");
+const MediaList = {
+  version: z.number().int().openapi({ description: "Keep the list with the highest version." }),
+  members: z.array(Identity).max(100),
+  tracks: z.array(CallTrack).max(300),
+  marks: z.record(Identity, CallMarks).optional().openapi({ description: "Each one's marks, by identity." }),
+};
+
+export const CallMediaResponse = z
+  .discriminatedUnion("op", [
+    z.object({ op: z.literal("open"), sessionId: SessionId, answer: AnySdp.nullable(), ...MediaList }),
+    z.object({ op: z.literal("publish"), answer: AnySdp }),
+    z.object({ op: z.literal("unpublish"), answer: AnySdp }),
+    z.object({
+      op: z.literal("subscribe"),
+      offer: AnySdp.nullable(),
+      tracks: z
+        .array(
+          z.object({ identity: Identity, name: TrackName, mid: Mid.nullable(), error: z.string().max(64).optional() }),
+        )
+        .max(64),
+    }),
+    z.object({ op: z.literal("state"), ...MediaList }),
+    z.object({ op: z.literal("answer") }),
+    z.object({ op: z.literal("unsubscribe") }),
+    z.object({ op: z.literal("layer") }),
+    z.object({ op: z.literal("agent_camera") }),
+    z.object({ op: z.literal("close") }),
+  ])
+  .openapi("CallMediaResponse");
 
 export const CallStart = z
   .object({
@@ -73,10 +239,14 @@ export const CallsAvailable = z
     available: z.boolean().openapi({
       description: "Calls can be started in this workspace now. False: hide every call button.",
     }),
+    recording: z.boolean().openapi({ description: "Calls here can be recorded. False: hide Record." }),
   })
   .openapi("CallsAvailable");
 
 export const CallAgentInvite = z.object({ agentId: z.uuid() }).openapi("CallAgentInvite");
+export const CallPersonInvite = z.object({ userId: z.string().min(1).max(64) }).openapi("CallPersonInvite");
+
+export const CallAgentQuiet = z.object({ quiet: z.boolean() }).openapi("CallAgentQuiet");
 
 export const CallUtterance = z
   .object({

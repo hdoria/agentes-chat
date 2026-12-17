@@ -9,6 +9,8 @@ import type { CommandProfile, CommandScope } from "@agenteschat/adapters/command
 import {
   BRAIN_LIMITS,
   BRAIN_OUTPUT_EVERY_MS,
+  BRAIN_REFUSED_WHY,
+  type BrainRefusedBy,
   type BrainSteerReply,
   type BrainSteerRequest,
   isBrainEffort,
@@ -19,6 +21,7 @@ import {
   CODEX_DIRECT_MCP_CONFIG,
   CODEX_LIVE_SEARCH,
   CODEX_NO_NETWORK,
+  CODEX_OUR_APPROVALS,
   type CodexAppRunner,
   type CodexBrainEvent,
   type CodexTurnInput,
@@ -207,6 +210,8 @@ export function codexAppServerArgs(input: {
     "features.fast_mode=true",
     "-c",
     CODEX_NO_NETWORK,
+    "-c",
+    CODEX_OUR_APPROVALS,
     "-c",
     CODEX_LIVE_SEARCH,
     "-c",
@@ -517,6 +522,8 @@ export class CodexAppMapper {
   lastError?: string;
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
+  /** Items Codex's automatic review refused: their own end doesn't say it again. */
+  private readonly refused = new Set<string>();
 
   constructor(
     private readonly opts: {
@@ -579,9 +586,40 @@ export class CodexAppMapper {
     this.summaries.set(itemId, parts);
   }
 
+  private refusal(by: BrainRefusedBy, tool: string, label: string, why: string): CodexBrainEvent {
+    const masked = this.clean(label.trim()).slice(0, 200);
+    const cut = this.clean(why.trim()).slice(0, BRAIN_REFUSED_WHY);
+    return { type: "refused", by, tool, ...(masked ? { label: masked } : {}), ...(cut ? { why: cut } : {}) };
+  }
+
+  /**
+   * `item/autoApprovalReview/completed`: what Codex's automatic review refused (`denied`, `timedOut`), which never
+   * reaches our approvals. Null: it allowed it, or the turn stopped it (`aborted`).
+   */
+  review(params: Record<string, unknown>): CodexBrainEvent | null {
+    const review = isObj(params.review) ? params.review : {};
+    const status = str(review.status);
+    if (status !== "denied" && status !== "timedOut") return null;
+    const [tool, label] = reviewedCall(isObj(params.action) ? params.action : {}, (f) => this.rel(f));
+    if (str(params.targetItemId)) this.refused.add(str(params.targetItemId));
+    return this.refusal("auto_review", tool, label, str(review.rationale) || `Automatic approval review ${status}`);
+  }
+
   /** `item/completed`: executed tool calls, the answer, and the text of a message that wasn't streamed. */
   completed(item: Record<string, unknown>): { events: CodexBrainEvent[]; text?: string } {
     const id = str(item.id) || `codex-${randomUUID()}`;
+    // An MCP call Codex declined (its own approval, its review) never reached the server that would have recorded it.
+    const error = isObj(item.error) ? str(item.error.message) : "";
+    const declined =
+      item.type === "mcpToolCall" &&
+      item.status === "failed" &&
+      !item.result &&
+      !error.startsWith(MCP_SERVER_ERROR) &&
+      CODEX_DECLINED.test(error);
+    if (declined) {
+      if (this.refused.delete(id)) return { events: [] };
+      return { events: [this.refusal("codex", str(item.tool) || "mcp", str(item.server), error)] };
+    }
     if (
       item.type === "commandExecution" ||
       item.type === "fileChange" ||
@@ -698,6 +736,35 @@ export class CodexAppMapper {
     return codexProblem(message, turn.status === "failed", this.worked);
   }
 }
+
+/** What Codex's automatic review judged (`GuardianApprovalReviewAction`): the tool, and what it was on. */
+function reviewedCall(a: Record<string, unknown>, rel: (file: string) => string): [tool: string, label: string] {
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  switch (a.type) {
+    case "command":
+      return ["shell", unwrapShell(str(a.command))];
+    case "execve":
+      return ["shell", strs(a.argv).join(" ") || str(a.program)];
+    // What is typed into a running command may be a password: never kept.
+    case "writeStdin":
+      return ["shell", ""];
+    case "applyPatch":
+      return ["file_change", strs(a.files).map(rel).join(", ")];
+    case "networkAccess":
+      return ["network", str(a.target) || str(a.host)];
+    case "mcpToolCall":
+      return [str(a.toolName) || "mcp", str(a.server)];
+    case "requestPermissions":
+      return ["permissions", str(a.reason)];
+    default:
+      return [str(a.type) || "unknown", ""];
+  }
+}
+
+/** How Codex says it declined an MCP call before sending it ("user rejected MCP tool call", its review's refusal). */
+const CODEX_DECLINED = /\b(rejected|declined|denied)\b/i;
+/** How Codex starts the error an MCP server itself answered with (it reached that server, which may say "denied"). */
+const MCP_SERVER_ERROR = "tool call error:";
 
 // ── Approvals (ADR 0053 §3) ──────────────────────────────────────────────────
 
@@ -1509,6 +1576,11 @@ export class CodexAppServers implements CodexAppRunner {
             const out = mapper.completed(item);
             if (out.text) addText(out.text);
             for (const e of out.events) emit(e);
+            return;
+          }
+          case "item/autoApprovalReview/completed": {
+            const refused = mapper.review(params);
+            if (refused) emit(refused);
             return;
           }
           case "thread/tokenUsage/updated":

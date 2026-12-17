@@ -28,7 +28,12 @@ const Anchor =
     ? requireNativeView<ViewProps>("ChatEdge", "ChatScrollAnchor")
     : null;
 
-/** Keep the list's native scroll edge from ending at the navigation bar, halfway through the name pill. */
+/**
+ * Keeps the list's native top scroll edge off while the conversation is on screen (it ended at the navigation bar,
+ * halfway through the name pill), and turns it back on as the conversation leaves the window: React Native hands a list
+ * that leaves the screen to the next screen that mounts one, and an edge left off there took the system's edge effect
+ * from under that screen's bar (You, Settings: rows sharp under the title and the clock).
+ */
 export const chatScrollAnchor = Anchor ? (
   <Anchor pointerEvents="none" collapsable={false} style={{ position: "absolute", width: 0, height: 0 }} />
 ) : null;

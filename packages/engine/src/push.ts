@@ -143,10 +143,10 @@ export async function enqueuePush(
 
 // ── Devices ───────────────────────────────────────────────────────────────────
 
-/** A subscription's keys without the base64 padding some browsers add. */
+/** A subscription's keys without the base64 padding some browsers add (2 at most: a bound keeps the match linear). */
 const unpadded = (keys: WebPushKeys): WebPushKeys => ({
-  p256dh: keys.p256dh.replace(/=+$/, ""),
-  auth: keys.auth.replace(/=+$/, ""),
+  p256dh: keys.p256dh.replace(/={1,2}$/, ""),
+  auth: keys.auth.replace(/={1,2}$/, ""),
 });
 
 /** Accounts that may share one device's token (a browser keeps five signed in, a phone a few per server). */
@@ -673,8 +673,10 @@ export async function deliverPush(
       ...withFrom(pushFrom(pushLocale(d.locale), text, actor, image)),
       data,
       priority: row.waiting ? "high" : "default",
-      // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind.
-      ...(row.kind.startsWith("device.") ? { category: row.kind } : {}),
+      // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind; a call that
+      // rings, Decline and Answer, and Android's calls channel (ADR 0298).
+      ...(row.kind.startsWith("device.") || row.kind === "call_incoming" ? { category: row.kind } : {}),
+      ...(row.kind === "call_incoming" && d.platform !== "ios" ? { ring: true } : {}),
       ...(d.platform === "ios" ? { ...grouping, ...(quiet ? { quiet: true } : {}) } : {}),
     }));
     try {

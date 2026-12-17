@@ -337,3 +337,17 @@ Code: `packages/engine/src/tools/gateway.ts` (`alwaysOffAt`), `approval-rules.ts
 `packages/engine/test/approve-always.test.ts`, `approval-covers.test.ts`, `apps/server/test/approve-always.test.ts`,
 `packages/client/test/when-asks-save.test.ts`, `apps/web/test/approve-always.test.tsx`,
 `apps/mobile/test/features/approvals-missions.test.ts`.
+
+## Addendum (2026-12-16, second): an event that invites nobody only confirms
+
+An agent proposed an event for the person alone and its card still said "Confirmar e convidar", with a "·" and nothing
+after the time. The main button of §6 of the addendum of 2026-12-14 says "Confirmar e convidar" only when the proposal
+names someone besides who confirms it, who makes the event and is never invited to it; otherwise it says "Confirmar",
+and once confirmed the card and the toast say "Evento criado." with no invitations. Under the title, a proposal that
+names nobody shows its time alone. The same on the web, the phone and an outside chat's buttons.
+
+Code: `packages/client/src/lib/calendar.ts` (`proposalDetail`, `proposalConfirmText`, `proposalConfirmedText`), web
+`components/calendar/ProposalCard.tsx`, `pages/CalendarPage.tsx`, phone `features/ai/OfferCard.tsx`,
+`features/calendar/CalendarScreen.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
+`packages/client/test/calendar-lib.test.ts`, `apps/web/test/action-card.test.tsx`,
+`packages/engine/test/surfaces-questions.test.ts`.

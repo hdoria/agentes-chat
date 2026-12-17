@@ -4,7 +4,7 @@ import { avatarSkyTones } from "@agenteschat/ui/sky/avatar";
 import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { Icon, Text, useTheme } from "@/ui";
+import { countStyle, Icon, Text, useTheme } from "@/ui";
 import { useRowDirectory } from "../chat/row-data";
 import { AgentPortrait, Face } from "./Face";
 import { moreBadge, portraitBox } from "./group-face";
@@ -119,13 +119,17 @@ export const GroupFace = memo(function GroupFace({
         >
           {/* The tonal fill needs its own solid ground so the portraits never show through the count. */}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: c.tonal, borderRadius: badge.height * 0.43 }]} />
+          {/*
+           * A count's own line (`countStyle`), shorter than the pill, which centres it. A line as tall as the pill was
+           * measured to the pill's height exactly and iOS judged it too tall. Shrinking to fit cuts the font, never the
+           * line, so the figures fell to 4 pt in the pill's lower left. The pill is already as wide as its label.
+           */}
           <Text
             variant="caption"
             tone="ink2"
-            adjustsFontSizeToFit
             numberOfLines={1}
             maxFontSizeMultiplier={1}
-            style={[styles.count, { fontSize: badge.font, lineHeight: badge.height }]}
+            style={[countStyle(badge.font), styles.count]}
           >
             {label}
           </Text>
@@ -143,5 +147,5 @@ const styles = StyleSheet.create({
   vertical: { position: "absolute", top: 0, bottom: 0, width: StyleSheet.hairlineWidth },
   horizontal: { position: "absolute", right: 0, height: StyleSheet.hairlineWidth },
   rim: { borderWidth: StyleSheet.hairlineWidth },
-  count: { fontWeight: "600", fontVariant: ["tabular-nums"], includeFontPadding: false },
+  count: { textAlign: "center" },
 });

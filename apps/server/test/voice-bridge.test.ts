@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createFakeVoiceService } from "@agenteschat/adapters";
+import { createFakeVoiceService, userTopic } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
-import { forgetVoiceConfig, SURFACE_PREFIX } from "@agenteschat/engine";
+import { forgetVoiceConfig, type JudgeRequest, SURFACE_PREFIX, WHO_KIND } from "@agenteschat/engine";
+import type { ModelRequest } from "@agenteschat/providers";
+import { cameraSceneMeta } from "@agenteschat/ui/camera/catalog";
 import { createLogger } from "../src/logger";
 import { OPERATOR_API_PREFIX, operatorFetch } from "../src/operator/app";
 import { VOICE_PREFIX } from "../src/voice-bridge/app";
@@ -21,16 +23,35 @@ const ENV = {
   VOICE_SERVICE_URL: "http://voice.example.com:7890",
   VOICE_SERVICE_TOKEN: "voice-service-test-token-".padEnd(48, "v"),
   VOICE_BRIDGE_TOKEN: VOICE,
+  // The router's calibrated judge decides here; the default, the calls' reply model, is covered in the engine's tests.
+  VOICE_WHO_MODEL: "router",
 };
 
 let t: TestServer;
 let owner: Browser;
 let org: Awaited<ReturnType<typeof seedOrg>>;
 let callId = "";
+const whoAsked: JudgeRequest[] = [];
+/** The fake router judge for calls: its pick by the turn's text. */
+const WHO_PICKS: Record<string, string> = {
+  "Tá, Dev, você consegue compartilhar a tela aí?": "Dev",
+  "o Dev me mandou mensagem no privado": "nobody",
+  "Bom dia, pessoal!": "everyone",
+};
 
 beforeAll(async () => {
   forgetVoiceConfig();
-  t = await createTestServer({ env: ENV, voice: createFakeVoiceService() });
+  t = await createTestServer({
+    env: ENV,
+    voice: createFakeVoiceService(),
+    judge: (kind, _id, state, _q, request) => {
+      if (kind !== WHO_KIND) return undefined;
+      whoAsked.push(request);
+      const turn = String(state.turn);
+      if (turn === "slow") throw new Error("no answer in time");
+      return WHO_PICKS[turn];
+    },
+  });
   owner = browser(t);
   await signUp(owner, "owner@example.com");
   org = await seedOrg(owner);
@@ -79,12 +100,18 @@ test("the call's context names the agent, the workspace and who is in it", async
   const res = await call(`${VOICE_PREFIX}/calls/${callId}/context?agentId=${org.agentId}`, VOICE);
   const body = (await res.json()) as {
     call: { orgId: string; kind: string };
-    agent: { name: string };
+    agent: { name: string; computer: boolean; camera: { scene: string; name: string; line: string } };
+    cameraRooms: { id: string; name: string; line: string }[];
     org: { context: string };
     roster: { identity: string; kind: string }[];
   };
   expect(body.call).toMatchObject({ orgId: org.orgId, kind: "channel" });
   expect(body.agent.name).toBe("Dev");
+  expect(body.agent.computer).toBe(false);
+  // Where its camera shows it, so it can talk about its room.
+  expect(cameraSceneMeta(body.agent.camera.scene)?.line).toBe(body.agent.camera.line);
+  expect(body.agent.camera.name.length).toBeGreaterThan(0);
+  expect(body.cameraRooms.map((r) => r.id)).toContain(body.agent.camera.scene);
   expect(body.org.context).toBe("Acme builds rockets.");
   expect(body.roster.map((r) => r.kind).sort()).toEqual(["agent", "person"]);
 });
@@ -107,6 +134,57 @@ test("events are safe twice", async () => {
   expect(rows).toHaveLength(1);
   const bad = await call(`${VOICE_PREFIX}/events`, VOICE, { json: { events: [{ id: "x", type: "nope", callId }] } });
   expect(bad.status).toBe(400);
+});
+
+test("the agents' live events and media lists go to the people in the call; a stranger's events are dropped", async () => {
+  const me = (await (await owner("/api/app/me")).json()) as { id?: string; user?: { id: string } };
+  const userId = me.user?.id ?? me.id ?? "";
+  const got: Record<string, unknown>[] = [];
+  t.adapters.pubsub.subscribe(userTopic(org.orgId, userId), (e) => got.push(e as (typeof got)[number]));
+  const face = { from: `a:${org.agentId}`, kind: "face", face: { k: "speak", p: "start" } };
+  const stranger = { from: `a:${crypto.randomUUID()}`, kind: "activity", activity: "speaking" };
+  const res = await call(`${VOICE_PREFIX}/room`, VOICE, { json: { callId, events: [face, stranger] } });
+  expect(await res.json()).toEqual({ ok: true });
+  expect(got.find((e) => e.type === "call.room")?.events).toEqual([face]);
+  const person = await call(`${VOICE_PREFIX}/room`, VOICE, {
+    json: { callId, events: [{ from: `u:${userId}`, kind: "activity", activity: "speaking" }] },
+  });
+  expect(person.status).toBe(400);
+  const list = {
+    version: 1,
+    members: [`u:${userId}`],
+    tracks: [{ identity: `u:${userId}`, name: "mic", gen: 1, muted: false, layers: [] }],
+  };
+  await call(`${VOICE_PREFIX}/events`, VOICE, { json: { events: [{ id: "m1", type: "media", callId, list }] } });
+  expect(got.find((e) => e.type === "call.media")).toEqual({ type: "call.media", callId, list });
+});
+
+test("an sfu call carries the same marks and moments as a room: hands, quieted agents, reactions, walks, longer work", async () => {
+  const me = (await (await owner("/api/app/me")).json()) as { id?: string; user?: { id: string } };
+  const userId = me.user?.id ?? me.id ?? "";
+  const got: Record<string, unknown>[] = [];
+  t.adapters.pubsub.subscribe(userTopic(org.orgId, userId), (e) => got.push(e as (typeof got)[number]));
+  const agent = `a:${org.agentId}`;
+  const moments = [
+    { from: agent, kind: "face", face: { k: "react", r: "other-screen" } },
+    { from: agent, kind: "face", face: { k: "walk", to: "a:another-agent", at: 1_765_000_000_000 } },
+    { from: agent, kind: "face", face: { k: "walk", to: null, at: 1_765_000_008_000 } },
+    { from: agent, kind: "activity", activity: "working" },
+  ];
+  const res = await call(`${VOICE_PREFIX}/room`, VOICE, { json: { callId, events: moments } });
+  expect(await res.json()).toEqual({ ok: true });
+  expect(got.find((e) => e.type === "call.room")?.events).toEqual(moments);
+  const list = {
+    version: 2,
+    members: [`u:${userId}`, agent],
+    tracks: [],
+    marks: {
+      [`u:${userId}`]: { hand: 1_765_000_000_000 },
+      [agent]: { hand: null, quiet: true, screen: true, camera: false, scene: "cabin" },
+    },
+  };
+  await call(`${VOICE_PREFIX}/events`, VOICE, { json: { events: [{ id: "m2", type: "media", callId, list }] } });
+  expect(got.find((e) => e.type === "call.media")).toEqual({ type: "call.media", callId, list });
 });
 
 test("a spoken answer streams as NDJSON and is recorded as voice usage with the workspace and the agent", async () => {
@@ -180,22 +258,223 @@ test("a hosted voice's speech is one voice usage row per event, written once, th
   expect(bad.status).toBe(400);
 });
 
-test("work asked out loud is posted as the person, naming the agent, and starts its run", async () => {
+test("work asked out loud starts the agent's own run, posted as nobody else", async () => {
   const me = (await (await owner("/api/app/me")).json()) as { id?: string; user?: { id: string } };
   const userId = me.user?.id ?? me.id ?? "";
   const res = await call(`${VOICE_PREFIX}/handoff`, VOICE, {
-    json: { callId, agentId: org.agentId, speaker: `u:${userId}`, text: "check why the deploy failed" },
+    json: {
+      callId,
+      agentId: org.agentId,
+      speaker: `u:${userId}`,
+      text: "why did the deploy fail?",
+      task: "Find why the last deploy failed",
+    },
   });
   expect(res.status).toBe(200);
   const { messageId } = (await res.json()) as { messageId: string };
   const [m] = await t.db.select().from(schema.messages).where(eq(schema.messages.id, messageId));
-  expect(m?.authorUserId).toBe(userId);
-  expect(m?.body).toBe("@dev check why the deploy failed");
-  expect((m?.meta as { spoken?: unknown } | undefined)?.spoken).toEqual({ callId, agentId: org.agentId });
+  expect(m?.authorUserId).toBeNull();
+  expect(m?.authorAgentId).toBe(org.agentId);
+  expect((m?.meta as { notice?: { kind?: string; refs?: Record<string, string> } } | undefined)?.notice).toMatchObject({
+    kind: "call_ask",
+    refs: { personId: userId, callId },
+  });
   const runs = await t.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, messageId));
   expect(runs).toHaveLength(1);
   const chat = await call(`${VOICE_PREFIX}/chat`, VOICE, { json: { callId, agentId: org.agentId, text: "On it." } });
   expect(chat.status).toBe(200);
+});
+
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+const myId = async () => {
+  const me = (await (await owner("/api/app/me")).json()) as { id?: string; user?: { id: string } };
+  return me.user?.id ?? me.id ?? "";
+};
+
+test("a spoken answer sees the screen a person shares, as a look's result after their last words", async () => {
+  const userId = await myId();
+  const before = t.provider.calls.length;
+  const res = await call(`${VOICE_PREFIX}/reply`, VOICE, {
+    json: {
+      callId,
+      agentId: org.agentId,
+      system: "You are in a call.",
+      messages: [
+        { role: "user", content: "Owner: hi Dev" },
+        { role: "assistant", content: "Hi!" },
+        { role: "user", content: "Owner: can you see my screen?" },
+      ],
+      maxTokens: 120,
+      screen: { speaker: `u:${userId}`, mediaType: "image/png", data: PNG },
+    },
+  });
+  expect(res.status).toBe(200);
+  await res.text();
+  const request = t.provider.calls.at(-1)?.request;
+  expect(t.provider.calls.length).toBe(before + 1);
+  expect(request?.tools?.map((x) => x.name)).toEqual(["look_at_shared_screen"]);
+  const [first, answer, words, look, seen] = request?.messages ?? [];
+  expect(first?.content).toBe("Owner: hi Dev");
+  expect(answer?.content).toBe("Hi!");
+  expect(words?.content).toEqual([{ type: "text", text: "Owner: can you see my screen?", cache: true }]);
+  expect(look).toEqual({
+    role: "assistant",
+    content: [{ type: "tool_use", id: "call_screen", name: "look_at_shared_screen", input: {} }],
+  });
+  expect(seen?.content).toMatchObject([
+    { type: "tool_result", toolUseId: "call_screen", images: [{ mediaType: "image/png", data: PNG }] },
+  ]);
+  // A screen from someone not in the call is never shown.
+  const stranger = await call(`${VOICE_PREFIX}/reply`, VOICE, {
+    json: {
+      callId,
+      agentId: org.agentId,
+      system: "x",
+      messages: [{ role: "user", content: "hi" }],
+      maxTokens: 10,
+      screen: { speaker: `u:${crypto.randomUUID()}`, mediaType: "image/png", data: PNG },
+    },
+  });
+  await stranger.text();
+  expect(t.provider.calls.at(-1)?.request.messages).toHaveLength(1);
+  const bad = await call(`${VOICE_PREFIX}/reply`, VOICE, {
+    json: {
+      callId,
+      agentId: org.agentId,
+      system: "x",
+      messages: [{ role: "user", content: "hi" }],
+      maxTokens: 10,
+      screen: { speaker: `u:${userId}`, mediaType: "image/gif", data: PNG },
+    },
+  });
+  expect(bad.status).toBe(400);
+});
+
+/** The request up to its cache point, one line a part: tools, system, then each message's blocks in order. */
+function cachedPrefix(request: ModelRequest): string[] {
+  const lines = [JSON.stringify(request.tools ?? []), JSON.stringify(request.system)];
+  for (const m of request.messages) {
+    const blocks = typeof m.content === "string" ? [{ type: "text" as const, text: m.content }] : m.content;
+    for (const b of blocks) {
+      const { cache, ...rest } = b as typeof b & { cache?: boolean };
+      lines.push(JSON.stringify([m.role, rest]));
+      if (cache) return lines;
+    }
+  }
+  return lines;
+}
+
+test("a screen shared, kept and stopped keeps each answer's cached request a prefix of the next one's", async () => {
+  const userId = await myId();
+  const screen = { speaker: `u:${userId}`, mediaType: "image/png", data: PNG };
+  const talk: { role: "user" | "assistant"; content: string }[] = [];
+  const prefixes: string[][] = [];
+  for (const [i, shared] of [false, true, true, false].entries()) {
+    talk.push({ role: "user", content: `Owner: line ${i}` });
+    const res = await call(`${VOICE_PREFIX}/reply`, VOICE, {
+      json: {
+        callId,
+        agentId: org.agentId,
+        system: "You are in a call.",
+        messages: talk,
+        notes: shared ? "Owner shares a screen: you see it." : "Nobody shares a screen.",
+        maxTokens: 50,
+        ...(shared ? { screen } : {}),
+      },
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+    const request = t.provider.calls.at(-1)?.request;
+    if (!request) throw new Error("no request");
+    prefixes.push(cachedPrefix(request));
+    talk.push({ role: "assistant", content: `Answer ${i}` });
+  }
+  for (let i = 1; i < prefixes.length; i++) {
+    expect(prefixes[i]?.slice(0, prefixes[i - 1]?.length)).toEqual(prefixes[i - 1] ?? []);
+  }
+});
+
+test("work handed over keeps the speaker's own shared screen as their file on the ask, never another's", async () => {
+  const userId = await myId();
+  const own = await call(`${VOICE_PREFIX}/handoff`, VOICE, {
+    json: {
+      callId,
+      agentId: org.agentId,
+      speaker: `u:${userId}`,
+      text: "fix what you see on my screen",
+      screen: { speaker: `u:${userId}`, mediaType: "image/png", data: PNG },
+    },
+  });
+  expect(own.status).toBe(200);
+  const [m] = await t.db
+    .select()
+    .from(schema.messages)
+    .where(eq(schema.messages.id, ((await own.json()) as { messageId: string }).messageId));
+  const files = (m?.meta as { handOffFiles?: { id: string }[] } | undefined)?.handOffFiles ?? [];
+  expect(files).toHaveLength(1);
+  const [file] = await t.db
+    .select()
+    .from(schema.artifacts)
+    .where(eq(schema.artifacts.id, files[0]?.id ?? ""));
+  expect(file?.channelId).toBe(org.channelId);
+  const other = await call(`${VOICE_PREFIX}/handoff`, VOICE, {
+    json: {
+      callId,
+      agentId: org.agentId,
+      speaker: `u:${userId}`,
+      text: "and this",
+      screen: { speaker: `u:${crypto.randomUUID()}`, mediaType: "image/png", data: PNG },
+    },
+  });
+  const [n] = await t.db
+    .select()
+    .from(schema.messages)
+    .where(eq(schema.messages.id, ((await other.json()) as { messageId: string }).messageId));
+  expect((n?.meta as { handOffFiles?: unknown } | undefined)?.handOffFiles).toBeUndefined();
+});
+
+test("who answers a turn: the router's judge, when chosen, picks among the agents in the call, everyone or nobody", async () => {
+  const other = crypto.randomUUID();
+  const who = (turn: string, agentId = org.agentId, possiblySaid?: string) =>
+    call(`${VOICE_PREFIX}/who`, VOICE, {
+      json: {
+        callId,
+        agentId,
+        ...(possiblySaid ? { possiblySaid } : {}),
+        speaker: "Walter Demo",
+        turn,
+        recent: [{ from: "Dev", text: "Pronto." }],
+        // An older service still sends when each agent last spoke: ignored.
+        agents: [
+          { agentId: org.agentId, name: "Dev", role: "Engineer", lastSpokeS: 3, lastSpokeTo: "Walter Demo" },
+          { agentId: other, name: "Ops", role: "", lastSpokeS: null, lastSpokeTo: null },
+        ],
+        people: ["Walter Demo"],
+      },
+    });
+  const answer = async (turn: string) => ((await (await who(turn)).json()) as { answer: string[] }).answer;
+  expect(await answer("Tá, Dev, você consegue compartilhar a tela aí?")).toEqual([org.agentId]);
+  expect(await answer("o Dev me mandou mensagem no privado")).toEqual([]);
+  expect(await answer("Bom dia, pessoal!")).toEqual([org.agentId, other]);
+  expect(t.engine.calls?.whoModel).toBe("router");
+  // The router's calibrated judge decides, for the workspace and the agent expected to answer, and waits up to 1.4 s.
+  expect(whoAsked[0]).toMatchObject({
+    kind: WHO_KIND,
+    orgId: org.orgId,
+    agentId: org.agentId,
+    calibrated: true,
+    timeoutMs: 1400,
+  });
+  expect(whoAsked[0]?.state).toMatchObject({ turn: "Tá, Dev, você consegue compartilhar a tela aí?" });
+  expect(whoAsked[0]?.state).not.toHaveProperty("possiblySaid");
+  // The name the service heard in the turn, misheard or not, reaches the judge.
+  await who("Deve, qual é o prazo?", org.agentId, "Dev");
+  expect(whoAsked.at(-1)?.state).toMatchObject({ turn: "Deve, qual é o prazo?", possiblySaid: "Dev" });
+  // No answer in time: a conflict, and nobody answers the turn.
+  const slow = await who("slow");
+  expect(slow.status).toBe(409);
+  expect(((await slow.json()) as { error: { code: string } }).error.code).toBe("call.who_failed");
+  expect((await who("Bom dia, pessoal!", other)).status).toBe(403);
 });
 
 test("the OpenAPI document is the committed contract", async () => {

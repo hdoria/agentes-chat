@@ -751,6 +751,13 @@ export const Agent = z
     callLook: z.enum(["calm", "natural", "expressive"]).optional().openapi({
       description: "How lively its face is in calls: how often it nods and glances.",
     }),
+    cameraScene: z.string().nullable().optional().openapi({
+      description: "The room its camera shows in calls: the one in use (its default when nobody chose one).",
+    }),
+    shareOffice: z.boolean().optional().openapi({
+      description:
+        "In a call, it sits in one office with the other agents of the call's channel or its team whose rooms are offices too, and they see each other on camera.",
+    }),
     brakes: AgentBrakes,
     setup: AgentSetupChecklist.nullable().openapi({
       description:

@@ -1,9 +1,10 @@
-import { recapStateOf } from "@agenteschat/client/lib/call-card";
+import { recapStateOf, transcriptCsv, transcriptFileName, transcriptText } from "@agenteschat/client/lib/call-card";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { EmptyState, GroupedHeader, Segmented, SkeletonList, Text, useTheme } from "@/ui";
+import { ScrollView, Share, StyleSheet, View } from "react-native";
+import { Button, EmptyState, GroupedHeader, Segmented, SkeletonList, Text, useTheme } from "@/ui";
 import { SCREEN_X, SPACE } from "@/ui/rhythm";
+import { shareMadeText } from "../files/source";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
@@ -32,6 +33,20 @@ export function RecapScreen({ callId }: { callId: string }) {
         <EmptyState icon="call" title={t("mobile.phoneCall.recap.missing")} />
       </>
     );
+  const title = card.title || t("mobile.phoneCall.recap.title");
+  const turns = transcriptParagraphs(transcript.data?.items ?? []);
+  const nameOf = (speaker: string) => {
+    const who = identityOf(speaker);
+    return who ? dir.nameOf({ type: who.kind, id: who.id }) : "";
+  };
+  // The transcript to keep, made here from what the tab shows: text through the share sheet, or a CSV file.
+  const shareText = () => void Share.share({ title, message: transcriptText(title, turns, nameOf) }).catch(() => {});
+  const shareCsv = () =>
+    void shareMadeText(
+      transcriptFileName(title, card.startedAt, "csv"),
+      `\uFEFF${transcriptCsv([t("callRecap.csvTime"), t("callRecap.csvSpeaker"), t("callRecap.csvText")], turns, nameOf)}`,
+      "text/csv",
+    ).catch(() => {});
   const when = card.startedAt
     ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(
         new Date(card.startedAt),
@@ -39,7 +54,7 @@ export function RecapScreen({ callId }: { callId: string }) {
     : "";
   return (
     <>
-      <PushedHeader title={card.title || t("mobile.phoneCall.recap.title")} />
+      <PushedHeader title={title} />
       <ScrollView contentContainerStyle={styles.page}>
         <Text variant="footnote" tone="muted">
           {[when, t("mobile.phoneCall.recap.minutes", { count: callMinutes(card.durationMs) })]
@@ -100,18 +115,33 @@ export function RecapScreen({ callId }: { callId: string }) {
         ) : (transcript.data?.items.length ?? 0) === 0 ? (
           <EmptyState icon="captions" title={t("mobile.phoneCall.recap.noTranscript")} size="inline" />
         ) : (
-          transcriptParagraphs(transcript.data?.items ?? []).map((p) => {
-            const who = identityOf(p.speaker);
-            return (
+          <>
+            <View style={styles.shares}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="share"
+                label={t("mobile.phoneCall.recap.shareText")}
+                onPress={shareText}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="share"
+                label={t("mobile.phoneCall.recap.shareCsv")}
+                onPress={shareCsv}
+              />
+            </View>
+            {turns.map((p) => (
               <View key={`${p.speaker}:${p.startMs}`} style={styles.paragraph}>
                 <Text variant="label">
-                  {who ? dir.nameOf({ type: who.kind, id: who.id }) : ""}
+                  {nameOf(p.speaker)}
                   <Text variant="footnote" tone="muted">{`  ${callClock(p.startMs)}`}</Text>
                 </Text>
                 <Text variant="body">{p.text}</Text>
               </View>
-            );
-          })
+            ))}
+          </>
         )}
       </ScrollView>
     </>
@@ -123,4 +153,5 @@ const styles = StyleSheet.create({
   block: { gap: SPACE[3] },
   section: { gap: SPACE[1] },
   paragraph: { gap: SPACE[1] },
+  shares: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[2] },
 });

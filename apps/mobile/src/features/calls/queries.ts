@@ -125,13 +125,14 @@ export function useVoices(enabled: boolean) {
   });
 }
 
-/** An agent's voice or how it reacts on camera, saved at once; the agents' lists read again after it. */
+/** An agent's voice, how it reacts on camera or its camera's room, saved at once; the agents' lists read again after it. */
 export function useSetAgentVoice(agentId: string) {
   const calls = useCalls();
   const orgId = useOrgId();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (patch: { voiceId?: string; callLook?: CallLook }) => calls.setAgentVoice(orgId, agentId, patch),
+    mutationFn: (patch: { voiceId?: string; callLook?: CallLook; cameraScene?: string; shareOffice?: boolean }) =>
+      calls.setAgentVoice(orgId, agentId, patch),
     meta: { silent: true },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });

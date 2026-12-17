@@ -2,7 +2,7 @@ import type { Agent, Message } from "@agenteschat/client";
 import { useSurfaceLinks } from "@agenteschat/client";
 import { APP_BRANDS } from "@agenteschat/client/lib/apps";
 import { seesDetails } from "@agenteschat/client/lib/audience";
-import { callRecapOf } from "@agenteschat/client/lib/call-card";
+import { callRecapOf, callRecordingOf } from "@agenteschat/client/lib/call-card";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import { serverBody } from "@agenteschat/client/lib/message-body";
@@ -41,6 +41,7 @@ import { createContext, type ReactNode, useContext, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { RecapCard } from "@/calls/RecapCard";
+import { RecordingCard } from "@/calls/RecordingCard";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
@@ -213,6 +214,13 @@ export function SystemLine({ message }: { message: Message }) {
     return (
       <div className="cn-system" data-message-id={message.id}>
         <RecapCard message={message} card={card} time={time} />
+      </div>
+    );
+  const recording = callRecordingOf(message.meta);
+  if (recording)
+    return (
+      <div className="cn-system" data-message-id={message.id}>
+        <RecordingCard message={message} card={recording} time={time} />
       </div>
     );
   return (

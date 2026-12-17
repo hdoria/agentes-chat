@@ -76,6 +76,7 @@ import { isReturnLine } from "@agenteschat/client/lib/notices";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { callRecordingUpdateOf } from "../calls/recording";
 import { useConnection, useMeId } from "../shared/hooks";
 import { withContinued } from "./turn";
 
@@ -308,6 +309,12 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
   // A call's recap card was written, gave up, or its items became tasks: the card in place.
   const recap = callRecapUpdateOf(event);
   if (recap) cacheMessageMeta(qc, orgId, recap.channelId, recap.messageId, () => ({ callRecap: recap.recap }));
+  // A call's recording card moved on: saved and playable, or it failed.
+  const recording = callRecordingUpdateOf(event);
+  if (recording)
+    cacheMessageMeta(qc, orgId, recording.channelId, recording.messageId, () => ({
+      callRecording: recording.recording,
+    }));
   switch (event.type) {
     // A question to another agent went out, came back or waits on a person: the reply that asked redraws it, and its
     // thread's link says how the work stands.

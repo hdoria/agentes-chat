@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
-import type { CallParticipantKind, CallPresence, CallView } from "./types";
+import type { CallParticipantKind, CallPresence, CallView, CallWork } from "./types";
 
 /**
  * React Query hooks around calls (ADR 0297). Joining, leaving and the media are the call session's (one per device);
@@ -22,10 +23,10 @@ export const callKeys = {
   voices: (orgId: string) => ["org", orgId, "calls", "voices"] as const,
 };
 
-/** False until the server says yes: nothing about calls shows before. */
-export function useCallsAvailable(orgId: string | null | undefined): boolean {
+/** `GET …/calls/available`: whether calls are on here, and whether the server records them. */
+function useAvailableAnswer(orgId: string | null | undefined) {
   const api = useApi();
-  const { data } = useQuery({
+  return useQuery({
     queryKey: callKeys.available(orgId ?? ""),
     queryFn: () => api.calls.available(orgId ?? ""),
     enabled: !!orgId,
@@ -33,8 +34,17 @@ export function useCallsAvailable(orgId: string | null | undefined): boolean {
     refetchInterval: CALLS_AVAILABLE_REFRESH_MS,
     retry: false,
     meta: { quiet: true },
-  });
-  return data?.available === true;
+  }).data;
+}
+
+/** False until the server says yes: nothing about calls shows before. */
+export function useCallsAvailable(orgId: string | null | undefined): boolean {
+  return useAvailableAnswer(orgId)?.available === true;
+}
+
+/** Whether the server records calls: false (or a server from before) hides Record. */
+export function useCallsRecordable(orgId: string | null | undefined): boolean {
+  return useAvailableAnswer(orgId)?.recording === true;
 }
 
 /** Live calls in conversations I can read (the sidebar's voice rooms and call marks). */
@@ -107,9 +117,31 @@ export function useInviteAgentToCall(orgId: string, callId: string) {
   return useCallWrite(orgId, (agentId: string) => api.calls.inviteAgent(orgId, callId, agentId));
 }
 
+export function useInvitePersonToCall(orgId: string, callId: string) {
+  const api = useApi();
+  return useCallWrite(orgId, (userId: string) => api.calls.invitePerson(orgId, callId, userId));
+}
+
 export function useRemoveAgentFromCall(orgId: string, callId: string) {
   const api = useApi();
   return useCallWrite(orgId, (agentId: string) => api.calls.removeAgent(orgId, callId, agentId));
+}
+
+export function useQuietAgentInCall(orgId: string, callId: string) {
+  const api = useApi();
+  return useCallWrite(orgId, (v: { agentId: string; quiet: boolean }) =>
+    api.calls.quietAgent(orgId, callId, v.agentId, v.quiet),
+  );
+}
+
+export function useRemovePersonFromCall(orgId: string, callId: string) {
+  const api = useApi();
+  return useCallWrite(orgId, (userId: string) => api.calls.removePerson(orgId, callId, userId));
+}
+
+export function useMutePersonInCall(orgId: string, callId: string) {
+  const api = useApi();
+  return useCallWrite(orgId, (userId: string) => api.calls.mutePerson(orgId, callId, userId));
 }
 
 /** "Make tasks" on a recap card: the card's message is published again by the server; the list reads it anyway. */
@@ -120,4 +152,34 @@ export function useMakeRecapTasks(orgId: string, channelId: string) {
     mutationFn: (callId: string) => api.calls.makeTasks(orgId, callId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) }),
   });
+}
+
+/**
+ * How long the stage keeps an agent's file after its presence left it, while the agent is still in the call: between
+ * two edits, asking "are you seeing it?" and hearing the answer, the file stays up instead of blinking away.
+ */
+export const STAGE_LINGER_MS = 60_000;
+
+type StageCall = {
+  participants: readonly { kind: string; id: string; state: string }[];
+  work?: CallWork | null;
+};
+
+/** The work the call's stage shows: the server's, or the last one for `STAGE_LINGER_MS` with its agent still in. */
+export function useStageLinger(call: StageCall | null | undefined): CallWork | null {
+  const work = call?.work ?? null;
+  const [kept, setKept] = useState<CallWork | null>(work);
+  const key = work ? `${work.agentId}:${work.fileId}` : "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file put on the stage or taken off (`key`)
+  useEffect(() => {
+    if (work) {
+      setKept(work);
+      return;
+    }
+    const timer = setTimeout(() => setKept(null), STAGE_LINGER_MS);
+    return () => clearTimeout(timer);
+  }, [key]);
+  if (work) return work;
+  const agentIn = call?.participants.some((p) => p.kind === "agent" && p.id === kept?.agentId && p.state === "in");
+  return kept && agentIn ? kept : null;
 }

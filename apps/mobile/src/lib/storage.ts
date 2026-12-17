@@ -89,6 +89,8 @@ export const STORED = {
   voiceSpeed: "voice-speed",
   /** The person held the send button to stop an agent and send once: the composer's hint is over ("1"). */
   stopSendTaught: "stop-send-taught",
+  /** The person said yes once to "Record this call?" on this phone ("1"): later starts record at once. */
+  recordConfirmed: "record-confirmed",
   /** The workspaces last seen on a billing hold (JSON list of ids): one opened once its plan is on shows the moment. */
   planHeld: "plan-held",
   /** Product analytics' tracker (`lib/analytics.ts`): this phone's visitor, its session and when it last did anything. */

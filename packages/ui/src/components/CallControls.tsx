@@ -12,6 +12,12 @@ export interface CallControlsWords {
   share: string;
   /** Pressed while captions show ("Captions"). */
   captions: string;
+  /** Pressed while my hand is raised ("Raise your hand"). */
+  hand?: string;
+  /** Starts recording the call ("Record"). */
+  record?: string;
+  /** Stops it, shown while it records ("Stop recording"). */
+  stopRecording?: string;
   invite: string;
   leave: string;
 }
@@ -23,12 +29,20 @@ export interface CallControlsProps {
   /** Left out: no camera button (a call where cameras are off). */
   cameraOff?: boolean;
   onCamera?: () => void;
+  /** Right after the camera, a control of the app's own that belongs with it (the camera's background picker). */
+  afterCamera?: ReactNode;
   /** Left out: no share button (a device that cannot share its screen). */
   sharing?: boolean;
   onShare?: () => void;
   /** Left out: no captions button (only shown while an agent is in the call). */
   captions?: boolean;
   onCaptions?: () => void;
+  /** Left out: no hand button. */
+  hand?: boolean;
+  onHand?: () => void;
+  /** The call's recording: `starting` waits for the recorder (the button spins). Left out: no record button. */
+  recording?: "off" | "starting" | "on";
+  onRecord?: () => void;
   /** Left out: no invite button (no agent may be invited). */
   onInvite?: () => void;
   onLeave: () => void;
@@ -44,7 +58,7 @@ export interface CallControlsProps {
 }
 
 /**
- * The call's bar: the microphone, the camera, share the screen, captions, invite an agent, and leave at the end. Each
+ * The call's bar: the microphone, the camera, share the screen, captions, record, invite an agent, and leave at the end. Each
  * toggle's icon says its state (a crossed microphone or camera while off) and its plate stays while it is on.
  */
 export function CallControls({
@@ -53,10 +67,15 @@ export function CallControls({
   onMute,
   cameraOff,
   onCamera,
+  afterCamera,
   sharing,
   onShare,
   captions,
   onCaptions,
+  hand,
+  onHand,
+  recording,
+  onRecord,
   onInvite,
   onLeave,
   leaving,
@@ -93,6 +112,7 @@ export function CallControls({
               onClick={onCamera}
             />
           )}
+          {afterCamera}
           {onShare && (
             <Button
               {...toggle}
@@ -111,6 +131,29 @@ export function CallControls({
               aria-label={words.captions}
               title={words.captions}
               onClick={onCaptions}
+            />
+          )}
+          {onHand && words.hand && (
+            <Button
+              {...toggle}
+              icon="hand"
+              aria-pressed={!!hand}
+              aria-label={words.hand}
+              title={words.hand}
+              onClick={onHand}
+            />
+          )}
+          {onRecord && recording && words.record && (
+            <Button
+              {...toggle}
+              icon="recordCall"
+              aria-pressed={recording === "on"}
+              aria-label={recording === "on" ? (words.stopRecording ?? words.record) : words.record}
+              title={recording === "on" ? (words.stopRecording ?? words.record) : words.record}
+              data-recording={recording === "on" ? "" : undefined}
+              loading={recording === "starting"}
+              disabled={leaving || recording === "starting"}
+              onClick={onRecord}
             />
           )}
           {onInvite && (

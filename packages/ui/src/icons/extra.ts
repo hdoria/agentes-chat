@@ -74,6 +74,11 @@ export const extraIcons = {
     ["circle", { cx: "10", cy: "10", r: "2.75" }],
     ["path", { d: "M12.75 7.25v3.45a2.05 2.05 0 0 0 4.1 0V10a6.85 6.85 0 1 0-2.7 5.45" }],
   ],
+  /** Record a call: a ring round a filled dot, the mark every recorder wears. */
+  recordCall: [
+    ["circle", { cx: "10", cy: "10", r: "6.75" }],
+    ["circle", { cx: "10", cy: "10", r: "3.25", fill: "currentColor" }],
+  ],
   /** The stages of a task, a circle that fills as the work goes (to do, doing, review, done). */
   stageTodo: [["circle", { cx: "10", cy: "10", r: "6.75" }]],
   stageProgress: [

@@ -153,6 +153,18 @@ describe("relay sending", () => {
     ]);
   });
 
+  test("a call that rings stays one on Android; an iPhone's ring is its category, not the flag", async () => {
+    const { instance } = await registered();
+    const sender = createFakePushSender();
+    const deps = { db, sender, rateLimiter: createMemoryRateLimiter() };
+    const results = await relaySend(deps, instance, [msg(1, { ring: true }), iphone(2, { ring: true }), msg(3)]);
+    expect(results.map((r) => r.ok)).toEqual([true, true, true]);
+    expect(sender.sent).toEqual([msg(1, { ring: true }), iphone(2), msg(3)]);
+    await expect(
+      relaySend(deps, instance, [msg(4, { ring: "yes" } as unknown as Partial<PushMessage>)]),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
   test("who a push is from goes on to both phones; one that doesn't check out or doesn't fit is dropped, never the push", async () => {
     const { instance } = await registered();
     const sender = createFakePushSender();

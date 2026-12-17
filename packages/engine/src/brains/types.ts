@@ -1,6 +1,7 @@
 import type {
   BrainEffort,
   BrainProgressKind,
+  BrainRefusedBy,
   BrainSpeed,
   BrainStallPhase,
   BrainTurnRequest,
@@ -321,6 +322,8 @@ export type BrainEvent =
    * turn goes on in a resumed session (`resumed`), or ends (`brain_stalled`). Kept on the run's trail.
    */
   | { type: "stalled"; phase: BrainStallPhase; tool?: string; label?: string; silentMs: number; resumed: boolean }
+  /** Its CLI refused a call of its own before it ran or reached the bridge (Codex's automatic review). Kept on the trail. */
+  | { type: "refused"; by: BrainRefusedBy; tool: string; label?: string; why?: string }
   /**
    * A call of the brain's own that runs subagents (Claude Code's `Agent`, `Workflow`, ADR 0215) while they work: the
    * subagent's latest call, how many it made, a workflow's agents, `ended` once over. Shown live only.

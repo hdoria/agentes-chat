@@ -32,7 +32,7 @@ const FORBIDDEN: [RegExp, string][] = [
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
   // Only the plain TypeScript entry points checked below can be shared with the client.
   [
-    /from\s+["']@agenteschat\/ui(?!\/(?:markdown|agent-talk|bounded-map|chart-block|plan-state|presence\/status-icons|recurrence|timezones|widgets\/spec)["'])(\/[^"']*)?["']/,
+    /from\s+["']@agenteschat\/ui(?!\/(?:markdown|agent-talk|bounded-map|camera\/catalog|chart-block|plan-state|presence\/status-icons|recurrence|timezones|widgets\/spec)["'])(\/[^"']*)?["']/,
     "@agenteschat/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
@@ -62,6 +62,7 @@ describe("@agenteschat/client stays platform-neutral", () => {
     ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
     ["widgets/spec.ts", []],
     ["bounded-map.ts", []],
+    ["camera/catalog.ts", []],
     ["chart-block.ts", []],
     ["plan-state.ts", []],
     ["presence/status-icons.ts", []],

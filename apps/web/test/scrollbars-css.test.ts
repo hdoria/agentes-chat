@@ -77,6 +77,8 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".nac-band__path": "strip",
   ".cnv-dock": "strip",
   ".sheet-tabs__strip": "strip",
+  // The people under live work on a call's stage.
+  ".call-stage__strip": "strip",
   ".sheet-tools": "strip",
   ".sl-tools": "strip",
   ".ac-formatbar__row": "strip",

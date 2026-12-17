@@ -28,6 +28,8 @@ export const FCM_URL = "https://fcm.googleapis.com";
 export const FCM_TTL_SECONDS = 86_400;
 /** The Android notification channel the app creates for its notifications (`ensureAndroidChannel`). */
 export const FCM_ANDROID_CHANNEL = "default";
+/** The app's channel for a call that rings (`CALLS_CHANNEL` in apps/mobile src/lib/push.ts): heads-up, vibrating. */
+export const FCM_CALLS_CHANNEL = "calls";
 /**
  * An FCM registration token as the Android app gets it from `getDevicePushTokenAsync` (ADR 0152): opaque,
  * about 150 to 200 characters of base64url and colons. Capped well under what a unique index takes. The
@@ -48,7 +50,7 @@ const REFRESH_BEFORE_MS = 5 * 60_000;
  * away would lose pushes.
  *
  * A push from someone (`from`, ADR 0071, addendum of 2026-12-10) carries them as JSON in `from`: the app presents it as
- * a conversation with their face (modules/push-faces).
+ * a conversation with their face (modules/push-faces). A call that rings (`ring`) goes on the app's calls channel.
  */
 export function fcmMessage(m: PushMessage) {
   const from = m.from ? pushFromOf(m.from) : null;
@@ -60,7 +62,7 @@ export function fcmMessage(m: PushMessage) {
         title: m.title,
         message: m.body,
         body: JSON.stringify(m.data),
-        channelId: FCM_ANDROID_CHANNEL,
+        channelId: m.ring ? FCM_CALLS_CHANNEL : FCM_ANDROID_CHANNEL,
         sound: "default",
         ...(from ? { from: JSON.stringify(from) } : {}),
       },

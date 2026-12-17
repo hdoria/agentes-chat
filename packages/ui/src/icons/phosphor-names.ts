@@ -17,6 +17,7 @@ export const PHOSPHOR_NAMES: Record<IconName, string | null> = {
   screenShare: "monitor-arrow-up",
   send: "arrow-up",
   captions: "closed-captioning",
+  recordCall: "record",
   call: "phone",
   message: "chat-teardrop",
   micOff: "microphone-slash",

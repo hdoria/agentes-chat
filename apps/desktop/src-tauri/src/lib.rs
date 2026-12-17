@@ -14,6 +14,7 @@ mod app_icon;
 mod app_layer;
 mod background;
 mod bench;
+mod call_float;
 mod cache;
 mod cookies;
 mod cover;
@@ -825,6 +826,7 @@ pub fn run() {
         .manage(dock::Dock::default())
         .manage(menus::MenuParts::default())
         .manage(window_state::LastSaved::default())
+        .manage(call_float::Floating::default())
         .manage(prepare::Resumed::default())
         .manage(UpdateDownload::default())
         // Each command is marked as it starts: a main thread that stops answering is logged with it (health.rs).

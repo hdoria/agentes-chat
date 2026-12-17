@@ -1,6 +1,7 @@
 {
   "app": {
     "pt-BR": [
+      "call.page.chat",
       "agentPage.voice.looks.natural",
       "artifacts.versionShort",
       "surface.approval.branch",
@@ -371,6 +372,8 @@
       "codeSessions.summary.offline",
       "settings.sounds.volume",
       "settings.sounds.volumeNormal",
+      "agentPage.camera.scenes.office",
+      "agentPage.camera.scenes.cafe",
       "usageOverview.bar.minutes",
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes",
@@ -378,6 +381,7 @@
       "usageOverview.bar.daysHours"
     ],
     "es": [
+      "call.page.chat",
       "agentPage.voice.looks.natural",
       "artifacts.versionShort",
       "surface.approval.pullRequest",
@@ -693,6 +697,7 @@
       "plugins.settings.title",
       "settings.kinds.video",
       "settings.sounds.volumeNormal",
+      "agentPage.camera.scenes.cafe",
       "usageOverview.bar.minutes",
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes",
@@ -700,6 +705,8 @@
       "usageOverview.bar.daysHours"
     ],
     "fr": [
+      "call.page.chat",
+      "call.page.agent",
       "agentPage.archive.groups.routines",
       "callRecap.minutes",
       "chat.consultPair.exchangeQuestion",
@@ -1036,6 +1043,7 @@
       "peopleUsage.limits.people",
       "peopleUsage.now.routine",
       "agentPicker.list",
+      "call.inviteAgents",
       "dashboards.about",
       "dashboards.meta.widgets",
       "dashboards.newWidget.suggestions",
@@ -1265,14 +1273,20 @@
       "settings.sounds.style",
       "settings.sounds.volume",
       "settings.sounds.volumeNormal",
+      "agentPage.camera.kinds.studios",
+      "agentPage.camera.scenes.studio",
+      "agentPage.camera.scenes.cafe",
       "themes.names.graphite",
       "themes.names.indigo",
       "usageOverview.bar.budget",
       "usageOverview.bar.minutes",
       "usageOverview.bar.hours",
-      "usageOverview.bar.hoursMinutes"
+      "usageOverview.bar.hoursMinutes",
+      "call.background.choice.agents"
     ],
     "de": [
+      "call.page.chat",
+      "call.page.agent",
       "call.voiceWords.warm",
       "artifacts.versionShort",
       "artifacts.sentIn",
@@ -1827,12 +1841,16 @@
       "newAgent.steps.tools.name",
       "newAgent.steps.tools.title",
       "settings.sounds.volumeNormal",
+      "agentPage.camera.kinds.studios",
+      "agentPage.camera.scenes.studio",
+      "agentPage.camera.scenes.cafe",
       "themes.names.indigo",
       "wiki.scene.graph",
       "wiki.scene.live",
       "usageOverview.bar.budget"
     ],
     "it": [
+      "call.page.chat",
       "artifacts.versionShort",
       "artifacts.sentIn",
       "surface.approval.branch",
@@ -2273,12 +2291,15 @@
       "usageOverview.chart.budgetMoney",
       "usageOverview.pick.label",
       "settings.sounds.volume",
+      "agentPage.camera.scenes.studio",
       "usageOverview.bar.budget",
       "usageOverview.bar.minutes",
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes"
     ],
     "nl": [
+      "call.page.chat",
+      "call.page.agent",
       "agentPage.archive.groups.routines",
       "call.voiceWords.warm",
       "callRecap.transcript",
@@ -2766,6 +2787,7 @@
       "peopleUsage.drawer.routine",
       "peopleUsage.now.routine",
       "agentPicker.list",
+      "call.inviteAgents",
       "dashboards.back",
       "dashboards.meta.widgets",
       "dashboards.newWidget.place.channel",
@@ -3007,11 +3029,17 @@
       "newAgent.steps.tools.name",
       "newAgent.steps.tools.title",
       "settings.sounds.volume",
+      "agentPage.camera.title",
+      "agentPage.camera.scenes.studio",
+      "agentPage.camera.scenes.lab",
+      "agentPage.camera.scenes.cafe",
+      "wiki.scene.live",
       "themes.names.indigo",
       "wiki.scene.live",
       "usageOverview.bar.budget",
       "usageOverview.bar.minutes",
-      "usageOverview.bar.days"
+      "usageOverview.bar.days",
+      "call.background.choice.agents"
     ],
     "ja": [
       "artifacts.versionShort",
@@ -3583,6 +3611,7 @@
       "format.tokensBillions"
     ],
     "id": [
+      "call.page.chat",
       "artifacts.versionShort",
       "surface.approval.branch",
       "surface.approval.pullRequest",
@@ -3947,6 +3976,7 @@
       "codeSessions.summary.offline",
       "settings.sounds.volume",
       "settings.sounds.volumeNormal",
+      "agentPage.camera.scenes.studio",
       "shell.typeface"
     ],
     "tr": [
@@ -4186,6 +4216,7 @@
       "settings.sounds.volumeNormal"
     ],
     "pl": [
+      "call.page.agent",
       "artifacts.versionShort",
       "surface.approval.pullRequest",
       "rightHand.place.online",
@@ -4544,6 +4575,7 @@
       "codeSessions.summary.offline",
       "live.conversation.what.element",
       "usageOverview.chart.limit",
+      "agentPage.camera.scenes.studio",
       "themes.names.ocean",
       "usageOverview.bar.minutes"
     ],

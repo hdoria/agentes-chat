@@ -12,6 +12,7 @@ import { can } from "../organizations";
 import { PermanentJobError } from "../outbox";
 import { personLocale } from "../requester";
 import { callRoomTitle } from "./calls";
+import { recapRecordings } from "./recordings";
 import type { CallOwner, CallRecapCard } from "./types";
 
 const { calls, callParticipants, callUtterances, channels, agents, users, messages } = schema;
@@ -19,6 +20,11 @@ const { calls, callParticipants, callUtterances, channels, agents, users, messag
 /** Fewer words than this and there is nothing to sum up. */
 export const RECAP_MIN_WORDS = 40;
 const TRANSCRIPT_CHARS = 120_000;
+/**
+ * Room for the card's JSON, then twice that once: an hour's call filled 3,000 tokens, and a card cut off there is no
+ * card at all.
+ */
+const RECAP_TOKENS = [8000, 16_000];
 
 export interface RecapDeps {
   db: Database;
@@ -104,8 +110,8 @@ async function rosterOf(db: Database, callId: string) {
 
 const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-/** Who posts a call's recap: the workspace's right hand, else the first agent in the call; null: neither. */
-async function recapAuthor(db: Database, orgId: string, firstAgent: string | null) {
+/** Who posts a call's recap (and its recordings' cards): the right hand, else the first agent in the call; null: neither. */
+export async function recapAuthor(db: Database, orgId: string, firstAgent: string | null) {
   const [lodi] = await db
     .select({ id: agents.id })
     .from(agents)
@@ -120,6 +126,7 @@ function emptyCard(
   roster: Awaited<ReturnType<typeof rosterOf>>,
   words: number,
   state: CallRecapCard["state"],
+  recordings: CallRecapCard["recordings"],
 ): CallRecapCard {
   const endedAt = call.endedAt ?? new Date();
   return {
@@ -135,6 +142,7 @@ function emptyCard(
     sections: [],
     words,
     state,
+    ...(recordings?.length ? { recordings } : {}),
   };
 }
 
@@ -171,7 +179,7 @@ export async function openCallRecap(deps: Pick<RecapDeps, "db" | "pubsub">, call
   const authorId = await recapAuthor(db, call.orgId, roster.find((r) => r.kind === "agent")?.id ?? null);
   if (!authorId) return null;
   const title = await callRoomTitle(db, channel);
-  const card = emptyCard(call, title, roster, words, "writing");
+  const card = emptyCard(call, title, roster, words, "writing", await recapRecordings(db, callId));
   const locale = await personLocale(db, call.startedByUserId);
   const bodyParams = { name: title };
   const posted = await db.transaction(async (tx) => {
@@ -242,21 +250,26 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   const server = deps.serverModel;
   const model = server?.model ?? (await deps.resolveModel(call.orgId));
   if (!model) throw new PermanentJobError("no summary model for this workspace");
-  const result = await deps.gateway.complete({
-    orgId: call.orgId,
-    agentId: firstAgent,
-    kind: "summary",
-    model,
-    ...(server ? { server } : {}),
-    system: RECAP_SYSTEM,
-    messages: [{ role: "user", content: transcript }],
-    maxTokens: 3000,
-    outputSchema: RECAP_SCHEMA,
-  });
-  let raw: Record<string, unknown> = {};
-  try {
-    raw = JSON.parse(result.text) as Record<string, unknown>;
-  } catch {}
+  let raw: Record<string, unknown> | null = null;
+  for (const maxTokens of RECAP_TOKENS) {
+    const result = await deps.gateway.complete({
+      orgId: call.orgId,
+      agentId: firstAgent,
+      kind: "summary",
+      model,
+      ...(server ? { server } : {}),
+      system: RECAP_SYSTEM,
+      messages: [{ role: "user", content: transcript }],
+      maxTokens,
+      outputSchema: RECAP_SCHEMA,
+    });
+    try {
+      raw = JSON.parse(result.text) as Record<string, unknown>;
+      break;
+    } catch {}
+  }
+  // Never an empty card: the job tries again later.
+  if (!raw) throw new Error("the recap's answer was not a whole card");
   const ownerOf = (v: unknown): CallOwner | null => {
     const who = roster.find((r) => r.speaker === v);
     return who ? { kind: who.kind, id: who.id } : null;
@@ -266,7 +279,7 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   if (!channel) return null;
   const title = await callRoomTitle(db, channel);
   const card: CallRecapCard = {
-    ...emptyCard(call, title, roster, words, "posted"),
+    ...emptyCard(call, title, roster, words, "posted", await recapRecordings(db, callId)),
     actionItems: list(raw.actionItems)
       .slice(0, 15)
       .flatMap((i, n) => {

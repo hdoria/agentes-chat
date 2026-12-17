@@ -4,6 +4,7 @@ import {
   callActivity,
   callFor,
   callMedia,
+  callMediaStep,
   callPresence,
   callsAvailable,
   callToken,
@@ -13,22 +14,35 @@ import {
   getCall,
   getMembership,
   inviteAgent,
+  invitePerson,
   leaveCall,
   liveCalls,
   makeRecapTasks,
+  mutePerson,
   NotFoundError,
+  quietAgent,
+  recordingAvailable,
   removeAgent,
+  removePerson,
   startOrJoinCall,
+  startRecording,
+  stopRecording,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import {
   CallAgentInvite,
+  CallAgentQuiet,
   CallJoin,
   CallJoined,
   CallMedia,
+  CallMediaRequest,
+  CallMediaResponse,
+  CallPersonInvite,
   CallPresence,
   CallRecapCard,
+  CallRecording,
+  CallRecordingStart,
   CallStart,
   CallsAvailable,
   CallTranscript,
@@ -51,6 +65,9 @@ const tags = ["Calls"];
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
 const CallParams = OrgParams.extend({ callId: z.uuid() });
 const CallAgentParams = CallParams.extend({ agentId: z.uuid() });
+// The voice service takes only these in a person's identity (`u:<userId>`).
+const CallPersonParams = CallParams.extend({ userId: z.string().regex(/^[A-Za-z0-9_-]{1,62}$/) });
+const RecordingParams = CallParams.extend({ recordingId: z.uuid() });
 const VoiceParams = OrgParams.extend({ voiceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });
 
 const STARTS = { limit: 30, windowMs: 60_000 };
@@ -58,6 +75,8 @@ const ACTIVITY = { limit: 4, windowMs: 60_000 };
 const ACTIONS = { limit: 60, windowMs: 60_000 };
 const MEDIA = { limit: 120, windowMs: 60_000 };
 const READS = { limit: 120, windowMs: 60_000 };
+const RECORDS = { limit: 6, windowMs: 60_000 };
+const MEDIA_STEPS = { limit: 20, windowMs: 1000 };
 const tooMany = { 429: errorResponse("Too many (`rate_limited`)") };
 
 /**
@@ -96,9 +115,11 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("read", user.id, READS))) return slow(c);
       const calls = deps.extras?.calls;
-      if (!calls) return c.json({ available: false }, 200);
-      if (!(await getMembership(deps.db, user.id, orgId))) return c.json({ available: false }, 200);
-      return c.json({ available: await callsAvailable(calls, orgId) }, 200);
+      const none = { available: false, recording: false };
+      if (!calls) return c.json(none, 200);
+      if (!(await getMembership(deps.db, user.id, orgId))) return c.json(none, 200);
+      const available = await callsAvailable(calls, orgId);
+      return c.json({ available, recording: available && (await recordingAvailable(calls)) }, 200);
     },
   );
 
@@ -203,6 +224,31 @@ export function callRoutes(deps: AppDeps) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/calls/{callId}/media/steps",
+      tags,
+      security,
+      summary: "One step of this device's media session in an `sfu` call",
+      description:
+        "Only for someone in the call. Each device runs its steps one at a time: `open` (a session, with the first " +
+        "tracks), `publish` / `unpublish`, `subscribe` (answers an offer the device answers with `answer`), " +
+        "`unsubscribe`, `layer`, `state` (what is on, every 10 s too: it keeps the device in the call), `close`. " +
+        "409 `call.media_gone`: open a new session (with `sessionId`, the one it replaces). 409 `call.media_busy`: a " +
+        "step of this session is still running. 409 `call.media_replaced`: this person's newer device took the call, " +
+        "so this one stops. 409 `call.media_full`: the call can't take more people.",
+      request: { params: CallParams, body: body(CallMediaRequest) },
+      responses: { 200: json(CallMediaResponse), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("media-steps", user.id, MEDIA_STEPS))) return slow(c);
+      return c.json(await callMediaStep(engine(), user.id, orgId, callId, c.req.valid("json")), 200);
+    },
+  );
+
   for (const [action, run, limit, summary] of [
     ["leave", leaveCall, ACTIONS, "Leave the call (it ends with its last person)"],
     ["decline", declineCall, ACTIONS, "Decline a call that rings you"],
@@ -273,6 +319,31 @@ export function callRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/calls/{callId}/people",
+      tags,
+      security,
+      summary: "Ring a person into the call",
+      description:
+        "It rings on every device of theirs, like a DM's call (`call.ringing` on their topic, a push to their phones). " +
+        "In a DM, only its own people. In a channel, who may post there; someone who isn't in it is added first, " +
+        "only by someone who may add members (else 403 `call.person_not_member`).",
+      request: { params: CallParams, body: body(CallPersonInvite) },
+      responses: { 200: json(CallView), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId } = c.req.valid("param");
+      const { userId } = c.req.valid("json");
+      const user = c.get("user");
+      if (!(await allowed("people", user.id, ACTIONS))) return slow(c);
+      const out = await invitePerson(engine(), user.id, orgId, callId, userId);
+      deps.wakeWorkers?.();
+      return c.json(out, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "delete",
       path: "/organizations/{orgId}/calls/{callId}/agents/{agentId}",
       tags,
@@ -286,6 +357,108 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("agents", user.id, ACTIONS))) return slow(c);
       return c.json(await removeAgent(engine(), user.id, orgId, callId, agentId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/calls/{callId}/agents/{agentId}/quiet",
+      tags,
+      security,
+      summary: "Stop an agent speaking in the call, or let it speak again",
+      description: "Quiet, it still listens and answers in the chat. The same people who may take it out may quiet it.",
+      request: { params: CallAgentParams, body: body(CallAgentQuiet) },
+      responses: { 200: json(CallView), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId, agentId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("agents", user.id, ACTIONS))) return slow(c);
+      const { quiet } = c.req.valid("json");
+      return c.json(await quietAgent(engine(), user.id, orgId, callId, agentId, quiet), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/calls/{callId}/people/{userId}",
+      tags,
+      security,
+      summary: "Take a person out of the call (owners and admins)",
+      request: { params: CallPersonParams },
+      responses: { 200: json(CallView), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId, userId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("people", user.id, ACTIONS))) return slow(c);
+      return c.json(await removePerson(engine(), user.id, orgId, callId, userId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/calls/{callId}/people/{userId}/mute",
+      tags,
+      security,
+      summary: "Turn off a person's microphone for everyone (owners and admins)",
+      description: "They turn it back on themselves.",
+      request: { params: CallPersonParams },
+      responses: { 200: json(CallView), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId, userId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("people", user.id, ACTIONS))) return slow(c);
+      return c.json(await mutePerson(engine(), user.id, orgId, callId, userId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/calls/{callId}/recordings",
+      tags,
+      security,
+      summary: "Record the call: everyone in it is told, and the video is saved in its conversation",
+      description:
+        "Answers `starting`; `call.recording` (`started`) on each person's topic says filming began. Only someone in the " +
+        "call whose role holds `record_calls` (else 403 `call.not_in`, `recording.forbidden`). 409 `recording.already` " +
+        "(`params.recordingId`: the one running), `recording.busy`, `recording.off`, `recording.storage_unsupported`, " +
+        "`recording.storage_full`.",
+      request: { params: CallParams, body: body(CallRecordingStart) },
+      responses: { 202: json(CallRecording), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("record", user.id, RECORDS))) return slow(c);
+      const recording = await startRecording(engine(), user.id, orgId, callId, c.req.valid("json"));
+      deps.wakeWorkers?.();
+      return c.json(recording, 202);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/calls/{callId}/recordings/{recordingId}",
+      tags,
+      security,
+      summary: "Stop recording the call (safe twice); the video is saved in its conversation",
+      request: { params: RecordingParams },
+      responses: { 200: json(CallRecording), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId, recordingId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("record", user.id, RECORDS))) return slow(c);
+      const recording = await stopRecording(engine(), user.id, orgId, callId, recordingId);
+      deps.wakeWorkers?.();
+      return c.json(recording, 200);
     },
   );
 

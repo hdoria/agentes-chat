@@ -21,6 +21,8 @@ export interface PushMessage {
   priority?: "default" | "high";
   /** The app's notification category (iOS `aps.category`): the buttons it shows on the lock screen. */
   category?: string;
+  /** A call ringing the person (ADR 0298): Android shows it on the app's calls channel, over what is on screen. */
+  ring?: boolean;
   /**
    * iOS: news the person doesn't have to act on (ADR 0071, addendum of 2026-12-07). It goes straight to the
    * notification list, with no sound and no banner, and the screen stays dark (`interruption-level: passive`).

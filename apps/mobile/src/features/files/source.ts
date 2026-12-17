@@ -336,6 +336,16 @@ export async function downloadFile(copy: LocalCopy): Promise<boolean> {
   return false;
 }
 
+/** Text the app made (a call's transcript as a CSV) as a file in the share sheet, under its own name. */
+export async function shareMadeText(name: string, text: string, mime: string): Promise<void> {
+  const dir = new Directory(Paths.cache, "made");
+  dir.create({ intermediates: true, idempotent: true });
+  const file = new File(dir, safeFileName(name));
+  if (file.exists) file.delete();
+  file.write(text);
+  await sendCopy({ uri: file.uri, source: { from: "text", text, name, mime } });
+}
+
 /** The system share sheet with the real file (Salvar imagem, Salvar em Arquivos, other apps). */
 export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<void> {
   return sendCopy(await localCopy(api, orgId, a));

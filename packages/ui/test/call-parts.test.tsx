@@ -4,7 +4,7 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { fireEvent, render, within } from "@testing-library/react";
-import { Avatar, CallControls, CallTile, CallTileSky } from "../src";
+import { Avatar, CallControls, CallTile, CallTileSky, PictureTile } from "../src";
 import { RIPPLE_FACE_V, ripplesField, ripplesMotes } from "../src/sky/ripples";
 
 const words = {
@@ -147,6 +147,16 @@ describe("CallTile", () => {
     expect(render(<CallTile name="Ada" face={face} />).container.querySelector(".ac-call-tile__dropped")).toBeNull();
   });
 
+  test("a video still opening stays mounted out of sight, with the face shown until it can show", () => {
+    const opening = render(<CallTile name="Ada" face={face} video={<canvas id="screen" />} videoHidden />);
+    const tile = opening.container.querySelector(".ac-call-tile");
+    expect(tile?.querySelector(".ac-call-tile__video[data-hidden] #screen")).not.toBeNull();
+    expect(tile?.querySelector(".ac-call-tile__face")).not.toBeNull();
+    expect(tile?.hasAttribute("data-video")).toBe(false);
+    const shown = render(<CallTile name="Ada" face={face} video={<canvas id="screen" />} />);
+    expect(shown.container.querySelector(".ac-call-tile__face")).toBeNull();
+  });
+
   test("a camera covers the face; speaking and the agent's state show on the tile", () => {
     const { container } = render(
       <CallTile name="Ada" face={face} video={<canvas />} speaking state="joining" chip="Ada will join in a moment" />,
@@ -196,5 +206,20 @@ describe("CallTileSky", () => {
     const sky = container.querySelector(".ac-call-tile__backdrop > .ac-call-sky");
     expect(sky?.getAttribute("data-mode")).toBe("quiet");
     expect(sky?.querySelectorAll("canvas.ac-sky")).toHaveLength(1);
+  });
+});
+
+describe("PictureTile", () => {
+  test("its name is its label and tip, it says whether it is chosen, and a busy one shows the kit's loader", () => {
+    const { container } = render(
+      <PictureTile label="Night sky" pressed busy disabled onClick={noop}>
+        <canvas />
+      </PictureTile>,
+    );
+    const tile = within(container).getByRole("button", { name: "Night sky" });
+    expect(tile.getAttribute("title")).toBe("Night sky");
+    expect(tile.getAttribute("aria-pressed")).toBe("true");
+    expect(tile.hasAttribute("disabled")).toBe(true);
+    expect(tile.querySelector(".ac-picture-tile__busy .ac-pixspin")).not.toBeNull();
   });
 });

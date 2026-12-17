@@ -17643,7 +17643,8 @@
       "connection": "Ekibin Azure DevOps hesaplarından birini seç.",
       "connectionPersonal": "Kişisel değil, ekibin bir hesabını seç.",
       "inactive": "Önce eşitlemeyi aç.",
-      "taken": "Bu Azure DevOps projesi ve alanı bu hesapla zaten eşitleniyor."
+      "taken": "Bu Azure DevOps projesi ve alanı bu hesapla zaten eşitleniyor.",
+      "otherOrganization": "Bu hesap başka bir Azure DevOps kuruluşuna ait. Onun için yeni bir eşitleme oluştur."
     },
     "planMove": {
       "notPayer": "Planı yalnızca planın ödemesini yapan kişi taşıyabilir.",

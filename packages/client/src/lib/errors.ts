@@ -363,6 +363,7 @@ const KNOWN = {
   "issue_sync.connection_personal": "errors.issueSync.connectionPersonal",
   "issue_sync.inactive": "errors.issueSync.inactive",
   "issue_sync.taken": "errors.issueSync.taken",
+  "issue_sync.other_organization": "errors.issueSync.otherOrganization",
   "connector.label_invalid": "errors.connector.labelInvalid",
   "connector.other_account": "errors.connector.otherAccount",
   "connector.account_unknown": "errors.connector.accountUnknown",

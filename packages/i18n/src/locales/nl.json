@@ -17783,7 +17783,8 @@
       "connection": "Kies een van de Azure DevOps-accounts van het team.",
       "connectionPersonal": "Kies een account van het team, geen persoonlijk account.",
       "inactive": "Zet de synchronisatie eerst aan.",
-      "taken": "Dat Azure DevOps-project en gebied worden al met dit account gesynchroniseerd."
+      "taken": "Dat Azure DevOps-project en gebied worden al met dit account gesynchroniseerd.",
+      "otherOrganization": "Dit account hoort bij een andere Azure DevOps-organisatie. Maak er een nieuwe synchronisatie voor."
     },
     "planMove": {
       "notPayer": "Alleen wie het abonnement betaalt, kan het verplaatsen.",

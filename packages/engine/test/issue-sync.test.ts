@@ -256,14 +256,27 @@ test("a work item whose revision didn't change writes nothing; a changed one upd
   expect((await eventsOf(bug?.id ?? "")).filter((e) => e !== "created")).toEqual(["status_changed"]);
 });
 
-test("a work item that leaves the scope keeps its task as it is", async () => {
+test("a work item closed after leaving the scope still reaches done, and then leaves the sync's reads", async () => {
   const w = await world();
   await w.run();
-  const bug = await byNumber(101);
+  // Its sprint ended: the query no longer finds it, but its task is still open, so the run reads it.
   w.ado.state.inScope = [90];
   w.ado.change(101, { "System.State": "Closed" });
+  expect(await w.run()).toEqual({ created: 0, updated: 1, unchanged: 1, failed: 0 });
+  expect((await byNumber(101))?.status).toBe("done");
+  // Done: no longer read unless the query finds it again.
+  w.ado.state.calls.length = 0;
   expect(await w.run()).toEqual({ created: 0, updated: 0, unchanged: 1, failed: 0 });
-  expect(await byNumber(101)).toEqual(bug);
+});
+
+test("a parent mirrored after its child gets linked though the child's revision didn't change", async () => {
+  const w = await world();
+  w.ado.state.inScope = [101];
+  await w.run();
+  expect((await byNumber(101))?.parentIssueId).toBeNull();
+  w.ado.state.inScope = [101, 90];
+  expect(await w.run()).toEqual({ created: 1, updated: 1, unchanged: 0, failed: 0 });
+  expect((await byNumber(101))?.parentIssueId).toBe((await byNumber(90))?.id ?? "missing");
 });
 
 test("every open work item: those in a Completed or Removed state are left out by the query", async () => {

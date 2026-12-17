@@ -49,9 +49,14 @@ system: a task has no outside id, and only a person or an agent writes one.
 
 5. **When it runs.** Every 5 minutes for each active sync, as an outbox job (`issue_sync.pull`, one per sync and
    window, ADR 0005), and at once on "Sync now" and when a sync is made. A run asks WIQL for the scope, reads the work
-   items in batches of 200 (at most 1,000 a sync) and writes what changed. A work item that leaves the scope (another
-   sprint, another area) keeps its task as it is, no longer synced until it comes back. A refused token puts the sync
-   in error (its `last_error`, said on the board) and the connection to reconnect, as every tool call does.
+   items in batches of 200 (at most 1,000 a sync) and writes what changed. The sync's tasks still open are read too,
+   in scope or not, so a work item closed after its sprint ended still reaches done; a done or canceled one that left
+   the scope is no longer read. A mirrored task deleted on the board comes back at the next run while its work item
+   is in scope (the mirror shows Azure DevOps): to keep it off the board, narrow the sync's scope. A refused token puts
+   the sync in error (its `last_error`, said on the board) and the connection to reconnect, as every tool call does;
+   an unexpected failure is also logged with the sync's and the work item's ids. A workspace closed since a run was
+   queued is not written to. A sync moves to another account only of the same organization, since its tasks are keyed
+   by it.
 
 6. **Who manages it.** Whoever may manage connectors (`manage_connectors`) makes, changes, runs and removes a sync, from
    a board project's menu ("Sincronizar com Azure DevOps"). Removing a sync leaves its tasks on the board as ordinary

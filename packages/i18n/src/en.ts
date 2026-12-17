@@ -18791,6 +18791,7 @@ export const en = {
       connectionPersonal: "Choose an account of the team, not a personal one.",
       inactive: "Turn the sync on first.",
       taken: "That Azure DevOps project and area are already synced with this account.",
+      otherOrganization: "That account is of another Azure DevOps organization. Make a new sync for it.",
     },
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {

@@ -17719,7 +17719,8 @@
       "connection": "Wähle eines der Azure-DevOps-Konten des Teams.",
       "connectionPersonal": "Wähle ein Konto des Teams, kein persönliches.",
       "inactive": "Schalte die Synchronisierung zuerst ein.",
-      "taken": "Dieses Azure-DevOps-Projekt und dieser Bereich werden mit diesem Konto schon synchronisiert."
+      "taken": "Dieses Azure-DevOps-Projekt und dieser Bereich werden mit diesem Konto schon synchronisiert.",
+      "otherOrganization": "Dieses Konto gehört zu einer anderen Azure-DevOps-Organisation. Lege dafür eine neue Synchronisierung an."
     },
     "planMove": {
       "notPayer": "Nur die Person, die den Tarif bezahlt, kann ihn verschieben.",

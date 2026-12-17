@@ -17072,7 +17072,8 @@
       "connection": "チームの Azure DevOps アカウントから 1 つ選んでください。",
       "connectionPersonal": "個人のものではなく、チームのアカウントを選んでください。",
       "inactive": "先に同期をオンにしてください。",
-      "taken": "その Azure DevOps のプロジェクトとエリアは、このアカウントですでに同期されています。"
+      "taken": "その Azure DevOps のプロジェクトとエリアは、このアカウントですでに同期されています。",
+      "otherOrganization": "このアカウントは別の Azure DevOps 組織のものです。そのための新しい同期を作成してください。"
     },
     "planMove": {
       "notPayer": "プランを移せるのは支払っている人だけです。",

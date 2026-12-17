@@ -18445,6 +18445,7 @@ export const ptBR = {
       connectionPersonal: "Escolha uma conta do time, não uma pessoal.",
       inactive: "Ligue a sincronização primeiro.",
       taken: "Esse projeto e essa área do Azure DevOps já são sincronizados com essa conta.",
+      otherOrganization: "Essa conta é de outra organização do Azure DevOps. Crie uma sincronização nova para ela.",
     },
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {

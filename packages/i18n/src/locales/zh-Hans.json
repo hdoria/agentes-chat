@@ -17141,7 +17141,8 @@
       "connection": "请选择团队的一个 Azure DevOps 账号。",
       "connectionPersonal": "请选择团队的账号，而不是个人账号。",
       "inactive": "请先打开同步。",
-      "taken": "这个 Azure DevOps 项目和区域已经通过此账号同步。"
+      "taken": "这个 Azure DevOps 项目和区域已经通过此账号同步。",
+      "otherOrganization": "该账号属于另一个 Azure DevOps 组织。请为它新建一个同步。"
     },
     "planMove": {
       "notPayer": "只有支付套餐的人可以移动它。",

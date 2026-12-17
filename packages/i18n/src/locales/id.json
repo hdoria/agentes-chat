@@ -17129,7 +17129,8 @@
       "connection": "Pilih salah satu akun Azure DevOps milik tim.",
       "connectionPersonal": "Pilih akun milik tim, bukan akun pribadi.",
       "inactive": "Aktifkan sinkronisasi dulu.",
-      "taken": "Proyek dan area Azure DevOps itu sudah disinkronkan dengan akun ini."
+      "taken": "Proyek dan area Azure DevOps itu sudah disinkronkan dengan akun ini.",
+      "otherOrganization": "Akun itu milik organisasi Azure DevOps lain. Buat sinkronisasi baru untuknya."
     },
     "planMove": {
       "notPayer": "Hanya orang yang membayar paket yang bisa memindahkannya.",

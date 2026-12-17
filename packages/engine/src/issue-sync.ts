@@ -1,4 +1,4 @@
-import { and, type Database, desc, eq, inArray, isNull, not, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, eq, inArray, isNull, not, notInArray, schema, sql } from "@agenteschat/db";
 import { recordAudit } from "./audit";
 import { UUID } from "./authority";
 import { requireChannelAccess } from "./channels";
@@ -64,6 +64,8 @@ export const ISSUE_SYNC_DEFAULT_TYPES = ["User Story", "Bug"];
 export interface IssueSyncDeps extends IssueDeps {
   /** The connection's token and the network (`http`, a fake in tests). */
   connectors: ConnectorDeps;
+  /** Where a run's unexpected failure is told whoever runs the server, with its ids; the board shows only its words. */
+  log?: { warn(message: string, data?: Record<string, unknown>): void };
 }
 
 export interface IssueSyncView {
@@ -321,7 +323,19 @@ export async function updateIssueSync(
     set.projectId = (await projectForTask(db, orgId, patch.projectId)).id;
   }
   if (patch.connectionId !== undefined && patch.connectionId !== current.connectionId) {
-    set.connectionId = (await syncConnection(db, orgId, patch.connectionId)).id;
+    const next = await syncConnection(db, orgId, patch.connectionId);
+    const [was] = await db
+      .select({ serverUrl: connectorConnections.serverUrl })
+      .from(connectorConnections)
+      .where(eq(connectorConnections.id, current.connectionId));
+    // Its tasks are keyed by the organization: another one would mirror the whole scope a second time.
+    if (was && azureDevOpsOrgOf(was.serverUrl)?.toLowerCase() !== azureDevOpsOrgOf(next.serverUrl)?.toLowerCase()) {
+      throw new ValidationError(
+        "That account is of another Azure DevOps organization: make a new sync for it.",
+        "issue_sync.other_organization",
+      );
+    }
+    set.connectionId = next.id;
   }
   if (patch.adoProject !== undefined) {
     const adoProject = cleanText(patch.adoProject, 256, "The Azure DevOps project");
@@ -539,10 +553,12 @@ function parentsFirst(items: WorkItem[]) {
   return out;
 }
 
+/** A failure the board explains in its own words (Azure DevOps' refusal, the sync's setup), not a bug. */
+const expected = (error: unknown) =>
+  error instanceof NativeError || error instanceof SyncFailure || error instanceof ValidationError;
+
 const failureText = (error: unknown) =>
-  error instanceof NativeError || error instanceof SyncFailure || error instanceof ValidationError
-    ? error.message
-    : "The sync failed unexpectedly. It tries again in 5 minutes.";
+  expected(error) ? (error as Error).message : "The sync failed unexpectedly. It tries again in 5 minutes.";
 
 /**
  * One run of a sync: reads its scope's work items and writes what changed, then says when it last synced or why it
@@ -556,10 +572,13 @@ export async function runIssueSync(
 ): Promise<IssueSyncResult | null> {
   const { db } = deps;
   if (!UUID.test(syncId)) return null;
+  // A workspace closed since the run was queued (suspended, or past its deletion date) is not written to.
   const [sync] = await db
-    .select()
+    .select({ sync: issueSyncs })
     .from(issueSyncs)
-    .where(and(eq(issueSyncs.orgId, orgId), eq(issueSyncs.id, syncId)));
+    .innerJoin(organizations, eq(organizations.id, issueSyncs.orgId))
+    .where(and(eq(issueSyncs.orgId, orgId), eq(issueSyncs.id, syncId), not(closedOrg)))
+    .then((rows) => rows.map((r) => r.sync));
   if (!sync?.active) return null;
   const [connection] = await db
     .select()
@@ -573,6 +592,7 @@ export async function runIssueSync(
     if (counts.failed > 0) lastError = `${counts.failed} work items could not be written: ${firstFailure}`;
   } catch (error) {
     lastError = failureText(error);
+    if (!expected(error)) deps.log?.warn("issue sync failed", { orgId, syncId: sync.id, error: String(error) });
     if (error instanceof NativeError && error.code === "connector.needs_reconnect" && connection) {
       await markToReconnect(db, connection, error.message);
     }
@@ -635,9 +655,30 @@ async function pull(deps: IssueSyncDeps, sync: SyncRow, connection: ConnectionRo
       body: { query },
     }),
   );
-  const ids = [
+  const inScope = [
     ...new Set(list(found.workItems).flatMap((w) => (Number(record(w).id) > 0 ? [Number(record(w).id)] : []))),
   ].slice(0, ISSUE_SYNC_MAX_ITEMS);
+  // The sync's tasks still open are read too, in scope or not: a work item closed there leaves a query of open items
+  // or of the sprints now running, and its task must still reach done.
+  const orgKey = org.toLowerCase();
+  const open = await deps.db
+    .select({ externalId: issues.externalId })
+    .from(issues)
+    .where(
+      and(
+        eq(issues.orgId, sync.orgId),
+        eq(issues.externalSyncId, sync.id),
+        eq(issues.externalKind, KIND),
+        notInArray(issues.status, ["done", "canceled"]),
+      ),
+    )
+    .limit(ISSUE_SYNC_MAX_ITEMS);
+  const tracked = open.flatMap((r) => {
+    const [key, id] = (r.externalId ?? "").split(":");
+    const n = Number(id);
+    return key === orgKey && n > 0 ? [n] : [];
+  });
+  const ids = [...new Set([...inScope, ...tracked])];
 
   const items: WorkItem[] = [];
   for (let i = 0; i < ids.length; i += BATCH) {
@@ -655,7 +696,7 @@ async function pull(deps: IssueSyncDeps, sync: SyncRow, connection: ConnectionRo
       items.push({ id, rev: numberOf(fields["System.Rev"]) ?? numberOf(w.rev) ?? 0, fields });
     }
   }
-  return writeItems(deps, sync, org.toLowerCase(), org, categories, items);
+  return writeItems(deps, sync, orgKey, org, categories, items);
 }
 
 async function writeItems(
@@ -697,9 +738,17 @@ async function writeItems(
     const f = w.fields;
     const externalId = externalIdOf(w.id);
     const task = known.get(externalId);
+    const parentAdo = numberOf(f["System.Parent"]);
+    const parentTask = parentAdo ? known.get(externalIdOf(parentAdo)) : undefined;
+    const parentIssueId = parentTask?.externalSyncId === sync.id ? parentTask.id : null;
     // Unchanged there: left as it is, whichever sync writes it. One no sync writes any more (its sync was removed) is
-    // taken up by this one.
-    if (task && task.externalRev === w.rev && task.externalSyncId !== null) {
+    // taken up by this one, and one whose parent was mirrored only since (its own rev unchanged) gets its parent.
+    if (
+      task &&
+      task.externalRev === w.rev &&
+      task.externalSyncId !== null &&
+      (parentIssueId === null || task.parentIssueId === parentIssueId)
+    ) {
       result.unchanged++;
       continue;
     }
@@ -710,15 +759,13 @@ async function writeItems(
       const status = category ? STAGE_OF_CATEGORY[category] : undefined;
       const assigned = assignedOf(f["System.AssignedTo"]);
       const project = textField(f["System.TeamProject"]) || sync.adoProject;
-      const parentAdo = numberOf(f["System.Parent"]);
-      const parentTask = parentAdo ? known.get(externalIdOf(parentAdo)) : undefined;
       const fields = {
         title: textField(f["System.Title"]).trim().slice(0, 300) || `Work item ${w.id}`,
         description: descriptionOf(f),
         priority: PRIORITY_OF[numberOf(f["Microsoft.VSTS.Common.Priority"]) ?? 2] ?? "normal",
         labels: cleanLabels([type, ...tagsOf(f["System.Tags"])]) ?? [],
         dueDate: dueDateOf(f),
-        parentIssueId: parentTask?.externalSyncId === sync.id ? parentTask.id : null,
+        parentIssueId,
       };
       const external: IssueMirror = {
         kind: KIND,
@@ -771,6 +818,14 @@ async function writeItems(
     } catch (error) {
       result.failed++;
       result.firstFailure ||= failureText(error);
+      if (!expected(error)) {
+        deps.log?.warn("issue sync item failed", {
+          orgId: sync.orgId,
+          syncId: sync.id,
+          workItem: w.id,
+          error: String(error),
+        });
+      }
     }
   }
   return result;

@@ -43238,6 +43238,9 @@
   "errors.issueSync.taken": {
     "value": "That Azure DevOps project and area are already synced with this account."
   },
+  "errors.issueSync.otherOrganization": {
+    "value": "That account is of another Azure DevOps organization. Make a new sync for it."
+  },
   "errors.planMove.notPayer": {
     "value": "Only the person who pays for the plan can move it."
   },

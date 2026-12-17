@@ -1485,16 +1485,16 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       const ids = Array.isArray(job.payload.accountIds) ? job.payload.accountIds : [];
       for (const id of ids) if (typeof id === "string") await forgetComposioAccount(client, id);
     },
-    // A Vault connection read again (ADR 0144); a source's refusal stays on the connection, never retried here.
     // A board's sync with Azure DevOps (ADR 0315 §5); without connectors on this process, nothing reads it.
     [ISSUE_SYNC_JOB]: async (job) => {
       if (!deps.connectors) return;
       await runIssueSync(
-        { db: deps.db, pubsub: deps.pubsub, connectors: deps.connectors },
+        { db: deps.db, pubsub: deps.pubsub, connectors: deps.connectors, ...(deps.log ? { log: deps.log } : {}) },
         orgOf(job),
         String(job.payload.syncId),
       );
     },
+    // A Vault connection read again (ADR 0144); a source's refusal stays on the connection, never retried here.
     [VAULT_SYNC_JOB]: async (job) => {
       if (!deps.vault) return;
       await runVaultSync(deps.vault, orgOf(job), String(job.payload.connectionId));

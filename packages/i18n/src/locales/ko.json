@@ -17066,7 +17066,8 @@
       "connection": "팀의 Azure DevOps 계정 중 하나를 고르세요.",
       "connectionPersonal": "개인 계정이 아닌 팀 계정을 고르세요.",
       "inactive": "먼저 동기화를 켜세요.",
-      "taken": "그 Azure DevOps 프로젝트와 영역은 이미 이 계정으로 동기화되고 있습니다."
+      "taken": "그 Azure DevOps 프로젝트와 영역은 이미 이 계정으로 동기화되고 있습니다.",
+      "otherOrganization": "이 계정은 다른 Azure DevOps 조직의 계정입니다. 이 계정용으로 새 동기화를 만드세요."
     },
     "planMove": {
       "notPayer": "요금제를 결제하는 사람만 옮길 수 있어요.",

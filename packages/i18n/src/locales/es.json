@@ -18230,7 +18230,8 @@
       "connection": "Elige una de las cuentas de Azure DevOps del equipo.",
       "connectionPersonal": "Elige una cuenta del equipo, no una personal.",
       "inactive": "Activa la sincronización primero.",
-      "taken": "Ese proyecto y esa área de Azure DevOps ya se sincronizan con esta cuenta."
+      "taken": "Ese proyecto y esa área de Azure DevOps ya se sincronizan con esta cuenta.",
+      "otherOrganization": "Esa cuenta es de otra organización de Azure DevOps. Crea una sincronización nueva para ella."
     },
     "planMove": {
       "notPayer": "Solo la persona que paga el plan puede moverlo.",

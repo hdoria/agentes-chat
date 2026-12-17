@@ -2787,6 +2787,17 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
 .ac-logo__dither {
   image-rendering: pixelated;
 }
+/* A brand of one's own (ADR 0316): its full logo as a picture, as tall as the mark, and its initial where it brings
+   no mark. */
+.ac-logo__art {
+  height: 1.25em;
+  width: auto;
+  display: block;
+}
+.ac-logo__initial {
+  fill: var(--on-dark);
+  font-family: var(--font-sans);
+}
 .ac-logo--mono .ac-logo__body {
   fill: currentColor;
 }

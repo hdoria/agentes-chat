@@ -3,14 +3,30 @@
  * none, the server is agentes.chat and nothing here runs.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Brand, brandOf, brandText } from "@agenteschat/i18n/brand";
 import type { LegalDocument, LegalKind } from "@agenteschat/i18n/legal";
 import { type AppLocale, isAppLocale } from "@agenteschat/i18n/locale";
 import { z } from "zod";
 
-/** The art a brand may bring, by its file name in `art/`. Any of them may be missing: agentes.chat's stands in. */
-export const BRAND_ART = ["logo.svg", "mark.svg", "icon-1024.png", "favicon.svg", "og.png", "email-logo.png"] as const;
+/**
+ * The art a brand may bring, by its file name in `art/`, served at `/brand/<name>`. Any of them may be missing: the
+ * page then names what it has, and a brand never shows agentes.chat's own mark or icons (TRADEMARKS.md).
+ */
+export const BRAND_ART = [
+  "logo.svg",
+  "mark.svg",
+  "favicon.svg",
+  "favicon.ico",
+  "apple-touch-icon.png",
+  "icon-192.png",
+  "icon-512.png",
+  "icon-maskable-512.png",
+  "icon-1024.png",
+  "og.png",
+  "email-logo.png",
+] as const;
 export type BrandArt = (typeof BRAND_ART)[number];
 
 export interface BrandKit {
@@ -126,18 +142,103 @@ export const BRAND_META = "agentes-brand";
 const attribute = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-/**
- * The app's page with `brand`: its name in the `<head>` (title, the home-screen and sharing names, the words shown when
- * the app fails to open) and the brand itself in a meta, first in the head, for the app to read before anything else.
- * The head's addresses and storage keys keep their name.
- */
-export function brandPage(html: string, brand: Brand): string {
-  const meta = `<meta name="${BRAND_META}" content="${attribute(JSON.stringify(brand))}" />`;
-  return html.replace(/<head>([\s\S]*?)<\/head>/, (_, head: string) => `<head>${meta}${brandText(head, brand)}</head>`);
+/** What a page carries in its brand meta: the brand and which art it has, for the app to read first. */
+export interface PageBrand {
+  name: string;
+  shortName: string;
+  art: BrandArt[];
 }
 
-/** The web app manifest (ADR 0249) with `brand`'s name, as the browser installs it. */
-export function brandManifest(manifest: Record<string, unknown>, brand: Brand): Record<string, unknown> {
+const ART_TYPES: Record<string, string> = {
+  svg: "image/svg+xml",
+  png: "image/png",
+  ico: "image/x-icon",
+};
+/** The content type of an art file, by its extension. */
+export const artType = (file: string) => ART_TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream";
+
+/** The first of `names` the brand has, as its address here. */
+const firstArt = (kit: BrandKit, ...names: BrandArt[]) => {
+  const name = names.find((n) => kit.art.has(n));
+  return name ? `/brand/${name}` : null;
+};
+
+/**
+ * The app's page with a brand: its name in the `<head>` (title, the home-screen and sharing names, the words shown
+ * when the app fails to open), its icons and sharing picture where it brings them, and the brand itself in a meta,
+ * first in the head, for the app to read before anything else. The head's addresses and storage keys keep their name.
+ * `home`: this server's address, for the sharing picture.
+ */
+export function brandPage(html: string, kit: BrandKit, home: string): string {
+  const { brand } = kit;
+  const carried: PageBrand = { name: brand.name, shortName: brand.shortName, art: [...kit.art] };
+  const meta = `<meta name="${BRAND_META}" content="${attribute(JSON.stringify(carried))}" />`;
+  const icon = firstArt(kit, "favicon.ico", "favicon.svg", "icon-192.png");
+  const touch = firstArt(kit, "apple-touch-icon.png", "icon-512.png", "icon-1024.png");
+  const boot = firstArt(kit, "mark.svg", "favicon.svg", "icon-192.png");
+  const og = firstArt(kit, "og.png");
+  let page = html.replace(/<head>([\s\S]*?)<\/head>/, (_, head: string) => {
+    let said = brandText(head, brand);
+    if (icon) said = said.replace(/<link rel="icon" [^>]*>/, `<link rel="icon" href="${icon}" />`);
+    if (touch)
+      said = said.replace(/<link rel="apple-touch-icon" [^>]*>/, `<link rel="apple-touch-icon" href="${touch}" />`);
+    // A share card shows the brand's picture, or none: never agentes.chat's.
+    said = og
+      ? said.replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*"/g, `$1${home}${og}"`)
+      : said.replace(/\s*<meta (?:property="og:image(?::\w+)?"|name="twitter:image") [^>]*>/g, "");
+    return `<head>${meta}${said}</head>`;
+  });
+  // The picture while the app loads.
+  page = page.replace(/<div class="boot"([^>]*)><img src="[^"]*"/, (whole, attrs: string) =>
+    boot ? `<div class="boot"${attrs}><img src="${boot}"` : whole.replace(/<img src="[^"]*"/, '<img src=""'),
+  );
+  return page;
+}
+
+/** The web app manifest (ADR 0249) with the brand's name and icons, as the browser installs it. */
+export function brandManifest(manifest: Record<string, unknown>, kit: BrandKit): Record<string, unknown> {
+  const { brand } = kit;
   const said = (value: unknown) => (typeof value === "string" ? brandText(value, brand) : value);
-  return { ...manifest, name: brand.name, short_name: brand.shortName, description: said(manifest.description) };
+  const icon = (file: BrandArt, sizes: string, purpose: string) =>
+    kit.art.has(file) ? [{ src: `/brand/${file}`, sizes, type: "image/png", purpose }] : [];
+  const icons = [
+    ...icon("icon-192.png", "192x192", "any"),
+    ...icon("icon-512.png", "512x512", "any"),
+    ...icon("icon-maskable-512.png", "512x512", "maskable"),
+    ...icon("icon-1024.png", "1024x1024", "any"),
+  ];
+  return { ...manifest, name: brand.name, short_name: brand.shortName, description: said(manifest.description), icons };
+}
+
+/** A PNG's width and height, from its header; null for anything else. */
+export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < 24 || signature.some((b, i) => bytes[i] !== b)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+/** How tall the email's logo is drawn, as agentes.chat's, and the widest it may be. */
+const EMAIL_LOGO_HEIGHT = 36;
+const EMAIL_LOGO_MAX_WIDTH = 240;
+
+/**
+ * The brand for the emails (`EmailArt.brand`): its name, and its `email-logo.png` drawn 36 high (narrower when wider
+ * than 240), linked from `/brand/` or attached. A logo that isn't a PNG leaves the name in words.
+ */
+export async function brandEmail(kit: BrandKit, home: string) {
+  const bytes = kit.art.has("email-logo.png")
+    ? new Uint8Array(await readFile(join(kit.artDir, "email-logo.png")))
+    : null;
+  const size = bytes ? pngSize(bytes) : null;
+  if (!bytes || !size) return { name: kit.brand.name, logo: null };
+  let height = EMAIL_LOGO_HEIGHT;
+  let width = Math.round((size.width * height) / size.height);
+  if (width > EMAIL_LOGO_MAX_WIDTH) {
+    height = Math.round((EMAIL_LOGO_MAX_WIDTH * size.height) / size.width);
+    width = EMAIL_LOGO_MAX_WIDTH;
+  }
+  return { name: kit.brand.name, logo: { src: `${home}/brand/email-logo.png`, content: bytes, width, height } };
 }

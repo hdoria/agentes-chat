@@ -6,7 +6,8 @@ setupDom();
 import { DEFAULT_BRAND, setBrand } from "@agenteschat/i18n/brand";
 import { loadStrings } from "@agenteschat/i18n/load";
 import { productName } from "@/i18n";
-import { readPageBrand } from "@/lib/brand";
+import { keepBrandIcon, picksAppIcon } from "@/lib/app-icon";
+import { readPageArt, readPageBrand } from "@/lib/brand";
 
 /** ADR 0316: the page carries its server's brand, read before the app's words load. */
 
@@ -26,6 +27,21 @@ describe("the page's brand", () => {
   test("read from the meta the server wrote", () => {
     withMeta('{"name":"Acme Chat","shortName":"Acme"}');
     expect(readPageBrand()).toEqual({ name: "Acme Chat", shortName: "Acme" });
+  });
+
+  test("the art the server said it has, for the kit's logo", () => {
+    withMeta('{"name":"Acme Chat","shortName":"Acme","art":["mark.svg","og.png"]}');
+    expect(readPageArt()).toEqual({ name: "Acme Chat", mark: "/brand/mark.svg" });
+  });
+
+  test("no art under agentes.chat's own brand", () => {
+    expect(readPageArt()).toBeNull();
+  });
+
+  test("under a brand this browser's pick of agentes.chat's icons is off", () => {
+    expect(picksAppIcon()).toBe(true);
+    keepBrandIcon();
+    expect(picksAppIcon()).toBe(false);
   });
 
   test("no meta, or a broken one, is agentes.chat", () => {

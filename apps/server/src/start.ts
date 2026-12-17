@@ -123,10 +123,11 @@ import { setBrand } from "@agenteschat/i18n/brand";
 import { type AgentesModule, type Edition, type ModuleContext, resolveAdapters } from "@agenteschat/modules";
 import { createModelProviders, enableOpenRouterModels } from "@agenteschat/providers";
 import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
+import { withoutTrailingSlashes } from "../runner/install-script";
 import { createApp } from "./app";
 import { approvalWording } from "./approval-words";
 import { createAuth } from "./auth";
-import { type BrandKit, BrandKitError, loadBrandKit } from "./brand";
+import { type BrandKit, BrandKitError, brandEmail, loadBrandKit } from "./brand";
 import { clientVitals } from "./client-vitals";
 import { buildEngine } from "./engine";
 import { watchEventLoopLag } from "./event-loop-lag";
@@ -543,7 +544,10 @@ async function boot(
       log.debug("run profile", { ...p });
       void reportRunProfile(errors, p, async (id) => (await engine.machineHub.status(id))?.protocol).catch(() => {});
     },
-    emailArt,
+    // A brand of one's own (ADR 0316) heads its emails with its own logo and name.
+    emailArt: brandKit
+      ? { ...emailArt, brand: await brandEmail(brandKit, withoutTrailingSlashes(config.PUBLIC_URL)) }
+      : emailArt,
     log,
     errors,
   });

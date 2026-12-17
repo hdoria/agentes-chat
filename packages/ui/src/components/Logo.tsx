@@ -1,5 +1,6 @@
 import { type CSSProperties, useId } from "react";
 import { bodyPath, eyeShapes, type SkyPair } from "../agent/engine.js";
+import { brandArt } from "../brand-art";
 import { cx } from "../cx";
 import { ditherUrl } from "../sky/dither";
 
@@ -27,6 +28,8 @@ export function LogoMark({
   sky?: SkyPair;
 }) {
   const clip = `ac-logo-${useId().replace(/[^\w-]/g, "")}`;
+  const brand = brandArt();
+  if (brand) return <BrandMark brand={brand} size={size} className={className} label={label} />;
   return (
     <svg
       viewBox="0 0 32 32"
@@ -77,6 +80,25 @@ export interface LogoProps {
 /** "agentes" logo: mark + wordmark in Funnel Display light (".chat" in Doto). Accessible name "agentes" (or "agentes.chat" expanded). */
 export function Logo({ variant = "main", mono, compact, size = 24, className, style }: LogoProps) {
   const expanded = variant === "expanded";
+  const brand = brandArt();
+  if (brand)
+    return (
+      <span
+        className={cx("ac-logo", mono && "ac-logo--mono", compact && "ac-logo--compact", className)}
+        style={{ fontSize: size, ...style }}
+        role="img"
+        aria-label={brand.name}
+      >
+        {brand.logo ? (
+          <img className="ac-logo__art" src={brand.logo} alt="" />
+        ) : (
+          <>
+            <BrandMark brand={brand} />
+            <span aria-hidden="true">{brand.name}</span>
+          </>
+        )}
+      </span>
+    );
   return (
     <span
       className={cx("ac-logo", mono && "ac-logo--mono", compact && "ac-logo--compact", className)}
@@ -94,5 +116,45 @@ export function Logo({ variant = "main", mono, compact, size = 24, className, st
         <span aria-hidden="true">agentes</span>
       )}
     </span>
+  );
+}
+
+/** A brand's mark (ADR 0316): its own picture, else its name's initial on the mark's square. */
+function BrandMark({
+  brand,
+  size,
+  className,
+  label,
+}: {
+  brand: { name: string; mark?: string };
+  size?: number;
+  className?: string;
+  label?: string;
+}) {
+  const style = size ? { width: size, height: size } : undefined;
+  if (brand.mark)
+    return (
+      <img
+        className={cx("ac-logo__mark", className)}
+        style={style}
+        src={brand.mark}
+        alt={label ?? ""}
+        aria-hidden={label ? undefined : true}
+      />
+    );
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      className={cx("ac-logo__mark", className)}
+      style={style}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      <rect x="2" y="2" width="28" height="28" rx="7" className="ac-logo__body" />
+      <text x="16" y="21.5" textAnchor="middle" fontSize="16" fontWeight="600" className="ac-logo__initial">
+        {Array.from(brand.name.trim())[0]?.toUpperCase() ?? ""}
+      </text>
+    </svg>
   );
 }

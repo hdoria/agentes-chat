@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BrandKitError, brandLegal, loadBrandKit } from "../src/brand";
+import { BrandKitError, brandEmail, brandLegal, loadBrandKit, pngSize } from "../src/brand";
 
 const doc = (title: string) => ({
   title,
@@ -23,7 +23,7 @@ function kit(files: Record<string, unknown>): string {
   for (const [path, body] of Object.entries(files)) {
     const full = join(dir, path);
     mkdirSync(join(full, ".."), { recursive: true });
-    writeFileSync(full, typeof body === "string" ? body : JSON.stringify(body));
+    writeFileSync(full, typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body));
   }
   return dir;
 }
@@ -95,5 +95,42 @@ describe("brandLegal", () => {
     expect(brandLegal(loaded, "privacy", "pt-BR").title).toBe("Privacidade");
     expect(brandLegal(loaded, "privacy", "ja").title).toBe("Privacy");
     expect(brandLegal(loaded, "terms", "pt-BR").title).toBe("Terms");
+  });
+});
+
+/** A PNG's signature and header with the given size: all `pngSize` reads. */
+function png(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
+
+describe("the brand's email logo", () => {
+  test("a PNG's size from its header, nothing for anything else", () => {
+    expect(pngSize(png(346, 72))).toEqual({ width: 346, height: 72 });
+    expect(pngSize(new TextEncoder().encode("<svg/>"))).toBeNull();
+  });
+
+  test("drawn 36 high, narrower where it would pass 240 wide", async () => {
+    const at = (w: number, h: number) =>
+      brandEmail(loadBrandKit(kit({ ...complete, "art/email-logo.png": png(w, h) })), "https://chat.acme.example");
+    expect((await at(346, 72)).logo).toMatchObject({
+      width: 173,
+      height: 36,
+      src: "https://chat.acme.example/brand/email-logo.png",
+    });
+    expect((await at(1200, 60)).logo).toMatchObject({ width: 240, height: 12 });
+  });
+
+  test("no logo, or one that isn't a PNG, leaves the name in words", async () => {
+    expect(await brandEmail(loadBrandKit(kit(complete)), "https://x.example")).toEqual({
+      name: "Acme Chat",
+      logo: null,
+    });
+    const svg = loadBrandKit(kit({ ...complete, "art/email-logo.png": "<svg/>" }));
+    expect((await brandEmail(svg, "https://x.example")).logo).toBeNull();
   });
 });

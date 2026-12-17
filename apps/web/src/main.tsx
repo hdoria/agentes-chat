@@ -18,7 +18,7 @@ import {
 } from "@agenteschat/client";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { holdSkies, installTitleTips, trackInput, watchSight } from "@agenteschat/ui";
+import { holdSkies, installTitleTips, setBrandArt, trackInput, watchSight } from "@agenteschat/ui";
 import { notifyManager } from "@tanstack/react-query";
 import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
@@ -33,7 +33,7 @@ import { overlayEntries } from "./hooks/useBackCloses";
 import { withComposerDraftsSignOut } from "./hooks/useComposerDraft";
 import { brandTabTitle, loadI18n, savedLocale, translateTabTitle } from "./i18n";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
-import { showHostIcon, startAppIcon } from "./lib/app-icon";
+import { keepBrandIcon, showHostIcon, startAppIcon } from "./lib/app-icon";
 import {
   checkAppVersion,
   createVersionWatch,
@@ -47,7 +47,7 @@ import {
   VERSION_CHECK_MS,
   watchTyping,
 } from "./lib/app-version";
-import { readPageBrand } from "./lib/brand";
+import { readPageArt, readPageBrand } from "./lib/brand";
 import {
   applyDesktopDevice,
   askForPhone,
@@ -75,8 +75,11 @@ import { withWebPushSignOut } from "./lib/web-push";
 import { onRecordingView } from "./recorder/handle";
 import { routeTree } from "./routeTree.gen";
 
-// The server's brand (ADR 0316) before any of the app's words load.
+// The server's brand (ADR 0316) before any of the app's words load, and its art before the first render; under a
+// brand the icons are its own, so this browser's pick of agentes.chat's icons stays off.
 setBrand(readPageBrand());
+setBrandArt(readPageArt());
+if (readPageArt()) keepBrandIcon();
 
 // A hostname the server doesn't answer for (ADR 0194): its one screen, and nothing else of the app starts there (no
 // session, router, socket, service worker or notifications).

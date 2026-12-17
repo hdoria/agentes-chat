@@ -85,6 +85,7 @@ export {
   type BrainAgentLook,
   drawBrain,
 } from "./brain/portrait.js";
+export { type BrandArt, brandArt, setBrandArt } from "./brand-art";
 export {
   CAMERA_KINDS,
   CAMERA_REACTIONS,

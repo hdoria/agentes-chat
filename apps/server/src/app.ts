@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { StorageError } from "@agenteschat/adapters";
 import { BROWSER_EXTENSION_FILE, BROWSER_EXTENSION_PATH } from "@agenteschat/client/lib/browser-extension";
 import { supportChatOf } from "@agenteschat/config";
@@ -18,9 +20,10 @@ import { serveStatic } from "hono/bun";
 import { requestId } from "hono/request-id";
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
+import { withoutTrailingSlashes } from "../runner/install-script";
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
-import { brandManifest, brandPage } from "./brand";
+import { artType, BRAND_ART, type BrandArt, brandManifest, brandPage } from "./brand";
 import { apiBodyLimit } from "./http/body-limit";
 import { compressJson } from "./http/compress";
 import { errorPages, isPageRequest } from "./http/error-page";
@@ -584,9 +587,39 @@ export function createApp(options: AppOptions) {
       return Boolean(config?.OPERATOR_API_TOKEN && name && !own.has(name));
     };
     const appPage = (path: string) => !path.endsWith(".html") || path === "/index.html";
-    const brand = options.services?.brand?.brand;
-    // The installed web app's name is the brand's, as the browser reads it from the manifest.
+    const brand = options.services?.brand;
+    const home = withoutTrailingSlashes(config?.PUBLIC_URL ?? "");
     if (brand) {
+      // The brand's art (ADR 0316), only the files of its list: a name off it never reaches the disk.
+      app.get("/brand/:file", async (c) => {
+        const file = c.req.param("file");
+        if (!(BRAND_ART as readonly string[]).includes(file) || !brand.art.has(file as BrandArt))
+          return c.text("Not found", 404);
+        const bytes = await readFile(join(brand.artDir, file)).catch(() => null);
+        if (!bytes) return c.text("Not found", 404);
+        return c.body(bytes, 200, { "content-type": artType(file), "cache-control": "public, max-age=300" });
+      });
+      // Browsers ask these by their names at the root on their own: the brand's, or nothing, never agentes.chat's.
+      const ROOT_ICONS = [
+        "favicon.ico",
+        "favicon.svg",
+        "apple-touch-icon.png",
+        "icon-192.png",
+        "icon-512.png",
+        "icon-maskable-512.png",
+        "og.png",
+      ] as const;
+      app.on(
+        "GET",
+        ROOT_ICONS.map((name) => `/${name}`),
+        async (c) => {
+          const file = c.req.path.slice(1) as BrandArt;
+          const bytes = brand.art.has(file) ? await readFile(join(brand.artDir, file)).catch(() => null) : null;
+          if (!bytes) return c.text("Not found", 404);
+          return c.body(bytes, 200, { "content-type": artType(file), "cache-control": "public, max-age=300" });
+        },
+      );
+      // The installed web app's name and icons are the brand's, as the browser reads them from the manifest.
       app.get("/manifest.webmanifest", async (c) => {
         const res = await assets(c, async () => {});
         if (!res?.ok) return c.text("Not found", 404);
@@ -623,7 +656,7 @@ export function createApp(options: AppOptions) {
       }
       // A brand of one's own (ADR 0316): the page says its name and carries it for the app to read first.
       if (html && brand && c.res.ok && c.req.method === "GET") {
-        const page = brandPage(await c.res.text(), brand);
+        const page = brandPage(await c.res.text(), brand, home);
         c.res.headers.delete("content-length");
         c.res = new Response(page, { status: c.res.status, headers: c.res.headers });
       }

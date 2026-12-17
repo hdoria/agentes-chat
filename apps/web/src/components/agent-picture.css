@@ -9,7 +9,7 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-2) var(--space-2);
 }
-/* The look's rows as on the agent's settings, without the line and room that part them from the fields there. */
+/* Fit the appearance rows inside the picture popover. */
 .agpic__pane > .agp-look {
   margin-top: 0;
   padding-top: 0;
@@ -72,12 +72,4 @@
   width: 100%;
   height: 100%;
   border-radius: 30%;
-}
-/* On its settings the face stands in the look's tile: the symbol 6px low, as it stands there, a picture in the middle. */
-.agp-id__look > .agp-face__edit {
-  place-items: center;
-  border-radius: inherit;
-}
-.agp-id__look > .agp-face__edit[data-symbol] {
-  padding-top: var(--space-3);
 }

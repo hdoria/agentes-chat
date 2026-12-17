@@ -455,33 +455,69 @@ function AccessoryChoices({ look, onPick, onPreview, carousel }: LookPickProps &
   );
 }
 
-/**
- * The look right on the agent's settings: the colors, then the eyes and what it
- * wears as one sliding row each, so the section stays short. Each pick shows at once.
- */
+/** Each option previews the change. In settings the header already shows the current combination. */
 export function LookRows({
   look,
   onChange,
+  compact = false,
 }: {
   look: Required<AgentAppearance>;
   onChange: (look: Required<AgentAppearance>) => void;
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const pick = (patch: LookPatch) => onChange({ ...look, ...patch });
   return (
-    <div className="agp-look">
+    <div className={compact ? "agp-look-fields" : "agp-look"}>
       <div className="agp-look__row">
         <span className="newag__label">{t("look.color")}</span>
         <ColorChoices look={look} onPick={pick} />
       </div>
-      <div className="agp-look__row">
-        <span className="newag__label">{t("look.eyes")}</span>
-        <EyesChoices look={look} onPick={pick} carousel />
-      </div>
-      <div className="agp-look__row">
-        <span className="newag__label">{t("look.onHead")}</span>
-        <AccessoryChoices look={look} onPick={pick} carousel />
-      </div>
+      {compact ? (
+        <div className="agp-look-fields__choices">
+          <Field label={t("look.eyes")}>
+            <Select
+              value={look.eyes}
+              onValueChange={(eyes) => pick({ eyes })}
+              renderValue={({ value, label }) => <ChosenValue option={{ value, label }} />}
+              options={AGENT_EYES.map((eyes) => {
+                const label = t(`look.eyesNames.${eyes}`);
+                return {
+                  value: eyes,
+                  label,
+                  leading: <AgentAvatar size="sm" framed={false} name={label} appearance={{ ...look, eyes }} />,
+                };
+              })}
+            />
+          </Field>
+          <Field label={t("look.accessory")}>
+            <Select
+              value={look.accessory}
+              onValueChange={(accessory) => pick({ accessory })}
+              renderValue={({ value, label }) => <ChosenValue option={{ value, label }} />}
+              options={AGENT_ACCESSORIES.map((accessory) => {
+                const label = t(`look.accessories.${accessory}`);
+                return {
+                  value: accessory,
+                  label,
+                  leading: <AgentAvatar size="sm" framed={false} name={label} appearance={{ ...look, accessory }} />,
+                };
+              })}
+            />
+          </Field>
+        </div>
+      ) : (
+        <>
+          <div className="agp-look__row">
+            <span className="newag__label">{t("look.eyes")}</span>
+            <EyesChoices look={look} onPick={pick} carousel />
+          </div>
+          <div className="agp-look__row">
+            <span className="newag__label">{t("look.onHead")}</span>
+            <AccessoryChoices look={look} onPick={pick} carousel />
+          </div>
+        </>
+      )}
     </div>
   );
 }

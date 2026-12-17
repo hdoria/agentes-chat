@@ -11087,6 +11087,14 @@ html:not([data-pointer]) .agp-subnav__item:focus-visible {
 .agp-sec {
   scroll-margin-top: 64px;
 }
+.agp-look-fields,
+.agp-look-fields__choices {
+  display: grid;
+  gap: var(--space-4);
+}
+.agp-look-fields__choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+}
 .agp-look {
   display: flex;
   flex-direction: column;
@@ -11356,6 +11364,7 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 /* In Settings the profile's name, handle and role edit in place. */
 .agp-hero:has(.agp-id) .agp-idrow {
   flex-flow: row wrap;
+  column-gap: var(--space-4);
 }
 .agp-id {
   flex: 1 1 180px;
@@ -11370,6 +11379,8 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 }
 .agp-id__fields {
   display: flex;
+  width: 100%;
+  overflow-wrap: anywhere;
   flex: 1;
   flex-direction: column;
   gap: var(--space-half);

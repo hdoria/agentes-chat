@@ -351,7 +351,7 @@ export function SettingsTab({
             >
               {can("look") ? (
                 <>
-                  <LookRows look={look} onChange={(next) => set("look", next)} />
+                  <LookRows compact look={look} onChange={(next) => set("look", next)} />
                   <WasLine changeKey="look" />
                 </>
               ) : (

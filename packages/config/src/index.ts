@@ -45,6 +45,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     );
   }
   const config = result.data;
+  // AGENTESCHAT, LLC's terms and privacy policy describe its own company: under another brand they would be false
+  // statements by whoever runs this server, so that brand brings its own (ADR 0316).
+  if (config.BRAND_NAME && !config.BRAND_LEGAL_DIR) {
+    throw new ConfigError([
+      "BRAND_NAME needs BRAND_LEGAL_DIR: a brand of its own shows the terms and privacy policy of whoever runs this server",
+    ]);
+  }
+  if (!config.BRAND_NAME && (config.BRAND_SHORT_NAME || config.BRAND_ASSETS_DIR || config.BRAND_LEGAL_DIR)) {
+    throw new ConfigError(["BRAND_SHORT_NAME, BRAND_ASSETS_DIR and BRAND_LEGAL_DIR need BRAND_NAME"]);
+  }
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with ALLOW_SIGNUP=true: this server's computer runs agents on the machine itself, so people join only by invitation",

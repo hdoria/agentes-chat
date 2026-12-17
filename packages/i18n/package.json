@@ -21,7 +21,8 @@
     "./testing": "./test/check-locale.ts",
     "./glossary": "./glossary.json",
     "./tree": "./src/tree.ts",
-    "./widen": "./src/widen.ts"
+    "./widen": "./src/widen.ts",
+    "./brand": "./src/brand.ts"
   },
   "sideEffects": false,
   "scripts": {

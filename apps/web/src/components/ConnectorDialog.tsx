@@ -284,7 +284,7 @@ export function ConnectorDialog({
                 {t("connectors.rename")}
               </MenuItem>
             )}
-            {item.custom && acts.change && (
+            {(item.custom || item.def?.accounts === "several") && acts.change && (
               <MenuItem icon="plus" onSelect={() => onAddAccount(item)}>
                 {t("connectorUse.addAccountOf", { name: item.def ? connectorBrand(item.def) : name })}
               </MenuItem>

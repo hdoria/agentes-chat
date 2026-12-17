@@ -445,7 +445,8 @@ function ConnectStep({
   const ownForm = ownOffered && way === "own" && own.current.isSuccess;
   const busy = connect.isPending || withKey.isPending || oauth.isPending || installApp.isPending || own.save.isPending;
   const sent = busy || withKey.isSuccess || connect.data?.status === "connected";
-  // As the server does: a server by address takes another account, a catalog connector a new sign-in.
+  // As the server does: a server by address, or a catalog connector with several accounts, takes another account;
+  // any other catalog connector a new sign-in.
   const accounts = useHeldWhile(
     (servers.data ?? []).filter((s) => sameServer(s.serverUrl, serverUrl) && sameOwner(s.ownerUserId)),
     sent,
@@ -453,7 +454,9 @@ function ConnectStep({
   const again = useHeldWhile(
     byAddress
       ? accounts.length > 0
-      : (connections.data ?? []).some((c) => c.connector === def?.id && !c.revokedAt && sameOwner(c.ownerUserId)),
+      : def?.accounts === "several"
+        ? mode === "reconnect"
+        : (connections.data ?? []).some((c) => c.connector === def?.id && !c.revokedAt && sameOwner(c.ownerUserId)),
     sent,
   );
   const replacing = mode === "reconnect" || (!byAddress && again);
@@ -628,7 +631,16 @@ function ConnectStep({
       );
     } else if (def) {
       withKey.mutate(
-        { connector: def.id, apiKey: apiKey.trim(), ...(typedAddress ? { serverUrl: typedAddress } : {}), ...mine },
+        {
+          connector: def.id,
+          apiKey: apiKey.trim(),
+          ...(typedAddress ? { serverUrl: typedAddress } : {}),
+          // One account of several signed in again: that connection is the one replaced.
+          ...(mode === "reconnect" && item && !item.custom && def.accounts === "several"
+            ? { connectionId: item.id }
+            : {}),
+          ...mine,
+        },
         {
           onSuccess: (c) =>
             done(fromConnection(c, catalog.data?.connectors ?? []), again ? "reconnected" : "connected"),

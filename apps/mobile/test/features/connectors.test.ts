@@ -387,6 +387,12 @@ describe("several accounts of one service", () => {
       ["rename", "reconnect", "add"],
     ]);
   });
+
+  test("a catalog connector that takes several accounts offers another one, as an MCP server does", () => {
+    const azure = { ...def("azure-devops"), accounts: "several" as const };
+    const [item] = connectedItems([conn("azure-devops", { label: "Azure DevOps" })], [], [azure]);
+    expect(accountActions(item as NonNullable<typeof item>)).toEqual(["rename", "reconnect", "add"]);
+  });
 });
 
 describe("the browser round trip", () => {

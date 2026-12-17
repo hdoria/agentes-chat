@@ -385,5 +385,16 @@ API (`connectors/native/azure-devops.ts`, catalog `azure-devops`, category `prod
   no redirect: a 401, a 203 or a redirect is a token it no longer takes, which marks the connection to reconnect; a
   403 is the token's scopes or its person's permissions, a 404 something it can't see, both in words with Azure
   DevOps' own message; a 429 is `connector.rate_limited` with its `Retry-After`.
-- Agents act as the token's person, so what they write is that person's in Azure DevOps' history. One organization per
-  workspace, and one per person as a personal connection, as for every connector here.
+- Agents act as the token's person, so what they write is that person's in Azure DevOps' history.
+- **Several accounts (step 4 of §10, built for Azure DevOps).** A team whose projects each have their own people
+  connects a token per project, so the entry is `accounts: "several"`: `storeConnection` replaces only a live
+  connection of the same account (the organization and the token's person, `account_id`), and another person's token
+  is one more connection beside it, its tools numbered (`azure_devops_2_*`). The unique index
+  `connector_connections_one_active` now includes `account_id` (migration 0470); every other catalog connector still
+  replaces by connector, which `storeConnection` keeps, and connects of one connector for one owner take turns under
+  an advisory lock, so two at once never leave two live. "Reconectar" on one account sends its `connectionId` and
+  replaces that connection whatever account the new token reaches, unless that account already has a connection of
+  its own (`connector.account_connected`). Moving a personal account to the team is refused only when the team has
+  that same account. The apps offer "Add another account" for such an entry as
+  they do for a server by address (`takesSeveralAccounts` in `packages/client/src/lib/connected.ts`, the phone's
+  `accountActions`).

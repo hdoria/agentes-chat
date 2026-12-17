@@ -1415,7 +1415,15 @@ export interface ApiClient {
      */
     connectWithKey(
       orgId: string,
-      input: { connector: string; apiKey: string; label?: string; personal?: boolean; serverUrl?: string },
+      input: {
+        connector: string;
+        apiKey: string;
+        label?: string;
+        personal?: boolean;
+        serverUrl?: string;
+        /** "Reconectar" on one account of a connector that takes several: that connection is the one replaced. */
+        connectionId?: string;
+      },
     ): Promise<Connection>;
     /**
      * Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own.

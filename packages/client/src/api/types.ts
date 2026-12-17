@@ -2953,6 +2953,8 @@ export interface ConnectorDef {
   needsApp?: boolean;
   /** A git host at an address of one's own: the connect form asks for it (`required`) or offers it. */
   address?: "optional" | "required";
+  /** A catalog connector that takes several accounts, as a server by address does: "another account" is offered. */
+  accounts?: "several";
   /** Connects through Composio (ADR 0107): its page signs in. Unavailable on a server without Composio. */
   via?: "composio";
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */

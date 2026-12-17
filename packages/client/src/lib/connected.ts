@@ -168,6 +168,13 @@ export function connectedItems(connections: Connection[], servers: CustomServer[
 export const isMcpItem = (item: Pick<ConnectedItem, "custom" | "def" | "viaComposio">) =>
   item.custom && !item.def && !item.viaComposio;
 
+/**
+ * Whether connecting a service again adds another account rather than replacing the one there: a server by address
+ * (a one-click preset), or a catalog connector that takes several (ADR 0170 §10.4).
+ */
+export const takesSeveralAccounts = (def: Pick<ConnectorDef, "kind" | "accounts">) =>
+  def.kind === "remote_mcp" || def.accounts === "several";
+
 /** Catalog ids that are connected (a preset counts when a server has its address). */
 export function connectedIds(items: ConnectedItem[]) {
   return new Set(items.flatMap((i) => (i.def ? [i.def.id] : [])));

@@ -1,0 +1,2 @@
+DROP INDEX "connector_connections_one_active";--> statement-breakpoint
+CREATE UNIQUE INDEX "connector_connections_one_active" ON "connector_connections" USING btree ("org_id","connector",coalesce("owner_user_id", ''),coalesce("account_id", '')) WHERE "connector_connections"."revoked_at" is null;

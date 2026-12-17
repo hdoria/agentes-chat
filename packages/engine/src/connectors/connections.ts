@@ -368,6 +368,11 @@ async function storeConnection(
     oauthScopes?: string | null;
     /** A personal connection's person; null or absent: the team's. */
     owner?: string | null;
+    /**
+     * The connection a "Reconectar" signs in again (a connector with several accounts): it is the one replaced, whatever
+     * account the new sign-in reaches. It must be live, of this connector and of this owner.
+     */
+    replaces?: string | null;
   },
 ): Promise<{ connection: ConnectorConnection; outcome: ConnectOutcome }> {
   const def = connectorDefinition(input.connector);
@@ -377,8 +382,36 @@ async function storeConnection(
   const id = crypto.randomUUID();
   const sealed = input.secret ? await sealSecret(wrapper, JSON.stringify(input.secret), aadFor(input.orgId, id)) : null;
   const stored = await deps.db.transaction(async (tx) => {
+    // Two connects of one connector for one owner at once take turns: the second replaces the first, as the unique
+    // index no longer tells them apart where they reach different accounts.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`connector-connection:${input.orgId}:${input.connector}:${owner ?? ""}`}))`,
+    );
+    // Signing one account in again as another that already has its own connection would make two of that account.
+    if (def.accounts === "several" && input.replaces && input.accountId) {
+      const [twin] = await tx
+        .select({ label: connectorConnections.label })
+        .from(connectorConnections)
+        .where(
+          and(
+            eq(connectorConnections.orgId, input.orgId),
+            eq(connectorConnections.connector, input.connector),
+            isNull(connectorConnections.revokedAt),
+            connectionsOf(owner),
+            eq(connectorConnections.accountId, input.accountId),
+            ne(connectorConnections.id, input.replaces),
+          ),
+        );
+      if (twin) {
+        throw new ConflictError(
+          `This token is the account already connected as ${twin.label}: reconnect that one instead.`,
+          "connector.account_connected",
+        );
+      }
+    }
     // One active connection per connector for the team and one for each person: a new one replaces that owner's old
-    // one (grants move over); a first one is every agent's (a personal one, its person's agents').
+    // one (grants move over); a first one is every agent's (a personal one, its person's agents'). A connector with
+    // several accounts replaces only the same account's.
     const [previous] = await tx
       .update(connectorConnections)
       .set({ revokedAt: deps.now?.() ?? new Date() })
@@ -388,6 +421,13 @@ async function storeConnection(
           eq(connectorConnections.connector, input.connector),
           isNull(connectorConnections.revokedAt),
           connectionsOf(owner),
+          def.accounts !== "several"
+            ? undefined
+            : input.replaces
+              ? eq(connectorConnections.id, input.replaces)
+              : input.accountId
+                ? eq(connectorConnections.accountId, input.accountId)
+                : isNull(connectorConnections.accountId),
         ),
       )
       .returning();
@@ -468,7 +508,15 @@ export async function createApiKeyConnection(
   deps: ConnectorDeps,
   actorId: string,
   orgId: string,
-  input: { connector: string; apiKey?: string; label?: string; personal?: boolean; serverUrl?: string },
+  input: {
+    connector: string;
+    apiKey?: string;
+    label?: string;
+    personal?: boolean;
+    serverUrl?: string;
+    /** "Reconectar" on one account of a connector with several: that connection is the one replaced. */
+    connectionId?: string;
+  },
 ) {
   await requireConnect(deps.db, actorId, orgId, input.personal === true);
   const def = connectorDefinition(input.connector);
@@ -490,6 +538,7 @@ export async function createApiKeyConnection(
     secret,
     ...(account ? { accountLabel: account.label, accountId: account.id } : {}),
     owner: input.personal ? actorId : null,
+    replaces: input.connectionId ?? null,
   });
   return secret ? nativeConnected(deps, connection, secret) : connection;
 }
@@ -685,10 +734,23 @@ export async function moveConnectionToTeam(db: Database, actorId: string, orgId:
   }
   const row = await db.transaction(async (tx) => {
     if (!isCustom(c)) {
+      // A connector with several accounts takes this account beside the team's others; only the same one is refused.
+      const several = CONNECTOR_CATALOG[c.connector]?.accounts === "several";
       const [team] = await tx
         .select({ id: connectorConnections.id })
         .from(connectorConnections)
-        .where(and(activeOf(orgId), eq(connectorConnections.connector, c.connector), connectionsOf(null)));
+        .where(
+          and(
+            activeOf(orgId),
+            eq(connectorConnections.connector, c.connector),
+            connectionsOf(null),
+            several
+              ? c.accountId
+                ? eq(connectorConnections.accountId, c.accountId)
+                : isNull(connectorConnections.accountId)
+              : undefined,
+          ),
+        );
       if (team) throw new ConflictError("The team already has this connector. Remove it first.");
     }
     // Its name may be one the team already uses: it takes the next free one there.

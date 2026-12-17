@@ -373,3 +373,85 @@ test("refusals in words: a revoked token marks the connection to reconnect, a mi
     .where(eq(schema.connectorConnections.id, row.id));
   expect(marked?.status).toBe("needs_reconnect");
 });
+
+test("one token per project: another person's token is another account beside the first, the same person's replaces only theirs", async () => {
+  const OTHER = "otherpat0123456789abcdefghijklmnopqrstuvwxyz";
+  const OTHER_BASIC = `Basic ${Buffer.from(`:${OTHER}`).toString("base64")}`;
+  const THIRD = "thirdpat0123456789abcdefghijklmnopqrstuvwxyz";
+  const THIRD_BASIC = `Basic ${Buffer.from(`:${THIRD}`).toString("base64")}`;
+  // Each token is its own person to Azure DevOps.
+  const ado = fakeAdo((seen) =>
+    seen.url.pathname === "/acme-org/_apis/connectionData" && seen.auth === OTHER_BASIC
+      ? Response.json({ authenticatedUser: { id: "u-2", providerDisplayName: "Bia Lima" } })
+      : seen.url.pathname === "/acme-org/_apis/connectionData" && seen.auth === THIRD_BASIC
+        ? Response.json({ authenticatedUser: { id: "u-3", providerDisplayName: "Caio Reis" } })
+        : undefined,
+  );
+  const ctx = await world(ado.http);
+  const first = await connect(ado.http);
+  const second = await createApiKeyConnection(deps(ado.http), f.owner.id, f.org.id, {
+    connector: "azure-devops",
+    apiKey: OTHER,
+    serverUrl: "acme-org",
+  });
+  const live = () =>
+    f.db
+      .select({ id: schema.connectorConnections.id, account: schema.connectorConnections.accountLabel })
+      .from(schema.connectorConnections)
+      .where(eq(schema.connectorConnections.connector, "azure-devops"))
+      .then((rows) => rows);
+  expect(second.id).not.toBe(first.id);
+  expect(second.toolPrefix).toBe("azure-devops_2");
+  const [a, b] = await Promise.all([
+    f.db.select().from(schema.connectorConnections).where(eq(schema.connectorConnections.id, first.id)),
+    f.db.select().from(schema.connectorConnections).where(eq(schema.connectorConnections.id, second.id)),
+  ]);
+  expect(a[0]?.revokedAt).toBeNull();
+  expect(b[0]?.accountLabel).toBe("acme-org (Bia Lima)");
+
+  // Each account's tools call with its own token.
+  ado.calls.length = 0;
+  await call(ctx, "azure_devops_list_projects", {});
+  await call(ctx, "azure_devops_2_list_projects", {});
+  expect(ado.calls.map((c) => c.auth)).toEqual([BASIC, OTHER_BASIC]);
+
+  // The first person's new token replaces their connection alone, and keeps its tools' names.
+  const again = await connect(ado.http);
+  const rows = await live();
+  const [old] = await f.db
+    .select({ revokedAt: schema.connectorConnections.revokedAt })
+    .from(schema.connectorConnections)
+    .where(eq(schema.connectorConnections.id, first.id));
+  expect(old?.revokedAt).not.toBeNull();
+  expect(again.toolPrefix).toBe("azure-devops");
+  const [still] = await f.db
+    .select({ revokedAt: schema.connectorConnections.revokedAt })
+    .from(schema.connectorConnections)
+    .where(eq(schema.connectorConnections.id, second.id));
+  expect(still?.revokedAt).toBeNull();
+  expect(rows).toHaveLength(3);
+
+  // "Reconectar" on the second account with a token of the first person, who has their own: refused, nothing changes.
+  await expect(
+    createApiKeyConnection(deps(ado.http), f.owner.id, f.org.id, {
+      connector: "azure-devops",
+      apiKey: PAT,
+      serverUrl: "acme-org",
+      connectionId: second.id,
+    }),
+  ).rejects.toThrow("already connected");
+  // With a third person's token it replaces that connection alone, and keeps its tools' names.
+  const swapped = await createApiKeyConnection(deps(ado.http), f.owner.id, f.org.id, {
+    connector: "azure-devops",
+    apiKey: THIRD,
+    serverUrl: "acme-org",
+    connectionId: second.id,
+  });
+  const liveNow = await f.db
+    .select({ id: schema.connectorConnections.id, revokedAt: schema.connectorConnections.revokedAt })
+    .from(schema.connectorConnections)
+    .where(eq(schema.connectorConnections.connector, "azure-devops"));
+  const alive = liveNow.filter((r) => r.revokedAt === null).map((r) => r.id);
+  expect(alive.sort()).toEqual([again.id, swapped.id].sort());
+  expect(swapped).toMatchObject({ toolPrefix: "azure-devops_2", accountLabel: "acme-org (Caio Reis)" });
+});

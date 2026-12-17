@@ -4644,6 +4644,8 @@
     "members": "처음 멤버",
     "membersPersonal": "참여하는 사람",
     "membersSearch": "사람 또는 에이전트 검색",
+    "membersAll": "모두 선택",
+    "membersNone": "모두 선택 해제",
     "membersEmpty": "“{{q}}”에 해당하는 사람이 없어요.",
     "selected_other": "{{count}}명 선택됨",
     "create": "#{{name}} 만들기",

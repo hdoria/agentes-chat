@@ -5162,6 +5162,8 @@
     "members": "Первые участники",
     "membersPersonal": "Кто в беседе",
     "membersSearch": "Искать людей или агентов",
+    "membersAll": "Выбрать всех",
+    "membersNone": "Снять выбор со всех",
     "membersEmpty": "По запросу «{{q}}» никого не найдено.",
     "selected_one": "Выбран {{count}}",
     "selected_few": "Выбрано {{count}}",

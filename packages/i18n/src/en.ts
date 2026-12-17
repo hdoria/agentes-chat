@@ -5520,6 +5520,9 @@ export const en = {
     members: "Initial members",
     membersPersonal: "Who's in it",
     membersSearch: "Search people or agents",
+    /** Beside the members' label: ticks every row the search shows, or unticks them once all are. */
+    membersAll: "Select all",
+    membersNone: "Unselect all",
     membersEmpty: "Nobody found for “{{q}}”.",
     selected_one: "{{count}} selected",
     selected_other: "{{count}} selected",

@@ -4646,6 +4646,8 @@
     "members": "最初のメンバー",
     "membersPersonal": "参加する人",
     "membersSearch": "人またはエージェントを検索",
+    "membersAll": "すべて選択",
+    "membersNone": "すべて選択解除",
     "membersEmpty": "「{{q}}」に一致する人は見つかりませんでした。",
     "selected_other": "{{count}}件選択中",
     "create": "#{{name}}を作成",

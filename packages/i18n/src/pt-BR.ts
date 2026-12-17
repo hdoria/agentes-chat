@@ -5260,6 +5260,9 @@ export const ptBR = {
     members: "Membros iniciais",
     membersPersonal: "Quem participa",
     membersSearch: "Buscar pessoa ou agente",
+    /** Beside the members' label: ticks every row the search shows, or unticks them once all are. */
+    membersAll: "Marcar todos",
+    membersNone: "Desmarcar todos",
     membersEmpty: "Ninguém encontrado com “{{q}}”.",
     selected_one: "{{count}} selecionado",
     selected_other: "{{count}} selecionados",

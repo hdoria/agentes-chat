@@ -4664,6 +4664,8 @@
     "members": "Anggota awal",
     "membersPersonal": "Siapa yang ikut",
     "membersSearch": "Cari orang atau agen",
+    "membersAll": "Pilih semua",
+    "membersNone": "Batalkan semua pilihan",
     "membersEmpty": "Tidak ada yang ditemukan untuk “{{q}}”.",
     "selected_other": "{{count}} dipilih",
     "create": "Buat #{{name}}",

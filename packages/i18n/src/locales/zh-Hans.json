@@ -4646,6 +4646,8 @@
     "members": "初始成员",
     "membersPersonal": "参与的人",
     "membersSearch": "搜索成员或智能体",
+    "membersAll": "全选",
+    "membersNone": "取消全选",
     "membersEmpty": "没有找到“{{q}}”。",
     "selected_other": "已选 {{count}} 个",
     "create": "创建 #{{name}}",

@@ -418,6 +418,7 @@ export function NewChannelDialog({
               selected={selected}
               onChange={setSelected}
               channel
+              selectAll={{ all: t("newChannel.membersAll"), none: t("newChannel.membersNone") }}
             />
           </DialogBody>
         </Locked>

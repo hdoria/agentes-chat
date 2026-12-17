@@ -2,7 +2,7 @@ import type { Agent } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { listsAgent, managesAgent } from "@agenteschat/client/lib/audience";
 import { joinsChannels } from "@agenteschat/client/lib/right-hand";
-import { Checkbox, InfoHint, ScrollArea, SearchField, Token, TokenList } from "@agenteschat/ui";
+import { Button, Checkbox, InfoHint, ScrollArea, SearchField, Token, TokenList } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -110,6 +110,7 @@ export function PeoplePicker({
   channel = false,
   me = false,
   agents = true,
+  selectAll,
 }: {
   label: string;
   searchLabel: string;
@@ -124,6 +125,8 @@ export function PeoplePicker({
   me?: boolean;
   /** Agents are rows too: `useMemberRows`'s `agents`. */
   agents?: boolean;
+  /** Beside the label, a button that ticks every row the search shows, or unticks them once all are. */
+  selectAll?: { all: string; none: string };
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -137,17 +140,38 @@ export function PeoplePicker({
     onChange(next);
   };
   const hintId = `${searchLabel.replace(/\W+/g, "-")}-hint`;
+  const allShown = rows.length > 0 && rows.every((r) => selected.has(r.key));
+  const tickShown = () => {
+    const next = new Set(selected);
+    for (const r of rows) {
+      if (allShown) next.delete(r.key);
+      else next.add(r.key);
+    }
+    onChange(next);
+  };
+  const labelLine = hint ? (
+    <span className="ac-hintline">
+      <span className="ac-field__label">{label}</span>
+      <InfoHint name={t("common.about", { label })} id={hintId}>
+        {hint}
+      </InfoHint>
+    </span>
+  ) : (
+    <span className="ac-field__label">{label}</span>
+  );
   return (
     <div className="people-picker">
-      {hint ? (
-        <span className="ac-hintline">
-          <span className="ac-field__label">{label}</span>
-          <InfoHint name={t("common.about", { label })} id={hintId}>
-            {hint}
-          </InfoHint>
-        </span>
+      {selectAll ? (
+        <div className="people-picker__head">
+          {labelLine}
+          {rows.length > 1 && (
+            <Button size="sm" variant="ghost" onClick={tickShown}>
+              {allShown ? selectAll.none : selectAll.all}
+            </Button>
+          )}
+        </div>
       ) : (
-        <span className="ac-field__label">{label}</span>
+        labelLine
       )}
       {picked.length > 0 && (
         <TokenList label={label}>

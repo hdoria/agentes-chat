@@ -4835,6 +4835,8 @@
     "members": "Eerste leden",
     "membersPersonal": "Wie doet er mee",
     "membersSearch": "Mensen of agents zoeken",
+    "membersAll": "Alles selecteren",
+    "membersNone": "Alles deselecteren",
     "membersEmpty": "Niemand gevonden voor „{{q}}”.",
     "selected_one": "{{count}} geselecteerd",
     "selected_other": "{{count}} geselecteerd",

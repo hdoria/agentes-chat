@@ -5166,6 +5166,8 @@
     "members": "Początkowi członkowie",
     "membersPersonal": "Kto w niej jest",
     "membersSearch": "Szukaj osób lub agentów",
+    "membersAll": "Zaznacz wszystkich",
+    "membersNone": "Odznacz wszystkich",
     "membersEmpty": "Nikogo nie znaleziono dla „{{q}}”.",
     "selected_one": "Wybrano {{count}}",
     "selected_few": "Wybrano {{count}}",

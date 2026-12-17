@@ -4997,6 +4997,8 @@
     "members": "Membres de départ",
     "membersPersonal": "Qui y participe",
     "membersSearch": "Chercher des personnes ou des agents",
+    "membersAll": "Tout sélectionner",
+    "membersNone": "Tout désélectionner",
     "membersEmpty": "Personne trouvé pour « {{q}} ».",
     "selected_one": "{{count}} sélectionné",
     "selected_many": "{{count}} sélectionnés",

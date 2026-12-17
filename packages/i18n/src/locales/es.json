@@ -4992,6 +4992,8 @@
     "members": "Miembros iniciales",
     "membersPersonal": "Quién participa",
     "membersSearch": "Buscar personas o agentes",
+    "membersAll": "Seleccionar todos",
+    "membersNone": "Deseleccionar todos",
     "membersEmpty": "No se encontró a nadie para “{{q}}”.",
     "selected_one": "{{count}} seleccionado",
     "selected_many": "{{count}} seleccionados",

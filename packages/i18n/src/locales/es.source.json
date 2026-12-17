@@ -11808,6 +11808,12 @@
   "newChannel.membersSearch": {
     "value": "Search people or agents"
   },
+  "newChannel.membersAll": {
+    "value": "Select all"
+  },
+  "newChannel.membersNone": {
+    "value": "Unselect all"
+  },
   "newChannel.membersEmpty": {
     "value": "Nobody found for “{{q}}”."
   },

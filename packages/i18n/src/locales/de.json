@@ -4838,6 +4838,8 @@
     "members": "Erste Mitglieder",
     "membersPersonal": "Wer dabei ist",
     "membersSearch": "Personen oder Agenten suchen",
+    "membersAll": "Alle auswählen",
+    "membersNone": "Auswahl aufheben",
     "membersEmpty": "Niemand gefunden für „{{q}}“.",
     "selected_one": "{{count}} ausgewählt",
     "selected_other": "{{count}} ausgewählt",

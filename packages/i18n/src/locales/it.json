@@ -5005,6 +5005,8 @@
     "members": "Membri iniziali",
     "membersPersonal": "Chi partecipa",
     "membersSearch": "Cerca persone o agenti",
+    "membersAll": "Seleziona tutti",
+    "membersNone": "Deseleziona tutti",
     "membersEmpty": "Nessuno trovato per “{{q}}”.",
     "selected_one": "{{count}} selezionato",
     "selected_many": "{{count}} selezionati",

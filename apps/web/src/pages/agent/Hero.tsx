@@ -52,11 +52,13 @@ function useLiveRun(agentId: string) {
 /** `panel` / `onExpand`: in the panel beside its DM, where "Conversar" is the conversation next to it (its × is the panel's). */
 export function AgentHero({
   onArchive,
+  onPictureSaving,
   identity,
   panel,
   onExpand,
 }: {
   onArchive: () => void;
+  onPictureSaving: (saving: boolean) => void;
   identity?: ReactNode;
   panel?: boolean;
   onExpand?: () => void;
@@ -65,7 +67,7 @@ export function AgentHero({
   const { org } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
-  const { agent, draft, edits, viewer, goTo, saved, changeOf, revert } = useAgentEdit();
+  const { agent, draft, edits, viewer, goTo, saved, changeOf, revert, saving } = useAgentEdit();
   // A picture replaces the look being edited at confirmation, never a newer edit made while it was uploading.
   const latestLook = useRef(edits.look);
   latestLook.current = edits.look;
@@ -169,6 +171,8 @@ export function AgentHero({
               <AgentPicturePopover
                 agent={agent}
                 onEditLook={identity ? undefined : () => goTo("settings", "identity")}
+                saving={saving}
+                onSavingChange={onPictureSaving}
                 onPictureSaved={() => {
                   if (latestLook.current === edits.look) revert("look");
                 }}

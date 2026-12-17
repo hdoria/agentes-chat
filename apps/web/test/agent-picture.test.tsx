@@ -186,6 +186,14 @@ describe("the popover", () => {
         await click(within(screen().getByRole("group", { name: "Cor" })).getByRole("button", { name: "Verde" }));
       }
       expect(screen().queryByRole("region", { name: "Alterações não salvas" })).toBeTruthy();
+      const bar = screen().getByRole("region", { name: "Alterações não salvas" });
+      expect(
+        within(bar)
+          .getByRole("button", { name: /^Salvar/ })
+          .hasAttribute("disabled"),
+      ).toBe(true);
+      await act(async () => fireEvent.keyDown(document, { key: "s", ctrlKey: true }));
+      expect(state.calls.some((c) => c.method === "agents.update")).toBe(false);
       pending.resolve();
       await settle(6);
       const call = state.calls.find((c) => c.method === "agents.setPicture");
@@ -194,6 +202,11 @@ describe("the popover", () => {
       const editing = during === "edit again";
       expect(screen().queryAllByRole("region", { name: "Alterações não salvas" }).length).toBe(editing ? 1 : 0);
       expect(Boolean(document.querySelector(".agp-face img.ac-avatar__picture"))).toBe(!editing);
+      if (editing) {
+        await act(async () => fireEvent.keyDown(document, { key: "s", ctrlKey: true }));
+        await settle(6);
+        expect(ada(state)?.appearance).toEqual({ color: "green", eyes: "round", accessory: "none" });
+      }
     },
   );
 

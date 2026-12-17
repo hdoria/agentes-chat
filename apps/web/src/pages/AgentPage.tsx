@@ -866,6 +866,7 @@ function AgentProfile({
       ) : (
         <div className={cx("page page--full agp", onClose && "agp--panel")} data-dirty={dirty || undefined}>
           <AgentHero
+            onPictureSaving={setSaving}
             identity={view === "settings" && <IdentityFields />}
             onArchive={() => setArchiving(true)}
             panel={Boolean(onClose)}

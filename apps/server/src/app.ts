@@ -20,6 +20,7 @@ import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
+import { brandManifest, brandPage } from "./brand";
 import { apiBodyLimit } from "./http/body-limit";
 import { compressJson } from "./http/compress";
 import { errorPages, isPageRequest } from "./http/error-page";
@@ -583,6 +584,19 @@ export function createApp(options: AppOptions) {
       return Boolean(config?.OPERATOR_API_TOKEN && name && !own.has(name));
     };
     const appPage = (path: string) => !path.endsWith(".html") || path === "/index.html";
+    const brand = options.services?.brand?.brand;
+    // The installed web app's name is the brand's, as the browser reads it from the manifest.
+    if (brand) {
+      app.get("/manifest.webmanifest", async (c) => {
+        const res = await assets(c, async () => {});
+        if (!res?.ok) return c.text("Not found", 404);
+        const manifest = brandManifest((await res.json()) as Record<string, unknown>, brand);
+        return c.body(JSON.stringify(manifest), 200, {
+          "content-type": "application/manifest+json",
+          "cache-control": "no-cache",
+        });
+      });
+    }
     app.use("/*", async (c, next) => {
       await next();
       if (isApi(c.req.path)) return;
@@ -606,6 +620,12 @@ export function createApp(options: AppOptions) {
             headers: c.res.headers,
           });
         }
+      }
+      // A brand of one's own (ADR 0316): the page says its name and carries it for the app to read first.
+      if (html && brand && c.res.ok && c.req.method === "GET") {
+        const page = brandPage(await c.res.text(), brand);
+        c.res.headers.delete("content-length");
+        c.res = new Response(page, { status: c.res.status, headers: c.res.headers });
       }
       if (html) c.res.headers.set("x-robots-tag", "noindex");
       if (!c.res.ok || c.res.headers.has("cache-control")) return;

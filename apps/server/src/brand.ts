@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Brand, brandOf } from "@agenteschat/i18n/brand";
+import { type Brand, brandOf, brandText } from "@agenteschat/i18n/brand";
 import type { LegalDocument, LegalKind } from "@agenteschat/i18n/legal";
 import { type AppLocale, isAppLocale } from "@agenteschat/i18n/locale";
 import { z } from "zod";
@@ -118,4 +118,26 @@ export function brandLegal(kit: BrandKit, kind: LegalKind, code: AppLocale): Leg
   const doc = docs[code] ?? docs.en ?? Object.values(docs)[0];
   if (!doc) throw new Error(`brand kit without ${kind}`);
   return doc;
+}
+
+/** The meta a page carries its brand in: read by the web app before its words load (`readPageBrand`). */
+export const BRAND_META = "agentes-brand";
+
+const attribute = (value: string) =>
+  value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/**
+ * The app's page with `brand`: its name in the `<head>` (title, the home-screen and sharing names, the words shown when
+ * the app fails to open) and the brand itself in a meta, first in the head, for the app to read before anything else.
+ * The head's addresses and storage keys keep their name.
+ */
+export function brandPage(html: string, brand: Brand): string {
+  const meta = `<meta name="${BRAND_META}" content="${attribute(JSON.stringify(brand))}" />`;
+  return html.replace(/<head>([\s\S]*?)<\/head>/, (_, head: string) => `<head>${meta}${brandText(head, brand)}</head>`);
+}
+
+/** The web app manifest (ADR 0249) with `brand`'s name, as the browser installs it. */
+export function brandManifest(manifest: Record<string, unknown>, brand: Brand): Record<string, unknown> {
+  const said = (value: unknown) => (typeof value === "string" ? brandText(value, brand) : value);
+  return { ...manifest, name: brand.name, short_name: brand.shortName, description: said(manifest.description) };
 }

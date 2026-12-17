@@ -1,3 +1,4 @@
+import { setBrand } from "@agenteschat/i18n/brand";
 import { createRouter, type ParsedLocation, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -46,6 +47,7 @@ import {
   VERSION_CHECK_MS,
   watchTyping,
 } from "./lib/app-version";
+import { readPageBrand } from "./lib/brand";
 import {
   applyDesktopDevice,
   askForPhone,
@@ -72,6 +74,9 @@ import { startVitals } from "./lib/vitals";
 import { withWebPushSignOut } from "./lib/web-push";
 import { onRecordingView } from "./recorder/handle";
 import { routeTree } from "./routeTree.gen";
+
+// The server's brand (ADR 0316) before any of the app's words load.
+setBrand(readPageBrand());
 
 // A hostname the server doesn't answer for (ADR 0194): its one screen, and nothing else of the app starts there (no
 // session, router, socket, service worker or notifications).

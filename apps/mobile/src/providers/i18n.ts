@@ -1,14 +1,19 @@
 import type { LocaleState } from "@agenteschat/client/lib/locale-sync";
+import { setBrand } from "@agenteschat/i18n/brand";
 import { formatList } from "@agenteschat/i18n/format";
 import { type AppLocale, isAppLocale, LOCALE_CODES } from "@agenteschat/i18n/locale";
 import type { LocaleStrings } from "@agenteschat/i18n/plurals";
 import { getLocales } from "expo-localization";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { APP_BRAND } from "@/config";
 import { FEATURES } from "@/features/i18n/locales";
 import { DEFAULT_LOCALE, pickLocale, withMobileKeys } from "@/i18n/merge";
 import { withPluralGaps } from "@/i18n/plurals";
 import { readValueSync, writeValue } from "@/lib/storage";
+
+// The brand this app is built as (ADR 0316), before any language is built.
+setBrand(APP_BRAND);
 
 /**
  * The shared strings, required only when the language is used: Metro bundles every file but runs one only on its

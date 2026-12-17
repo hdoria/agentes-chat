@@ -1,5 +1,6 @@
 import { type LocaleState, useLocaleSync } from "@agenteschat/client/lib/locale-sync";
 import { resources } from "@agenteschat/i18n";
+import { currentBrand } from "@agenteschat/i18n/brand";
 import { loadStrings } from "@agenteschat/i18n/load";
 import {
   type AppLocale,
@@ -183,19 +184,22 @@ export async function loadI18n(lng: LocaleCode): Promise<I18n> {
   return instance;
 }
 
-/** The product's name in the tabs' titles, where a registered host shows its own (ADR 0194). */
-export const PRODUCT_NAME = "agentes.chat";
+/**
+ * The product's name in the tabs' titles: the server's brand (ADR 0316), where a registered host shows its own
+ * (ADR 0194).
+ */
+export const productName = () => currentBrand().name;
 let tabBrand: string | null = null;
 let retitle = () => {};
 const branded = (title: string) => {
   const brand = tabBrand;
-  return brand ? title.replaceAll(PRODUCT_NAME, () => brand) : title;
+  return brand ? title.replaceAll(productName(), () => brand) : title;
 };
 
 /** Every tab title from now on names `name` where it names the product (a registered host's pages, ADR 0194). */
 export function brandTabTitle(name: string) {
   // A name holding the product's own would be replaced again on every change.
-  tabBrand = name.includes(PRODUCT_NAME) ? null : name;
+  tabBrand = name.includes(productName()) ? null : name;
   retitle();
 }
 

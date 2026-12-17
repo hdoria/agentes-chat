@@ -1,6 +1,6 @@
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useOrgIfAny } from "@/components/org-context";
-import { PRODUCT_NAME } from "@/i18n";
+import { productName } from "@/i18n";
 import { useDocumentTitle } from "./desktop";
 
 /** A piece of a tab's title. One not known yet (still loading) is left out. */
@@ -36,6 +36,6 @@ export const tabTitle = (parts: readonly TitlePart[]) => parts.map(titlePart).fi
 export function usePageTitle(parts: readonly TitlePart[] | null) {
   const org = useOrgIfAny()?.org;
   const what = parts ? tabTitle(parts) : "";
-  const where = titlePart(org && !isPersonal(org) ? org.name : PRODUCT_NAME);
+  const where = titlePart(org && !isPersonal(org) ? org.name : productName());
   useDocumentTitle(what ? [what, where].filter(Boolean).join(SEPARATOR) : undefined);
 }

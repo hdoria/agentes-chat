@@ -345,7 +345,11 @@
     gap: 16px;
   }
 }
-@media (max-width: 900px) {
+/* Size the section list against the room left by the workspace or conversation sidebar. */
+.agp-view:has(.agp-cfg) {
+  container: agent-settings / inline-size;
+}
+@container agent-settings (max-width: 760px) {
   .agp-cfg {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -425,6 +429,7 @@
 /* The agent page in the panel beside its DM: the same narrow rules (above and in layout.css), by the
    panel's width instead of the screen's. */
 .agp--panel {
+  isolation: isolate; /* Keep the sticky tabs below the panel’s close button. */
   --agp-gutter: 20px;
   padding: 0 0 24px;
 }
@@ -441,34 +446,10 @@
   }
 }
 @container agp-side (max-width: 900px) {
-  .agp-cfg {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
   /* Activity's month: the numbers under the chart (layout.css), not a 260px column beside a sliver of it. */
   .agp-month {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
-  }
-  /* A strip that clips: its items' rings keep their room above them, the margin giving it back. */
-  .agp-subnav {
-    position: static;
-    flex-direction: row;
-    margin: calc(2px - var(--ring-room)) calc(-1 * var(--agp-gutter)) 0;
-    padding: var(--ring-room) var(--agp-gutter);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-  .agp-subnav::-webkit-scrollbar {
-    display: none;
-  }
-  .agp-subnav__item {
-    flex: none;
-    white-space: nowrap;
-  }
-  .agp-tag--dot {
-    margin-left: 4px;
   }
 }
 @container agp-side (max-width: 640px) {

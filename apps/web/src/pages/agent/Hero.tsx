@@ -52,10 +52,12 @@ function useLiveRun(agentId: string) {
 /** `panel` / `onExpand`: in the panel beside its DM, where "Conversar" is the conversation next to it (its × is the panel's). */
 export function AgentHero({
   onArchive,
+  compact,
   panel,
   onExpand,
 }: {
   onArchive: () => void;
+  compact: boolean;
   panel?: boolean;
   onExpand?: () => void;
 }) {
@@ -76,11 +78,13 @@ export function AgentHero({
   const face = useRef<HTMLSpanElement>(null);
   const acts = useRef<HTMLDivElement>(null);
   return (
-    <header className="agp-hero">
+    <header className="agp-hero" data-compact={compact || undefined}>
       {/* Open sky: the cover edge to edge, the agent on its bottom edge, no card. */}
       <section className="agp-idcard" aria-label={name}>
         <div className="agp-cover" data-busy={busy || undefined}>
-          <AgentCover color={draft.look.color as AgentColor} busy={busy} clear={() => [face.current, acts.current]} />
+          {!compact && (
+            <AgentCover color={draft.look.color as AgentColor} busy={busy} clear={() => [face.current, acts.current]} />
+          )}
           <div className="agp-cover__acts" ref={acts}>
             {/* Its DM, where the server opens it: someone its "Who can edit" names reaches its page from Team without
                 talking to it (ADR 0085 addendum of 2026-11-17). */}
@@ -188,7 +192,7 @@ export function AgentHero({
           </span>
           <div className="agp-ident">
             <h1 className="agp-name">{name}</h1>
-            <HandleLine>{handleLine}</HandleLine>
+            {!compact && <HandleLine>{handleLine}</HandleLine>}
             <NoAiChip agentId={agent.id} />
             <UsageQueueChip agentId={agent.id} />
           </div>

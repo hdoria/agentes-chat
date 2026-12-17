@@ -9934,6 +9934,47 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   display: flex;
   flex-direction: column;
 }
+/* Settings already shows the editable profile. Keep a small live face, name and actions above the tabs. */
+.agp-hero[data-compact] .agp-idcard {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  padding-top: calc(var(--space-3) + var(--space-half));
+  padding-inline-end: var(--agp-gutter);
+}
+.agp--panel .agp-hero[data-compact] .agp-idcard {
+  padding-inline-end: calc(var(--control-h-sm) + var(--space-4) + var(--space-1h));
+}
+.agp-hero[data-compact] .agp-cover {
+  flex: none;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+}
+.agp-hero[data-compact] .agp-cover__acts {
+  position: static;
+}
+.agp-hero[data-compact] .agp-idrow {
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-3);
+}
+.agp-hero[data-compact] .agp-face {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  margin: 0;
+  box-shadow: none;
+}
+.agp-hero[data-compact] .agp-ident {
+  padding: 0;
+}
+.agp-hero[data-compact] .noai-chip {
+  max-width: 100%;
+}
+.agp-hero[data-compact] .agp-name {
+  flex-basis: auto;
+  font-size: var(--text-h2);
+}
 /* The name on its own line; the handle and role, then its chips ("Sem IA"), share the next one. */
 .agp-ident {
   display: flex;

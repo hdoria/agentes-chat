@@ -165,6 +165,13 @@ describe("agent page: Configurações", () => {
     expect(updates(state)).toEqual([{ dmAudience: { mode: "people", userIds: ["u-joao"] } }]);
   });
 
+  test("settings keeps its actions without repeating the cover and handle", async () => {
+    await go("?tab=settings");
+    const hero = document.querySelector(".agp-hero") as HTMLElement;
+    expect(hero.querySelector(".agp-cover__sky, .agp-handle")).toBeNull();
+    expect(hero.querySelector(".agp-cover__acts button")).toBeTruthy();
+  });
+
   test("the first section is current until one is chosen; Arquivar is a plain button, only Apagar is red", async () => {
     await go("?tab=settings");
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });

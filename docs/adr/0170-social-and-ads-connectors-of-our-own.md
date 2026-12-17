@@ -354,3 +354,36 @@ read behind a key, which `ComposioWay.auth` refuses. Clarity is a connector of o
   the connection to reconnect, as for the others.
 - One project per workspace, and one per person as a personal connection, as for every connector here, until the
   several accounts of step 4 above.
+
+## Addendum (2026-12-17): Azure DevOps on its REST API, with a personal access token
+
+Microsoft publishes two MCP servers for Azure DevOps: a hosted one (`https://mcp.dev.azure.com/{organization}`) that
+signs in with Microsoft Entra ID alone, and `@azure-devops/mcp`, which takes a personal access token but runs on a
+person's computer. A team whose agents read its Boards with a token, as a company's PAT policy often requires, could
+only keep that token on an agent's computer and call the API by hand. Azure DevOps is a connector of ours on its REST
+API (`connectors/native/azure-devops.ts`, catalog `azure-devops`, category `product`):
+
+- **The key and the organization.** A personal access token with the Work Items scope, pasted like Clarity's and sealed
+  like every connection's secret, and the organization's name, which the token doesn't say. The catalog entry is
+  `address: "required"`, as a git server's is, but the address is the service's to read: `NativeService.address` (new)
+  takes the name or any of its addresses (`dev.azure.com/<org>/…`, `<org>.visualstudio.com`) and keeps
+  `https://dev.azure.com/<org>` as the connection's `server_url`, which every call is built from. Nothing else is
+  taken, so no typed address is ever fetched; an Azure DevOps Server a company runs itself is left out for now.
+  `NativeService.account` now gets that address: connecting asks the organization whose the token is
+  (`_apis/connectionData`, which any scope may read), the proof that it reaches the organization, and names the
+  connection `<org> (<the token's person>)`. Listing projects needs the Project and Team scope besides Work Items; a
+  token without it gets that tool's refusal in words, and the connection stays as it is.
+- **Reads** (scope `work.read`, read as outside data): `list_projects`; `list_iterations`, a team's sprints with their
+  time frame (past, current, future); `query_work_items`, a WIQL query in one project and then one batch read of up to
+  200 work items' summary fields, in the query's order; `get_work_item`, one in full: rich text fields as plain text,
+  the organization's own fields, parent, children and other links, and its latest 20 comments.
+- **Writes** (scope `work.write`, each `sensitive` with its approval title): `create_work_item` (any type of the
+  project's process, optionally under a parent), `update_work_item` (only the fields given; a state its workflow
+  doesn't have is Azure DevOps' refusal, in its words) and `comment_work_item`. They are JSON Patch documents; text
+  the agent writes is escaped and its line breaks kept, so it never becomes markup in Azure DevOps.
+- **Refusals.** Calls ask Azure DevOps not to answer with a sign-in page (`X-TFS-FedAuthRedirect: Suppress`) and follow
+  no redirect: a 401, a 203 or a redirect is a token it no longer takes, which marks the connection to reconnect; a
+  403 is the token's scopes or its person's permissions, a 404 something it can't see, both in words with Azure
+  DevOps' own message; a 429 is `connector.rate_limited` with its `Retry-After`.
+- Agents act as the token's person, so what they write is that person's in Azure DevOps' history. One organization per
+  workspace, and one per person as a personal connection, as for every connector here.

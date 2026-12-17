@@ -47,6 +47,30 @@ export const isGitHostAddress = (v: string) => {
   }
 };
 
+const AZURE_ORG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,48}[A-Za-z0-9])?$/;
+
+/**
+ * An Azure DevOps organization as the server takes it: its name, or its dev.azure.com or visualstudio.com address.
+ * The server reads it again (`azureDevOpsOrgOf`).
+ */
+export const isAzureDevOpsOrg = (v: string) => {
+  const s = v.trim();
+  if (AZURE_ORG.test(s)) return true;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+    const host = url.hostname.toLowerCase();
+    if (host === "dev.azure.com") return AZURE_ORG.test(decodeURIComponent(url.pathname.split("/")[1] ?? ""));
+    return host.endsWith(".visualstudio.com") && AZURE_ORG.test(host.slice(0, -".visualstudio.com".length));
+  } catch {
+    return false;
+  }
+};
+
+/** Whether a catalog connector's typed address is one its server takes: an Azure DevOps organization, or a git host. */
+export const isConnectorAddress = (connector: string, v: string) =>
+  connector === "azure-devops" ? isAzureDevOpsOrg(v) : isGitHostAddress(v);
+
 /**
  * An address a custom MCP server may have: https://, or http:// for a self-hosted server whose operator listed that
  * private host (the server decides and says why it refuses one).

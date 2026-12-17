@@ -10166,6 +10166,16 @@ export const en = {
       description:
         "Read the project's figures for the last 1 to 3 days, by browser, device, country, source, campaign or page. Clarity allows 10 reads a day per project.",
     },
+    azure_devops_work_read: {
+      label: "Read work items",
+      description:
+        "List projects and sprints, find work items with WIQL and read one with its description, links and comments.",
+    },
+    azure_devops_work_write: {
+      label: "Create and update work items",
+      description:
+        "Create work items, change their state, fields, assignee and sprint, and comment on them. Each asks for your approval first.",
+    },
     telegram_messages_write: {
       label: "Send messages",
       description:
@@ -16462,6 +16472,11 @@ export const en = {
         "1": "See traffic and engagement for the last 3 days",
         "2": "Spot rage clicks, dead clicks and errors",
       },
+      azure_devops: {
+        "1": "Read work items, sprints and comments",
+        "2": "Create and update work items",
+        ask: "Every change in Azure DevOps asks for your approval",
+      },
       meta_ads: {
         "1": "See campaigns and results",
         "2": "Create and adjust campaigns",
@@ -16738,6 +16753,7 @@ export const en = {
       amplitude: "Charts, dashboards and experiments.",
       himetrica: "Visitors, funnels, revenue and search traffic.",
       clarity: "A Clarity project's traffic, engagement and frustration signals for the last 3 days.",
+      azure_devops: "Work items, sprints and comments on an Azure DevOps organization's Boards.",
       meta_ads: "Facebook and Instagram ad campaigns and results.",
       tiktok_ads: "TikTok ad campaigns, ad groups, ads and their results.",
       klaviyo: "Campaigns, flows, lists and profiles.",
@@ -17686,6 +17702,12 @@ export const en = {
       send_feedback: "Send feedback",
       offer_feedback: "Offer to report a problem",
       live_insights: "Read the Clarity dashboard",
+      list_iterations: "List sprints",
+      query_work_items: "Find work items",
+      get_work_item: "Read work item",
+      create_work_item: "Create work item",
+      update_work_item: "Update work item",
+      comment_work_item: "Comment on work item",
       list_chats: "List chats",
       read_messages: "Read messages",
       get_chat: "See chat",
@@ -18112,6 +18134,14 @@ export const en = {
           "A workspace or repository access token with repository write and pull request write. With your own API token, type your Atlassian email, a colon and the token: you@company.com:TOKEN.",
         git: "The token the server takes as git's password. If it wants a username, type username:token.",
       },
+    },
+    azureDevops: {
+      token: "Personal access token",
+      organization: "Organization",
+      organizationHelp: "Its name, or the address you open it at, like https://dev.azure.com/your-organization.",
+      organizationInvalid: "Type the organization's name or its dev.azure.com address.",
+      steps:
+        "In Azure DevOps, open User settings › Personal access tokens and select New Token. Pick this organization, an expiry date and the Work Items scope (Read for reading only, Read & write to create and change them). Copy the token and paste it here: agents act as the person who made it.",
     },
     clarity: {
       token: "API token",

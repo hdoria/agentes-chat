@@ -9893,6 +9893,16 @@ export const ptBR = {
       description:
         "Ler os números do projeto dos últimos 1 a 3 dias, por navegador, dispositivo, país, origem, campanha ou página. O Clarity permite 10 leituras por dia por projeto.",
     },
+    azure_devops_work_read: {
+      label: "Ler work items",
+      description:
+        "Listar projetos e sprints, buscar work items com WIQL e ler um com a descrição, os vínculos e os comentários.",
+    },
+    azure_devops_work_write: {
+      label: "Criar e atualizar work items",
+      description:
+        "Criar work items, mudar o estado, os campos, o responsável e a sprint, e comentar. Cada um pede sua aprovação antes.",
+    },
     telegram_messages_write: {
       label: "Enviar mensagens",
       description:
@@ -16192,6 +16202,11 @@ export const ptBR = {
         "1": "Ver tráfego e engajamento dos últimos 3 dias",
         "2": "Achar cliques de raiva, cliques mortos e erros",
       },
+      azure_devops: {
+        "1": "Ler work items, sprints e comentários",
+        "2": "Criar e atualizar work items",
+        ask: "Toda mudança no Azure DevOps pede sua aprovação",
+      },
       meta_ads: {
         "1": "Ver campanhas e resultados",
         "2": "Criar e ajustar campanhas",
@@ -16467,6 +16482,7 @@ export const ptBR = {
       amplitude: "Gráficos, dashboards e experimentos.",
       himetrica: "Visitantes, funis, receita e busca orgânica.",
       clarity: "Tráfego, engajamento e sinais de frustração de um projeto do Clarity nos últimos 3 dias.",
+      azure_devops: "Work items, sprints e comentários do Boards de uma organização do Azure DevOps.",
       meta_ads: "Campanhas e resultados de anúncios no Facebook e Instagram.",
       tiktok_ads: "Campanhas, grupos de anúncios e anúncios do TikTok, com os resultados.",
       klaviyo: "Campanhas, fluxos, listas e perfis.",
@@ -17385,6 +17401,12 @@ export const ptBR = {
       send_feedback: "Enviar feedback",
       offer_feedback: "Oferecer um relato de problema",
       live_insights: "Ler o painel do Clarity",
+      list_iterations: "Listar sprints",
+      query_work_items: "Buscar work items",
+      get_work_item: "Ler work item",
+      create_work_item: "Criar work item",
+      update_work_item: "Atualizar work item",
+      comment_work_item: "Comentar no work item",
       list_chats: "Listar conversas",
       read_messages: "Ler mensagens",
       get_chat: "Ver conversa",
@@ -17778,6 +17800,14 @@ export const ptBR = {
           "Um token de acesso do workspace ou do repositório, com escrita em repositórios e em pull requests. Com o seu próprio token de API, escreva o seu email da Atlassian, dois-pontos e o token: voce@empresa.com:TOKEN.",
         git: "O token que o servidor aceita como senha do git. Se ele pede um usuário, escreva usuario:token.",
       },
+    },
+    azureDevops: {
+      token: "Token de acesso pessoal",
+      organization: "Organização",
+      organizationHelp: "O nome dela, ou o endereço em que você abre, como https://dev.azure.com/sua-organizacao.",
+      organizationInvalid: "Digite o nome da organização ou o endereço dela no dev.azure.com.",
+      steps:
+        "No Azure DevOps, abra User settings › Personal access tokens e escolha New Token. Selecione esta organização, uma data de validade e o escopo Work Items (Read para só ler, Read & write para criar e mudar). Copie o token e cole aqui: os agentes agem como a pessoa que criou o token.",
     },
     clarity: {
       token: "Token da API",

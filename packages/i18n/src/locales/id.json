@@ -8824,6 +8824,14 @@
       "label": "Baca dasbor",
       "description": "Baca angka proyek untuk 1 sampai 3 hari terakhir, menurut browser, perangkat, negara, sumber, kampanye, atau halaman. Clarity mengizinkan 10 pembacaan per hari per proyek."
     },
+    "azure_devops_work_read": {
+      "label": "Baca work item",
+      "description": "Daftar proyek dan sprint, cari work item dengan WIQL, lalu baca satu work item beserta deskripsi, tautan, dan komentarnya."
+    },
+    "azure_devops_work_write": {
+      "label": "Buat dan perbarui work item",
+      "description": "Buat work item, ubah status, kolom, penanggung jawab, dan sprint-nya, lalu beri komentar. Setiap tindakan meminta persetujuanmu dulu."
+    },
     "telegram_messages_write": {
       "label": "Kirim pesan",
       "description": "Kirim, ubah, dan sematkan pesan dan file sebagai bot. Menghapus pesan, memblokir orang, dan tautan undangan meminta persetujuan."
@@ -14765,6 +14773,11 @@
         "1": "Lihat lalu lintas dan keterlibatan 3 hari terakhir",
         "2": "Temukan klik marah, klik mati, dan error"
       },
+      "azure_devops": {
+        "1": "Baca work item, sprint, dan komentar",
+        "2": "Buat dan perbarui work item",
+        "ask": "Setiap perubahan di Azure DevOps meminta persetujuanmu"
+      },
       "meta_ads": {
         "1": "Melihat kampanye dan hasilnya",
         "2": "Membuat dan menyesuaikan kampanye",
@@ -15156,6 +15169,7 @@
       "amplitude": "Grafik, dashboard, dan eksperimen.",
       "himetrica": "Pengunjung, funnel, pendapatan, dan trafik pencarian.",
       "clarity": "Lalu lintas, keterlibatan, dan sinyal frustrasi proyek Clarity dalam 3 hari terakhir.",
+      "azure_devops": "Work item, sprint, dan komentar di Boards milik organisasi Azure DevOps.",
       "meta_ads": "Kampanye iklan Facebook dan Instagram beserta hasilnya.",
       "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya.",
       "klaviyo": "Kampanye, flow, daftar, dan profil.",
@@ -16073,6 +16087,12 @@
       "send_feedback": "Kirim masukan",
       "offer_feedback": "Tawarkan laporan masalah",
       "live_insights": "Baca dasbor Clarity",
+      "list_iterations": "Daftar sprint",
+      "query_work_items": "Cari work item",
+      "get_work_item": "Lihat work item",
+      "create_work_item": "Buat work item",
+      "update_work_item": "Perbarui work item",
+      "comment_work_item": "Komentari work item",
       "list_chats": "Daftar obrolan",
       "read_messages": "Baca pesan",
       "get_chat": "Lihat obrolan",
@@ -16432,6 +16452,13 @@
         "bitbucket": "Token akses workspace atau repositori dengan izin tulis repositori dan pull request. Dengan token API Anda sendiri, ketik email Atlassian Anda, titik dua, lalu tokennya: you@company.com:TOKEN.",
         "git": "Token yang diterima server sebagai kata sandi git. Jika server meminta nama pengguna, ketik username:token."
       }
+    },
+    "azureDevops": {
+      "token": "Token akses pribadi",
+      "organization": "Organisasi",
+      "organizationHelp": "Namanya, atau alamat tempat kamu membukanya, seperti https://dev.azure.com/organisasi-kamu.",
+      "organizationInvalid": "Ketik nama organisasi atau alamat dev.azure.com-nya.",
+      "steps": "Di Azure DevOps, buka User settings › Personal access tokens lalu pilih New Token. Pilih organisasi ini, tanggal kedaluwarsa, dan cakupan Work Items (Read untuk membaca saja, Read & write untuk membuat dan mengubahnya). Salin token dan tempel di sini: agen bertindak sebagai orang yang membuatnya."
     },
     "clarity": {
       "token": "Token API",

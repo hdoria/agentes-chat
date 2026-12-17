@@ -11,7 +11,7 @@ import { composioConnectText } from "@agenteschat/client/lib/composio";
 import { connectedItems, itemName, personalAllowed } from "@agenteschat/client/lib/connected";
 import { MCP_ICON, signInUnreachable } from "@agenteschat/client/lib/connector-use";
 import {
-  isGitHostAddress,
+  isConnectorAddress,
   KEY_GUIDES,
   type KeyGuideId,
   keyGuideOf,
@@ -255,11 +255,18 @@ function Form({
   const [key, setKey] = useState("");
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(problem);
-  // A Telegram bot connects with the token @BotFather gives, a Clarity project with its Data Export token: not an API
-  // key, and each says where to get its own.
-  const ownToken = def?.id === "telegram" || def?.id === "clarity" ? def.id : null;
+  // A Telegram bot connects with the token @BotFather gives, a Clarity project with its Data Export token, Azure DevOps
+  // with a personal access token: not an API key, and each says where to get its own.
+  const ownToken =
+    def?.id === "telegram" || def?.id === "clarity" ? def.id : def?.id === "azure-devops" ? "azureDevops" : null;
   // A git host (GitLab, Bitbucket, a git server) connects with an access token, and may run at its own address.
   const gitHost = def?.id === "gitlab" || def?.id === "bitbucket" || def?.id === "git" ? def.id : null;
+  // Azure DevOps asks for its organization where a git host asks for its address.
+  const orgAddress = def?.id === "azure-devops";
+  const addressLabel = orgAddress ? t("connectFlow.azureDevops.organization") : t("connectFlow.git.address");
+  const addressHelp = orgAddress
+    ? t("connectFlow.azureDevops.organizationHelp")
+    : t(`connectFlow.git.addressHelp.${gitHost === "git" ? "git" : "gitlab"}`);
   const keyGuide = keyGuideOf(def?.kind === "remote_mcp" ? def.id : null);
   const typedAddress = def?.address ? address.trim() : "";
   const keyLabel = ownToken
@@ -350,8 +357,8 @@ function Form({
     if (canHeaders && connectsWithoutKey(headers, savedHeaders) && key.trim() === "") return signIn();
     setError(null);
     setRefused(null);
-    if (def?.address && (typedAddress ? !isGitHostAddress(typedAddress) : def.address === "required")) {
-      return oops(t("connectFlow.git.addressInvalid"));
+    if (def?.address && (typedAddress ? !isConnectorAddress(def.id, typedAddress) : def.address === "required")) {
+      return oops(t(orgAddress ? "connectFlow.azureDevops.organizationInvalid" : "connectFlow.git.addressInvalid"));
     }
     if (key.trim().length < 8) return oops(t("mobile.connectors.keyShort"));
     if (byAddress) {
@@ -380,13 +387,10 @@ function Form({
       {keyGuide ? <KeyGuide id={keyGuide} name={label ?? name} /> : null}
       <GroupedHeader>{keyLabel}</GroupedHeader>
       <GroupedList>
-        {def?.address && gitHost ? (
+        {def?.address && (gitHost || orgAddress) ? (
           <GroupedField
-            label={t("connectFlow.git.address")}
-            hint={{
-              name: t("common.about", { label: t("connectFlow.git.address") }),
-              text: t(`connectFlow.git.addressHelp.${gitHost === "git" ? "git" : "gitlab"}`),
-            }}
+            label={addressLabel}
+            hint={{ name: t("common.about", { label: addressLabel }), text: addressHelp }}
           >
             <TextInput
               value={address}
@@ -394,9 +398,11 @@ function Form({
               keyboardType="url"
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder={def.address === "optional" ? "https://gitlab.com" : "https://"}
+              placeholder={
+                orgAddress ? "https://dev.azure.com/" : def.address === "optional" ? "https://gitlab.com" : "https://"
+              }
               placeholderTextColor={c.faint}
-              accessibilityLabel={t("connectFlow.git.address")}
+              accessibilityLabel={addressLabel}
               style={field}
               {...NEXT_FIELD}
             />

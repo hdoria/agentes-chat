@@ -9474,6 +9474,14 @@
       "label": "Leggere la dashboard",
       "description": "Leggere i dati del progetto degli ultimi 1-3 giorni, per browser, dispositivo, paese, sorgente, campagna o pagina. Clarity consente 10 letture al giorno per progetto."
     },
+    "azure_devops_work_read": {
+      "label": "Leggere gli elementi di lavoro",
+      "description": "Elencare progetti e sprint, trovare elementi di lavoro con WIQL e leggerne uno con descrizione, collegamenti e commenti."
+    },
+    "azure_devops_work_write": {
+      "label": "Creare e aggiornare elementi di lavoro",
+      "description": "Creare elementi di lavoro, cambiarne lo stato, i campi, l'assegnatario e lo sprint, e commentarli. Ogni azione chiede prima la tua approvazione."
+    },
     "telegram_messages_write": {
       "label": "Inviare messaggi",
       "description": "Inviare, modificare e fissare messaggi e file come bot. Eliminare messaggi, bannare persone e i link di invito chiedono l'approvazione."
@@ -15879,6 +15887,11 @@
         "1": "Vedere traffico e coinvolgimento degli ultimi 3 giorni",
         "2": "Trovare clic di rabbia, clic a vuoto ed errori"
       },
+      "azure_devops": {
+        "1": "Leggere elementi di lavoro, sprint e commenti",
+        "2": "Creare e aggiornare elementi di lavoro",
+        "ask": "Ogni modifica in Azure DevOps chiede la tua approvazione"
+      },
       "meta_ads": {
         "1": "Vedere campagne e risultati",
         "2": "Creare e regolare campagne",
@@ -16278,6 +16291,7 @@
       "amplitude": "Grafici, dashboard ed esperimenti.",
       "himetrica": "Visitatori, funnel, ricavi e traffico dai motori di ricerca.",
       "clarity": "Traffico, coinvolgimento e segnali di frustrazione di un progetto Clarity negli ultimi 3 giorni.",
+      "azure_devops": "Elementi di lavoro, sprint e commenti dei Boards di un'organizzazione Azure DevOps.",
       "meta_ads": "Campagne pubblicitarie e risultati su Facebook e Instagram.",
       "tiktok_ads": "Campagne, gruppi di annunci e annunci su TikTok, con i risultati.",
       "klaviyo": "Campagne, flussi, liste e profili.",
@@ -17195,6 +17209,12 @@
       "send_feedback": "Invia feedback",
       "offer_feedback": "Offri di segnalare un problema",
       "live_insights": "Leggere la dashboard di Clarity",
+      "list_iterations": "Elenca sprint",
+      "query_work_items": "Cerca elementi di lavoro",
+      "get_work_item": "Vedi elemento di lavoro",
+      "create_work_item": "Crea elemento di lavoro",
+      "update_work_item": "Aggiorna elemento di lavoro",
+      "comment_work_item": "Commenta elemento di lavoro",
       "list_chats": "Elencare le chat",
       "read_messages": "Leggere i messaggi",
       "get_chat": "Vedere la chat",
@@ -17596,6 +17616,13 @@
         "bitbucket": "Un token di accesso del workspace o del repository, con scrittura su repository e pull request. Con il tuo token API, scrivi la tua email Atlassian, due punti e il token: you@company.com:TOKEN.",
         "git": "Il token che il server accetta come password di git. Se chiede un nome utente, scrivi username:token."
       }
+    },
+    "azureDevops": {
+      "token": "Token di accesso personale",
+      "organization": "Organizzazione",
+      "organizationHelp": "Il suo nome, o l'indirizzo a cui la apri, ad esempio https://dev.azure.com/tua-organizzazione.",
+      "organizationInvalid": "Scrivi il nome dell'organizzazione o il suo indirizzo dev.azure.com.",
+      "steps": "In Azure DevOps apri User settings › Personal access tokens e scegli New Token. Seleziona questa organizzazione, una data di scadenza e l'ambito Work Items (Read per la sola lettura, Read & write per crearli e modificarli). Copia il token e incollalo qui: gli agenti agiscono come la persona che l'ha creato."
     },
     "clarity": {
       "token": "Token API",

@@ -42,6 +42,8 @@ export interface NativeConnection {
   label: string;
   accountLabel: string | null;
   accountId: string | null;
+  /** Where it connects: the catalog's address, or the one a person typed (`NativeService.address`). */
+  serverUrl: string | null;
 }
 
 /** One tool call's means: the connection's fresh secret, the network, the database, the agent's Drive. */
@@ -89,7 +91,16 @@ export interface NativeService {
    * The account a sign-in or a pasted key reaches (`@handle` and the vendor's id), once after it. Null: the key is good
    * as far as can be told without a call, and names no account (Clarity, whose calls are counted).
    */
-  account?(secret: ConnectionSecret, http: typeof fetch): Promise<{ label: string; id: string } | null>;
+  account?(
+    secret: ConnectionSecret,
+    http: typeof fetch,
+    serverUrl?: string,
+  ): Promise<{ label: string; id: string } | null>;
+  /**
+   * The connection's address from what the person typed (Azure DevOps: the organization's), where the service takes
+   * one: the catalog entry says `address`. Throws a `NativeError` for one it doesn't take.
+   */
+  address?(typed: string | undefined): string;
   /** Right after the code: a longer-lived token for the short one (Threads' 60 days). */
   exchange?(token: NativeToken, app: NativeApp, http: typeof fetch): Promise<NativeToken>;
   /** A token renewed by a call of its own rather than OAuth's refresh grant (Threads), `refreshBefore` ms ahead. */

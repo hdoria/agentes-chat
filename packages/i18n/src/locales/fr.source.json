@@ -22169,6 +22169,18 @@
   "scopes.clarity_insights_read.description": {
     "value": "Read the project's figures for the last 1 to 3 days, by browser, device, country, source, campaign or page. Clarity allows 10 reads a day per project."
   },
+  "scopes.azure_devops_work_read.label": {
+    "value": "Read work items"
+  },
+  "scopes.azure_devops_work_read.description": {
+    "value": "List projects and sprints, find work items with WIQL and read one with its description, links and comments."
+  },
+  "scopes.azure_devops_work_write.label": {
+    "value": "Create and update work items"
+  },
+  "scopes.azure_devops_work_write.description": {
+    "value": "Create work items, change their state, fields, assignee and sprint, and comment on them. Each asks for your approval first."
+  },
   "scopes.telegram_messages_write.label": {
     "value": "Send messages"
   },
@@ -37175,6 +37187,15 @@
   "connectors.can.clarity.2": {
     "value": "Spot rage clicks, dead clicks and errors"
   },
+  "connectors.can.azure_devops.1": {
+    "value": "Read work items, sprints and comments"
+  },
+  "connectors.can.azure_devops.2": {
+    "value": "Create and update work items"
+  },
+  "connectors.can.azure_devops.ask": {
+    "value": "Every change in Azure DevOps asks for your approval"
+  },
   "connectors.can.meta_ads.1": {
     "value": "See campaigns and results"
   },
@@ -37915,6 +37936,9 @@
   },
   "connectors.descriptions.clarity": {
     "value": "A Clarity project's traffic, engagement and frustration signals for the last 3 days."
+  },
+  "connectors.descriptions.azure_devops": {
+    "value": "Work items, sprints and comments on an Azure DevOps organization's Boards."
   },
   "connectors.descriptions.meta_ads": {
     "value": "Facebook and Instagram ad campaigns and results."
@@ -40643,6 +40667,24 @@
   "toolNames.label.live_insights": {
     "value": "Read the Clarity dashboard"
   },
+  "toolNames.label.list_iterations": {
+    "value": "List sprints"
+  },
+  "toolNames.label.query_work_items": {
+    "value": "Find work items"
+  },
+  "toolNames.label.get_work_item": {
+    "value": "Read work item"
+  },
+  "toolNames.label.create_work_item": {
+    "value": "Create work item"
+  },
+  "toolNames.label.update_work_item": {
+    "value": "Update work item"
+  },
+  "toolNames.label.comment_work_item": {
+    "value": "Comment on work item"
+  },
   "toolNames.label.list_chats": {
     "value": "List chats"
   },
@@ -41587,6 +41629,21 @@
   },
   "connectFlow.git.tokenHelp.git": {
     "value": "The token the server takes as git's password. If it wants a username, type username:token."
+  },
+  "connectFlow.azureDevops.token": {
+    "value": "Personal access token"
+  },
+  "connectFlow.azureDevops.organization": {
+    "value": "Organization"
+  },
+  "connectFlow.azureDevops.organizationHelp": {
+    "value": "Its name, or the address you open it at, like https://dev.azure.com/your-organization."
+  },
+  "connectFlow.azureDevops.organizationInvalid": {
+    "value": "Type the organization's name or its dev.azure.com address."
+  },
+  "connectFlow.azureDevops.steps": {
+    "value": "In Azure DevOps, open User settings › Personal access tokens and select New Token. Pick this organization, an expiry date and the Work Items scope (Read for reading only, Read & write to create and change them). Copy the token and paste it here: agents act as the person who made it."
   },
   "connectFlow.clarity.token": {
     "value": "API token"

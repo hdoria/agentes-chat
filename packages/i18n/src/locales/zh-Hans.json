@@ -8828,6 +8828,14 @@
       "label": "读取仪表板",
       "description": "按浏览器、设备、国家/地区、来源、营销活动或页面，读取项目最近 1 到 3 天的数据。Clarity 每个项目每天最多允许读取 10 次。"
     },
+    "azure_devops_work_read": {
+      "label": "读取工作项",
+      "description": "列出项目和冲刺，用 WIQL 查找工作项，并读取单个工作项及其描述、链接和评论。"
+    },
+    "azure_devops_work_write": {
+      "label": "创建和更新工作项",
+      "description": "创建工作项，更改其状态、字段、负责人和冲刺，并添加评论。每次操作前都需要你的审批。"
+    },
     "telegram_messages_write": {
       "label": "发送消息",
       "description": "以机器人身份发送、编辑和置顶消息与文件。删除消息、封禁成员和邀请链接需要审批。"
@@ -14777,6 +14785,11 @@
         "1": "查看最近 3 天的流量和参与度",
         "2": "发现愤怒点击、无效点击和错误"
       },
+      "azure_devops": {
+        "1": "读取工作项、冲刺和评论",
+        "2": "创建和更新工作项",
+        "ask": "Azure DevOps 中的每项更改都需要你的审批"
+      },
       "meta_ads": {
         "1": "查看广告系列和效果",
         "2": "创建和调整广告系列",
@@ -15168,6 +15181,7 @@
       "amplitude": "图表、仪表盘和实验。",
       "himetrica": "访客、漏斗、收入和搜索流量。",
       "clarity": "Clarity 项目最近 3 天的流量、参与度和挫败信号。",
+      "azure_devops": "Azure DevOps 组织 Boards 中的工作项、冲刺和评论。",
       "meta_ads": "Facebook 和 Instagram 广告系列及效果。",
       "tiktok_ads": "TikTok 广告系列、广告组、广告及效果。",
       "klaviyo": "营销活动、流程、列表和用户档案。",
@@ -16085,6 +16099,12 @@
       "send_feedback": "发送反馈",
       "offer_feedback": "提议报告问题",
       "live_insights": "读取 Clarity 仪表板",
+      "list_iterations": "列出冲刺",
+      "query_work_items": "查找工作项",
+      "get_work_item": "查看工作项",
+      "create_work_item": "创建工作项",
+      "update_work_item": "更新工作项",
+      "comment_work_item": "评论工作项",
       "list_chats": "列出聊天",
       "read_messages": "读取消息",
       "get_chat": "查看聊天",
@@ -16444,6 +16464,13 @@
         "bitbucket": "具有仓库写入和拉取请求写入权限的工作区或仓库访问令牌。使用你自己的 API 令牌时，请输入你的 Atlassian 邮箱、冒号和令牌：you@company.com:TOKEN。",
         "git": "服务器作为 git 密码接受的令牌。如果需要用户名，请输入 username:token。"
       }
+    },
+    "azureDevops": {
+      "token": "个人访问令牌",
+      "organization": "组织",
+      "organizationHelp": "组织名称，或你打开它时的地址，例如 https://dev.azure.com/your-organization。",
+      "organizationInvalid": "请输入组织名称或其 dev.azure.com 地址。",
+      "steps": "在 Azure DevOps 中打开 User settings › Personal access tokens，选择 New Token。选择此组织、到期日期和 Work Items 权限范围（只读选 Read，需要创建和更改则选 Read & write）。复制令牌并粘贴到这里：智能体将以创建该令牌的人的身份操作。"
     },
     "clarity": {
       "token": "API 令牌",

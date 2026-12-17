@@ -300,11 +300,10 @@ export function connectorRoutes(deps: AppDeps) {
             apiKey: z.string().min(8).max(2000).optional(),
             label: z.string().max(80).optional(),
             personal: Personal,
-            serverUrl: z
-              .string()
-              .max(300)
-              .optional()
-              .openapi({ description: "A git host of one's own (GitLab, a git server): its address" }),
+            serverUrl: z.string().max(300).optional().openapi({
+              description:
+                "A git host of one's own (GitLab, a git server): its address; Azure DevOps: the organization's name or address",
+            }),
           }),
         ),
       },

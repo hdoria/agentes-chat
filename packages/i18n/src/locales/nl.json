@@ -9177,6 +9177,14 @@
       "label": "Dashboard lezen",
       "description": "De cijfers van het project van de afgelopen 1 tot 3 dagen lezen, per browser, apparaat, land, bron, campagne of pagina. Clarity staat 10 keer lezen per dag per project toe."
     },
+    "azure_devops_work_read": {
+      "label": "Werkitems lezen",
+      "description": "Projecten en sprints weergeven, werkitems zoeken met WIQL en er een lezen met de beschrijving, koppelingen en opmerkingen."
+    },
+    "azure_devops_work_write": {
+      "label": "Werkitems maken en bijwerken",
+      "description": "Werkitems maken, de status, velden, toegewezen persoon en sprint wijzigen en erop reageren. Elke actie vraagt eerst om jouw goedkeuring."
+    },
     "telegram_messages_write": {
       "label": "Berichten sturen",
       "description": "Berichten en bestanden als de bot sturen, bewerken en vastzetten. Berichten verwijderen, mensen verbannen en uitnodigingslinks vragen om goedkeuring."
@@ -15375,6 +15383,11 @@
         "1": "Verkeer en betrokkenheid van de afgelopen 3 dagen zien",
         "2": "Woedeklikken, dode klikken en fouten vinden"
       },
+      "azure_devops": {
+        "1": "Werkitems, sprints en opmerkingen lezen",
+        "2": "Werkitems maken en bijwerken",
+        "ask": "Elke wijziging in Azure DevOps vraagt om jouw goedkeuring"
+      },
       "meta_ads": {
         "1": "Campagnes en resultaten bekijken",
         "2": "Campagnes maken en bijsturen",
@@ -15770,6 +15783,7 @@
       "amplitude": "Grafieken, dashboards en experimenten.",
       "himetrica": "Bezoekers, funnels, omzet en zoekverkeer.",
       "clarity": "Verkeer, betrokkenheid en frustratiesignalen van een Clarity-project over de afgelopen 3 dagen.",
+      "azure_devops": "Werkitems, sprints en opmerkingen uit de Boards van een Azure DevOps-organisatie.",
       "meta_ads": "Advertentiecampagnes en resultaten op Facebook en Instagram.",
       "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten.",
       "klaviyo": "Campagnes, flows, lijsten en profielen.",
@@ -16687,6 +16701,12 @@
       "send_feedback": "Feedback sturen",
       "offer_feedback": "Aanbieden om een probleem te melden",
       "live_insights": "Clarity-dashboard lezen",
+      "list_iterations": "Sprints weergeven",
+      "query_work_items": "Werkitems zoeken",
+      "get_work_item": "Werkitem bekijken",
+      "create_work_item": "Werkitem maken",
+      "update_work_item": "Werkitem bijwerken",
+      "comment_work_item": "Op een werkitem reageren",
       "list_chats": "Chats tonen",
       "read_messages": "Berichten lezen",
       "get_chat": "Chat bekijken",
@@ -17068,6 +17088,13 @@
         "bitbucket": "Een toegangstoken van de workspace of de repository, met schrijfrechten voor repository's en pull requests. Met je eigen API-token typ je je Atlassian-e-mailadres, een dubbele punt en het token: you@company.com:TOKEN.",
         "git": "Het token dat de server als git-wachtwoord accepteert. Als hij een gebruikersnaam wil, typ je username:token."
       }
+    },
+    "azureDevops": {
+      "token": "Persoonlijk toegangstoken",
+      "organization": "Organisatie",
+      "organizationHelp": "De naam, of het adres waarop je haar opent, zoals https://dev.azure.com/jouw-organisatie.",
+      "organizationInvalid": "Typ de naam van de organisatie of het dev.azure.com-adres ervan.",
+      "steps": "Open in Azure DevOps User settings › Personal access tokens en kies New Token. Selecteer deze organisatie, een vervaldatum en de scope Work Items (Read om alleen te lezen, Read & write om ze te maken en te wijzigen). Kopieer het token en plak het hier: agents handelen als de persoon die het heeft gemaakt."
     },
     "clarity": {
       "token": "API-token",

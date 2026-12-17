@@ -9090,6 +9090,14 @@
       "label": "Panoyu okuma",
       "description": "Projenin son 1 ila 3 günlük rakamlarını tarayıcıya, cihaza, ülkeye, kaynağa, kampanyaya veya sayfaya göre okuma. Clarity proje başına günde 10 okumaya izin verir."
     },
+    "azure_devops_work_read": {
+      "label": "İş öğelerini okuma",
+      "description": "Projeleri ve sprintleri listeleme, WIQL ile iş öğelerini bulma ve birini açıklaması, bağlantıları ve yorumlarıyla okuma."
+    },
+    "azure_devops_work_write": {
+      "label": "İş öğelerini oluşturma ve güncelleme",
+      "description": "İş öğeleri oluşturma, durumlarını, alanlarını, atanan kişiyi ve sprintlerini değiştirme ve yorum ekleme. Her işlem önce onayınızı ister."
+    },
     "telegram_messages_write": {
       "label": "Mesaj gönderme",
       "description": "Bot olarak mesaj ve dosya gönderir, düzenler ve sabitler. Mesaj silme, kişi yasaklama ve davet bağlantıları onay ister."
@@ -15235,6 +15243,11 @@
         "1": "Son 3 günün trafiğini ve etkileşimini görme",
         "2": "Öfke tıklamalarını, ölü tıklamaları ve hataları bulma"
       },
+      "azure_devops": {
+        "1": "İş öğelerini, sprintleri ve yorumları okuma",
+        "2": "İş öğelerini oluşturma ve güncelleme",
+        "ask": "Azure DevOps’taki her değişiklik onayınızı ister"
+      },
       "meta_ads": {
         "1": "Kampanyaları ve sonuçları görür",
         "2": "Kampanya oluşturur ve ayarlar",
@@ -15630,6 +15643,7 @@
       "amplitude": "Grafikler, panolar ve deneyler.",
       "himetrica": "Ziyaretçiler, huniler, gelir ve arama trafiği.",
       "clarity": "Bir Clarity projesinin son 3 gündeki trafiği, etkileşimi ve hayal kırıklığı sinyalleri.",
+      "azure_devops": "Bir Azure DevOps kuruluşunun Boards’undaki iş öğeleri, sprintler ve yorumlar.",
       "meta_ads": "Facebook ve Instagram reklam kampanyaları ve sonuçları.",
       "tiktok_ads": "TikTok reklam kampanyaları, reklam grupları, reklamlar ve sonuçları.",
       "klaviyo": "Kampanyalar, akışlar, listeler ve profiller.",
@@ -16547,6 +16561,12 @@
       "send_feedback": "Geri bildirim gönder",
       "offer_feedback": "Sorun bildirmeyi öner",
       "live_insights": "Clarity panosunu okuma",
+      "list_iterations": "Sprintleri listele",
+      "query_work_items": "İş öğelerini bul",
+      "get_work_item": "İş öğesini görüntüle",
+      "create_work_item": "İş öğesi oluştur",
+      "update_work_item": "İş öğesini güncelle",
+      "comment_work_item": "İş öğesine yorum ekle",
       "list_chats": "Sohbetleri listele",
       "read_messages": "Mesajları oku",
       "get_chat": "Sohbeti gör",
@@ -16928,6 +16948,13 @@
         "bitbucket": "Depolara ve pull request’lere yazma izni olan bir çalışma alanı veya depo erişim belirteci. Kendi API belirtecinizle, Atlassian e-postanızı, iki nokta üst üste ve belirteci yazın: you@company.com:TOKEN.",
         "git": "Sunucunun git parolası olarak kabul ettiği belirteç. Kullanıcı adı isterse username:token yazın."
       }
+    },
+    "azureDevops": {
+      "token": "Kişisel erişim belirteci",
+      "organization": "Kuruluş",
+      "organizationHelp": "Adı ya da onu açtığınız adres, örneğin https://dev.azure.com/kurulusunuz.",
+      "organizationInvalid": "Kuruluşun adını veya dev.azure.com adresini yazın.",
+      "steps": "Azure DevOps’ta User settings › Personal access tokens’ı açın ve New Token’ı seçin. Bu kuruluşu, bir son kullanma tarihini ve Work Items kapsamını seçin (yalnızca okumak için Read, oluşturmak ve değiştirmek için Read & write). Belirteci kopyalayıp buraya yapıştırın: ajanlar belirteci oluşturan kişi olarak hareket eder."
     },
     "clarity": {
       "token": "API belirteci",

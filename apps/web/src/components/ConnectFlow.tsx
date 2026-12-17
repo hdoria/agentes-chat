@@ -36,7 +36,7 @@ import {
 } from "@agenteschat/client/lib/connected";
 import { MCP_ICON, MCP_MARK, signInUnreachable, whoCanUseText } from "@agenteschat/client/lib/connector-use";
 import {
-  isGitHostAddress,
+  isConnectorAddress,
   isServerUrl,
   KEY_GUIDES,
   type KeyGuideId,
@@ -611,9 +611,11 @@ function ConnectStep({
   }, [straight]);
 
   const typedAddress = def?.address ? address.trim() : "";
+  // Azure DevOps asks for its organization where a git host asks for its address.
+  const orgAddress = def?.id === "azure-devops";
   const addressError =
-    def?.address && (typedAddress ? !isGitHostAddress(typedAddress) : def.address === "required")
-      ? t("connectFlow.git.addressInvalid")
+    def?.address && (typedAddress ? !isConnectorAddress(def.id, typedAddress) : def.address === "required")
+      ? t(orgAddress ? "connectFlow.azureDevops.organizationInvalid" : "connectFlow.git.addressInvalid")
       : undefined;
   const submitKey = () => {
     setTouched("key");
@@ -654,9 +656,10 @@ function ConnectStep({
   }
   if (!open) return null;
 
-  // A Telegram bot connects with the token @BotFather gives, a Clarity project with its Data Export token: not an API
-  // key, and each says where to get its own.
-  const ownToken = def?.id === "telegram" || def?.id === "clarity" ? def.id : null;
+  // A Telegram bot connects with the token @BotFather gives, a Clarity project with its Data Export token, Azure DevOps
+  // with a personal access token: not an API key, and each says where to get its own.
+  const ownToken =
+    def?.id === "telegram" || def?.id === "clarity" ? def.id : def?.id === "azure-devops" ? "azureDevops" : null;
   // A git host (GitLab, Bitbucket, a git server) connects with an access token, and may run at its own address.
   const gitHost = def?.id === "gitlab" || def?.id === "bitbucket" || def?.id === "git" ? def.id : null;
   const keyLabel = ownToken
@@ -669,6 +672,10 @@ function ConnectStep({
     : gitHost
       ? t(`connectFlow.git.tokenHelp.${gitHost}`)
       : null;
+  const addressLabel = orgAddress ? t("connectFlow.azureDevops.organization") : t("connectFlow.git.address");
+  const addressHelp = orgAddress
+    ? t("connectFlow.azureDevops.organizationHelp")
+    : t(`connectFlow.git.addressHelp.${gitHost === "git" ? "git" : "gitlab"}`);
   const notApproved = needsKey?.reason === "not_approved";
   // The server asked for a key: the dialog says so in its own words, under its name.
   const asked = needsKey !== null && !notApproved;
@@ -720,20 +727,19 @@ function ConnectStep({
     >
       {!(notApproved && ownOffered) && needsKeyAlert}
       {keyGuide && preset && <KeyGuide id={keyGuide} name={preset.label} />}
-      {def?.address && gitHost && (
+      {def?.address && (gitHost || orgAddress) && (
         <Field
-          label={t("connectFlow.git.address")}
+          label={addressLabel}
           id="cflow-address"
-          hint={{
-            name: t("common.about", { label: t("connectFlow.git.address") }),
-            text: t(`connectFlow.git.addressHelp.${gitHost === "git" ? "git" : "gitlab"}`),
-          }}
+          hint={{ name: t("common.about", { label: addressLabel }), text: addressHelp }}
           error={touched === "key" ? addressError : undefined}
         >
           <Input
-            type="url"
+            type={orgAddress ? "text" : "url"}
             autoComplete="off"
-            placeholder={def.address === "optional" ? "https://gitlab.com" : "https://"}
+            placeholder={
+              orgAddress ? "https://dev.azure.com/" : def.address === "optional" ? "https://gitlab.com" : "https://"
+            }
             value={address}
             onChange={(e) => setAddress(e.target.value)}
           />

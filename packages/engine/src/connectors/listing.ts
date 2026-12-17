@@ -100,6 +100,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   whatsapp: { file: "whatsapp", color: "#25D366" },
   telegram: { file: "telegram", color: "#26A5E4" },
   clarity: { file: "clarity", color: "#2563C9" },
+  "azure-devops": { file: "azuredevops", color: "#0078D7" },
   x: { file: "x", color: null },
   threads: { file: "threads", color: null },
   tiktok: { file: "tiktok", color: null },

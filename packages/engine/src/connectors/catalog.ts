@@ -598,6 +598,52 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       live_insights: { scope: "insights.read", ours: true },
     },
   },
+  "azure-devops": {
+    id: "azure-devops",
+    category: "product",
+    label: "Azure DevOps",
+    description: "Work items, sprints and comments on an Azure DevOps organization's Boards.",
+    serverUrl: "https://dev.azure.com",
+    // A personal access token: Microsoft's hosted MCP server signs in with Microsoft Entra only.
+    auth: ["api_key"],
+    native: true,
+    // The organization, which the token alone doesn't name.
+    address: "required",
+    scopes: {
+      "work.read": s(
+        "Read work items",
+        "List projects and sprints, find work items with WIQL and read one with its description, links and comments.",
+      ),
+      "work.write": s(
+        "Create and update work items",
+        "Create work items, change their state, fields, assignee and sprint, and comment on them. Each asks for a person's approval first.",
+      ),
+    },
+    tools: {
+      list_projects: { scope: "work.read", ours: true },
+      list_iterations: { scope: "work.read", ours: true },
+      query_work_items: { scope: "work.read", ours: true },
+      get_work_item: { scope: "work.read", ours: true },
+      create_work_item: {
+        scope: "work.write",
+        ours: true,
+        sensitive: true,
+        title: 'Create the {type} "{title}" in Azure DevOps ({project})',
+      },
+      update_work_item: {
+        scope: "work.write",
+        ours: true,
+        sensitive: true,
+        title: "Change Azure DevOps work item #{id}",
+      },
+      comment_work_item: {
+        scope: "work.write",
+        ours: true,
+        sensitive: true,
+        title: "Comment on Azure DevOps work item #{id}",
+      },
+    },
+  },
 };
 
 /** Our scope string for a connector scope, as stored in `agent_scopes`: `github:pr.merge`. */

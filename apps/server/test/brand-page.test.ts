@@ -30,11 +30,17 @@ function kit(art: BrandArt[] = []): BrandKit {
   const artDir = temp();
   for (const name of art) writeFileSync(join(artDir, name), name.endsWith(".svg") ? "<svg/>" : PNG);
   writeFileSync(join(artDir, "notes.txt"), "not art");
+  const doc = (title: string) => ({
+    title,
+    summary: "Acme Ltd runs this server.",
+    updated: "2026-12-17",
+    sections: [{ id: "overview", heading: "1. Overview", blocks: ["Acme Ltd runs this server."] }],
+  });
   return {
     brand: { name: "Acme Chat", shortName: "Acme" },
     artDir,
     art: new Set(art),
-    legal: { terms: {}, privacy: {} },
+    legal: { terms: { en: doc("Terms"), "pt-BR": doc("Termos") }, privacy: { en: doc("Privacy") } },
   };
 }
 
@@ -124,4 +130,26 @@ test("with no brand, the page, the manifest and the icons are as built", async (
   expect(await (await served.request("/favicon.ico")).text()).toBe("agentes.chat's icon");
   // No brand, no /brand: the path is the app's like any other.
   expect((await served.request("/brand/og.png")).headers.get("content-type")).toStartWith("text/html");
+});
+
+test("the operator's terms and privacy policy, and the sign-in screens linking to them", async () => {
+  const served = await app(kit());
+  const instance = (await (await served.request("/api/instance")).json()) as { legal: boolean };
+  expect(instance.legal).toBe(true);
+  const terms = (await (await served.request("/api/legal/terms?locale=pt-BR")).json()) as { title: string };
+  expect(terms.title).toBe("Termos");
+  const privacy = (await (await served.request("/api/legal/privacy?locale=pt-BR")).json()) as { title: string };
+  expect(privacy.title).toBe("Privacy");
+  expect((await served.request("/api/legal/cookies")).status).toBe(400);
+  const config = (await (await served.request("/api/app/auth-config")).json()) as Record<string, unknown>;
+  expect(config.termsUrl).toBe("https://chat.acme.example/terms");
+  expect(config.privacyUrl).toBe("https://chat.acme.example/privacy");
+});
+
+test("no brand: no documents of its own, and no legal links unless set", async () => {
+  const served = await app();
+  expect(((await (await served.request("/api/instance")).json()) as { legal: boolean }).legal).toBe(false);
+  expect((await served.request("/api/legal/terms")).status).toBe(404);
+  const config = (await (await served.request("/api/app/auth-config")).json()) as Record<string, unknown>;
+  expect(config.termsUrl).toBeNull();
 });

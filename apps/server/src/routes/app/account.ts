@@ -558,7 +558,7 @@ export function accountRoutes(deps: AppDeps) {
         {
           // Sign-in by email alone where a provider's return can't land: a registered host, or a native server's
           // loopback address while people use another (ADR 0265 §5).
-          ...authUiConfig(config, Boolean(look) || atLoopbackBesidePublic(config, host)),
+          ...authUiConfig(config, Boolean(look) || atLoopbackBesidePublic(config, host), Boolean(deps.brand)),
           publicUrl: config.PUBLIC_URL.replace(/\/$/, ""),
           signupOpen: await signupOpen(db, config, users),
           firstRun: users === 0 && !ownerWaits,

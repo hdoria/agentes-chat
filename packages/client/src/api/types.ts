@@ -432,6 +432,8 @@ export interface Instance {
   url: string;
   /** Where to get the server's source code (AGPL-3.0 section 13; absent: an older server). */
   sourceUrl?: string;
+  /** Its own brand's operator's terms and privacy policy at `/terms` and `/privacy` (ADR 0316; absent: false). */
+  legal?: boolean;
   signIn: { email: boolean; google: boolean; github: boolean; apple: boolean };
   signup: "open" | "invite";
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */

@@ -1325,15 +1325,17 @@ export const workspacePolicy = (config: Config): WorkspacePolicy => ({
  * Sign-in options the login and sign-up pages need to render. On a registered host (`onHost`, ADR 0194) sign-in is by
  * email alone: Better Auth refuses a provider's there too (`SOCIAL_STARTS`).
  */
-export function authUiConfig(config: Config, onHost = false) {
+export function authUiConfig(config: Config, onHost = false, ownLegal = false) {
+  // A brand of one's own (ADR 0316) shows its operator's documents at this server's own /terms and /privacy.
+  const own = (path: string) => (ownLegal ? `${new URL(config.PUBLIC_URL).origin}${path}` : null);
   return {
     socialProviders: {
       google: !onHost && Boolean(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET),
       github: !onHost && Boolean(config.GITHUB_CLIENT_ID && config.GITHUB_CLIENT_SECRET),
       apple: !onHost && appleConfigured(config),
     },
-    termsUrl: config.TERMS_URL ?? null,
-    privacyUrl: config.PRIVACY_URL ?? null,
+    termsUrl: config.TERMS_URL ?? own("/terms"),
+    privacyUrl: config.PRIVACY_URL ?? own("/privacy"),
     supportEmail: config.SUPPORT_EMAIL ?? null,
     feedback: Boolean(feedbackDestination(config)),
     feedbackRelay: isFeedbackRelay(feedbackDestination(config)),

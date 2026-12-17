@@ -147,42 +147,55 @@ describe("the popover", () => {
     expect(search).toMatchObject({ settings: "usage" });
   });
 
-  test("Enviar: a dropped image shows first and is kept with Usar esta imagem; anything else is refused", async () => {
-    const state = seedState();
-    const api = createFakeApi(state);
-    const upload = api.agents.setPicture;
-    const pending = Promise.withResolvers<void>();
-    api.agents.setPicture = async (...args) => {
-      await pending.promise;
-      return upload(...args);
-    };
-    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
-    await settle(8);
-    await click(within(screen().getByRole("group", { name: "Cor" })).getByRole("button", { name: "Rosa" }));
-    await click(screen().getByRole("button", { name: "Mudar a imagem de Ada" }));
-    const popover = screen().getByRole("dialog", { name: "Imagem de Ada" });
-    const drop = popover.querySelector(".agpic__drop") as HTMLElement;
-    const text = new File(["hello"], "notes.txt", { type: "text/plain" });
-    await act(async () => fireEvent.drop(drop, { dataTransfer: { files: [text], types: ["Files"] } }));
-    await settle(2);
-    expect(within(popover).getByRole("alert").textContent).toBeTruthy();
-    const png = new File([Uint8Array.from(atob(PNG_1PX), (c) => c.charCodeAt(0))], "ada.png", { type: "image/png" });
-    await act(async () => fireEvent.drop(drop, { dataTransfer: { files: [png], types: ["Files"] } }));
-    await settle(4);
-    expect(within(popover).getByRole("img", { name: "A imagem como vai aparecer" })).toBeTruthy();
-    expect(state.calls.some((c) => c.method === "agents.setPicture")).toBe(false);
-    await click(within(popover).getByRole("button", { name: "Usar esta imagem" }));
-    // Changing tabs unmounts Upload while the server is saving the picture.
-    await tab(popover, "Gerar");
-    expect(screen().queryByRole("region", { name: "Alterações não salvas" })).toBeTruthy();
-    pending.resolve();
-    await settle(6);
-    const call = state.calls.find((c) => c.method === "agents.setPicture");
-    expect(call?.args[2]).toBe("image/png");
-    expect(ada(state)?.appearance?.picture).toBeTruthy();
-    expect(screen().queryAllByRole("region", { name: "Alterações não salvas" }).length).toBe(0);
-    expect(document.querySelector(".agp-face img.ac-avatar__picture")).toBeTruthy();
-  });
+  test.each(["switch tabs", "edit again"])(
+    "Enviar: confirm a dropped image, then %s before it finishes",
+    async (during) => {
+      const state = seedState();
+      const agent = ada(state);
+      if (agent) agent.appearance = { color: "sky", eyes: "round", accessory: "none", picture: PICTURE };
+      const api = createFakeApi(state);
+      const upload = api.agents.setPicture;
+      const pending = Promise.withResolvers<void>();
+      api.agents.setPicture = async (...args) => {
+        await pending.promise;
+        return upload(...args);
+      };
+      await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
+      await settle(8);
+      await click(within(screen().getByRole("group", { name: "Cor" })).getByRole("button", { name: "Rosa" }));
+      await click(screen().getByRole("button", { name: "Mudar a imagem de Ada" }));
+      const popover = screen().getByRole("dialog", { name: "Imagem de Ada" });
+      const drop = popover.querySelector(".agpic__drop") as HTMLElement;
+      const text = new File(["hello"], "notes.txt", { type: "text/plain" });
+      await act(async () => fireEvent.drop(drop, { dataTransfer: { files: [text], types: ["Files"] } }));
+      await settle(2);
+      expect(within(popover).getByRole("alert").textContent).toBeTruthy();
+      const png = new File([Uint8Array.from(atob(PNG_1PX), (c) => c.charCodeAt(0))], "ada.png", { type: "image/png" });
+      await act(async () => fireEvent.drop(drop, { dataTransfer: { files: [png], types: ["Files"] } }));
+      await settle(4);
+      expect(within(popover).getByRole("img", { name: "A imagem como vai aparecer" })).toBeTruthy();
+      expect(state.calls.some((c) => c.method === "agents.setPicture")).toBe(false);
+      await click(within(popover).getByRole("button", { name: "Usar esta imagem" }));
+      await settle(2);
+      expect(within(popover).getByRole("button", { name: "Usar o símbolo" }).hasAttribute("disabled")).toBe(true);
+      if (during === "switch tabs") {
+        await tab(popover, "Gerar");
+      } else {
+        await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+        await settle(3);
+        await click(within(screen().getByRole("group", { name: "Cor" })).getByRole("button", { name: "Verde" }));
+      }
+      expect(screen().queryByRole("region", { name: "Alterações não salvas" })).toBeTruthy();
+      pending.resolve();
+      await settle(6);
+      const call = state.calls.find((c) => c.method === "agents.setPicture");
+      expect(call?.args[2]).toBe("image/png");
+      expect(ada(state)?.appearance?.picture).toBeTruthy();
+      const editing = during === "edit again";
+      expect(screen().queryAllByRole("region", { name: "Alterações não salvas" }).length).toBe(editing ? 1 : 0);
+      expect(Boolean(document.querySelector(".agp-face img.ac-avatar__picture"))).toBe(!editing);
+    },
+  );
 
   test("Settings keeps a single look editor when opening the photo menu", async () => {
     const popover = await openPopover(seedState(), "?tab=settings");

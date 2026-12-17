@@ -65,7 +65,10 @@ export function AgentHero({
   const { org } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
-  const { agent, draft, viewer, goTo, saved, changeOf, revert } = useAgentEdit();
+  const { agent, draft, edits, viewer, goTo, saved, changeOf, revert } = useAgentEdit();
+  // A picture replaces the look being edited at confirmation, never a newer edit made while it was uploading.
+  const latestLook = useRef(edits.look);
+  latestLook.current = edits.look;
   const detail = useAgentDetail(org.id, agent.id);
   const live = useLiveRun(agent.id);
   const busy = Boolean(live && live.status !== "waiting_approval");
@@ -166,7 +169,9 @@ export function AgentHero({
               <AgentPicturePopover
                 agent={agent}
                 onEditLook={identity ? undefined : () => goTo("settings", "identity")}
-                onPictureSaved={() => revert("look")}
+                onPictureSaved={() => {
+                  if (latestLook.current === edits.look) revert("look");
+                }}
                 trigger={
                   <Button
                     variant="bare"

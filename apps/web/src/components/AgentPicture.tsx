@@ -22,6 +22,8 @@ import { MAX_PHOTO_BYTES } from "@/components/ProfilePhoto";
 import { type PictureImage, pickImageFile, squarePicture } from "@/lib/agent-picture";
 import "./agent-picture.css";
 
+type Picture = ReturnType<typeof useAgentPicture>;
+
 /** The face handles photos. The symbol has a single editor and draft in Settings (ADR 0314). */
 export function AgentPicturePopover({
   agent,
@@ -35,8 +37,19 @@ export function AgentPicturePopover({
   onPictureSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const { org } = useOrg();
+  const picture = useAgentPicture(org.id, agent.id);
+  const { remove } = picture;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"upload" | "generate">("upload");
+  const toggle = (next: boolean) => {
+    if (next) {
+      if (!picture.generate.isPending) picture.generate.reset();
+      if (!picture.set.isPending) picture.set.reset();
+      if (!remove.isPending) remove.reset();
+    }
+    setOpen(next);
+  };
   const used = () => {
     onPictureSaved();
     setOpen(false);
@@ -47,7 +60,7 @@ export function AgentPicturePopover({
       side="bottom"
       align="center"
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={toggle}
       className="agpic"
       trigger={trigger}
     >
@@ -62,13 +75,13 @@ export function AgentPicturePopover({
         ]}
       >
         <TabPanel value="upload">
-          <UploadTab agent={agent} onUsed={used} />
+          <UploadTab picture={picture} onUsed={used} />
         </TabPanel>
         <TabPanel value="generate">
-          <GenerateTab agent={agent} onUsed={used} />
+          <GenerateTab agent={agent} picture={picture} onUsed={used} />
         </TabPanel>
       </Tabs>
-      {agentPictureOf(agent.appearance) && <UseSymbol agent={agent} onRemoved={() => setOpen(false)} />}
+      {agentPictureOf(agent.appearance) && <UseSymbol picture={picture} onRemoved={() => setOpen(false)} />}
       {onEditLook && (
         <Button
           block
@@ -87,10 +100,9 @@ export function AgentPicturePopover({
   );
 }
 
-function UseSymbol({ agent, onRemoved }: { agent: Agent; onRemoved: () => void }) {
+function UseSymbol({ picture, onRemoved }: { picture: Picture; onRemoved: () => void }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const { remove } = useAgentPicture(org.id, agent.id);
+  const { remove } = picture;
   return (
     <>
       <Button
@@ -98,6 +110,7 @@ function UseSymbol({ agent, onRemoved }: { agent: Agent; onRemoved: () => void }
         size="sm"
         variant="ghost"
         icon="undo"
+        disabled={picture.set.isPending}
         loading={remove.isPending}
         onClick={() => remove.mutate(undefined, { onSuccess: onRemoved })}
       >
@@ -113,12 +126,11 @@ function UseSymbol({ agent, onRemoved }: { agent: Agent; onRemoved: () => void }
 }
 
 /** A picture made from a description by the workspace's image AI, shown before it is kept. */
-function GenerateTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
+function GenerateTab({ agent, picture, onUsed }: { agent: Agent; picture: Picture; onUsed: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
   const model = useAgentPictureModel(org.id, agent.id);
-  const picture = useAgentPicture(org.id, agent.id);
   const [description, setDescription] = useState("");
   const made = picture.generate.data;
   const failure = picture.generate.error ?? picture.set.error;
@@ -194,7 +206,13 @@ function GenerateTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
             <Button size="sm" variant="ghost" disabled={picture.set.isPending} onClick={() => picture.generate.reset()}>
               {t("agentPicture.again")}
             </Button>
-            <Button size="sm" variant="primary" loading={picture.set.isPending} onClick={() => void use()}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={picture.remove.isPending}
+              loading={picture.set.isPending}
+              onClick={() => void use()}
+            >
               {t("agentPicture.use")}
             </Button>
           </>
@@ -215,15 +233,13 @@ function GenerateTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
 }
 
 /** An image of one's own: dragged, dropped, pasted or picked, squared here, shown before it is kept. */
-function UploadTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
+function UploadTab({ picture, onUsed }: { picture: Picture; onUsed: () => void }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const picture = useAgentPicture(org.id, agent.id);
   const [chosen, setChosen] = useState<PictureImage | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const choose = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || picture.set.isPending) return;
     if (!file.type.startsWith("image/")) return setProblem(t("photo.notImage"));
     if (file.size > MAX_PHOTO_BYTES) return setProblem(t("photo.tooBig"));
     const image = await squarePicture(file);
@@ -234,7 +250,7 @@ function UploadTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
   };
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
     const file = pastedFiles(e.clipboardData)[0];
-    if (!file) return;
+    if (!file || picture.set.isPending) return;
     e.preventDefault();
     void choose(file);
   };
@@ -288,6 +304,7 @@ function UploadTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
           <Button
             size="sm"
             variant="primary"
+            disabled={picture.remove.isPending}
             loading={picture.set.isPending}
             onClick={() => void picture.set.mutateAsync(chosen).then(onUsed, () => undefined)}
           >

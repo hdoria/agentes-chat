@@ -55,7 +55,6 @@ async function selectorsWith(match: (property: string, value: string) => boolean
  * keeps the kit's. A new one goes here, one way or the other.
  */
 const SIDEWAYS: Record<string, "strip" | "content"> = {
-  ".agp-subnav": "strip",
   ".ac-tabs": "strip",
   ".settings__groups": "strip",
   // A dialog's pages on a phone (`DialogSections`), a row over the page.

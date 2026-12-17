@@ -92,9 +92,33 @@ export const Files: StoryObj = screen(page("?tab=files"));
 export const Usage: StoryObj = screen(page("?tab=usage"));
 /**
  * The chosen tab from More, at the bar's end: whole on the narrowest phone and in German, the tabs that don't fit in
- * More. The sections' strip under it fades where it goes on.
+ * More. Settings switches between a side list and a compact section menu.
  */
 export const Settings: StoryObj = { ...screen(page("?tab=settings")), tags: ["long-text", "narrow"] };
+/** From a direct link, jump to the last section with the keyboard and reopen the picker there. */
+export const SettingsSections: StoryObj = {
+  ...screen(page("?tab=settings&sec=budget"), {
+    play: async () => {
+      const nav = await onPage(".agp-subnav");
+      const picker = within(nav).queryByRole("button", { name: "Settings sections" });
+      if (!picker) {
+        await expect(within(nav).getByRole("button", { name: "Budget" })).toHaveAttribute("aria-current", "true");
+        await userEvent.click(within(nav).getByRole("button", { name: "Archive or delete" }));
+        return;
+      }
+      await userEvent.click(picker);
+      const menu = await body().findByRole("menu");
+      await expect(within(menu).getByRole("menuitemradio", { name: "Budget" })).toBeChecked();
+      await userEvent.keyboard("{ArrowDown}{End}{Enter}");
+      await expect(await body().findByRole("button", { name: "Settings sections" })).toBeVisible();
+      await userEvent.click(picker);
+      const reopened = await body().findByRole("menu");
+      await expect(within(reopened).getByRole("menuitemradio", { name: "Archive or delete" })).toBeChecked();
+    },
+  }),
+  tags: ["narrow", "mid-width"],
+};
+
 /** In a headset, on a light color: its look tile is its own gradient in either theme, the band reads on it. */
 export const SettingsHeadset: StoryObj = screen(page("?tab=settings"), {
   state: (state) => {

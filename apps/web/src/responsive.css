@@ -352,27 +352,23 @@
 @container agent-settings (max-width: 760px) {
   .agp-cfg {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: var(--space-3);
   }
-  /* A strip that clips: its items' rings keep their room above them, the margin giving it back. */
+  /* Keep the section picker just below the sticky tabs, with room for both above a linked card. */
   .agp-subnav {
-    position: static;
-    flex-direction: row;
-    margin: calc(2px - var(--ring-room)) calc(-1 * var(--agp-gutter)) 0;
-    padding: var(--ring-room) var(--agp-gutter);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
+    top: 48px;
+    z-index: var(--z-sticky);
+    padding-block: var(--space-2);
+    background: var(--bg);
   }
-  .agp-subnav::-webkit-scrollbar {
-    display: none;
+  .agp-subnav__jump {
+    display: block;
   }
   .agp-subnav__item {
-    flex: none;
-    white-space: nowrap;
+    display: none;
   }
-  .agp-tag--dot {
-    margin-left: 4px;
+  .agp-cfg:has(.agp-subnav) .agp-sec {
+    scroll-margin-top: calc(64px + var(--control-h-md) + var(--space-4));
   }
 }
 @media (max-width: 760px) {

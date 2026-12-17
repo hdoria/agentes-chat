@@ -177,7 +177,7 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
   const admin = can(org, "manage_connectors");
   const info = useGitHubApp(org.id);
   const connections = useConnections(org.id);
-  const install = useInstallGitHubApp(org.id);
+  const install = useInstallHere();
   const [removing, setRemoving] = useState<GitHubAppInstallation | null>(null);
   const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt);
   const panel = githubAppPanel(info.data, admin, github);
@@ -198,13 +198,7 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
           </InfoHint>
         </div>
         {panel.install && (
-          <Button
-            size="sm"
-            icon="plus"
-            loading={install.isPending}
-            disabled={install.isPending}
-            onClick={() => install.mutate(connectorsPath(org.id), { onSuccess: (url) => navigateAway(url) })}
-          >
+          <Button size="sm" icon="plus" loading={install.pending} disabled={install.pending} onClick={install.run}>
             {t(panel.install === "first" ? "githubApp.install" : "githubApp.installMore")}
           </Button>
         )}
@@ -339,6 +333,19 @@ function RemoveInstallationDialog({
       </DialogFooter>
     </Dialog>
   );
+}
+
+/**
+ * Installing the server's app from here: GitHub comes back with this page's state, which binds the installation to
+ * the organization. One begun on GitHub's own page comes back without it and binds nothing (`installed_outside`).
+ */
+export function useInstallHere() {
+  const { org } = useOrg();
+  const install = useInstallGitHubApp(org.id);
+  return {
+    run: () => install.mutate(connectorsPath(org.id), { onSuccess: (url) => navigateAway(url) }),
+    pending: install.isPending,
+  };
 }
 
 /** Creating this server's GitHub app: `run` asks who owns it on GitHub first, in `dialog`. */

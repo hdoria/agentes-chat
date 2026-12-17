@@ -80,6 +80,7 @@ import {
   RemoveServerAppDialog,
   useCallbackAdded,
   useCreateServerApp,
+  useInstallHere,
   useLinkGitHub,
 } from "@/components/GitHubAppPanel";
 import {
@@ -186,6 +187,7 @@ export function ConnectorsSection({
   const githubApp = useGitHubApp(org.id).data;
   const serverApp = githubApp?.setup;
   const createApp = useCreateServerApp();
+  const installApp = useInstallHere();
   const linkGitHub = useLinkGitHub();
   const callbackAdded = useCallbackAdded();
   const [removingApp, setRemovingApp] = useState(false);
@@ -516,13 +518,36 @@ export function ConnectorsSection({
         {t("githubApp.server.create")}
       </Button>
     );
+    // Not installed on any account here yet: the install starts from this page, never GitHub's, which would install it
+    // outside this organization.
+    const installHere =
+      admin && githubApp?.installable === true && githubApp.installations.length === 0 && setup.state === "ok";
+    const install = (
+      <Button
+        size="sm"
+        variant="primary"
+        icon="plus"
+        loading={installApp.pending}
+        disabled={installApp.pending}
+        onClick={installApp.run}
+      >
+        {t("githubApp.install")}
+      </Button>
+    );
     return {
       key: "on:github-app",
       icon: <ConnectorIcon def={defs.find((d) => d.id === "github") ?? null} label="GitHub" />,
       name,
       sub: setup.canCreate || !setup.slug ? [] : [setup.slug],
       need: needText
-        ? { text: needText, ...(setup.canCreate ? { label: t("githubApp.server.create"), run: createApp.run } : {}) }
+        ? {
+            text: needText,
+            ...(setup.canCreate
+              ? { label: t("githubApp.server.create"), run: createApp.run }
+              : installHere && !events && !setup.callback
+                ? { label: t("githubApp.install"), run: installApp.run }
+                : {}),
+          }
         : null,
       using: null,
       mayChange: true,
@@ -556,7 +581,11 @@ export function ConnectorsSection({
                   )}
                 </>
               ),
-              action: setup.htmlUrl ? outside(setup.htmlUrl, t("githubApp.server.open")) : undefined,
+              action: installHere
+                ? install
+                : setup.htmlUrl
+                  ? outside(setup.htmlUrl, t("githubApp.server.open"))
+                  : undefined,
             },
             // The server's address moved since the app was made: GitHub sends nobody back here until it has this one.
             ...(setup.callback

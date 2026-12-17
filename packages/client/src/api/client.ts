@@ -1,4 +1,5 @@
 import type { TrackerSend } from "@agenteschat/analytics";
+import type { LegalDocument } from "@agenteschat/i18n/legal";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import type { PackageCard, PackageDetails } from "@agenteschat/tokens/agent-package";
@@ -477,6 +478,8 @@ export interface ApiClient {
   system: {
     health(): Promise<Health>;
     instance(): Promise<Instance>;
+    /** The operator's terms or privacy policy on a server with a brand of its own (ADR 0316); absent from fakes. */
+    legal?(kind: "terms" | "privacy", locale: string): Promise<LegalDocument>;
     /** The newest server release on GitHub, asked from this device, never the server (Settings › About). */
     serverRelease(): Promise<ServerRelease | null>;
     /** `null` unless I am the installation's owner (and not on agentes.chat itself). */

@@ -47,6 +47,8 @@ export function createRelayPushSender(options: {
   fetch?: typeof fetch;
   version?: string;
   timeoutMs?: number;
+  /** The relay's join token, where it takes only the installations it was given to (`PUSH_RELAY_JOIN_TOKEN`). */
+  joinToken?: string;
 }): PushSender {
   const http = options.fetch ?? fetch;
   const base = withoutTrailingSlashes(options.url);
@@ -62,7 +64,12 @@ export function createRelayPushSender(options: {
       try {
         res = await http(`${base}/instances`, {
           method: "POST",
-          headers: { accept: "application/json", "content-type": "application/json", "user-agent": userAgent },
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json",
+            "user-agent": userAgent,
+            ...(options.joinToken ? { "x-push-relay-join": options.joinToken } : {}),
+          },
           body: JSON.stringify(options.version ? { version: options.version } : {}),
           signal: AbortSignal.timeout(timeoutMs),
         });

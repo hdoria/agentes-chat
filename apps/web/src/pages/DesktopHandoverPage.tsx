@@ -2,7 +2,7 @@ import { Button } from "@agenteschat/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { ProductAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 import { takeFragmentParam } from "@/lib/fragment";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
@@ -84,7 +84,7 @@ export function DesktopHandoverPage({ to }: { to?: string }) {
     <AuthShell>
       <div className="auth__form">
         <header className="auth__ask">
-          <AgentAvatar name="agentes.chat" size="lg" state={phase === "waiting" ? "writing" : undefined} />
+          <ProductAvatar size="lg" state={phase === "waiting" ? "writing" : undefined} />
           <div className="auth__bubble" key={phase} aria-live="polite">
             <h1 className="auth__title">{title}</h1>
             {lead && <p className="auth__lead">{lead}</p>}

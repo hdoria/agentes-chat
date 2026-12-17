@@ -494,6 +494,16 @@ export const authConfigQuery = (api: ApiClient) =>
   queryOptions({ queryKey: keys.authConfig, queryFn: () => api.account.authConfig(), staleTime: 60_000 });
 export const instanceQuery = (api: ApiClient) =>
   queryOptions({ queryKey: keys.instance, queryFn: () => api.system.instance(), staleTime: 60_000 });
+/** A server's own brand's terms or privacy policy (ADR 0316), in `locale` or the operator's nearest. */
+export const legalQuery = (api: ApiClient, kind: "terms" | "privacy", locale: string) =>
+  queryOptions({
+    queryKey: keys.legal(kind, locale),
+    queryFn: () => {
+      if (!api.system.legal) throw new Error("legal documents unavailable");
+      return api.system.legal(kind, locale);
+    },
+    staleTime: 5 * 60_000,
+  });
 export const channelsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.channels(orgId),

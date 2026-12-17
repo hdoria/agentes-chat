@@ -86,7 +86,18 @@ export interface EmailArt {
   base: string | null;
   /** The pictures to attach, by file name (attached mode). */
   files: Map<string, Uint8Array> | null;
+  /**
+   * A brand of one's own (ADR 0316): its name and email logo in place of agentes.chat's. `logo.src` is its address
+   * (linked mode); `logo.content` its bytes (attached mode). No logo: the name in words.
+   */
+  brand?: {
+    name: string;
+    logo: { src: string; content: Uint8Array | null; width: number; height: number } | null;
+  };
 }
+
+/** The Content-ID of a brand's email logo, attached. */
+const BRAND_LOGO_FILE = "email-logo.png";
 
 const AGENT_FACES = Object.keys(AGENT_GRADIENTS);
 /**
@@ -579,6 +590,24 @@ export function renderDoc(doc: EmailDoc, art: EmailArt): { html: string; text: s
   const lang = doc.lang;
   const pw = `${PW}${BREAKS[lang] ?? ""}`;
   const body = doc.blocks.map((b, i) => block(b, src, i === doc.blocks.length - 1, pw)).join("\n");
+  const brand = art.brand;
+  const brandLogo = brand?.logo ?? null;
+  const brandHead = !brand
+    ? null
+    : brandLogo
+      ? `<img src="${esc(art.base ? brandLogo.src : `cid:${cidOf(BRAND_LOGO_FILE)}`)}" width="${brandLogo.width}" height="${brandLogo.height}" alt="${esc(brand.name)}" style="display:block;border:0;outline:none;width:${brandLogo.width}px;height:${brandLogo.height}px;font-family:${SANS};font-size:20px;font-weight:600;line-height:${brandLogo.height}px;color:${L.ink}">`
+      : `<span class="ink" style="display:block;font-family:${SANS};font-size:22px;font-weight:600;line-height:${LOGO.height}px;color:${L.ink}">${esc(brand.name)}</span>`;
+  const brandInline: InlinePart[] =
+    brandLogo && !art.base && brandLogo.content
+      ? [
+          {
+            cid: cidOf(BRAND_LOGO_FILE),
+            filename: BRAND_LOGO_FILE,
+            contentType: "image/png",
+            content: brandLogo.content,
+          },
+        ]
+      : [];
   const logo = (file: string, cls: string, display: string, color: string) =>
     `<img class="${cls}" src="${esc(src(file))}" width="${LOGO.width}" height="${LOGO.height}" alt="${LOGO.alt}" style="display:${display};border:0;outline:none;width:${LOGO.width}px;height:${LOGO.height}px;font-family:${SANS};font-size:20px;font-weight:600;line-height:${LOGO.height}px;color:${color}">`;
   const page = `<!doctype html>
@@ -608,15 +637,18 @@ ${fonts ? `<!--[if !mso]><!--><style>@font-face{font-family:'Source Sans 3';font
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:552px;margin:0 auto">
 <tr><td style="padding:32px 0 ${GAP}px">
 <a href="${esc(art.home)}" target="_blank" style="display:inline-block;text-decoration:none">
-${logo(LOGO_INK, "logo-ink", "block", L.ink)}
-<!--[if !mso]><!-->${logo("logo-bone.png", "logo-bone", "none", D.ink)}<!--<![endif]-->
+${
+  brandHead ??
+  `${logo(LOGO_INK, "logo-ink", "block", L.ink)}
+<!--[if !mso]><!-->${logo("logo-bone.png", "logo-bone", "none", D.ink)}<!--<![endif]-->`
+}
 </a>
 </td></tr>
 <tr><td class="card" style="background:${L.card};border:1px solid ${L.border};border-radius:16px;padding:32px">
 ${doc.scene ? scene(doc.scene, src) : ""}<h1 class="h1 ink" style="margin:0 0 16px;${pw};font-size:24px;line-height:30px;font-weight:600;letter-spacing:-0.01em;color:${L.ink};text-wrap:balance">${html(doc.headline, ROOM.heading)}</h1>
 ${body}
 </td></tr>
-<tr><td style="padding:${GAP}px 0 0"><img class="sky" src="${esc(src("sky-band.png"))}" width="${SKY.width}" height="${SKY.height}" alt="" style="display:block;border:0;outline:none;width:${SKY.width}px;max-width:100%;height:auto"></td></tr>
+${brand ? "" : `<tr><td style="padding:${GAP}px 0 0"><img class="sky" src="${esc(src("sky-band.png"))}" width="${SKY.width}" height="${SKY.height}" alt="" style="display:block;border:0;outline:none;width:${SKY.width}px;max-width:100%;height:auto"></td></tr>`}
 <tr><td style="padding:${GAP - FOOT_LEAD}px 0 40px">
 ${doc.footer.map((f) => `<p class="fa" style="margin:0 0 6px;${pw};font-size:13px;line-height:19px;color:${L.faint}">${html(f, ROOM.footer)}</p>`).join("\n")}
 </td></tr>
@@ -628,5 +660,5 @@ ${doc.footer.map((f) => `<p class="fa" style="margin:0 0 6px;${pw};font-size:13p
 </body>
 </html>`;
   const parts = [doc.headline, ...doc.blocks.map(text).filter(Boolean), doc.footer.map(plain).join("\n")];
-  return { html: page, text: `${parts.join("\n\n")}\n`, inline: inline() };
+  return { html: page, text: `${parts.join("\n\n")}\n`, inline: [...inline(), ...brandInline] };
 }

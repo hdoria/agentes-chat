@@ -245,6 +245,7 @@ describe("GET /api/instance", () => {
       signup: "open",
       ownerClaim: false,
       cloud: false,
+      legal: false,
     });
     await signUp(browser(t), "owner@example.com");
     const after = (await (await t.app.request("/api/instance")).json()) as { signup: string };
@@ -263,6 +264,7 @@ describe("GET /api/instance", () => {
     expect(await (await t.app.request("/api/instance")).json()).toMatchObject({
       url: "https://app.agentes.chat",
       cloud: true,
+      legal: false,
     });
     expect(await (await browser(t)("/api/app/auth-config")).json()).toMatchObject({ cloud: true });
   });

@@ -119,12 +119,15 @@ import {
   vapidSubject,
   widenDmHowTos,
 } from "@agenteschat/engine";
+import { setBrand } from "@agenteschat/i18n/brand";
 import { type AgentesModule, type Edition, type ModuleContext, resolveAdapters } from "@agenteschat/modules";
 import { createModelProviders, enableOpenRouterModels } from "@agenteschat/providers";
 import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
+import { withoutTrailingSlashes } from "../runner/install-script";
 import { createApp } from "./app";
 import { approvalWording } from "./approval-words";
 import { createAuth } from "./auth";
+import { type BrandKit, BrandKitError, brandEmail, loadBrandKit } from "./brand";
 import { clientVitals } from "./client-vitals";
 import { buildEngine } from "./engine";
 import { watchEventLoopLag } from "./event-loop-lag";
@@ -213,6 +216,21 @@ export async function startServer(options: StartOptions) {
     }
     throw error;
   }
+  // A brand of one's own (ADR 0316) is checked before anything else runs: an incomplete one stops the start.
+  let brandKit: BrandKit | undefined;
+  if (config.BRAND_DIR) {
+    try {
+      brandKit = loadBrandKit(config.BRAND_DIR);
+      // Emails, pushes and every word the server writes itself say this brand from here on.
+      setBrand(brandKit.brand);
+    } catch (error) {
+      if (error instanceof BrandKitError) {
+        console.error(error.message);
+        process.exit(1);
+      }
+      throw error;
+    }
+  }
 
   const release = releaseOf(config);
   const errors = await createErrorReporter({
@@ -223,7 +241,7 @@ export async function startServer(options: StartOptions) {
   });
   const log = createLogger(config.LOG_LEVEL, errors, config.LOG_FORMAT);
   try {
-    const started = await boot(options, config, log, release, errors);
+    const started = await boot(options, config, log, release, errors, brandKit);
     // Once it serves: a boot's own long steps (migrations, the built-in database's start) aren't what it is for.
     startFreezeWatch(
       {
@@ -250,6 +268,7 @@ async function boot(
   log: Logger,
   release: string,
   errors: ErrorReporter,
+  brandKit?: BrandKit,
 ) {
   log.info("starting agentes.chat", { version: release, edition, config: redactConfig(config) });
   log.info(
@@ -306,6 +325,7 @@ async function boot(
           url: config.PUSH_RELAY_URL,
           credentials: relayCredentials(database.db, keyWrappers, config.PUSH_RELAY_URL),
           version: release,
+          ...(config.PUSH_RELAY_JOIN_TOKEN ? { joinToken: config.PUSH_RELAY_JOIN_TOKEN } : {}),
         })
       : null;
   const phoneSender = (platform: "android" | "ios") =>
@@ -525,7 +545,10 @@ async function boot(
       log.debug("run profile", { ...p });
       void reportRunProfile(errors, p, async (id) => (await engine.machineHub.status(id))?.protocol).catch(() => {});
     },
-    emailArt,
+    // A brand of one's own (ADR 0316) heads its emails with its own logo and name.
+    emailArt: brandKit
+      ? { ...emailArt, brand: await brandEmail(brandKit, withoutTrailingSlashes(config.PUBLIC_URL)) }
+      : emailArt,
     log,
     errors,
   });
@@ -752,6 +775,7 @@ async function boot(
     auth,
     config,
     adapters,
+    ...(brandKit ? { brand: brandKit } : {}),
     wakeWorkers: workers.wakeAll,
     extras: {
       siteIcons,

@@ -1,3 +1,4 @@
+import type { LegalDocument } from "@agenteschat/i18n/legal";
 import type { PackageCard, PackageDetails } from "@agenteschat/tokens/agent-package";
 import { createCallsApi } from "../calls/api";
 import { createCodeApi } from "../code/api";
@@ -701,6 +702,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }
       },
       instance: () => request<Instance>("/api/instance"),
+      legal: (kind, locale) => request<LegalDocument>(`/api/legal/${kind}`, { query: { locale } }),
       serverRelease: () => fetchServerRelease(options.fetch ?? ((input, init) => fetch(input, init))),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       setTelemetry: (enabled) => request<ServerTelemetry>("/api/app/telemetry", { method: "PUT", json: { enabled } }),

@@ -51,8 +51,17 @@ export const appIconPicture = (id: AppIconId) => `/app-icons/${id}.png`;
 /** The tab's icon: the shipped one at the address browsers ask for on their own. */
 export const faviconOf = (id: AppIconId) => (id === DEFAULT_APP_ICON ? "/favicon.ico" : `/app-icons/${id}.ico`);
 
+/**
+ * Under a brand of one's own (ADR 0316) the icon is the brand's: the picks, agentes.chat's art, are off, and one kept
+ * from before is not shown.
+ */
+let brandIcon = false;
+export function keepBrandIcon() {
+  brandIcon = true;
+}
+
 /** Whether this device can change its icon here (a browser, or a desktop app that keeps one). */
-export const picksAppIcon = () => !inDesktopApp() || desktopPicksAppIcon();
+export const picksAppIcon = () => !brandIcon && (!inDesktopApp() || desktopPicksAppIcon());
 
 export const appIcon = () => current;
 export const onAppIconChange = (cb: () => void) => {
@@ -100,6 +109,7 @@ export function followPickedAgent(orgId: string, agents: { id: string; name: str
 
 /** At start: the tab shows the icon kept in this browser; the desktop app answers the one it keeps. */
 export function startAppIcon() {
+  if (brandIcon) return;
   if (!inDesktopApp()) {
     if (current !== DEFAULT_APP_ICON) show(current);
     return;

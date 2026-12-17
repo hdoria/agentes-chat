@@ -13,6 +13,7 @@ import versions from "./versions.json";
  * - `APPLE_TEAM_ID`: the Apple team that signs the iOS app and its share extension (a build setting, never in the
  *   repo).
  * - `IOS_BUILD_NUMBER`: the build's number on iOS, set by the iOS workflow.
+ * - `BRAND_NAME`, `BRAND_SHORT_NAME`: the brand the app is built as (ADR 0316), for a fork with one of its own.
  * - `APP_PLATFORM`: "ios" | "android", set by each build workflow (EAS says it in `EAS_BUILD_PLATFORM`): which of the
  *   two versions in versions.json the build takes.
  *
@@ -363,6 +364,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   extra: {
     apiUrl,
     variant,
+    // The brand the app is built as (ADR 0316): its words say this name.
+    ...(process.env.BRAND_NAME
+      ? { brand: { name: process.env.BRAND_NAME, shortName: process.env.BRAND_SHORT_NAME || process.env.BRAND_NAME } }
+      : {}),
     // The Xcode an iOS build was made with ("1620", "16C5032a"), for its error reports: expo-constants writes the
     // config the app reads in one of the build's Xcode phases, where Xcode sets these; absent anywhere else.
     ...(process.env.XCODE_VERSION_ACTUAL

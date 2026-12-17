@@ -14,6 +14,7 @@
  * Without a 2D context (tests, old browsers) nothing is drawn and the
  * element's CSS background shows.
  */
+import { brandArt } from "../brand-art";
 import { onScreenNow } from "../device";
 import { rng } from "../person/engine.js";
 import { onSight } from "../sight";
@@ -305,7 +306,8 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   };
   const wanted = (o: SkyOptions) => {
     const s = o.sprites;
-    if (!s) return 0;
+    // The sprites are agentes.chat's agents: a brand of one's own (ADR 0316) keeps the sky without them.
+    if (!s || brandArt()) return 0;
     if (typeof s === "number") return s;
     return Math.min(s.max, Math.round((w * h) / s.area));
   };

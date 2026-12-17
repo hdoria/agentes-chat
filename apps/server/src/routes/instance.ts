@@ -1,7 +1,9 @@
 import { countUsers, HOST_LOGO_PATH, hostLogoFile, hostLook, isAgentesCloud } from "@agenteschat/engine";
+import { appLocale, DEFAULT_LOCALE } from "@agenteschat/i18n/locale";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { authUiConfig, signupOpen } from "../auth";
-import { apiError } from "../http/errors";
+import { brandLegal } from "../brand";
+import { apiError, errorResponse } from "../http/errors";
 import { imageFile } from "../http/image-file";
 import type { AppDeps } from "./app/context";
 
@@ -35,8 +37,40 @@ const InstanceResponse = z
       description:
         "One of agentes.chat's own servers (`PUBLIC_URL` on agentes.chat): `/terms` and `/privacy` show agentes.chat Cloud's Terms and Privacy Policy.",
     }),
+    legal: z.boolean().openapi({
+      description:
+        "This server runs a brand of its own with its operator's terms and privacy policy (ADR 0316): `/terms` and `/privacy` show them, read from `GET /api/legal/{kind}`.",
+    }),
   })
   .openapi("Instance");
+
+const LegalBlock = z.union([z.string(), z.object({ list: z.array(z.string()) })]);
+const LegalResponse = z
+  .object({
+    title: z.string(),
+    summary: z.string(),
+    courtesy: z.string().optional(),
+    updated: z.string().openapi({ example: "2026-12-17" }),
+    sections: z.array(z.object({ id: z.string(), heading: z.string(), blocks: z.array(LegalBlock) })),
+  })
+  .openapi("LegalDocument");
+
+const legalRoute = createRoute({
+  method: "get",
+  path: "/legal/{kind}",
+  tags: ["System"],
+  summary: "This server's own terms or privacy policy",
+  description:
+    "Public. On a server with a brand of its own (ADR 0316), its operator's document in `locale`, else in English, else in the first language it was written in. 404 everywhere else.",
+  request: {
+    params: z.object({ kind: z.enum(["terms", "privacy"]) }),
+    query: z.object({ locale: z.string().max(20).optional() }),
+  },
+  responses: {
+    200: { description: "OK", content: { "application/json": { schema: LegalResponse } } },
+    404: errorResponse("No brand of its own here"),
+  },
+});
 
 const route = createRoute({
   method: "get",
@@ -49,6 +83,13 @@ const route = createRoute({
 });
 
 export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: string) {
+  api.openapi(legalRoute, (c) => {
+    const { kind } = c.req.valid("param");
+    if (!deps.brand) return apiError(c, 404, "not_found", "Not found");
+    const locale = appLocale([c.req.valid("query").locale]) ?? DEFAULT_LOCALE;
+    return c.json(brandLegal(deps.brand, kind, locale), 200);
+  });
+
   // The desktop app's web view (origin `tauri://localhost`) reads it with fetch: public data, no credentials.
   api.use("/instance", async (c, next) => {
     await next();
@@ -81,6 +122,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         signup: open ? ("open" as const) : ("invite" as const),
         ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
         cloud: isAgentesCloud(config.PUBLIC_URL),
+        legal: Boolean(deps.brand),
       },
       200,
     );

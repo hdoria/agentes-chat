@@ -1,3 +1,4 @@
+import { brandDeep, currentBrand } from "@agenteschat/i18n/brand";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { deepMerge } from "@agenteschat/i18n/tree";
 import { words as de } from "./de";
@@ -39,5 +40,6 @@ export const WORDS: Record<AppLocale, EmailWords> = {
   ru,
 };
 
-/** The emails' words in `locale`, English where it has none. */
-export const wordsFor = (locale: AppLocale): Words => (locale === "en" ? en : deepMerge(en, WORDS[locale]));
+/** The emails' words in `locale`, English where it has none, with this server's brand (ADR 0316). */
+export const wordsFor = (locale: AppLocale): Words =>
+  brandDeep(locale === "en" ? en : deepMerge(en, WORDS[locale]), currentBrand());

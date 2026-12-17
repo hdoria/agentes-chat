@@ -1,6 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { ProductAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 import { OpenAppButton, useBackToApp } from "@/components/BackToApp";
 import { APP_FRONT_LINK, desktopLinkIn } from "@/lib/desktop";
@@ -19,7 +19,7 @@ export function DesktopBackPage() {
     <AuthShell>
       <div className="auth__form">
         <header className="auth__ask">
-          <AgentAvatar name="agentes.chat" size="lg" expression={link ? "happy" : undefined} />
+          <ProductAvatar size="lg" expression={link ? "happy" : undefined} />
           <div className="auth__bubble" aria-live="polite">
             <h1 className="auth__title">{t(link ? "auth.desktop.back" : "auth.desktop.expired")}</h1>
             {!link && <p className="auth__lead">{t("auth.desktop.refusedLead")}</p>}

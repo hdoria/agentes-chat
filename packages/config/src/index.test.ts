@@ -44,6 +44,11 @@ describe("loadConfig", () => {
     expect(config.EMAIL_FROM).toBeUndefined();
   });
 
+  test("a brand is a folder, read and checked by the server", () => {
+    expect(loadConfig(valid).BRAND_DIR).toBeUndefined();
+    expect(loadConfig({ ...valid, BRAND_DIR: " /etc/acme/brand " }).BRAND_DIR).toBe("/etc/acme/brand");
+  });
+
   test("a public Drive host is a web origin and does not change the app's trusted origins", () => {
     const config = loadConfig({ ...valid, DRIVE_PUBLIC_URL: "https://files.example.com/" });
     expect(config.DRIVE_PUBLIC_URL).toBe("https://files.example.com");

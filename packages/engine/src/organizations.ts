@@ -1208,11 +1208,13 @@ export async function changeMemberRole(
  * `manage_owners`, and only someone above them, ADR 0085). Null when they aren't a member.
  */
 async function removableMember(db: Database, actorId: string, orgId: string, targetUserId: string) {
+  // The actor's right is checked before the target is looked up: otherwise someone outside the workspace tells who
+  // belongs to it from the answer (nothing to remove, or refused).
+  const actor = actorId === targetUserId ? null : await requirePermission(db, actorId, orgId, "manage_members");
   // Admins can remove a blocked member; a blocked person can't act, not even to leave.
   const target = await getMembership(db, targetUserId, orgId, { includeBlocked: actorId !== targetUserId });
   if (!target) return null;
-  if (actorId !== targetUserId) {
-    const actor = await requirePermission(db, actorId, orgId, "manage_members");
+  if (actor) {
     if (target.role === "owner" && !can(actor, "manage_owners"))
       throw new ForbiddenError("Only owners can remove owners");
     // Only someone above them (ADR 0085): their highest role below the actor's.

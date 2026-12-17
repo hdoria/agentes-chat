@@ -140,6 +140,27 @@ describe("setores on Equipe (ADR 0083, ADR 0148)", () => {
     expect(group("Sem setor").agents()).toEqual(["Ada", "Atlas"]);
   });
 
+  test("two of one name: each card says so, and Juntar moves one into the other", async () => {
+    const TWIN = "00000000-0000-4000-8000-0000000000e2";
+    const { state } = await team(
+      withGroups([
+        { id: INTEGRATIONS, name: "Financeiro", agentIds: [ATLAS_ID] },
+        { id: TWIN, name: "financeiro", agentIds: [ADA_ID] },
+      ]),
+    );
+    expect(view().querySelectorAll(".team-sector-card__twin")).toHaveLength(2);
+    expect(view().querySelector(".team-sector-card__twin")?.textContent).toContain("Outro setor tem este nome.");
+    await click(within(await openMenu("Opções de financeiro")).getByRole("menuitem", { name: "Juntar com outro" }));
+    const dialog = screen().getByRole("dialog", { name: "Juntar o setor financeiro" });
+    expect(dialog.textContent).toContain("Os agentes e canais dele passam para o setor escolhido");
+    expect(within(dialog).getByRole("combobox", { name: "Juntar com" }).textContent).toBe("Financeiro");
+    await click(within(dialog).getByRole("button", { name: "Juntar" }));
+    expect(calls(state, "agentGroups.merge")).toEqual([[TWIN, INTEGRATIONS]]);
+    expect(groupTitles()).toEqual(["Financeiro", "Sem setor"]);
+    expect(group("Financeiro").agents()).toEqual(["Atlas", "Ada"]);
+    expect(view().querySelector(".team-sector-card__twin")).toBeNull();
+  });
+
   test("the lead and the substitute are picked on the card", async () => {
     const { state } = await team(withGroups());
     await pick("Responsável por Integrations", "João");
@@ -271,6 +292,17 @@ describe("the Group field on the agent's page", () => {
     await settle(4);
     expect(calls(state, "agentGroups.move")).toEqual([[ADA_ID, { groupId: INTEGRATIONS }]]);
     expect(screen().getByRole("combobox", { name: "Setor" }).textContent).toBe("Integrations");
+  });
+
+  test("its last row opens Equipe › Setores, for who manages agents only", async () => {
+    localStorage.setItem("agentes.team.view", "list");
+    await go(withGroups(), `agents/${ADA_ID}?tab=settings&sec=identity`);
+    const field = screen().getByRole("combobox", { name: "Setor" });
+    field.focus();
+    await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
+    await click(screen().getByRole("option", { name: "Gerenciar setores" }));
+    await settle(6);
+    expect(view().querySelectorAll(".team-sector-card h3")[0]?.textContent).toBe("Integrations");
   });
 
   test("with no groups there is no field; a member reads the agent's group", async () => {

@@ -18,6 +18,7 @@ import {
 import { joinNames } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
+  AvatarStack,
   BulkBar,
   Button,
   Checkbox,
@@ -489,11 +490,11 @@ export function DrivePage({
         count={s.items.length}
         aside={
           group === "channel" && (
-            <span className="drive-group__stack" aria-hidden="true">
+            <AvatarStack className="drive-group__stack" aria-hidden="true">
               {[...people.values()].slice(0, STACK_MAX).map((p) => (
                 <ActorAvatar key={`${p.type}:${p.id}`} size="xs" actor={p} name={authorName(p)} />
               ))}
-            </span>
+            </AvatarStack>
           )
         }
       />

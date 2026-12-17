@@ -71,6 +71,22 @@ export function markDrawn(list: HTMLElement) {
   return () => list.removeEventListener("contentvisibilityautostatechange", drawn, true);
 }
 
+/**
+ * Whether the browser has a row on screen to keep the list's place by: one it may anchor to (`overflow-anchor`,
+ * layout.css). Rows that just came on screen aren't marked drawn yet (`markDrawn`): rows landing above them then push
+ * what is read down, the browser holding nothing. Read after the landing's layout.
+ */
+export function anchorOnScreen(list: HTMLElement) {
+  const box = list.getBoundingClientRect();
+  for (const row of list.children) {
+    const r = row.getBoundingClientRect();
+    if (r.bottom <= box.top) continue;
+    if (r.top >= box.bottom) break;
+    if (getComputedStyle(row).overflowAnchor !== "none") return true;
+  }
+  return false;
+}
+
 /** Where `row` stands in `list`'s content (0 = its top): what scrolling never changes, nor a held shift. */
 export const topInList = (list: HTMLElement, row: HTMLElement) =>
   row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop + (movers.get(list)?.held ?? 0);

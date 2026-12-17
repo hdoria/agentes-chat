@@ -6,6 +6,7 @@ import {
   addChannelMember,
   archiveChannel,
   askWorkspaceAction,
+  createAgentGroup,
   createChannel,
   createCredential,
   createInvitation,
@@ -1021,6 +1022,24 @@ describe("what Desfazer, the card and the people card keep to", () => {
       [],
     );
     expect(await threads()).toBe(false);
+  });
+
+  test("moving a channel into a sector by name alone moves it, and Desfazer takes it back", async () => {
+    f = await setup({ rightHand: true });
+    const [sector] = await createAgentGroup({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Financeiro",
+    });
+    const groupOf = async () =>
+      (await f.db.select().from(schema.channels).where(eq(schema.channels.id, f.general.id)))[0]?.groupId;
+    const ctx = await lodiRun(f, f.owner.id, "põe o general no setor Financeiro");
+    const out = await act(f, ctx, { action: "update_channel", input: { channel: "general", sector: "financeiro" } });
+    expect(out.content).toContain("Done at once, with Undo");
+    expect(await groupOf()).toBe(sector?.id ?? "");
+    const messageId = await reply(f, ctx);
+    expect((await undoMessageActions({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, messageId)).failed).toEqual(
+      [],
+    );
+    expect(await groupOf()).toBeNull();
   });
 
   test("a new role's Desfazer waits while a channel's exception holds it; Desfazer tudo takes both back", async () => {

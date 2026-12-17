@@ -193,6 +193,26 @@ export const InBubbles: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   play: arrived,
 });
 
+/**
+ * In Bolhas with the requests docked over the composer: each one waiting leaves a stub where it was asked, its plate
+ * (on hover, and on a touch screen after a tap) on the bubbles' edge and its icon where their words start.
+ */
+export const DockedInBubbles: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+  state: (s) => {
+    const ready = asks("bubbles")(s);
+    const prefs = ready.me?.organizations[0]?.chatPrefs;
+    return withChatPrefs(ready, { ...prefs, dockRequests: true });
+  },
+  play: async () => {
+    await waitFor(
+      () => {
+        if (document.querySelectorAll(".rq-stub").length < 3) throw new Error("the stubs aren't in yet");
+      },
+      { timeout: 5000 },
+    );
+  },
+});
+
 /** Without bubbles: each request a card's width, under its message's name. */
 export const InComfortable: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   state: asks("comfortable"),

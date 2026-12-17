@@ -257,6 +257,74 @@ describe("what a row chooses and saves", () => {
     expect(chosen([key("k1"), key("k2")], { brain: "model", key: "k1", usesKey: "k2" })).toEqual(["key:k1"]);
     expect(currentOf(agent, { brain: { ...brain, brain: "claude_code", keyId: "k2" } })).not.toHaveProperty("usesKey");
   });
+
+  test("on the API, currentOf reads apiModel and switching to another key resets model and effort", () => {
+    const endpointKey = key("k_ep", {
+      provider: "custom",
+      endpoint: {
+        style: "openai",
+        baseURL: "https://example.com/v1",
+        models: [{ id: "fast-model", label: "Fast Model" }],
+      },
+    });
+    const otherKey = key("k_other", { provider: "openai" });
+    const customModel = "custom:k_ep:fast-model";
+    const now = currentOf(
+      { kind: "agent", agentId: "a" },
+      {
+        brain: {
+          brain: "model",
+          account: null,
+          model: null,
+          apiModel: customModel,
+          effort: "medium",
+          computer: null,
+          keyId: "k_ep",
+        },
+      },
+    );
+    expect(now).toEqual({
+      brain: "model",
+      account: null,
+      machineId: null,
+      model: customModel,
+      effort: "medium",
+      usesKey: "k_ep",
+    });
+    // On a plan, apiModel is ignored in favor of the plan's own model.
+    expect(
+      currentOf(
+        { kind: "agent", agentId: "a" },
+        {
+          brain: {
+            brain: "claude_code",
+            account: "w1",
+            model: "opus",
+            apiModel: customModel,
+            effort: "high",
+            computer: { machineId: "m1" },
+          },
+        },
+      ),
+    ).toMatchObject({ brain: "claude_code", model: "opus" });
+    // Keeping the same key keeps its model and effort; switching to another key resets to auto so the old key's model is never sent.
+    const rows = aiChoiceRows(hub([], [endpointKey, otherKey]), ctx({ current: now }));
+    const [epRow, otherRow] = rows;
+    if (!epRow || !otherRow) throw new Error("key rows");
+    expect(aiChoiceOf(epRow, now)).toEqual({ brain: "model", key: "k_ep", model: customModel, effort: "medium" });
+    expect(aiChoiceOf(otherRow, now)).toEqual({ brain: "model", key: "k_other", model: "auto", effort: null });
+  });
+
+  test("on the API, the model is the agent's own, which its brain's view leaves out", () => {
+    const brain = { brain: "model" as const, account: null, model: null, effort: null, computer: null };
+    const agent = { kind: "agent" as const, agentId: "a" };
+    expect(currentOf(agent, { brain, apiModel: "claude-sonnet-5-5" })).toMatchObject({ model: "claude-sonnet-5-5" });
+    // Not known yet: the view's own, as before.
+    expect(currentOf(agent, { brain })).toMatchObject({ model: null });
+    // A computer's brain says its model itself.
+    const onPlan = { ...brain, brain: "claude_code" as const, account: "w1", model: "opus" };
+    expect(currentOf(agent, { brain: onPlan, apiModel: "claude-sonnet-5-5" })).toMatchObject({ model: "opus" });
+  });
 });
 
 describe("nextAccounts follows the one order and the server's word", () => {

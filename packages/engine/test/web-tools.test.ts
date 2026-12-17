@@ -106,22 +106,26 @@ describe("web_search", () => {
     expect((await down.run("web_search", { query: "x" })).data).toMatchObject({ provider: "searxng" });
   });
 
-  test("the agent's browser: Google, then Bing on a captcha; DuckDuckGo's page when it has none", async () => {
+  test("the agent's browser only when DuckDuckGo's page fails: Google, then Bing on a captcha", async () => {
     const opened: string[] = [];
+    const BING = 'link "Banco Azul: conta digital" [ref=e30]\n  - cite "https://bancoazul.example.com › conta"';
     const w = web(
-      {},
+      { "https://html.duckduckgo.com/": () => new Response("anomaly-modal") },
       {
         browser: async (_ctx, url) => {
           opened.push(url);
           return url.includes("google")
             ? { text: "Our systems have detected unusual traffic", url: "https://www.google.com/sorry/index" }
-            : { text: "Resultados do Bing: Banco Azul", url };
+            : { text: BING, url };
         },
       },
     );
     const out = await w.run("web_search", { query: "banco azul" });
+    expect(w.asked[0]).toStartWith("https://html.duckduckgo.com/");
     expect(opened.map((u) => new URL(u).host)).toEqual(["www.google.com", "www.bing.com"]);
-    expect(out.content).toContain("Resultados do Bing");
+    expect(out.content).toContain("bancoazul.example.com");
+    // The results page is handed over as data: nothing sends the agent on to its browser.
+    expect(out.content).not.toContain("browser");
     // A consent wall the browser couldn't get past is no results page either.
     opened.length = 0;
     const walled = web(
@@ -131,14 +135,66 @@ describe("web_search", () => {
           opened.push(url);
           return url.includes("google")
             ? { text: 'heading "Antes de ir a la Búsqueda de Google"', url: "https://consent.google.com/ml?continue=x" }
-            : { text: "Resultados do Bing: Banco Azul", url };
+            : { text: BING, url };
         },
       },
     );
-    expect((await walled.run("web_search", { query: "banco azul" })).content).toContain("Resultados do Bing");
+    expect((await walled.run("web_search", { query: "banco azul" })).content).toContain("bancoazul.example.com");
     expect(opened).toHaveLength(2);
+  });
+
+  test("DuckDuckGo's page answers before the browser is ever opened", async () => {
+    const opened: string[] = [];
+    const w = web(
+      { "https://html.duckduckgo.com/": () => new Response(DDG) },
+      {
+        browser: async (_ctx, url) => {
+          opened.push(url);
+          return { text: "x https://a.example.com/", url };
+        },
+      },
+    );
+    expect((await w.run("web_search", { query: "x" })).data).toMatchObject({ provider: "duckduckgo" });
+    expect(opened).toEqual([]);
     const none = web({ "https://html.duckduckgo.com/": () => new Response(DDG) }, { browser: async () => null });
     expect((await none.run("web_search", { query: "x" })).data).toMatchObject({ provider: "duckduckgo" });
+  });
+
+  test("an engine's page with no other site's address on it is no results page: the next engine is tried", async () => {
+    // A bot page with the engine's own frame alone: its search box, its menus, its footer, not one result.
+    const frame = (engine: string) =>
+      `- banner\n  - link "Back to ${engine} search" [ref=e7]\n  - textbox "Enter your search here": banco azul\n  - link "Images" [ref=e17]\n- contentinfo\n  - link "Privacy" [ref=e22]\n  - link "https://www.${engine.toLowerCase()}.com/privacy" [ref=e23]`;
+    const opened: string[] = [];
+    const w = web(
+      {},
+      {
+        browser: async (_ctx, url) => {
+          opened.push(url);
+          const host = new URL(url).host;
+          if (host === "www.google.com") return { text: frame("Google"), url };
+          if (host === "www.bing.com") return { text: frame("Bing"), url };
+          return { text: 'link "Banco Azul" [ref=e3]\n  - link "https://bancoazul.example.com/"', url };
+        },
+      },
+    );
+    const out = await w.run("web_search", { query: "banco azul" });
+    expect(opened.map((u) => new URL(u).host)).toEqual(["www.google.com", "www.bing.com", "html.duckduckgo.com"]);
+    expect(out.content).toContain("bancoazul.example.com");
+    const empty = web(
+      {},
+      { browser: async (_ctx, url) => ({ text: frame(new URL(url).host.split(".")[1] ?? ""), url }) },
+    );
+    const nothing = await empty.run("web_search", { query: "banco azul" });
+    expect(nothing.content).toContain("Nothing found");
+    expect(nothing.content).not.toContain("browser if you have one");
+  });
+
+  test("neither tool sends the agent to its browser; search names the brain's own web search first", async () => {
+    const tools = await createWebToolSource({}).tools(ctx);
+    const described = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
+    expect(described("web_search")).not.toContain("browser");
+    expect(described("web_fetch")).not.toContain("browser");
+    expect(described("web_search")).toContain("web search of your own");
   });
 
   test("nothing anywhere: says what failed and what to try instead", async () => {
@@ -233,7 +289,8 @@ describe("web_fetch", () => {
     const out = await w.run("web_fetch", { url: "https://shop.example.com/" });
     expect(out.isError).toBe(true);
     expect(out.content).toContain("answered 403");
-    expect(out.content).toContain("your browser");
+    expect(out.content).toContain("Try another source or a search");
+    expect(out.content).not.toContain("browser");
   });
 
   test("on a self-hosted server, pages and DuckDuckGo go through the lending computer first (ADR 0237)", async () => {

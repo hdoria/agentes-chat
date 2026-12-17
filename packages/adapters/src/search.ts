@@ -238,6 +238,12 @@ const FUZZY_MIN = 0.5;
 // ponytail: the typo fallback reads only the newest documents in scope, as no index serves it; a trigram GIN index on
 // the folded text when typos in older ones matter.
 const FUZZY_SCAN = 5000;
+/**
+ * With `any`, only the newest this many matches are ranked. A run's request of up to 30 words, long ones as prefixes,
+ * can match most of a big workspace's documents, and each match costs a few `ts_rank_cd` and its title folded again:
+ * the work would grow with the workspace instead of with what is asked.
+ */
+export const ANY_RANK_CANDIDATES = 1000;
 
 /**
  * Hybrid search on Postgres (`search_documents`): full-text on accent-folded words, long words matching as prefixes
@@ -245,7 +251,10 @@ const FUZZY_SCAN = 5000;
  * plus a small recency bonus. When the words match nothing, a typo-tolerant pass (pg_trgm, when installed) stands in
  * for full-text. Every query is scoped to the org and filtered by visibility in SQL (`channel_ids <@ visible`).
  */
-export function createPostgresSearchResolver(db: Database): SearchIndexResolver {
+export function createPostgresSearchResolver(
+  db: Database,
+  { anyRankCandidates = ANY_RANK_CANDIDATES }: { anyRankCandidates?: number } = {},
+): SearchIndexResolver {
   /** A yes/no about the server, asked once (again after an error). */
   const once = (question: SQL) => {
     let answer: Promise<boolean> | undefined;
@@ -418,14 +427,22 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           };
           // Full-text and vector rankings run in parallel (one round trip each, not in sequence).
           // `offset 0` keeps the subquery whole: Postgres would otherwise compute `fts` again for every rank using it.
+          // Searched by any word, kinds an org holds few of (memory, wiki, issues, files) match their words outside it:
+          // Postgres estimates a many-word OR query as rare and ANDs the org's rows with the words' GIN bitmap, which
+          // covers every workspace's messages (seconds of CPU a query, and a run's context waits on two). Messages,
+          // and every-word searches (a small bitmap, while a workspace may hold thousands of issues), keep the GIN.
+          const fewPerOrg = useAny && !q.messages && !!q.kinds?.length && !q.kinds.includes("message");
+          const found = sql`select ${t.id} as id, ${t.title} as title, ${t.sourceCreatedAt} as at,
+              coalesce(${t.foldTsv}, ${foldedTsv}) as fts
+            from ${t} where ${scope} ${fewPerOrg ? sql`` : sql`and ${matches(loose)}`} offset 0`;
+          const candidates = useAny
+            ? sql`select * from (${found}) c ${fewPerOrg ? sql`where c.fts @@ ${loose}` : sql``}
+                order by c.at desc limit ${anyRankCandidates}`
+            : found;
           const textRows =
             text && (q.match !== "any" || useAny)
               ? db
-                  .execute(sql`select hit.id from (
-                      select ${t.id} as id, ${t.title} as title, ${t.sourceCreatedAt} as at,
-                        coalesce(${t.foldTsv}, ${foldedTsv}) as fts
-                      from ${t} where ${scope} and ${matches(loose)} offset 0
-                    ) hit ${relevant ? sql`where ${relevant}` : sql``}
+                  .execute(sql`select hit.id from (${candidates}) hit ${relevant ? sql`where ${relevant}` : sql``}
                     order by ${useAny ? anyRank : allRank} desc, hit.at desc limit 50`)
                   .then((r) => rowsByIds(rowsOf<{ id: string }>(r).map((row) => row.id)))
               : Promise.resolve([]);

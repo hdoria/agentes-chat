@@ -25,8 +25,6 @@ import { NoAiBanner } from "../NoAiBanner";
 import type { noAiBanner } from "../no-ai-banner";
 import { AgentPlanOwnerOnly } from "../PlanOwnerOnly";
 import { AgentLocked, AgentNoDm, UnavailableLines } from "../ReachLines";
-import { SelectingBar } from "../SelectingWords";
-import type { SelectingStore } from "../selecting";
 import { TeamStalledLine } from "../TeamStalledLine";
 import { withOpacity } from "../turn";
 import type { ListPlacement } from "./ChatList";
@@ -76,8 +74,6 @@ export function ChatDock({
   toEnd,
   floatRest,
   composerFloat,
-  selecting,
-  onQuoteText,
   composerRef,
   onComposerBoxLayout,
   bottomPad,
@@ -201,10 +197,6 @@ export function ChatDock({
     floatRest: AnimatedViewStyle;
     capsuleRest: AnimatedViewStyle;
     composerFloat: ComposerFloatSlot;
-    /** A message's words open to select ("Select text"): the bar that copies or quotes them, over the box. */
-    selecting: SelectingStore;
-    /** "Quote" on the selected passage: into the field as a quote (`useChatSend`'s `quoteText`). */
-    onQuoteText: (text: string, messageId: string) => void;
     composerRef: RefObject<ComponentRef<typeof View> | null>;
     onComposerBoxLayout: (e: LayoutChangeEvent) => void;
     bottomPad: number;
@@ -258,7 +250,6 @@ export function ChatDock({
       {/* Its rest padding moves on the UI thread with the keyboard; the fold's room is added around it. */}
       <View pointerEvents="box-none" style={[styles.overDock, room && padPastFold(room, 0)]}>
         <Animated.View style={[styles.float, floatRest]} pointerEvents="box-none">
-          <SelectingBar store={selecting} onQuote={onQuoteText} />
           <ComposerFloat slot={composerFloat} />
         </Animated.View>
       </View>

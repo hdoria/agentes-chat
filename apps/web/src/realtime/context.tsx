@@ -12,6 +12,7 @@ import type {
   ChannelEvent,
   IssueColumn,
   MachineTask,
+  Member,
   MemoryUpdate,
   Message,
   RelayEvent,
@@ -63,6 +64,7 @@ import {
   cacheTask,
   cacheTeamCard,
   callRecapUpdateOf,
+  callRecordingUpdateOf,
   catchUpChannel,
   consultSeeds,
   createBrowserLiveConnection,
@@ -598,7 +600,9 @@ export function RealtimeProvider({
         inDesktopApp()
       ) {
         const agentName = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id)?.name;
-        const notice = desktopNotice(tRef.current, orgId, event.notification, agentName);
+        const personName = (id: string) =>
+          qc.getQueryData<Member[]>(keys.members(orgId))?.find((m) => m.userId === id)?.name;
+        const notice = desktopNotice(tRef.current, orgId, event.notification, agentName, personName);
         if (notice)
           void thisMac
             .notify(
@@ -606,6 +610,7 @@ export function RealtimeProvider({
               notice.body,
               notice.path,
               notice.phoneId ? { orgId, phoneId: notice.phoneId } : undefined,
+              notice.ring,
             )
             .catch(() => {});
       }
@@ -940,6 +945,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       applyCallEvent(qc, orgId, event);
       const recap = callRecapUpdateOf(event);
       if (recap) cacheMessageMeta(qc, orgId, recap.channelId, recap.messageId, () => ({ callRecap: recap.recap }));
+      const rec = callRecordingUpdateOf(event);
+      if (rec) cacheMessageMeta(qc, orgId, rec.channelId, rec.messageId, () => ({ callRecording: rec.recording }));
       if (event.type === "poll.updated") qc.setQueryData(keys.poll(orgId, event.poll.id), event.poll);
       if (event.type === "block.state") {
         const { block } = event;

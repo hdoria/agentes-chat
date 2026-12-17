@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ScreenKind } from "@agenteschat/adapters";
 import type { Judge, JudgeAnswer, JudgeBox, JudgeQuestion } from "../judge";
+import { isPlatformCapError, platformCapWords } from "../platform-cap";
 import {
   describeElement,
   type ScreenElement,
@@ -65,6 +66,8 @@ export type TargetMissing = {
   /** `unsure`: several fit; `absent`: nothing on the screen fits; `unjudged`: no calibrated judge answered. */
   reason: "unsure" | "absent" | "unjudged";
   candidates: ScreenElement[];
+  /** `unjudged` past the workspace's platform AI for the month: why, in words an agent passes on (`platformCapWords`). */
+  why?: string;
 };
 export type TargetResult = TargetFound | TargetMissing;
 
@@ -294,9 +297,14 @@ export async function resolveTarget(input: ResolveInput): Promise<TargetResult> 
       },
       questions,
     });
-  } catch {
+  } catch (error) {
     // No calibrated judge (or it failed): the closest by their words go back, and the agent picks by number.
-    return { found: false, reason: "unjudged", candidates: closestByWords(words, candidates) };
+    return {
+      found: false,
+      reason: "unjudged",
+      candidates: closestByWords(words, candidates),
+      ...(isPlatformCapError(error) ? { why: platformCapWords(error) } : {}),
+    };
   }
   return decide(answers, candidates, (picked, costly) => {
     input.cache?.set(key, { ...memoryOf(picked), costly });
@@ -508,6 +516,7 @@ export async function locateOnImage(input: {
   try {
     first = await boxOn(input.image, words.where, true);
   } catch (error) {
+    if (isPlatformCapError(error)) return { found: false, reason: platformCapWords(error) };
     return { found: false, reason: error instanceof Error ? error.message : String(error) };
   }
   if (!first.box || first.present < PRESENT_AT) return { found: false, reason: "not on the screen" };

@@ -330,6 +330,11 @@
       "desc": "Terbuka atau privat.",
       "short": "buat kanal"
     },
+    "record_calls": {
+      "title": "Rekam panggilan",
+      "desc": "Mulai dan hentikan rekaman panggilan. Semua orang di panggilan diberi tahu, dan videonya disimpan di percakapan.",
+      "short": "rekam panggilan"
+    },
     "mention_everyone": {
       "title": "Sebut semua",
       "desc": "Pakai @semua untuk memberi tahu semua orang di kanal, orang dan agen.",
@@ -1812,6 +1817,7 @@
     "routine_paused": "Sebuah rutinitas dijeda",
     "browser_handoff": "Agen membutuhkanmu di browser",
     "secret_request": "Agen membutuhkan rahasia darimu",
+    "call_incoming": "Panggilan masuk",
     "waiting": "Ada yang menunggumu",
     "deviceInUse": "{{agent}} sedang memakai {{deviceName}}",
     "deviceInUseAny": "Seorang agen sedang memakai {{deviceName}}",
@@ -2359,6 +2365,12 @@
     "moveUp": "Pindah ke atas",
     "moveDown": "Pindah ke bawah",
     "delete": "Hapus departemen",
+    "manage": "Kelola departemen",
+    "merge": "Gabungkan dengan yang lain",
+    "mergeTitle": "Gabungkan departemen {{name}}",
+    "mergeInto": "Gabungkan ke",
+    "mergeText": "Agen dan kanalnya pindah ke departemen yang kamu pilih, lalu {{name}} dihapus.",
+    "mergeAction": "Gabungkan",
     "deleteTitle": "Hapus departemen {{name}}?",
     "deleteText": "Agen di dalamnya pindah ke Tanpa departemen.",
     "deleteChannels": "Kanal di dalamnya kembali ke Kanal.",
@@ -2753,6 +2765,7 @@
       "supervisorDone_other": "{{count}} agen {{sector}} sekarang melapor ke {{name}}",
       "supervisorCleared_other": "{{count}} agen {{sector}} tidak lagi melapor ke supervisor",
       "nobody": "Tidak ada",
+      "sameName": "Departemen lain punya nama ini.",
       "none": "Tidak ada",
       "channels": "Kanal",
       "routines": "Rutinitas",
@@ -2885,6 +2898,8 @@
     "emoji": "Emoji",
     "uploading": "mengunggah…",
     "uploadFailed": "tidak terunggah",
+    "fileUploading": "Mengunggah…",
+    "fileNotSent": "Tidak terkirim",
     "removeFile": "Hapus {{name}}",
     "dropFileTitle": "Lepas untuk melampirkan",
     "dropFileNote": "File tetap di draf percakapan ini sampai kamu mengirimnya.",
@@ -3410,6 +3425,7 @@
       "department": "Ubah departemen <b>{{name}}</b>",
       "department_create": "Buat departemen <b>{{name}}</b>",
       "department_delete": "Hapus departemen <b>{{name}}</b> selamanya",
+      "department_merge": "Gabungkan departemen <b>{{name}}</b> ke <b>{{into}}</b>",
       "duplicate_channel": "Duplikat <b>#{{channel}}</b>, tanpa pesannya",
       "my_channel_join": "Gabung ke <b>#{{channel}}</b>",
       "my_channel_leave": "Keluar dari <b>#{{channel}}</b>",
@@ -4067,7 +4083,9 @@
     "never": {
       "title": "Jangan pernah tanya",
       "text": "Tidak pernah bertanya, termasuk untuk merge, deploy, dan pembayaran. Pengecualian: dalam eksekusi yang dimulai webhook rutinitas atau aplikasi terintegrasi, agen tidak menjalankan perintah di komputer dan tidak mengubah aplikasi terhubung di luar tindakan rutinitas, kecuali webhook itu dari sistem kita sendiri.",
-      "when": "Tidak pernah"
+      "when": "Tidak pernah",
+      "short": "Tidak pernah bertanya, termasuk untuk merge, deploy, dan pembayaran.",
+      "exception": "Pengecualian: dalam eksekusi yang dimulai webhook rutinitas atau aplikasi terintegrasi, agen tidak menjalankan perintah di komputer dan tidak mengubah aplikasi terhubung di luar tindakan rutinitas, kecuali webhook itu dari sistem kita sendiri."
     },
     "change": "Ubah kapan bertanya",
     "whenAsks": "Tanya sebelum bertindak",
@@ -4438,6 +4456,7 @@
       "changed_department": "Mengubah departemen <b>{{name}}</b>",
       "changed_department_create": "Membuat departemen <b>{{name}}</b>",
       "changed_department_delete": "Menghapus departemen <b>{{name}}</b>",
+      "changed_department_merge": "Menggabungkan departemen <b>{{name}}</b> ke <b>{{into}}</b>",
       "changed_duplicate_channel": "Menduplikat <b>#{{channel}}</b>",
       "changed_my_channel_join": "Menambahkanmu ke <b>#{{channel}}</b>",
       "changed_my_channel_leave": "Mengeluarkanmu dari <b>#{{channel}}</b>",
@@ -5587,7 +5606,18 @@
       "thisRoutine": "Rutinitas ini",
       "noteRoutine": "{{routine}} melakukan {{actions}} sendiri mulai sekarang, dengan nilai apa pun. Di luar rutinitas ini tetap bertanya. Untuk membatalkan: pengaturan rutinitas.",
       "doneRoutine": "Disetujui. {{routine}} tidak akan meminta ini lagi.",
-      "undoRoutine": "Untuk membatalkannya, buka pengaturan rutinitas."
+      "undoRoutine": "Untuk membatalkannya, buka pengaturan rutinitas.",
+      "several_other": "Menyetujui {{count}} permintaan ini dan yang berikutnya, dengan nilai apa pun.",
+      "off": {
+        "level": "{{name}} diatur ke Selalu tanya.",
+        "mail": "Tindakan email selalu meminta persetujuanmu.",
+        "outside": "Datang dari webhook atau aplikasi terintegrasi: hanya kali ini.",
+        "asked": "{{name}} sengaja meminta persetujuan ini.",
+        "once": "Permintaan ini hanya berlaku kali ini.",
+        "cover": "Karena menggantikan seseorang, kamu hanya menyetujui kali ini.",
+        "named": "Selalu setujui hanya untuk {{label}}.",
+        "owner": "Penanggung jawab {{name}} berganti setelah permintaan ini."
+      }
     },
     "valueLine": "{{label}}: {{value}}",
     "email": {
@@ -5634,6 +5664,7 @@
     "group": "Permintaan persetujuan",
     "groupDone": "Persetujuan selesai",
     "groupRefused": "Permintaan ditolak",
+    "runSeeAll_other": "Lihat {{count}} permintaan",
     "groupExpired": "Permintaan kedaluwarsa",
     "groupCanceled": "Permintaan dibatalkan",
     "approvedBy": "Disetujui oleh {{name}} · {{when}}",
@@ -6299,6 +6330,122 @@
         "expressive": "Ekspresif"
       }
     },
+    "camera": {
+      "title": "Kamera",
+      "sub": "Ruangan tempat {{name}} tampil di kamera saat panggilan.",
+      "shareOffice": "Berbagi kantor dengan tim",
+      "shareOfficeSub": "Saat ruangannya kantor, {{name}} duduk bersama rekan tim yang juga di kantor, dan mereka saling terlihat di kamera.",
+      "kinds": {
+        "home": "Rumah",
+        "offices": "Kantor",
+        "studios": "Studio",
+        "cafes": "Kafe dan buku",
+        "moving": "Dalam perjalanan",
+        "outside": "Di luar",
+        "far": "Jauh sekali",
+        "weather": "Cuaca dan waktu",
+        "home-gear": "Rumah: layar dan perlengkapan",
+        "home-bright": "Rumah: terang dan minimalis",
+        "home-cosy": "Rumah: nyaman",
+        "home-small": "Rumah: ruang kecil",
+        "home-family": "Rumah: keluarga dan hewan",
+        "home-craft": "Rumah: pembuat dan seniman",
+        "home-world": "Rumah: di seluruh dunia"
+      },
+      "scenes": {
+        "office": "Kantor di rumah",
+        "bedroom": "Meja di kamar tidur malam hari",
+        "lounge": "Ruang santai",
+        "minimal": "Ruangan terang dan minimalis",
+        "attic": "Loteng saat hujan",
+        "retro": "Sudut retro",
+        "night-desk": "Meja menghadap kota malam hari",
+        "jungle": "Ruangan penuh tanaman",
+        "gamer": "Kamar gamer",
+        "sunrise": "Kamar tidur saat matahari terbit",
+        "kitchen": "Meja dapur",
+        "balcony": "Balkon malam hari",
+        "garden": "Kantor di taman",
+        "office-rain": "Kantor di rumah, pagi yang hujan",
+        "open": "Kantor terbuka",
+        "cowork": "Loft coworking",
+        "tidy": "Kantor yang rapi",
+        "corner": "Kantor sudut",
+        "meeting": "Ruang rapat",
+        "support": "Meja dukungan",
+        "servers": "Ruang server",
+        "studio": "Studio",
+        "design": "Studio desain",
+        "recording": "Studio rekaman",
+        "painter": "Loteng pelukis",
+        "garage": "Bengkel di garasi",
+        "lab": "Laboratorium",
+        "greenhouse": "Rumah kaca",
+        "cafe": "Kafe",
+        "terrace": "Teras kafe",
+        "diner": "Restoran malam",
+        "teahouse": "Rumah teh",
+        "library": "Perpustakaan",
+        "bookshop": "Toko buku",
+        "train": "Jendela kereta",
+        "subway": "Gerbong kereta bawah tanah",
+        "boat": "Kabin kapal",
+        "plane": "Kursi jendela pesawat",
+        "rooftop": "Atap saat senja",
+        "cabin": "Kabin di salju",
+        "mountain": "Pondok di gunung",
+        "beach": "Gubuk pantai",
+        "treehouse": "Rumah pohon",
+        "desert": "Kemah gurun saat senja",
+        "ski": "Pondok ski",
+        "lighthouse": "Mercusuar",
+        "observatory": "Observatorium",
+        "cockpit": "Kokpit pesawat luar angkasa",
+        "underwater": "Pangkalan bawah laut",
+        "moon": "Pangkalan di Bulan",
+        "garden-rain": "Kantor di taman saat hujan",
+        "terrace-night": "Teras kafe malam hari",
+        "library-night": "Perpustakaan malam hari",
+        "corner-night": "Kantor sudut malam hari",
+        "train-night": "Kereta malam hari",
+        "beach-dawn": "Gubuk pantai saat matahari terbit",
+        "h-rgb": "Setup RGB tiga monitor",
+        "h-dark": "Kamar gelap programmer",
+        "h-trader": "Meja trader saat fajar",
+        "h-lab": "Homelab di kamar kosong",
+        "h-stream": "Pojok streamer",
+        "h-ultra": "Ultrawide dan keyboard terbelah",
+        "h-scandi": "Meja birch Skandinavia",
+        "h-stand": "Meja berdiri dekat jendela",
+        "h-loft": "Loft beton",
+        "h-white": "Laptop di meja putih",
+        "h-sunlit": "Loft cerah dengan jendela atap",
+        "h-nook": "Pojok baca dengan kursi santai",
+        "h-fire": "Ruang keluarga dengan perapian",
+        "h-window": "Bangku jendela saat hujan",
+        "h-vintage": "Ruang kerja vintage",
+        "h-cabin": "Meja di pondok, aurora di luar",
+        "h-student": "Meja mahasiswa yang berantakan",
+        "h-studio": "Pojok apartemen kecil",
+        "h-cloffice": "Meja di dalam lemari",
+        "h-stairs": "Meja di bawah tangga",
+        "h-dorm": "Kamar asrama dengan ranjang susun",
+        "h-sofa": "Laptop di sofa",
+        "h-parent": "Meja orang tua dengan mainan",
+        "h-dog": "Meja dengan tempat tidur anjing",
+        "h-cat": "Kucing di atas meja",
+        "h-shed": "Gudang di ujung kebun",
+        "h-music": "Studio rumahan musisi",
+        "h-artist": "Meja seniman",
+        "h-maker": "Meja kerja maker",
+        "h-tatami": "Ruang tatami, meja rendah",
+        "h-riad": "Ruang berubin di tepi halaman",
+        "h-greek": "Kamar bercat kapur di tepi laut",
+        "h-veranda": "Beranda dengan hammock",
+        "h-highrise": "Apartemen tinggi di malam hari",
+        "h-van": "Meja di van kemah"
+      }
+    },
     "work": {
       "cell": {
         "label": "Cara kerjanya",
@@ -6317,10 +6464,8 @@
       },
       "offline": "{{computer}} sedang offline. {{name}} menjawab lagi saat komputernya kembali.",
       "open": {
-        "brain": "Ganti siapa yang berpikir",
         "computer": "Ganti tempatnya bekerja",
-        "computer_female": "Ganti tempatnya bekerja",
-        "browser": "Ganti browser"
+        "computer_female": "Ganti tempatnya bekerja"
       },
       "saved": {
         "brain": "{{name}} sekarang berpikir dengan {{brain}}.",
@@ -6743,16 +6888,9 @@
       "seeApprovals": "Lihat permintaan",
       "does": "Yang dikerjakan {{name}}",
       "readAll": "Baca semua",
-      "recent": "Pekerjaan terbaru",
       "seeAll": "Lihat semua",
-      "uses": "Bisa memakai",
       "changeAccess": "Ubah akses",
-      "levelRead": "{{name}} · hanya melihat",
-      "levelWrite": "{{name}} · melihat dan mengubah, bertanya sebelum tindakan sensitif",
-      "levelCustom": "{{name}} · beberapa tindakan",
       "seeAccess": "Lihat akses",
-      "noConnectors": "Tidak ada aplikasi yang diizinkan.",
-      "andMore": "dan {{count}} lainnya",
       "who": "Siapa penanggung jawabnya",
       "who_female": "Siapa penanggung jawabnya",
       "ownerRole": "Pemilik · menerima persetujuan dan peringatan anggaran",
@@ -6764,7 +6902,21 @@
       "paused": "dijeda",
       "spentOf": "{{spent}} dari {{limit}} di {{month}}",
       "percent": "{{percent}} dari anggaran agen",
-      "percentDefault": "{{percent}} dari anggaran default ruang kerja"
+      "percentDefault": "{{percent}} dari anggaran default ruang kerja",
+      "appsNow": {
+        "read": "{{agent}} sekarang hanya membaca di {{name}}.",
+        "write": "{{agent}} sekarang membaca dan menulis di {{name}}.",
+        "none": "{{agent}} tidak lagi memakai {{name}}."
+      },
+      "addFromWorkspace": "Di ruang kerja ini",
+      "opensStore": "Membuka toko aplikasi",
+      "noAppsTitle": "{{name}} belum memakai aplikasi apa pun",
+      "noAppsText": "Beri satu aplikasi, dan agen langsung bekerja di sana untukmu.",
+      "builtinCount_zero": "Semua {{total}} nonaktif",
+      "builtinCount_other": "{{count}} dari {{total}} aktif",
+      "builtinChange": "Ubah",
+      "builtinSaved": "Alat bawaan {{name}} disimpan.",
+      "openInInstructions": "Buka di Instruksi"
     },
     "instructions": {
       "showDiff": "Lihat yang berubah",
@@ -8671,6 +8823,14 @@
     "clarity_insights_read": {
       "label": "Baca dasbor",
       "description": "Baca angka proyek untuk 1 sampai 3 hari terakhir, menurut browser, perangkat, negara, sumber, kampanye, atau halaman. Clarity mengizinkan 10 pembacaan per hari per proyek."
+    },
+    "azure_devops_work_read": {
+      "label": "Baca work item",
+      "description": "Daftar proyek dan sprint, cari work item dengan WIQL, lalu baca satu work item beserta deskripsi, tautan, dan komentarnya."
+    },
+    "azure_devops_work_write": {
+      "label": "Buat dan perbarui work item",
+      "description": "Buat work item, ubah status, kolom, penanggung jawab, dan sprint-nya, lalu beri komentar. Setiap tindakan meminta persetujuanmu dulu."
     },
     "telegram_messages_write": {
       "label": "Kirim pesan",
@@ -10856,8 +11016,10 @@
     "proposes": "<0>{{name}}</0> menyarankan waktu",
     "proposalDetail": "{{when}} · {{people}}",
     "confirm": "Konfirmasi dan undang",
+    "confirmAlone": "Konfirmasi",
     "otherTime": "Waktu lain",
     "confirmed": "Acara dibuat dan undangan terkirim.",
+    "confirmedAlone": "Acara dibuat.",
     "proposalDismissed": "Usulan ditolak",
     "proposalWaits": "{{name}} mengonfirmasi acara ini.",
     "organizer": "Diselenggarakan oleh {{name}}",
@@ -12696,6 +12858,25 @@
     "graph": "Grafik",
     "graphLabel_other": "Grafik dengan {{count}} halaman",
     "graphFilter": "Saring grafik",
+    "scene": {
+      "views": "Tampilan peta",
+      "brain": "Otak",
+      "town": "Kota",
+      "lines": "Jalur",
+      "shelves": "Rak",
+      "graph": "Grafik",
+      "other": "Lainnya",
+      "label_other": "{{view}} dengan {{count}} halaman",
+      "live": "Langsung",
+      "read": "{{agent}} membaca {{page}}",
+      "edited": "{{agent}} mengedit {{page}}",
+      "pause": "Jeda gerakan",
+      "play": "Lanjutkan gerakan",
+      "linked_other": "{{count}} halaman tertaut",
+      "open": "Buka halaman",
+      "capped": "Menampilkan {{shown}} halaman paling banyak tautan dari {{total}}",
+      "unavailable": "Tampilan ini butuh server yang lebih baru. Grafik ditampilkan."
+    },
     "allPages": "Semua",
     "search": "Cari halaman",
     "noMatch": "Tidak ada halaman dengan nama itu.",
@@ -14191,7 +14372,6 @@
     },
     "label": "Repositori mana",
     "all": "Semua repositori",
-    "allLower": "semua repositori",
     "none": "Tidak ada repositori",
     "noneChosen": "Belum ada repositori yang dipilih.",
     "count_other": "{{count}} repositori",
@@ -14593,6 +14773,11 @@
         "1": "Lihat lalu lintas dan keterlibatan 3 hari terakhir",
         "2": "Temukan klik marah, klik mati, dan error"
       },
+      "azure_devops": {
+        "1": "Baca work item, sprint, dan komentar",
+        "2": "Buat dan perbarui work item",
+        "ask": "Setiap perubahan di Azure DevOps meminta persetujuanmu"
+      },
       "meta_ads": {
         "1": "Melihat kampanye dan hasilnya",
         "2": "Membuat dan menyesuaikan kampanye",
@@ -14984,6 +15169,7 @@
       "amplitude": "Grafik, dashboard, dan eksperimen.",
       "himetrica": "Pengunjung, funnel, pendapatan, dan trafik pencarian.",
       "clarity": "Lalu lintas, keterlibatan, dan sinyal frustrasi proyek Clarity dalam 3 hari terakhir.",
+      "azure_devops": "Work item, sprint, dan komentar di Boards milik organisasi Azure DevOps.",
       "meta_ads": "Kampanye iklan Facebook dan Instagram beserta hasilnya.",
       "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya.",
       "klaviyo": "Kampanye, flow, daftar, dan profil.",
@@ -15901,6 +16087,12 @@
       "send_feedback": "Kirim masukan",
       "offer_feedback": "Tawarkan laporan masalah",
       "live_insights": "Baca dasbor Clarity",
+      "list_iterations": "Daftar sprint",
+      "query_work_items": "Cari work item",
+      "get_work_item": "Lihat work item",
+      "create_work_item": "Buat work item",
+      "update_work_item": "Perbarui work item",
+      "comment_work_item": "Komentari work item",
       "list_chats": "Daftar obrolan",
       "read_messages": "Baca pesan",
       "get_chat": "Lihat obrolan",
@@ -16004,10 +16196,6 @@
       "preset_ask": "bisa memakai kredit, menjangkau orang, atau mengubah apa pun"
     },
     "asks_other": "{{count}} tindakan minta persetujuanmu dulu",
-    "see": "Lihat",
-    "seeAsks": "Lihat yang minta persetujuan",
-    "agentTitle": "Yang bisa dipakai {{name}}",
-    "agentSub": "Per aplikasi dan topik. Secara default, tindakan sensitif minta persetujuan.",
     "instructions": {
       "title": "Instruksi server",
       "hint": "Agen yang memakai alat ini mendapat teks ini setelah instruksi mereka sendiri.",
@@ -16258,11 +16446,19 @@
         "gitlab": "Hanya untuk GitLab yang dijalankan sendiri oleh perusahaan Anda. Jika kosong, berarti gitlab.com.",
         "git": "Lokasi server git, misalnya https://git.company.com."
       },
+      "addressInvalid": "Gunakan alamat https:// atau nama host.",
       "tokenHelp": {
         "gitlab": "Token akses GitLab (pribadi, grup, atau proyek) dengan cakupan api dan write_repository. Token tetap di server: komputer agen tidak pernah menerimanya.",
         "bitbucket": "Token akses workspace atau repositori dengan izin tulis repositori dan pull request. Dengan token API Anda sendiri, ketik email Atlassian Anda, titik dua, lalu tokennya: you@company.com:TOKEN.",
         "git": "Token yang diterima server sebagai kata sandi git. Jika server meminta nama pengguna, ketik username:token."
       }
+    },
+    "azureDevops": {
+      "token": "Token akses pribadi",
+      "organization": "Organisasi",
+      "organizationHelp": "Namanya, atau alamat tempat kamu membukanya, seperti https://dev.azure.com/organisasi-kamu.",
+      "organizationInvalid": "Ketik nama organisasi atau alamat dev.azure.com-nya.",
+      "steps": "Di Azure DevOps, buka User settings › Personal access tokens lalu pilih New Token. Pilih organisasi ini, tanggal kedaluwarsa, dan cakupan Work Items (Read untuk membaca saja, Read & write untuk membuat dan mengubahnya). Salin token dan tempel di sini: agen bertindak sebagai orang yang membuatnya."
     },
     "clarity": {
       "token": "Token API",
@@ -16889,7 +17085,21 @@
       "ended": "Panggilan ini sudah berakhir. Mulai yang baru untuk bicara lagi.",
       "unavailable": "Panggilan belum diaktifkan di workspace ini sekarang. Muat ulang untuk melihat keadaannya sekarang.",
       "agentNotHere": "Hanya agen percakapan ini yang bergabung ke panggilannya. Panggil agen lain dari percakapan mereka sendiri.",
-      "agentNotMember": "{{agentName}} tidak ada di channel ini, dan hanya pemiliknya atau admin yang bisa menambahkannya. Minta salah satu dari mereka menambahkannya dulu."
+      "agentNotMember": "{{agentName}} tidak ada di channel ini, dan hanya pemiliknya atau admin yang bisa menambahkannya. Minta salah satu dari mereka menambahkannya dulu.",
+      "removeForbidden": "Hanya pemilik dan admin yang bisa mengeluarkan orang dari panggilan.",
+      "removeSelf": "Untuk keluar sendiri dari panggilan, ketuk Keluar.",
+      "muteForbidden": "Hanya pemilik dan admin yang bisa mematikan mikrofon orang lain.",
+      "personNotHere": "Hanya orang di percakapan ini yang bergabung ke panggilannya. Panggil orang lain dari kanal yang sama-sama kalian ikuti.",
+      "personNotMember": "{{personName}} tidak ada di kanal ini, dan hanya pembuatnya atau admin yang bisa menambahkan orang. Minta salah satu dari mereka menambahkan {{personName}} dulu.",
+      "personSelf": "Kamu sudah ada di panggilan ini.",
+      "notIn": "Gabung ke panggilan dulu untuk merekamnya.",
+      "recording": {
+        "forbidden": "Peranmu tidak bisa merekam panggilan. Admin bisa mengizinkannya di Peran.",
+        "busy": "Rekaman belum bisa dimulai sekarang: terlalu banyak panggilan yang sedang direkam. Coba lagi beberapa menit lagi.",
+        "storageUnsupported": "Rekaman butuh penyimpanan file yang menerima unggahan langsung. Admin bisa mengubahnya di Pengaturan, Penyimpanan.",
+        "storageFull": "Tidak ada ruang lagi di file workspace ini untuk rekaman. Kosongkan ruang di Drive.",
+        "off": "Perekaman panggilan belum dinyalakan di sini."
+      }
     },
     "surface": {
       "off": "Penautan aplikasi chat sudah dimatikan. Muat ulang untuk melihat pengaturanmu yang sekarang.",
@@ -16940,7 +17150,8 @@
       "tooMany": "Itu lebih dari yang muat di sini. Hapus beberapa dan coba lagi.",
       "fillIn": "Isi yang kurang dan coba lagi.",
       "checkAddress": "Periksa alamatnya dan coba lagi.",
-      "privateNetwork": "Alamat ini ada di jaringan privat. Gunakan alamat publik, atau di server yang di-host sendiri, izinkan dengan `OUTBOUND_ALLOW_CIDRS`.",
+      "privateNetwork": "Alamat ini ada di jaringan privat. Gunakan alamat publik, atau di server yang di-host sendiri izinkan host dengan `OUTBOUND_ALLOW_HOSTS` atau rentangnya dengan `OUTBOUND_ALLOW_CIDRS`.",
+      "hostNotFound": "Server yang menjalankan agentes.chat tidak bisa me-resolve host ini. Periksa alamatnya. Kalau host ini ada di jaringan privat, server itu harus bisa me-resolve-nya, dan host atau rentangnya harus diizinkan dengan `OUTBOUND_ALLOW_HOSTS` atau `OUTBOUND_ALLOW_CIDRS`.",
       "httpNotListed": "Gunakan alamat https://. Server self-hosted hanya menjangkau http:// di host privat yang didaftarkan operatornya di `OUTBOUND_ALLOW_HOSTS` atau `OUTBOUND_ALLOW_CIDRS`.",
       "tooLong": "Itu terlalu panjang. Persingkat dan coba lagi.",
       "updateComputerApp": "Aplikasi di komputer terlalu lama untuk ini. Perbarui dan coba lagi.",
@@ -17364,6 +17575,8 @@
     "agentGroup": {
       "notFound": "Departemen ini sudah tidak ada.",
       "tooMany": "Ruang kerja ini sudah punya {{max}} departemen. Hapus satu dulu.",
+      "nameTaken": "Sudah ada departemen bernama {{name}}.",
+      "mergeSelf": "Pilih departemen lain untuk digabungkan.",
       "ambiguous": "Dua departemen bernama {{name}}. Ganti nama salah satunya, lalu coba lagi."
     },
     "rightHand": {
@@ -19383,6 +19596,8 @@
     "contextHelpPersonal": "Tulis seolah kamu memperkenalkan diri kepada orang yang akan membantumu setiap hari.",
     "timezone": "Zona waktu",
     "timezoneHelp": "Rutinitas dan ringkasan memakai zona waktu ini.",
+    "skipMemberAgentOnboarding": "Lewati pembuatan agen pertama",
+    "skipMemberAgentOnboardingHelp": "Anggota baru langsung masuk ke ruang kerja. Mereka dapat membuat agen nanti jika perannya mengizinkan.",
     "actionCheck": "Agen memeriksa apa yang sudah dilakukan tim",
     "actionCheckPersonal": "Agen memeriksa apa yang sudah dilakukan",
     "actionCheckHelp": "Sebelum mengirim email, pesan, atau pull request, agen memeriksa apakah ada anggota tim yang sudah melakukannya ke orang atau tempat yang sama dalam 30 hari terakhir, dan tidak mengulanginya.",
@@ -19584,6 +19799,17 @@
     },
     "details": "Lihat detail",
     "limits": "Batas saat ini",
+    "bar": {
+      "label": "Batas {{name}}",
+      "left": "sisa {{percent}}",
+      "budget": "Anggaran",
+      "renews": "direset dalam {{time}}",
+      "minutes": "{{m}} mnt",
+      "hours": "{{h}} j",
+      "hoursMinutes": "{{h}} j {{m}} mnt",
+      "days": "{{d}} hr",
+      "daysHours": "{{d}} hr {{h}} j"
+    },
     "removedNote": "Akun ini sudah tidak ada di komputer mana pun. Penggunaannya tetap dihitung di sini.",
     "oldNote": "Penggunaan dari sebelum akun dicatat, jadi tidak diketahui lewat akun mana.",
     "apiNone": "Tidak ada agen yang berpikir lewat API sekarang.",
@@ -20239,6 +20465,7 @@
       "steer": "Untuk mengubah arah, bicaralah dengan {{name}}.",
       "talk": "Bicara dengan {{name}}",
       "missing": "Percakapan ini sudah tidak ada di sini.",
+      "missingWhy": "Percakapan ini dihapus, atau kamu tidak bisa lagi melihat tempat percakapan ini diminta.",
       "helping": "membantu {{name}}",
       "see": "Lihat percakapan",
       "whole": "Lihat seluruh percakapan",
@@ -20474,6 +20701,7 @@
         "sendingDm": "Mengirim pesan langsung",
         "settingStatus": "Memperbarui statusnya",
         "settingReplyStyle": "Menyesuaikan cara menjawab",
+        "settingVoice": "Mengganti suaranya",
         "settingCommitLine": "Menyesuaikan baris agen di commit",
         "sendingFeedback": "Meminta mengirim masukan",
         "offeringFeedback": "Menawarkan untuk melaporkan masalah",
@@ -20602,6 +20830,7 @@
       "sendingDm": "mengirim pesan langsung",
       "settingStatus": "memperbarui statusnya",
       "settingReplyStyle": "menyesuaikan cara menjawab",
+      "settingVoice": "mengganti suaranya",
       "settingCommitLine": "menyesuaikan baris agen di commit",
       "sendingFeedback": "menyiapkan masukan",
       "offeringFeedback": "menyiapkan laporan",
@@ -20668,6 +20897,7 @@
       "no_reply_cap": "Pesanmu di #{{channel}} tidak mendapat jawaban hari ini. Kanal ini mencapai batas per jam untuk jawaban yang tidak diminta dengan nama. Sebut {{agent}} untuk mendapat jawaban.",
       "no_reply_not_needed": "Pesanmu di #{{channel}} tidak mendapat jawaban hari ini. Pesan itu tampak tidak memerlukan agen, jadi {{agent}} tidak menjawab. Sebut {{agent}} untuk mendapat jawaban.",
       "call_recap": "Ringkasan panggilan: {{name}}",
+      "call_recording": "Rekaman panggilan: {{name}}",
       "call_voice_capped": "Waktu suara bulan ini sudah habis. Agen dalam panggilan ini tetap mendengarkan, mencatat, dan menjawab di chat ini. Suara kembali pada {{date}}.",
       "lodi_slowed": "Saya perhatikan ringkasan harian tidak membantumu, jadi saya akan lebih jarang menulis. Jika ada yang butuh kamu, saya tetap memberi tahu di hari yang sama.",
       "weekly_check_stopped": "Saya menghentikan rutinitas cek mingguanmu. Kartu mingguan yang saya kirim setiap Jumat sudah mencakupnya, dengan angka langsung dari catatan. Minta saya jika ingin rutinitas itu kembali.",
@@ -20765,7 +20995,7 @@
       "no_ai_cli_failed": "Aku tidak bisa menjawab sekarang: AI paketku berhenti karena kesalahan.",
       "no_ai_cli_failedWhy": "Aku tidak bisa menjawab sekarang: AI paketku berhenti karena kesalahan ({{why}}).",
       "no_ai_plan_limit": "Aku tidak bisa menjawab sekarang: paket yang kupakai untuk berpikir sudah mencapai batas.",
-      "no_ai_plan_not_shared": "Aku tidak bisa menjawabmu lewat paket workspace: paket itu hanya menjawab pemiliknya. Hubungkan paketmu sendiri dan aku akan menjawab.",
+      "no_ai_plan_not_shared": "Aku berpikir dengan paket milik {{owner}}, yang hanya menjawab {{owner}}. {{owner}} atau admin bisa menyalakan “Menjawab orang lain” di halamanku, atau hubungkan paketmu sendiri dan aku akan menjawab.",
       "no_ai_plans_not_yours": "{{plan}} di sini hanya milik {{owner}}. Hubungkan milikmu dan aku akan menjawab.",
       "no_ai_plan_unattended": "Aku tidak menjawab: permintaannya tidak datang dari seseorang, dan paket workspace hanya menjawab pemiliknya.",
       "no_ai_runner_outdated": "Aku belum bisa menjawab sekarang: program di komputer paketku perlu diperbarui.",
@@ -21859,6 +22089,8 @@
     "opening": "Membuka…",
     "failed": "Tidak bisa membukanya sekarang. Coba lagi sebentar lagi.",
     "adminsOnly": "Hanya pemilik dan admin ruang kerja yang mengelola paket agentes.chat-nya.",
+    "platformAiRefused": "Keputusan kecil AI gagal: ruang kerja ini sudah memakai AI platform bulan ini dan kunci AI kamu menolak {{name}}. Naikkan AI platform di Paket dan tagihan, atau izinkan {{name}} di kunci kamu.",
+    "platformAiRefusedPhone": "Keputusan kecil AI gagal: ruang kerja ini sudah memakai AI platform bulan ini dan kunci AI kamu menolak {{name}}. Izinkan {{name}} di kunci kamu.",
     "seeOptions": "Lihat opsi",
     "plan": "Paket",
     "planMonth": "{{plan}}, bulanan",
@@ -23119,6 +23351,9 @@
     "showApps": "Lihat semua {{total}} aplikasi",
     "fewer": "Tampilkan lebih sedikit",
     "unavailable": "Tidak tersedia",
+    "pluginAsk": "Admin yang memasangnya",
+    "installPlugin": "Pasang",
+    "pluginsRunCode": "Memasang plugin menyalakan Jalankan kode untuk agennya.",
     "title": "Paket agen",
     "install": "Instal paket",
     "review": "Periksa isi",
@@ -25529,6 +25764,29 @@
     }
   },
   "call": {
+    "background": {
+      "button": "Latar",
+      "title": "Latar",
+      "cameraOff": "Muncul saat kamera kamu menyala.",
+      "failed": "Browser ini tidak bisa mengganti latar kamu, jadi kamera tetap seperti apa adanya. Browser terbaru bisa.",
+      "choice": {
+        "off": "Tidak ada",
+        "blur-light": "Buramkan sedikit",
+        "blur-strong": "Buramkan banyak",
+        "sky": "Langit siang",
+        "night": "Langit malam",
+        "dusk": "Senja",
+        "meadow": "Padang rumput",
+        "agents": "Agen",
+        "agents-night": "Agen di malam hari"
+      }
+    },
+    "work": {
+      "label": "{{name}} bekerja di {{title}}",
+      "open": "Buka file",
+      "follow": "Ikuti {{name}}",
+      "people": "Orang dalam panggilan"
+    },
     "callName": "Telepon {{name}}",
     "start": "Mulai panggilan",
     "join": "Gabung",
@@ -25538,8 +25796,16 @@
     "mute": "Bisukan",
     "cameraOff": "Matikan kamera",
     "shareOn": "Bagikan layar",
-    "invite": "Undang agen",
-    "inviteNone": "Semua agen yang bisa kamu panggil sudah di sini.",
+    "shareWithAgents": "Bagikan layar, agen dalam panggilan juga melihatnya",
+    "invite": "Undang",
+    "inviteTitle": "Undang ke panggilan",
+    "inviteNone": "Semua yang bisa kamu panggil sudah ada di sini.",
+    "inviteSearch": "Cari orang dan agen",
+    "inviteEmpty": "Tidak ada yang cocok dengan “{{q}}”",
+    "invitePeople": "Orang",
+    "inviteAgents": "Agen",
+    "inviteJoins": "Belum ada di kanal ini",
+    "ringing": "Berdering",
     "inProgress": "Panggilan berlangsung",
     "nobody": "Tidak ada orang di panggilan",
     "withName": "Panggilan dengan {{name}}",
@@ -25548,13 +25814,59 @@
     "stage": "Panggilan",
     "connecting": "Menghubungkan",
     "reconnecting": "Menghubungkan ulang",
+    "drop": {
+      "title": "Menyambungkan ulang…",
+      "body": "Anda akan kembali ke posisi semula.",
+      "lost": "Tidak bisa tersambung ulang",
+      "lostBody": "Koneksi tidak kembali dalam 2 menit."
+    },
     "chip": {
-      "thinking": "Berpikir"
+      "thinking": "Berpikir",
+      "working": "Bekerja"
+    },
+    "page": {
+      "people": "Orang",
+      "chat": "Chat",
+      "beside": "Di samping panggilan",
+      "fullScreen": "Layar penuh",
+      "inCall": "Dalam panggilan",
+      "hands": "Tangan terangkat",
+      "agent": "Agen",
+      "more_other": "{{count}} lainnya dalam panggilan"
+    },
+    "raiseHand": "Angkat tangan",
+    "popOut": "Buka di jendela",
+    "backToApp": "Kembali ke aplikasi",
+    "captionPending": "Mencatat yang kamu katakan",
+    "quiet": "Berhenti berbicara. {{name}} tetap mendengarkan dan menjawab di chat.",
+    "tile": {
+      "actions": "Tindakan untuk {{name}}",
+      "handRaised": "{{name}} mengangkat tangan",
+      "handPlace": "{{name}} mengangkat tangan, nomor {{place}} dalam antrean",
+      "lowerHand": "Turunkan tangan",
+      "stopSpeaking": "Hentikan bicaranya",
+      "letSpeak": "Izinkan bicara lagi",
+      "muteForMe": "Bisukan untuk saya",
+      "unmuteForMe": "Bunyikan lagi untuk saya",
+      "muteForAll": "Bisukan untuk semua",
+      "mutedForYou": "Dibisukan untukmu",
+      "remove": "Keluarkan dari panggilan"
     },
     "joiningSoon": "{{name}} akan bergabung sebentar lagi",
     "capped": "Waktu suara bulan ini sudah habis. {{name}} tetap mendengarkan, mencatat, dan menjawab di chat. Suara kembali pada {{date}}.",
     "micOff": "Mikrofon mati",
     "sharing": "{{name}} sedang membagikan layar",
+    "cameraOffFor": "Matikan kamera {{name}}",
+    "cameraOnFor": "Nyalakan kamera {{name}}",
+    "cameraOf": "Kamera {{name}}: {{scene}}",
+    "roster": {
+      "hand": "Angkat tangan",
+      "handPlace": "Tangan terangkat, nomor {{place}} dalam antrean",
+      "screen": "Membagikan layar",
+      "camera": "Kamera menyala",
+      "silenced": "Dibisukan untuk Anda",
+      "quiet": "Dihentikan bicara"
+    },
     "captions": "Teks",
     "ring": {
       "title": "{{name}} menelepon",
@@ -25572,7 +25884,10 @@
       "idle": "Panggilan berakhir setelah 5 menit hening.",
       "ended": "Panggilan berakhir.",
       "left": "Kamu keluar dari panggilan.",
-      "again": "Telepon lagi"
+      "moved": "Kamu bergabung ke panggilan ini di perangkat lain.",
+      "removed": "Kamu dikeluarkan dari panggilan.",
+      "again": "Telepon lagi",
+      "joinHere": "Gabung di sini"
     },
     "problem": {
       "micBlocked": "Mikrofon kamu diblokir untuk situs ini. Izinkan di pengaturan situs browser, lalu coba lagi.",
@@ -25597,7 +25912,47 @@
       "gentle": "Ramah",
       "bold": "Kuat"
     },
-    "voiceNumbered": "{{word}} {{n}}"
+    "voiceNumbered": "{{word}} {{n}}",
+    "spoken": {
+      "question": "{{question}} Kamu bisa menjawab di chat.",
+      "approval": "Aku perlu persetujuanmu di chat sebelum lanjut.",
+      "input": "Aku perlu sesuatu darimu di chat sebelum lanjut.",
+      "failed": "Aku tidak bisa menyelesaikannya. Minta lagi sebentar lagi, ya."
+    },
+    "record": "Rekam",
+    "stopRecording": "Hentikan rekaman",
+    "recording": "Merekam",
+    "recordConfirm": {
+      "title": "Rekam panggilan ini?",
+      "body": "Semua orang di panggilan akan diberi tahu dan melihat bahwa panggilan direkam. Videonya disimpan di percakapan ini.",
+      "record": "Rekam"
+    },
+    "recordToast": {
+      "youStarted": "Kamu mulai merekam",
+      "started": "{{name}} mulai merekam",
+      "youStopped": "Kamu menghentikan rekaman",
+      "stopped": "{{name}} menghentikan rekaman",
+      "callEnded": "Rekaman berhenti: panggilan berakhir",
+      "maxLength": "Rekaman berhenti di batas 3 jam",
+      "noStart": "Rekaman tidak dimulai. Coba lagi dalam satu menit.",
+      "recorder": "Rekaman berhenti: perekam mengalami masalah. Tekan Rekam untuk memulai rekaman baru.",
+      "disk": "Rekaman berhenti: server rekaman kehabisan ruang. Coba lagi beberapa menit lagi.",
+      "ongoing": "Panggilan ini sedang direkam"
+    }
+  },
+  "callRecording": {
+    "title": "Rekaman panggilan",
+    "titleOf": "Rekaman {{title}}",
+    "saving": "Menyimpan rekaman",
+    "download": "Unduh",
+    "open": "Buka",
+    "failed": {
+      "recorder": "Perekam berhenti sebelum videonya tersimpan.",
+      "upload": "Video tidak bisa diunggah ke file workspace ini.",
+      "disk": "Server rekaman kehabisan ruang sebelum videonya tersimpan.",
+      "storage": "Penyimpanan file workspace ini menolak video tersebut.",
+      "other": "Video tidak bisa disimpan."
+    }
   },
   "callRecap": {
     "title": "{{title}} selesai",
@@ -25613,6 +25968,16 @@
     "recap": "Ringkasan",
     "transcript": "Transkrip",
     "noTranscript": "Panggilan ini tidak punya transkrip.",
-    "due": "Tenggat {{date}}"
+    "due": "Tenggat {{date}}",
+    "writing": "Menulis ringkasan",
+    "failed": "Ringkasan tidak dapat ditulis",
+    "readTranscript": "Baca transkrip",
+    "downloadText": "Unduh teks",
+    "downloadCsv": "Unduh CSV",
+    "csvTime": "Waktu",
+    "csvSpeaker": "Pembicara",
+    "csvText": "Ucapan",
+    "recorded": "Direkam",
+    "watch": "Tonton"
   }
 }

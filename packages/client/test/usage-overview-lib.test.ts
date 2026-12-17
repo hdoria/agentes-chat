@@ -17,6 +17,8 @@ import {
   costLine,
   dayAxis,
   limitFrom,
+  limitSegments,
+  limitState,
   modelName,
   niceStep,
   OTHER_MODELS,
@@ -29,6 +31,7 @@ import {
   overviewModels,
   overviewSources,
   partLine,
+  renewsIn,
   sourceLine,
   sourceNote,
   sourceSeries,
@@ -52,6 +55,8 @@ const en = lang("en");
 const HOUR = 3_600_000;
 /** Intl writes a no-break space between "US$" and the amount. */
 const plain = (s: string | null) => s?.replace(/\u00a0/g, " ") ?? null;
+/** A plan window as a source carries it, with the agents that used it. */
+type Window = NonNullable<UsageOverviewSource["usage"]>["windows"][number];
 
 const account: PlanAccountInfo = {
   key: "m1:claude_code:a1",
@@ -669,6 +674,115 @@ describe("every account, or one", () => {
     expect(sourceState(pt, "pt-BR", source({}), now)).toBeNull();
     expect(sourceState(pt, "pt-BR", source({ account: null, removed: true }), now)).toBeNull();
     expect(sourceState(pt, "pt-BR", api(), now)).toBeNull();
+  });
+
+  test("how long until a window renews, as the tag at the end of its bar says it", () => {
+    const MIN = 60_000;
+    const times = [10_000, 35 * MIN, 3 * HOUR, 2 * HOUR + 40 * MIN, 72 * HOUR, 28 * HOUR + 20 * MIN];
+    expect(times.map((ms) => renewsIn(pt, ms))).toEqual(["1 min", "35 min", "3 h", "2 h 40 min", "3 d", "1 d 4 h"]);
+  });
+
+  test("a plan's bars: what is left of each window, the shortest first, where its time stands and when it renews", () => {
+    const now = new Date("2026-12-11T15:00:00Z");
+    const at = (hours: number) => new Date(now.getTime() + hours * HOUR).toISOString();
+    const usage = (...windows: Window[]) => ({ at: at(-0.05), source: "turn" as const, windows });
+    const bars = limitSegments(
+      pt,
+      "pt-BR",
+      source({
+        usage: usage(
+          { kind: "seven_day", usedPercent: 41, resetsAt: at(72), agents: [] },
+          { kind: "other", label: "Gemini Models · 5h", usedPercent: 30, resetsAt: at(1), agents: [] },
+          { kind: "five_hour", usedPercent: 62, resetsAt: at(2), agents: [] },
+          // Paid extra usage is no limit to draw.
+          { kind: "other", label: "Extra usage", usedPercent: 10, agents: [] },
+        ),
+      }),
+      now,
+    );
+    expect(bars.map((b) => [b.label, b.left, b.level])).toEqual([
+      ["5 horas: 38% livre, renova em 2 h", 38, "ok"],
+      ["Semana: 59% livre, renova em 3 d", 59, "ok"],
+      ["Gemini · 5 horas: 70% livre, renova em 1 h", 70, "ok"],
+    ]);
+    // The time still to come in each window: 2 of 5 hours, 3 of 7 days, 1 of 5 hours.
+    expect(bars.map((b) => Math.round(b.pace ?? -1))).toEqual([40, 43, 20]);
+
+    // Near the limit and at it; a window whose reset passed is whole again, with nothing to count down.
+    const tight = limitSegments(
+      pt,
+      "pt-BR",
+      source({
+        usage: usage(
+          { kind: "five_hour", usedPercent: 85, resetsAt: at(1), agents: [] },
+          { kind: "seven_day", usedPercent: 100, resetsAt: at(30), agents: [] },
+          { kind: "monthly", usedPercent: 90, resetsAt: at(-1), agents: [] },
+        ),
+      }),
+      now,
+    );
+    expect(tight.map((b) => [b.label, b.level, b.pace === null])).toEqual([
+      ["5 horas: 15% livre, renova em 1 h", "almost", false],
+      ["Semana: 0% livre, renova em 1 d 6 h", "limited", false],
+      ["Mês: 100% livre", "ok", true],
+    ]);
+
+    // A window read too long ago says only when that was: no amount, no time and no mark to trust.
+    const old = usage({ kind: "seven_day", usedPercent: 50, resetsAt: at(48), at: at(-10), agents: [] });
+    const [stale] = limitSegments(pt, "pt-BR", source({ usage: old }), now);
+    expect(stale).toMatchObject({ name: "Semana", left: null, pace: null, renews: null, level: "ok" });
+    expect(stale?.label.startsWith("Semana: ")).toBe(true);
+
+    // Nothing known to draw: no reading yet, an account no longer on any computer.
+    expect(limitSegments(pt, "pt-BR", source({}), now)).toEqual([]);
+    expect(limitSegments(pt, "pt-BR", source({ account: null, removed: true, usage: old }), now)).toEqual([]);
+  });
+
+  test("the API's bar: its month against the budgets, renewing with the next UTC month", () => {
+    const now = new Date("2026-12-11T15:00:00Z");
+    const [month] = limitSegments(pt, "pt-BR", api({ budget: { percent: 20, ends: 62, full: null } }), now);
+    expect(month).toMatchObject({ name: "Orçamento", amount: "80% livre", left: 80, renews: "20 d 9 h", level: "ok" });
+    // 20 days and 9 hours of December's 31 days still to come.
+    expect(Math.round(month?.pace ?? -1)).toBe(66);
+    const over = limitSegments(pt, "pt-BR", api({ budget: { percent: 104, ends: 130, full: null } }), now);
+    expect(over.map((b) => [b.amount, b.level])).toEqual([["0% livre", "limited"]]);
+    const edge = limitSegments(pt, "pt-BR", api({ budget: { percent: 99.6, ends: 100, full: null } }), now);
+    expect(edge[0]?.amount).toBe("<1% livre");
+    expect(limitSegments(pt, "pt-BR", api(), now)).toEqual([]);
+  });
+
+  test("beside the bars only what they can't say: the plan's alert and its reading's age, else the source's state", () => {
+    const now = new Date("2026-12-11T15:00:00Z");
+    const at = (hours: number) => new Date(now.getTime() + hours * HOUR).toISOString();
+    const usage = (read: number, ...windows: Window[]) => ({
+      at: at(read),
+      source: "turn" as const,
+      windows,
+    });
+    const fine = usage(-0.05, { kind: "seven_day", usedPercent: 40, resetsAt: at(72), agents: [] });
+    expect(limitState(pt, "pt-BR", source({ usage: fine }), now)).toBeNull();
+    const almost = usage(-0.05, { kind: "five_hour", usedPercent: 85, resetsAt: at(1), agents: [] });
+    expect(limitState(pt, "pt-BR", source({ usage: almost }), now)).toEqual({
+      text: pt("aiAccounts.usage.almost"),
+      level: "almost",
+    });
+    // At the limit how old the reading is always shows, and an old one says so by itself.
+    const full = limitState(
+      pt,
+      "pt-BR",
+      source({ usage: usage(-0.05, { kind: "seven_day", usedPercent: 100, resetsAt: at(30), agents: [] }) }),
+      now,
+    );
+    expect(full?.level).toBe("limited");
+    expect(full?.text).toMatch(/^No limite até .+ · /);
+    const older = usage(-0.5, { kind: "seven_day", usedPercent: 40, resetsAt: at(72), agents: [] });
+    expect(limitState(pt, "pt-BR", source({ usage: older }), now)?.level).toBe("ok");
+    expect(limitState(pt, "pt-BR", source({ usage: older }), now)?.text).not.toContain("40%");
+    // The API, and an account that never tells, keep the state they had.
+    const budget = api({ budget: { percent: 20, ends: 62, full: null } });
+    expect(limitState(pt, "pt-BR", budget, now)).toEqual(sourceState(pt, "pt-BR", budget, now));
+    const gemini = source({ kind: "antigravity", account: { ...account, kind: "antigravity" } });
+    expect(limitState(pt, "pt-BR", gemini, now)?.text).toBe(pt("aiAccounts.usage.geminiNotShared"));
   });
 
   test("the source the answer speaks of: its account's seat under its first login, or the API", () => {

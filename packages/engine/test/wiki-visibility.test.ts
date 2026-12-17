@@ -21,12 +21,15 @@ import {
   retrieveWikiForRun,
   searchForUser,
   searchWiki,
+  setWikiFolderAudience,
   setWikiPageAudience,
   suggestWikiPages,
   type ToolContext,
   topWikiReads,
   updateWikiPage,
   ValidationError,
+  WIKI_FOLDER_HIDDEN_HERE,
+  WIKI_PAGE_HIDDEN_HERE,
   type WikiActor,
   wikiGraph,
   withWikiLinks,
@@ -123,6 +126,11 @@ describe("restricted wiki pages", () => {
     await recordWikiReads(f.db, { orgId: f.org.id, agentId: f.agent.id, pageIds: [secret.id] });
     expect(await topWikiReads(f.db, person(bia.id), f.org.id)).toEqual([]);
     expect((await topWikiReads(f.db, person(ana.id), f.org.id)).map((r) => r.title)).toEqual(["Margens"]);
+    // The wiki's live views: who opened what, only on pages the reader sees.
+    expect((await wikiGraph(f.db, person(bia.id), f.org.id)).reads).toEqual([]);
+    expect((await wikiGraph(f.db, person(ana.id), f.org.id)).reads).toMatchObject([
+      { agentId: f.agent.id, slug: "margens" },
+    ]);
     const run = await retrieveWikiForRun(wikiDeps(), {
       orgId: f.org.id,
       text: "qual a margem mínima dos contratos?",
@@ -357,6 +365,88 @@ describe("agents with a restricted page", () => {
     const edit = await tool("update_wiki_page").execute({ page: "margens", mode: "append", content: "Mudei." }, theirs);
     expect(edit.isError).toBe(true);
     expect((await getWikiPage(f.db, person(f.owner.id), f.org.id, "margens")).body).not.toContain("Mudei");
+  });
+
+  test("a folder narrower than the conversation says its pages are hidden here, never what they are", async () => {
+    f = await setup({ wikiTools: true });
+    const deps = wikiDeps();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await createWikiPage(deps, person(f.owner.id), f.org.id, {
+      title: "Margens",
+      folder: "Financeiro",
+      body: "Margem mínima de 40%.",
+    });
+    await setWikiFolderAudience(deps, f.owner.id, f.org.id, "Financeiro", { roleIds: [], userIds: [] }, null);
+    const runIn = async (
+      channelId: string,
+      author: "owner" | "bia" | "agent",
+      byRun?: string,
+    ): Promise<ToolContext> => {
+      const trigger = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId,
+        author:
+          author === "agent"
+            ? { type: "agent", agentId: f.agent.id, runId: byRun ?? crypto.randomUUID(), hop: 0 }
+            : { type: "person", userId: author === "owner" ? f.owner.id : bia.id },
+        body: "@dev o que diz a pasta Financeiro?",
+      });
+      const [run] = await f.db
+        .insert(schema.agentRuns)
+        .values({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          channelId,
+          threadRootId: trigger.id,
+          triggerMessageId: trigger.id,
+          trigger: "mention",
+          hop: 0,
+        })
+        .returning();
+      const runId = (run as { id: string }).id;
+      return {
+        db: f.db,
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        runId,
+        channelId,
+        threadRootId: trigger.id,
+        triggerMessageId: trigger.id,
+      };
+    };
+    const call = async (ctx: ToolContext, name: string, input: Record<string, unknown>) => {
+      const tool = (await createWikiToolSource({ pubsub: f.pubsub, search: f.context }).tools(ctx)).find(
+        (t) => t.name === name,
+      );
+      if (!tool) throw new Error(`${name} missing`);
+      return tool.execute(input, ctx);
+    };
+    // The open channel is the whole workspace's: the owner asking there learns the folder has pages hidden here.
+    const ownerHere = await runIn(f.general.id, "owner");
+    const listed = await call(ownerHere, "list_wiki_pages", { folder: "Financeiro" });
+    expect(listed.content).toBe(WIKI_FOLDER_HIDDEN_HERE);
+    expect((await call(ownerHere, "list_wiki_pages", {})).content).toContain(WIKI_FOLDER_HIDDEN_HERE);
+    // A run the owner's request led to through another agent hears the page exists, without its title or text.
+    const relayedHere = await runIn(f.general.id, "agent", ownerHere.runId);
+    const read = await call(relayedHere, "read_wiki_page", { page: "margens" });
+    expect(read.content).toBe(WIKI_PAGE_HIDDEN_HERE);
+    expect(read.content).not.toContain("40%");
+    expect(read.content).not.toContain("Margens");
+    // A page that doesn't exist anywhere is still just missing.
+    expect((await call(relayedHere, "read_wiki_page", { page: "nada" })).content).not.toBe(WIKI_PAGE_HIDDEN_HERE);
+    // With no person behind the run (another agent asked), a page limited to people opens nowhere: nothing is said.
+    const agentHere = await runIn(f.general.id, "agent");
+    expect((await call(agentHere, "read_wiki_page", { page: "margens" })).content).not.toBe(WIKI_PAGE_HIDDEN_HERE);
+    expect((await call(agentHere, "list_wiki_pages", { folder: "Financeiro" })).content).toBe("No wiki pages here.");
+    // Someone outside the audience asking: nothing is said to exist.
+    const biaHere = await runIn(f.general.id, "bia");
+    expect((await call(biaHere, "list_wiki_pages", { folder: "Financeiro" })).content).toBe("No wiki pages here.");
+    expect((await call(biaHere, "read_wiki_page", { page: "margens" })).content).not.toBe(WIKI_PAGE_HIDDEN_HERE);
+    // In the owner's DM with the agent the page is there.
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const ownerDm = await runIn(dm.id, "owner");
+    expect((await call(ownerDm, "list_wiki_pages", { folder: "Financeiro" })).content).toContain("margens");
+    expect((await call(ownerDm, "read_wiki_page", { page: "margens" })).content).toContain("40%");
   });
 
   test("a routine reads with its creator's access, and a run with nobody behind it with none", () => {

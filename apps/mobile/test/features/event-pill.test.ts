@@ -111,7 +111,8 @@ describe("the event pill", () => {
     expect(row).toMatch(/who: \{[^}]*marginBottom: NAME_GAP,/);
     // The row asks only for the stopped line, never in Compacta, nor under a part drawn before it.
     expect(row).toContain("value={stopUnderName ? (bubbled ? 0 : rhythm.part - NAME_GAP) : null}");
-    const when = row.slice(row.indexOf("const stopUnderName ="), row.indexOf("const nameOrWords ="));
+    expect(row).toContain("const stopUnderName = nameLine && stopFirst;");
+    const when = row.slice(row.indexOf("const stopFirst ="), row.indexOf("const stopUnderName ="));
     for (const not of ["!compact", "!words", "!pinLine", "!media", "!captioned", "!workFold", "!spilled", "!inBubble"])
       expect(when).toContain(not);
     // It pays back the row's extra gap and the frame's room over its sentence (MAIN_Y): the sentence lands NAME_GAP

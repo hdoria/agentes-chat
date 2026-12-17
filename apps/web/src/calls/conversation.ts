@@ -9,15 +9,35 @@ export function useOpenConversation() {
   const dms = useDms(org.id);
   const navigate = useNavigate();
   return useCallback(
-    (channelId: string) => {
+    /** `file`: a live file to open beside it. */
+    (channelId: string, file?: string) => {
+      const search = (file ? { file } : {}) as never;
       const dm = dms.data?.find((d) => d.channelId === channelId);
       if (dm?.with.type === "agent")
-        return void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: dm.with.id } });
+        return void navigate({
+          to: "/org/$orgId/dm/agent/$agentId",
+          params: { orgId: org.id, agentId: dm.with.id },
+          search,
+        });
       if (dm)
-        return void navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: org.id, userId: dm.with.id } });
-      void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId } });
+        return void navigate({
+          to: "/org/$orgId/dm/person/$userId",
+          params: { orgId: org.id, userId: dm.with.id },
+          search,
+        });
+      void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId }, search });
     },
     [dms.data, navigate, org.id],
+  );
+}
+
+/** Opens a call's own page: its tiles, with its chat or its people beside them. */
+export function useOpenCall() {
+  const { org } = useOrg();
+  const navigate = useNavigate();
+  return useCallback(
+    (channelId: string) => void navigate({ to: "/org/$orgId/call/$channelId", params: { orgId: org.id, channelId } }),
+    [navigate, org.id],
   );
 }
 

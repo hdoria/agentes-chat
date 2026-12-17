@@ -48,7 +48,7 @@ describe("a channel's section on the phone (ADR 0260)", () => {
     expect(home).toContain("kept: section.rows.filter(keptWhenClosed).map((r, i) => rowOf(r, i, true)),");
     expect(home).toContain("count: unread,");
     expect(home).not.toContain("<RoleMark");
-    expect(home).toContain("sectorSections(withoutQuietGeneral(pinned.rows, hideGeneral), ownSections ?? [])");
+    expect(home).toContain("sectorSections(withoutQuietGeneral(pinned.rows, hideGeneral), ownSections ?? [], apart)");
   });
 });
 

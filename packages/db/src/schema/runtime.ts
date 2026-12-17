@@ -649,6 +649,8 @@ export const routingDecisions = pgTable(
     reason: text(),
     /** The router's steps that failed before one decided (`jev: TypeSafe answered 529`), or `no_ai`. */
     error: text(),
+    /** Agents code left out of `candidates` before any step read the message, and why (`out_of_office`). */
+    dropped: jsonb().$type<{ agentId: string; why: "out_of_office" }[]>(),
     usageRecordId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -749,6 +751,13 @@ export const approvals = pgTable(
      * server's own tool name and the actions it wraps, `approval_rules`). Null = not offered.
      */
     approveAlways: jsonb().$type<{ tool: string; actions: string[]; routineId?: string }>(),
+    /**
+     * Why the Tool Gateway offered no "Aprovar sempre" when it asked, for the card to say beside the faint choice (ADR
+     * 0273, addendum of 2026-12-16): `level` (the agent always asks), `mail` (a mailbox's tool), `outside` (a run a
+     * webhook or an integration app fed), `asked` (a tool whose job is asking), `once` (anything else). Null: offered,
+     * or a request from before the column.
+     */
+    approveAlwaysOff: text(),
     /**
      * Approved ahead (ADR 0015 addendum, 2026-10-31): the routine whose run at `run_at` (that run's slot) this exact
      * action is for. Once approved, that run does it without asking until `run_at` plus a short grace. Both null for

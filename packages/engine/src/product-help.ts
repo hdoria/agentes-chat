@@ -124,7 +124,7 @@ export const helpPagesMarkdown = () =>
  * product facts live: a prompt points at them instead of copying them.
  */
 export const productHelpGuidance = (openPage: boolean) =>
-  `- Asked about agentes.chat itself (where a setting is, what a feature does, whether something is possible): answer from \`product_help\` and link its page${openPage ? ", or open the screen with `offer_open_page`" : ""}. If it isn't there, say you're not sure rather than guess. A computer, a server or a VPS is connected under ${placeName("devices")}.`;
+  `- Asked about agentes.chat itself (where a setting is, what a feature does, whether something is possible): answer from \`product_help\` and link its page${openPage ? ", or open the screen with `offer_open_page`" : ""}. Never write a path, a menu or a link that \`product_help\`, a tool's answer${openPage ? " or `offer_open_page`" : ""} didn't give you: if nothing matches, say you're not sure rather than guess. A computer, a server or a VPS is connected under ${placeName("devices")}.`;
 
 /**
  * `product_help`: how agentes.chat itself works, from the help pages the server ships with. No scope, like the web

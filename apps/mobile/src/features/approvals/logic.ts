@@ -1,7 +1,15 @@
 import type { Approval } from "@agenteschat/client";
-import { approvalCards } from "@agenteschat/client/lib/approval-card";
+import { approvalCards, approveAlwaysKinds } from "@agenteschat/client/lib/approval-card";
+import { approveAlwaysOffered } from "@agenteschat/client/lib/approval-kind";
 import { type ApprovalChangeKind, approvalChange } from "@agenteschat/client/lib/approval-review";
-import { approvalLetter, approvalValues } from "@agenteschat/client/lib/approval-words";
+import {
+  approvalLetter,
+  approvalValues,
+  approveAlwaysHint,
+  approveAlwaysLabel,
+  approveAlwaysOffWhy,
+  approveAlwaysSeveralHint,
+} from "@agenteschat/client/lib/approval-words";
 import type { TFunction } from "i18next";
 import { genderOf } from "../shared/logic";
 
@@ -20,7 +28,52 @@ export {
   approvalTraits,
   approveAlwaysOffered,
 } from "@agenteschat/client/lib/approval-kind";
-export { approveAlwaysHint, approveAlwaysLabel } from "@agenteschat/client/lib/approval-words";
+export { approveAlwaysHint, approveAlwaysLabel, approveAlwaysOffWhy } from "@agenteschat/client/lib/approval-words";
+
+/** "Aprovar sempre" in a request's ⋯: its words, what it covers or why it's off, and whether it may be picked. */
+export interface AlwaysEntry {
+  label: string;
+  sub: string;
+  offered: boolean;
+}
+
+/**
+ * "Aprovar sempre" in a request's ⋯ for this person (ADR 0273, addendum of 2026-12-16): offered, with what it covers
+ * and where to undo it under its name; else faint with why it is off for them, never hidden from who decides it.
+ * Nothing for who doesn't decide it, or once it's decided.
+ */
+export function approveAlwaysEntry(t: TFunction, a: Approval, name: string): AlwaysEntry | null {
+  if (a.status !== "pending" || !a.canDecide) return null;
+  const offered = approveAlwaysOffered(a);
+  const why = offered ? null : approveAlwaysOffWhy(t, a, name);
+  if (!offered && !why) return null;
+  return { label: approveAlwaysLabel(t, a), sub: why ?? approveAlwaysHint(t, a, name), offered };
+}
+
+/**
+ * "Aprovar sempre" in the ⋯ of a card of several, as the web's foot (ADR 0273, addendum of 2026-12-16): "Aprovar
+ * sempre: <request>" (`title`, as the card's rows say it) for each kind offered there, with how many of the card's it
+ * approves now (`also`, the others of its kind); none offered, the faint one with why.
+ */
+export function approveAlwaysGroupEntries(
+  t: TFunction,
+  items: readonly Approval[],
+  name: string,
+  title: (a: Approval) => string,
+  now = Date.now(),
+): (AlwaysEntry & { approval: Approval; also: string[] })[] {
+  const { kinds, faint } = approveAlwaysKinds(items, now);
+  const entries = kinds.map(({ approval, also }) => ({
+    approval,
+    also,
+    label: t("approval.valueLine", { label: approveAlwaysLabel(t, approval), value: title(approval) }),
+    sub: approveAlwaysSeveralHint(t, approval, also.length, name),
+    offered: true,
+  }));
+  const why = faint ? approveAlwaysOffWhy(t, faint, name) : null;
+  if (!faint || !why) return entries;
+  return [...entries, { approval: faint, also: [], label: approveAlwaysLabel(t, faint), sub: why, offered: false }];
+}
 
 /**
  * The toast after "Aprovar sempre": the agent won't ask for this again, and where to undo it (its profile). With

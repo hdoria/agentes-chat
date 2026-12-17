@@ -7,6 +7,7 @@ import {
   approvalMayWait,
   askEndedAt,
   cardShows,
+  changeCardsOf,
   lastDecidedAt,
   MAX_TIMER_MS,
   type Measurable,
@@ -257,9 +258,22 @@ describe("which messages may ask something", () => {
     expect(mayAsk({ author: agent, meta: { secretRequest: { id: "s1" } } })).toBe(true);
   });
 
-  test("a change an agent proposed asks nobody: its review applies it or leaves it out (ADR 0219)", () => {
-    expect(mayAsk({ author: agent, meta: { proposalId: "p1" } })).toBe(false);
-    expect(mayAsk({ author: agent, meta: { memoryUpdates: [{ action: "proposed", proposalId: "p1" }] } })).toBe(false);
+  test("a change an agent proposed may ask the person to make it (ADR 0092, amendment of 2026-12-08)", () => {
+    expect(mayAsk({ author: agent, meta: { proposalId: "p1" } })).toBe(true);
+    expect(mayAsk({ author: agent, meta: { memoryUpdates: [{ action: "proposed", proposalId: "p1" }] } })).toBe(true);
+  });
+
+  test("the cards of changes that may ask: the agent's, and the right hand's unless its decision was handed over", () => {
+    const updates = { memoryUpdates: [{ action: "proposed", proposalId: "p1", proposalIds: ["p1", "p2"] }] };
+    expect(changeCardsOf(updates)).toEqual([["p1", "p2"]]);
+    // What it learned or saved is no change of anyone's setup.
+    expect(changeCardsOf({ memoryUpdates: [{ action: "saved", itemId: "m1" }] })).toEqual([]);
+    expect(changeCardsOf({ proposalId: "p3" })).toEqual([["p3"]]);
+    const settings = { kind: "settings_proposal", forUserId: "u1", proposalIds: ["p4"] };
+    expect(changeCardsOf({ actionCard: settings })).toEqual([["p4"]]);
+    const handed = { ...settings, delegate: { agentId: "lodi", state: "approved", reason: "" } };
+    expect(changeCardsOf({ actionCard: handed })).toEqual([]);
+    expect(changeCardsOf(undefined)).toEqual([]);
   });
 
   test("no such key, or a person's message", () => {

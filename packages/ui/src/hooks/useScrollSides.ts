@@ -52,8 +52,11 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
     const el = ref.current;
     if (!el) return;
     const measure = () => setSides(readSides(el));
-    measure();
     const ro = getResizeObserver();
+    // The shared observer reports a new target once it is laid out, every target in one read before paint. Reading it
+    // here as well would force a layout per scroller while a page mounts: every table of a conversation, on each
+    // switch back to it (React runs a revealed page's effects again).
+    if (!ro) measure();
     const target: Target = { el, set: setSides };
     const child = el.firstElementChild;
     if (ro) {

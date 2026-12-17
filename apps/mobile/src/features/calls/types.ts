@@ -1,3 +1,4 @@
+import type { CallIceServer as IceServer } from "@agenteschat/client";
 /**
  * The calls contract as the server answers it (`/api/app/organizations/{orgId}/calls/*`, ADR 0297). Kept here until the
  * shared client carries it; the shapes are the server's, field for field.
@@ -7,11 +8,23 @@ export type CallKind = "dm" | "channel";
 export type ParticipantState = "ringing" | "joining" | "in" | "left" | "declined" | "missed";
 export type VoiceState = "on" | "capped";
 
-export interface CallParticipant {
+/**
+ * What someone's device last said about its microphone, camera and shared screen in the call (null: not said yet;
+ * absent from a server older than it).
+ */
+export interface CallMedia {
+  micOn?: boolean | null;
+  cameraOn?: boolean | null;
+  screenOn?: boolean | null;
+}
+
+export interface CallParticipant extends CallMedia {
   kind: "person" | "agent";
   id: string;
   state: ParticipantState;
   voice: VoiceState | null;
+  /** Agents only: its office group (shared offices on camera); null or absent keeps its own room. */
+  office?: string | null;
 }
 
 export interface CallView {
@@ -23,6 +36,16 @@ export interface CallView {
   endedAt: string | null;
   endReason: string | null;
   participants: CallParticipant[];
+  /** The live file an agent in the call works in, on the call's stage (absent from an older server). */
+  work?: CallWork | null;
+  /** The recording running on it (`recording.ts`); absent from a server that doesn't record calls. */
+  recording?: { id: string; startedAt: string | null; state: "starting" | "recording" } | null;
+}
+
+export interface CallWork {
+  agentId: string;
+  fileId: string;
+  kind: "spreadsheet" | "slides" | "canvas" | "document";
 }
 
 /** Someone in a live call (`GET …/calls/presence`): `channelId` only for a channel I read or may join, never a DM. */
@@ -33,11 +56,35 @@ export interface CallPresence {
 }
 
 /** Where and how this device joins the call's room: the media server's address and a short-lived token. */
-export interface CallJoin {
+export interface RoomJoin {
+  /** Absent from older servers; never "sfu". */
+  kind?: string;
   url: string;
   token: string;
   expiresAt: string;
 }
+
+/** A join through our own signaling (`…/calls/{callId}/media/steps`): plain WebRTC, the ICE servers short-lived. */
+export interface SfuJoin {
+  kind: "sfu";
+  iceServers: IceServer[];
+  expiresAt: string;
+}
+
+export type CallJoin = RoomJoin | SfuJoin;
+
+export const isSfuJoin = (join: CallJoin): join is SfuJoin => join.kind === "sfu";
+
+export type {
+  CallIceServer as IceServer,
+  CallMediaList,
+  CallTrack,
+  Layer,
+  MediaRequest,
+  MediaResponse,
+  Sdp,
+  TrackName,
+} from "@agenteschat/client";
 
 export interface CallStart {
   call: CallView;
@@ -48,6 +95,8 @@ export interface VoiceOption {
   id: string;
   /** One of the public voice words (`mobile.phoneCall.voiceWords.*`). */
   word: string;
+  /** Other voices that sound as this one does, and stand under it. */
+  also?: string[];
 }
 
 export interface TranscriptItem {
@@ -83,18 +132,24 @@ export interface CallRecapCard {
   decisions: string[];
   sections: { title: string; text: string; atMs: number | null }[];
   words: number;
-  state: "posted" | "tasks_made";
+  /** writing: posted as the call ended, still being summed up; failed: it couldn't be, the transcript stays. */
+  state: "writing" | "posted" | "tasks_made" | "failed";
 }
 
 /** An agent's slow state in the room (its participant attributes, set by the voice service). */
-export type AgentRoomState = "listening" | "addressed" | "thinking" | "speaking";
+/** `working`: its own run is doing what someone asked out loud; the answer is spoken when it ends. */
+export type AgentRoomState = "listening" | "addressed" | "thinking" | "speaking" | "working";
 
 /** Small events an agent's worker sends on the room's `face` topic: the device draws them. */
 export type FaceEvent =
   | { k: "gaze"; to: string | null }
   | { k: "nod"; amp: number }
   | { k: "speak"; p: "pre" | "start" | "end" }
-  | { k: "expr"; e: "happy"; ms: number };
+  | { k: "expr"; e: "happy"; ms: number }
+  /** A reaction to what was said (`CAMERA_REACTIONS`). */
+  | { k: "react"; r: string }
+  /** It walks to another agent's desk in their shared office from `at` (ms), or back to its own (`to` null). */
+  | { k: "walk"; to: string | null; at: number };
 
 /** A line of what someone says, on the room's `captions` topic. */
 export interface Caption {

@@ -6,7 +6,7 @@ import { Alert, Button, Dialog, DialogBody, DialogFooter, Disclosure, Field, Inp
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BrandArt } from "@/components/BrandArt";
+import { brandCover } from "@/components/BrandArt";
 import { useOrg } from "@/components/org-context";
 import { useDesktopHere } from "@/hooks/useDesktopHere";
 import { desktopRelays, inDesktopApp, openThisDeviceSettings } from "@/lib/desktop";
@@ -228,7 +228,7 @@ export function ViaComputer({
       description={t("connectFlow.computer.body", { name })}
       closeLabel={t("common.close")}
       className="store-dialog cflow"
-      cover={<BrandArt look={look} template="pattern" surface="--surface-raised" />}
+      cover={brandCover(look)}
     >
       <DialogBody className="cflow__body">
         {status}

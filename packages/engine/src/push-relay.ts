@@ -169,6 +169,7 @@ function relayMessage(input: unknown, index: number): PushMessage {
   if (m.priority !== undefined && m.priority !== "default" && m.priority !== "high") {
     throw bad("priority must be default or high");
   }
+  if (m.ring !== undefined && typeof m.ring !== "boolean") throw bad("ring must be true or false");
   // Who it is from (ADR 0071, addendum of 2026-12-10): a face is never worth the push, so one that doesn't check out or
   // doesn't fit in what is left of the message is dropped, and the push goes with the app's icon.
   const from = m.from === undefined ? null : pushFromOf(m.from);
@@ -185,7 +186,8 @@ function relayMessage(input: unknown, index: number): PushMessage {
     ...(m.priority ? { priority: m.priority as "default" | "high" } : {}),
     ...(from && fits ? { from } : {}),
   };
-  if (!ios) return message;
+  // A call that rings goes on Android's calls channel (ADR 0298); an iPhone's ring is its category's buttons.
+  if (!ios) return m.ring === true ? { ...message, ring: true } : message;
   const apns = relayApns(m.apns, bad);
   if (m.category !== undefined && (typeof m.category !== "string" || !APNS_CATEGORY.test(m.category))) {
     throw bad("category must be a notification category's id");

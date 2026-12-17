@@ -425,8 +425,9 @@ describe("an approval card's layout", () => {
       expect([name, /\n\s+request\n/.test(own.slice(0, own.indexOf("/>")))]).toEqual([name, true]);
       expect([name, fn(name).includes("<ApprovalDecision")]).toEqual([name, true]);
       expect([name, fn(name).includes("<HoldButton")]).toEqual([name, false]);
-      // No ⋯ on a card: "Always approve" and when it asks are behind Details, on the request's sheet.
-      expect([name, fn(name).includes("more={")]).toEqual([name, false]);
+      // Its ⋯ on every card (ADR 0273, addendum of 2026-12-16): "Always approve", faint with why where it's off for
+      // this person, and when it asks.
+      expect([name, fn(name).includes("more={")]).toEqual([name, true]);
     }
     expect(decision).toContain(
       'row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, alignSelf: "stretch" }',
@@ -576,5 +577,19 @@ describe("no colored bar at a left edge: quotes and plates on the scale's corner
       expect({ file, bars }).toEqual({ file, bars: file.endsWith("QuoteLine.tsx") ? 1 : 0 });
       expect({ file, corner: /borderRadius: RADIUS(\.md)?\b/.test(text) }).toEqual({ file, corner: true });
     }
+  });
+});
+
+describe("a question's why", () => {
+  test("its row and the dock hand the card the agent's why, which stands under the question while it waits", () => {
+    const why = 'why={typeof meta?.why === "string" ? meta.why : undefined}';
+    expect(source("MessageRow.tsx")).toContain(why);
+    expect(source("AskDock.tsx")).toContain(why);
+    const cards = source("cards.tsx");
+    const question = cards.slice(
+      cards.indexOf("export function QuestionCard("),
+      cards.indexOf("export interface AskOption"),
+    );
+    expect(question.match(/notice=\{reason\}/g)?.length).toBe(2);
   });
 });

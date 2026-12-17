@@ -4753,7 +4753,7 @@ test.if(posix)(
     expect(lines.some((l) => l.includes('"type":"result"'))).toBe(true);
     expect(lines.some((l) => l.includes('"stream_event"'))).toBe(false);
     const start = JSON.parse(readFileSync(s.h.log, "utf8").trim().split("\n")[0] as string);
-    expect(start.args[start.args.indexOf("--tools") + 1]).toBe("ToolSearch");
+    expect(start.args[start.args.indexOf("--tools") + 1]).toBe("ToolSearch,WebSearch");
     expect(start.args).toContain("--strict-mcp-config");
     expect(start.args).toContain(HOSTED_SESSION);
     // The turn's id is the task's, for the server's tools; outside a mission only the prompt tool is there.

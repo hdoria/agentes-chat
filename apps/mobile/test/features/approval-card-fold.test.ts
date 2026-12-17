@@ -85,10 +85,11 @@ describe("the approval card in a conversation", () => {
     expect(secret).toContain("heading={{ title: label, where: where || null }}");
   });
 
-  test("“Change when it asks” is behind Details, as on the web's card: never a ⋯ or a link of its own on the card", () => {
+  test("“Change when it asks” is in the card's ⋯, as on the web's card: never a link of its own on the card", () => {
     const cards = src("chat/cards.tsx");
-    for (const gone of ["WhenAsksLink", "when-asks", "useApprovalEntries(", "more={"])
-      expect([gone, cards.includes(gone)]).toEqual([gone, false]);
+    expect(cards.includes("WhenAsksLink")).toBe(false);
+    // The ⋯ on every card, with "Aprovar sempre" (ADR 0273, addendum of 2026-12-16).
+    for (const kept of ["useApprovalEntries(", "more={"]) expect([kept, cards.includes(kept)]).toEqual([kept, true]);
     const entries = src("approvals/ApprovalDecision.tsx");
     expect(entries).toContain("const when = useWhenAsks(a);");
     expect(entries).toContain('label: t("approvalsLevel.change"), value: when.value');
@@ -196,9 +197,16 @@ describe("the approval card in a conversation", () => {
   test("a card of several: each decided request says how it ended and when, the card itself no time", () => {
     const cards = src("chat/cards.tsx");
     const group = fn(cards, "ApprovalGroupAsk");
-    // Decided once none waits: each request stays its own card, how it ended and when in the buttons' place.
-    expect(group).toContain("if (waiting.length === 0)");
-    expect(group).toContain("<ApprovalAsk key={a.id} approval={a} />");
+    // Decided once none waits: each request stays its own card, how it ended and when in the buttons' place; ones
+    // decided together share one card ("6 × Dismiss alert") that lists them.
+    expect(group).toContain("if (waiting.length === 0) {");
+    expect(group).toContain("<ApprovalAsk key={one.id} approval={one} />");
+    expect(group).toContain("<ApprovalRunCard key={one.id} first={one} items={run} />");
+    const run = fn(cards, "ApprovalRunCard");
+    expect(run).toContain("approvalHeadline(t, first, i18n.language)");
+    expect(run).toContain("items.length} × ");
+    expect(run).toContain("answer={answer}");
+    expect(run).toContain("router.push(`/approval/");
     expect(group).not.toContain("answer=");
     for (const gone of ["dated", "timed="]) expect([gone, group.includes(gone)]).toEqual([gone, false]);
     // While others wait, a decided one's line says how it ended, with its time: its decision's, or its deadline.
@@ -270,7 +278,8 @@ describe("the approval card in a conversation", () => {
     const cards = src("chat/cards.tsx");
     expect(cards).not.toContain("ACT_LINE");
     const group = fn(cards, "ApprovalGroupAsk");
-    expect(group).toContain('heading={{ title: t("approval.groupHead", { count: waiting.length');
+    expect(group).toContain('const head = t("approval.groupHead", { count: waiting.length');
+    expect(group).toContain("heading={{ title: head }}");
     // No runs folded into one, and no request's own buttons on the card: its sheet holds them.
     for (const gone of ["approvalRuns", "runKeys", "approval.run."])
       expect([gone, cards.includes(gone)]).toEqual([gone, false]);
@@ -280,9 +289,9 @@ describe("the approval card in a conversation", () => {
     expect(live).not.toContain("<ApprovalDecision");
     expect(live).not.toContain("numberOfLines");
     expect(style(cards, "itemWords")).toContain('alignSelf: "stretch"');
-    // "Approve all" and "Refuse all" over two or more; the one left alone, its own buttons there.
-    expect(group).toContain("<GroupDecision list={items} busy={all.isPending} onDecide={decideMany} />");
-    expect(group).toContain("<LoneDecision approval={lone} />");
+    // "Approve all" and "Refuse all" over two or more, and the card's ⋯; the one left alone, its own buttons there.
+    expect(group).toMatch(/<GroupDecision\s+list=\{items\}\s+name=\{name\}\s+title=\{head\}\s+busy=\{all\.isPending\}/);
+    expect(group).toContain("<LoneDecision approval={lone} name={name} />");
   });
 
   test("a card of several says where each request acts as the card of one does: in words, never its raw values", async () => {

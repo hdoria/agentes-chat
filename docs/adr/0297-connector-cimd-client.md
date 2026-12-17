@@ -78,3 +78,27 @@ with no word from us.
   client with one lets any local program start a sign-in that shows our name.
 - **Probing the authorize page** after registration to detect a refused return address: dropped, it misses checks
   made in the vendor's page and sends automated hits to vendors.
+
+## Addendum of 2026-12-16: a client registered for another address of this server
+
+A server whose address changed (`PUBLIC_URL` moved to a tailnet's name or a domain, or the desktop app's server
+turned reach on and answers at Tailscale's address beside its loopback one, ADR 0265 §5) kept using the client it
+had registered with the old address while any account signed in with it, and sent the vendor the new callback. The
+vendor refused it on its own page (`invalid_redirect_uri`, "Not registered redirect_uri"), where nothing comes back
+to us, so nobody could connect that server again.
+
+- A sign-in knows where it may come back (`returns` in `ensureOAuthClient`: `PUBLIC_URL`'s callback, and the loopback
+  one first when it started at the loopback origin). A client in use that lists none of them, or lists no address at
+  all (registered before `redirect_uris` was kept), is no longer used to start a sign-in: a client registered for
+  the current addresses (DCR or CIMD, as for a first one) takes its place.
+- The old client is not deleted or overwritten: its accounts' refresh tokens are its own. It stays as its row, with
+  `oauth_clients.retired_at` set in the same transaction that inserts the new one, and only renews those accounts.
+  The unique index on `(org_id, issuer)` holds only clients that aren't retired, so the workspace still has one
+  client per issuer to start sign-ins with.
+- Should the vendor register nobody now, the sign-in goes on with the old client, through the desktop app when it
+  lists the app's addresses (ADR 0299), as before.
+- An admin's own client (`provided_by_person`) is never replaced and always returns to `PUBLIC_URL`'s callback, the
+  one Settings showed them to register.
+
+This also lifts the consequence above for a CIMD client: after `PUBLIC_URL` changes, the next sign-in gets a client
+for the new document; accounts on the old one still stop renewing until connected again.

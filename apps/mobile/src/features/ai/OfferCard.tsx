@@ -28,7 +28,7 @@ import {
   skillUpdateState,
 } from "@agenteschat/client/lib/action-cards";
 import { APP_PAGES, appPagePath } from "@agenteschat/client/lib/app-pages";
-import { slotText } from "@agenteschat/client/lib/calendar";
+import { proposalConfirmedText, proposalConfirmText, proposalDetail } from "@agenteschat/client/lib/calendar";
 import { connectedItems, connectedSummary, itemName, personalServesAgents } from "@agenteschat/client/lib/connected";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatBytes } from "@agenteschat/client/lib/files";
@@ -371,7 +371,8 @@ function OpenScreen({ message, card }: { message: Message; card: Extract<Card, {
 
 /**
  * An agent's event proposal, as the web's card: who asked (or who configures the workspace) confirms it here, which
- * creates the event and invites the people, or asks for another time; anyone else reads who confirms it.
+ * creates the event and invites the people, or asks for another time; anyone else reads who confirms it. With nobody
+ * to invite, the button only confirms.
  */
 function CalendarProposalOffer({
   message,
@@ -388,7 +389,9 @@ function CalendarProposalOffer({
   const decide = useCalendarProposal(orgId, { channelId: message.channelId, messageId: message.id });
   const p = card.proposal;
   if (p.status !== "pending") {
-    const how = t(p.status === "confirmed" ? "calendar.confirmed" : "calendar.proposalDismissed");
+    // Who confirmed isn't on the card: almost always who asked, whose calendar it went on.
+    const how =
+      p.status === "confirmed" ? proposalConfirmedText(t, p, p.requesterUserId) : t("calendar.proposalDismissed");
     return (
       <View>
         <AskDone done={p.status === "confirmed"} words={`${p.title} · ${how}`} />
@@ -412,7 +415,7 @@ function CalendarProposalOffer({
           <>
             <EventPillAction
               primary
-              label={t("calendar.confirm")}
+              label={proposalConfirmText(t, p, meId)}
               disabled={decide.isPending}
               onPress={() => run("confirm")}
             />
@@ -426,15 +429,7 @@ function CalendarProposalOffer({
       }
       below={
         <EventPillText>
-          <Text variant="footnote">
-            {t("calendar.proposalDetail", {
-              when: slotText(i18n.language, p.start, p.end),
-              people: joinNames(
-                p.participants.map((a) => dir.nameOf(a)),
-                t,
-              ),
-            })}
-          </Text>
+          <Text variant="footnote">{proposalDetail(t, i18n.language, p, (a) => dir.nameOf(a))}</Text>
           {p.note ? (
             <Text variant="footnote" tone="muted">
               {p.note}

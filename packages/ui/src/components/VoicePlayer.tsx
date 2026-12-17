@@ -25,6 +25,9 @@ export interface VoicePlayerLabels {
   /** Under it when it couldn't play ("Não deu para tocar o áudio."), before `retry`. */
   cantPlay: string;
   retry: string;
+  /** Under words longer than their fold ("Ver mais"), and once opened ("Mostrar menos"). */
+  more: string;
+  less: string;
 }
 
 export interface VoicePlayerProps {
@@ -39,7 +42,10 @@ export interface VoicePlayerProps {
   expired?: boolean;
   /** Asked when it fails to play: true when the recording is gone. */
   isGone?: () => Promise<boolean>;
-  /** What it says, whole under the wave as the message's words; null or empty: there are none. */
+  /**
+   * What it says, under the wave as the message's words: its first lines, and the rest behind "Ver mais" when there is
+   * more at this width. Null or empty: there are none.
+   */
   words?: string | null;
   /** Under the player ("Vai assim que a conexão voltar"). */
   note?: ReactNode;
@@ -70,9 +76,9 @@ const clock = (ms: number) => {
 export const stopVoicePlayback = stopPlayback;
 
 /**
- * A voice message: play, wave, time and speed, a click or a drag on the wave moves through it. What it says is whole
- * under the wave, as the message's words (ADR 0100, addendum of 2026-12-14). An expired one shows its wave dimmed, and
- * doesn't play.
+ * A voice message: play, wave, time and speed, a click or a drag on the wave moves through it. What it says is under
+ * the wave, as the message's words (ADR 0100, addendum of 2026-12-14), folded to its first three lines with "Ver mais"
+ * when it runs longer. An expired one shows its wave dimmed, and doesn't play.
  */
 export function VoicePlayer({
   src,
@@ -104,6 +110,21 @@ export function VoicePlayer({
   const durationMs = givenMs > 0 ? givenMs : loadedMs;
   const speed = shared ?? own;
   const dead = Boolean(expired) || gone;
+  const hasWords = Boolean(words?.trim());
+  const wordsBox = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  // Whether the fold hides any of them at this width, again when they change; kept while open, so "Mostrar menos" stays.
+  useLayoutEffect(() => {
+    const el = wordsBox.current;
+    if (!el || !words?.trim() || open) return;
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const size = new ResizeObserver(measure);
+    size.observe(el);
+    return () => size.disconnect();
+  }, [open, words]);
 
   const paint = useCallback(
     () => drawVoiceWave(canvas.current, peaks, { progress: pos.current, handle: !dead }),
@@ -250,7 +271,6 @@ export function VoicePlayer({
     seek(pos.current + (step * 5000) / durationMs);
   };
 
-  const hasWords = Boolean(words?.trim());
   return (
     <div
       className={cx("ac-voice", size === "lg" && "ac-voice--lg", bubble && "ac-voice--bubble", className)}
@@ -311,7 +331,17 @@ export function VoicePlayer({
             </>
           )}
         </div>
-        {hasWords && <p className="ac-voice__words">{words}</p>}
+        {hasWords && (
+          <p ref={wordsBox} className="ac-voice__words" data-open={open || undefined}>
+            {words}
+          </p>
+        )}
+        {hasWords && cut && (
+          <button type="button" className="ac-link ac-voice__more" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? labels.less : labels.more}
+            <Icon name={open ? "chevronUp" : "chevronDown"} size={16} inline />
+          </button>
+        )}
       </div>
       {broken && (
         <div className="ac-msg__unsent" role="alert">

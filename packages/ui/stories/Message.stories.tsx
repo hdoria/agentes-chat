@@ -286,6 +286,8 @@ const voiceLabels: VoicePlayerLabels = {
   expired: "No longer available",
   cantPlay: "The audio could not be played.",
   retry: "Try again",
+  more: "See more",
+  less: "Show less",
 };
 const peaks = Array.from({ length: 48 }, (_, i) => 0.15 + 0.8 * Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23)));
 const voice = (words: string, durationMs: number) => (

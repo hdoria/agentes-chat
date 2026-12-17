@@ -336,39 +336,39 @@
   .agp-cols {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* The overview in one column: the Ficha between what it does and its recent work. */
+  /* The overview in one column, how it works after its apps. */
   .agp-overview {
     display: flex;
     flex-direction: column;
-    /* The grid's "start" would shrink every card to its content (and the Ficha, sized by its own width, to nothing). */
+    /* The grid's "start" would shrink every card to its content. */
     align-items: stretch;
     gap: 16px;
   }
 }
-@media (max-width: 900px) {
+/* Size the section list against the room left by the workspace or conversation sidebar. */
+.agp-view:has(.agp-cfg) {
+  container: agent-settings / inline-size;
+}
+@container agent-settings (max-width: 760px) {
   .agp-cfg {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: var(--space-3);
   }
-  /* A strip that clips: its items' rings keep their room above them, the margin giving it back. */
+  /* Keep the section picker just below the sticky tabs, with room for both above a linked card. */
   .agp-subnav {
-    position: static;
-    flex-direction: row;
-    margin: calc(2px - var(--ring-room)) calc(-1 * var(--agp-gutter)) 0;
-    padding: var(--ring-room) var(--agp-gutter);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
+    top: 48px;
+    z-index: var(--z-sticky);
+    padding-block: var(--space-2);
+    background: var(--bg);
   }
-  .agp-subnav::-webkit-scrollbar {
-    display: none;
+  .agp-subnav__jump {
+    display: block;
   }
   .agp-subnav__item {
-    flex: none;
-    white-space: nowrap;
+    display: none;
   }
-  .agp-tag--dot {
-    margin-left: 4px;
+  .agp-cfg:has(.agp-subnav) .agp-sec {
+    scroll-margin-top: calc(64px + var(--control-h-md) + var(--space-4));
   }
 }
 @media (max-width: 760px) {
@@ -386,14 +386,6 @@
   .agp-ident {
     align-self: stretch;
     padding-top: 0;
-  }
-  .agp-cell + .agp-cell::before {
-    top: -1px;
-    right: 12px;
-    bottom: auto;
-    left: 12px;
-    width: auto;
-    height: 1px;
   }
   .agp-tabs .ac-tab {
     height: 44px;
@@ -433,6 +425,7 @@
 /* The agent page in the panel beside its DM: the same narrow rules (above and in layout.css), by the
    panel's width instead of the screen's. */
 .agp--panel {
+  isolation: isolate; /* Keep the sticky tabs below the panel’s close button. */
   --agp-gutter: 20px;
   padding: 0 0 24px;
 }
@@ -443,40 +436,16 @@
   .agp-overview {
     display: flex;
     flex-direction: column;
-    /* The grid's "start" would shrink every card to its content (and the Ficha, sized by its own width, to nothing). */
+    /* The grid's "start" would shrink every card to its content. */
     align-items: stretch;
     gap: 16px;
   }
 }
 @container agp-side (max-width: 900px) {
-  .agp-cfg {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
   /* Activity's month: the numbers under the chart (layout.css), not a 260px column beside a sliver of it. */
   .agp-month {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
-  }
-  /* A strip that clips: its items' rings keep their room above them, the margin giving it back. */
-  .agp-subnav {
-    position: static;
-    flex-direction: row;
-    margin: calc(2px - var(--ring-room)) calc(-1 * var(--agp-gutter)) 0;
-    padding: var(--ring-room) var(--agp-gutter);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-  .agp-subnav::-webkit-scrollbar {
-    display: none;
-  }
-  .agp-subnav__item {
-    flex: none;
-    white-space: nowrap;
-  }
-  .agp-tag--dot {
-    margin-left: 4px;
   }
 }
 @container agp-side (max-width: 640px) {
@@ -488,14 +457,6 @@
   .agp-ident {
     align-self: stretch;
     padding-top: 0;
-  }
-  .agp-cell + .agp-cell::before {
-    top: -1px;
-    right: 12px;
-    bottom: auto;
-    left: 12px;
-    width: auto;
-    height: 1px;
   }
   .agp-tabs .ac-tab {
     height: 44px;

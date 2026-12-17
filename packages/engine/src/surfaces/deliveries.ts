@@ -849,6 +849,10 @@ function surfaceNoAiText(locale: AppLocale, noAi: unknown): string | null {
   const reason = surfaceNoAiReason(noAi);
   if (!reason) return null;
   const { owner, plan } = noAi as { owner?: unknown; plan?: unknown };
+  if (reason === "plan_not_shared")
+    return typeof owner === "string"
+      ? serverText(locale, "chat.body.no_ai_plan_not_shared", { owner: firstName(owner) })
+      : null;
   if (reason !== "plans_not_yours") return serverText(locale, `chat.body.${SURFACE_NO_AI_KEYS[reason]}`);
   return typeof owner === "string"
     ? serverText(locale, "chat.body.no_ai_plans_not_yours", {

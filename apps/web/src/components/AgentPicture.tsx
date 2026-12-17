@@ -1,6 +1,5 @@
-import { type Agent, useAgentPicture, useAgentPictureModel, useUpdateAgent } from "@agenteschat/client";
+import { type Agent, useAgentPicture, useAgentPictureModel } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { BLANK_LOOK } from "@agenteschat/client/lib/new-agent";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   agentPictureOf,
@@ -18,45 +17,75 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { type ClipboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LookRows } from "@/components/AgentFields";
 import { useOrg } from "@/components/org-context";
 import { MAX_PHOTO_BYTES } from "@/components/ProfilePhoto";
 import { type PictureImage, pickImageFile, squarePicture } from "@/lib/agent-picture";
-import { fullLook, lookOf } from "@/lib/look";
 import "./agent-picture.css";
 
-export type PictureTab = "look" | "generate" | "upload";
+type Picture = ReturnType<typeof useAgentPicture>;
+type PictureEditor = {
+  picture: Picture;
+  saving: boolean;
+  savePicture: (source: PictureImage | Blob) => Promise<void>;
+};
 
-/**
- * Changing an agent's picture (ADR 0313): a popover under its face with three ways in, its look (the symbol's color,
- * eyes and what it wears, and Reset), a picture made from a description, and an image of one's own. Each saves at once;
- * a picture made or chosen shows first and is kept with "Use this picture". `trigger` is the face, a button.
- */
+/** The face handles photos. The symbol has a single editor and draft in Settings (ADR 0314). */
 export function AgentPicturePopover({
   agent,
   trigger,
-  initialTab = "look",
-  defaultOpen = false,
-  onLookSaved,
+  onEditLook,
+  onPictureSaved,
+  saving,
+  onSavingChange,
 }: {
   agent: Agent;
   trigger: ReactNode;
-  initialTab?: PictureTab;
-  /** Open from the start (its catalog stories). */
-  defaultOpen?: boolean;
-  /** A look was saved here: the page drops a look it was editing, so the saved one shows. */
-  onLookSaved?: () => void;
+  onEditLook?: () => void;
+  onPictureSaved: () => void;
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(defaultOpen);
-  const [tab, setTab] = useState<PictureTab>(initialTab);
+  const { org } = useOrg();
+  const picture = useAgentPicture(org.id, agent.id);
+  const { remove } = picture;
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"upload" | "generate">("upload");
+  const toggle = (next: boolean) => {
+    if (next && !saving) {
+      if (!picture.generate.isPending) picture.generate.reset();
+      if (!picture.set.isPending) picture.set.reset();
+      if (!remove.isPending) remove.reset();
+    }
+    setOpen(next);
+  };
+  // The page save bar and Ctrl+S write the same appearance. Hold their lock through image conversion too.
+  const save = async (source: PictureImage | Blob | null) => {
+    if (saving) return;
+    onSavingChange(true);
+    try {
+      if (source === null) {
+        await remove.mutateAsync();
+      } else {
+        const image = source instanceof Blob ? await squarePicture(source) : source;
+        if (!image) return;
+        await picture.set.mutateAsync(image);
+        onPictureSaved();
+      }
+      setOpen(false);
+    } catch {
+      // The active tab or the remove action displays the mutation error.
+    } finally {
+      onSavingChange(false);
+    }
+  };
   return (
     <Popover
       label={t("agentPicture.title", { name: agent.name })}
       side="bottom"
       align="center"
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={toggle}
       className="agpic"
       trigger={trigger}
     >
@@ -66,71 +95,69 @@ export function AgentPicturePopover({
         onValueChange={setTab}
         label={t("agentPicture.ways")}
         items={[
-          { value: "look", label: t("agentPicture.look") },
-          { value: "generate", label: t("agentPicture.generate") },
           { value: "upload", label: t("agentPicture.upload") },
+          { value: "generate", label: t("agentPicture.generate") },
         ]}
       >
-        <TabPanel value="look">
-          <LookTab agent={agent} onSaved={onLookSaved} />
+        <TabPanel value="upload">
+          <UploadTab picture={picture} saving={saving} savePicture={save} />
         </TabPanel>
         <TabPanel value="generate">
-          <GenerateTab agent={agent} onUsed={() => setOpen(false)} />
-        </TabPanel>
-        <TabPanel value="upload">
-          <UploadTab agent={agent} onUsed={() => setOpen(false)} />
+          <GenerateTab agent={agent} picture={picture} saving={saving} savePicture={save} />
         </TabPanel>
       </Tabs>
+      {agentPictureOf(agent.appearance) && (
+        <UseSymbol picture={picture} saving={saving} onRemove={() => void save(null)} />
+      )}
+      {onEditLook && (
+        <Button
+          block
+          variant="ghost"
+          size="sm"
+          icon="edit"
+          onClick={() => {
+            setOpen(false);
+            onEditLook();
+          }}
+        >
+          {t("agentPage.settings.identity")}
+        </Button>
+      )}
     </Popover>
   );
 }
 
-/** The symbol's look, saved at each pick: a pick, or Reset, drops a picture, as choosing the symbol means seeing it. */
-function LookTab({ agent, onSaved }: { agent: Agent; onSaved: (() => void) | undefined }) {
+function UseSymbol({ picture, saving, onRemove }: { picture: Picture; saving: boolean; onRemove: () => void }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const update = useUpdateAgent(org.id, agent.id);
-  const picture = useAgentPicture(org.id, agent.id);
-  const hasPicture = Boolean(agentPictureOf(agent.appearance));
-  const save = (appearance: NonNullable<Agent["appearance"]>) =>
-    update.mutate({ appearance }, { onSuccess: () => onSaved?.() });
-  const failure = update.error ?? picture.remove.error;
+  const { remove } = picture;
   return (
-    <div className="agpic__pane">
-      {hasPicture && (
-        <Notice
-          icon="image"
-          action={
-            <Button size="sm" loading={picture.remove.isPending} onClick={() => picture.remove.mutate()}>
-              {t("agentPicture.useSymbol")}
-            </Button>
-          }
-        >
-          {t("agentPicture.showingPicture")}
-        </Notice>
-      )}
-      <LookRows look={fullLook(lookOf(agent))} onChange={save} />
-      {failure && (
+    <>
+      <Button
+        block
+        size="sm"
+        variant="ghost"
+        icon="undo"
+        disabled={saving}
+        loading={remove.isPending}
+        onClick={onRemove}
+      >
+        {t("agentPicture.useSymbol")}
+      </Button>
+      {remove.error && (
         <p className="agpic__error" role="alert">
-          {errorText(t, failure)}
+          {errorText(t, remove.error)}
         </p>
       )}
-      <div className="agpic__foot">
-        <Button size="sm" variant="ghost" icon="undo" onClick={() => save({ ...BLANK_LOOK })}>
-          {t("agentPicture.reset")}
-        </Button>
-      </div>
-    </div>
+    </>
   );
 }
 
 /** A picture made from a description by the workspace's image AI, shown before it is kept. */
-function GenerateTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
+function GenerateTab({ agent, picture, saving, savePicture }: PictureEditor & { agent: Agent }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
   const model = useAgentPictureModel(org.id, agent.id);
-  const picture = useAgentPicture(org.id, agent.id);
   const [description, setDescription] = useState("");
   const made = picture.generate.data;
   const failure = picture.generate.error ?? picture.set.error;
@@ -165,11 +192,6 @@ function GenerateTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
       </div>
     );
   }
-  const use = async () => {
-    if (!made) return;
-    const image = await squarePicture(base64Blob(made.imageBase64, made.contentType));
-    if (image) await picture.set.mutateAsync(image).then(onUsed, () => undefined);
-  };
   return (
     <div className="agpic__pane">
       <Locked when={picture.generate.isPending || picture.set.isPending}>
@@ -203,10 +225,16 @@ function GenerateTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
       <div className="agpic__foot">
         {made ? (
           <>
-            <Button size="sm" variant="ghost" disabled={picture.set.isPending} onClick={() => picture.generate.reset()}>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => picture.generate.reset()}>
               {t("agentPicture.again")}
             </Button>
-            <Button size="sm" variant="primary" loading={picture.set.isPending} onClick={() => void use()}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={saving}
+              loading={picture.set.isPending}
+              onClick={() => void savePicture(base64Blob(made.imageBase64, made.contentType))}
+            >
               {t("agentPicture.use")}
             </Button>
           </>
@@ -227,26 +255,23 @@ function GenerateTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
 }
 
 /** An image of one's own: dragged, dropped, pasted or picked, squared here, shown before it is kept. */
-function UploadTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
+function UploadTab({ picture, saving, savePicture }: PictureEditor) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const picture = useAgentPicture(org.id, agent.id);
   const [chosen, setChosen] = useState<PictureImage | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const choose = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || picture.set.isPending) return;
     if (!file.type.startsWith("image/")) return setProblem(t("photo.notImage"));
     if (file.size > MAX_PHOTO_BYTES) return setProblem(t("photo.tooBig"));
     const image = await squarePicture(file);
     if (!image) return setProblem(t("photo.notImage"));
     setProblem(null);
-    picture.set.reset();
     setChosen(image);
   };
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
     const file = pastedFiles(e.clipboardData)[0];
-    if (!file) return;
+    if (!file || picture.set.isPending) return;
     e.preventDefault();
     void choose(file);
   };
@@ -294,14 +319,15 @@ function UploadTab({ agent, onUsed }: { agent: Agent; onUsed: () => void }) {
       )}
       {chosen && (
         <div className="agpic__foot">
-          <Button size="sm" variant="ghost" disabled={picture.set.isPending} onClick={() => setChosen(null)}>
+          <Button size="sm" variant="ghost" disabled={saving} onClick={() => setChosen(null)}>
             {t("agentPicture.other")}
           </Button>
           <Button
             size="sm"
             variant="primary"
+            disabled={saving}
             loading={picture.set.isPending}
-            onClick={() => picture.set.mutate(chosen, { onSuccess: onUsed })}
+            onClick={() => void savePicture(chosen)}
           >
             {t("agentPicture.use")}
           </Button>

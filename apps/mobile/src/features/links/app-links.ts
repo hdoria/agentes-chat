@@ -127,6 +127,8 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
       return isSafeId(q.task) ? `/task-manager/${q.task}` : "/task-manager";
     case "routines":
       return open ? `/routines/${open}` : "/routines";
+    case "team":
+      return "/team";
     case "search":
       return "/search";
     case "drive":

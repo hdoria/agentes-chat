@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState, withChatPrefs } from "./fake-api";
-import { moreItems, openChannelSettings, pickMore, renderApp, screen, settle } from "./render";
+import { moreItems, offScreen, openChannelSettings, pickMore, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -21,27 +21,7 @@ const open = async (state = seedState()) => {
  * Every request card reads as out of view once it is observed (happy-dom's IntersectionObserver never answers), so
  * the activity bar speaks for it. Returns the undo.
  */
-function asksOutOfView() {
-  const native = globalThis.IntersectionObserver;
-  globalThis.IntersectionObserver = class {
-    answer: IntersectionObserverCallback;
-    constructor(answer: IntersectionObserverCallback) {
-      this.answer = answer;
-    }
-    observe(target: Element) {
-      if (target.matches("[data-ask-id]"))
-        this.answer([{ isIntersecting: false, target } as IntersectionObserverEntry], this as never);
-    }
-    unobserve() {}
-    disconnect() {}
-    takeRecords() {
-      return [];
-    }
-  } as unknown as typeof IntersectionObserver;
-  return () => {
-    globalThis.IntersectionObserver = native;
-  };
-}
+const asksOutOfView = () => offScreen("[data-ask-id]");
 
 /** Waits, in real time, until `at` has passed: a request's own timer, with no event from the server. */
 const until = (at: number) => act(() => new Promise((r) => setTimeout(r, Math.max(0, at - Date.now()) + 50)));
@@ -343,9 +323,11 @@ describe("Canal", () => {
     if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-g1" };
     await open(state);
     const card = screen().getByRole("group", { name: "Pedido de aprovação" });
-    // Only the decision for all on the card's foot: no ⋯ there.
+    // The decision for all on the card's foot, then its ⋯ with Aprovar sempre for the kind (ADR 0273, addendum of
+    // 2026-12-16).
     const foot = card.querySelector(".rq__foot") as HTMLElement;
-    expect(foot.querySelector(".ap-more")).toBeNull();
+    expect(foot.lastElementChild?.matches(".ap-more")).toBe(true);
+    expect((await moreItems(foot))[0]?.name).toBe("Aprovar sempre: Painel: Goal upsert");
     const [first] = [...card.querySelectorAll(".rq__items > .rq__item")] as HTMLElement[];
     if (!first) throw new Error("no request");
     await act(async () => fireEvent.click(within(first).getByRole("button", { name: "Ver detalhes" })));
@@ -397,6 +379,68 @@ describe("Canal", () => {
     const lines = [...document.querySelectorAll(".rq--ended")] as HTMLElement[];
     expect(lines).toHaveLength(2);
     for (const line of lines) expect(line.textContent).toContain("Aprovado por você");
+  });
+
+  test("a card's requests decided together by one person read as one line, opened to list each", async () => {
+    const state = seedState();
+    const [merge] = state.approvals;
+    if (!merge) throw new Error("no approval");
+    const decidedAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    const done = (id: string, n: number, over: Partial<typeof merge> = {}) => ({
+      ...merge,
+      id,
+      status: "approved" as const,
+      canDecide: false,
+      decidedByUserId: state.me?.user.id ?? null,
+      decidedViaApp: "Claude Code",
+      decidedAt,
+      tool: "ops_dismiss_alert",
+      scope: "custom:c-ops:write",
+      title: "Ops: Dismiss alert",
+      detail: `ops.dismiss_alert · alert_id=${n}`,
+      connector: "custom:c-ops",
+      params: { alert_id: n },
+      why: `Alerta ${n} já foi resolvido.`,
+      createdAt: new Date(Date.now() - (20 - n) * 60_000).toISOString(),
+      ...over,
+    });
+    state.approvals.splice(
+      0,
+      1,
+      ...[1, 2, 3, 4, 5, 6].map((n) => done(`ap-d${n}`, n)),
+      done("ap-pr", 7, {
+        tool: "github_update_pull_request_branch",
+        scope: "github:write",
+        title: "GitHub: update_pull_request_branch",
+        detail: "github.update_pull_request_branch · pullNumber=42",
+        connector: "github",
+        params: { owner: "acme", repo: "web", pullNumber: 42 },
+        why: "O branch do PR ficou para trás do main.",
+      }),
+    );
+    const cardMessage = state.messages.find((m) => m.id === "msg-card");
+    if (cardMessage) cardMessage.meta = { ...cardMessage.meta, approvalId: "ap-d1" };
+    await open(state);
+    await settle(4);
+    const cards = [...document.querySelectorAll(".rq--ended")] as HTMLElement[];
+    expect(cards).toHaveLength(2);
+    const [run, pr] = cards as [HTMLElement, HTMLElement];
+    expect(run.querySelector(".rq__top-words")?.textContent).toMatch(/^6 × /);
+    expect(run.textContent).toContain("Aprovado por você via Claude Code");
+    expect(pr.querySelector(".rq__top-words")?.textContent).not.toMatch(/×/);
+    // Opened, one row per request, each with its own why and details.
+    await act(async () => fireEvent.click(within(run).getByRole("button", { name: "Ver os 6 pedidos" })));
+    await settle(2);
+    const rows = [...run.querySelectorAll(".rq__runs > .rq__run")] as HTMLElement[];
+    expect(rows).toHaveLength(6);
+    expect(rows[2]?.textContent).toContain("Alerta 3 já foi resolvido.");
+    // A row opened: its details, the why said once (the row's own words unfold, the details don't repeat them).
+    const row = rows[2] as HTMLElement;
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: /^Detalhes: Alerta 3/ })));
+    await settle(2);
+    expect(row.hasAttribute("data-open")).toBe(true);
+    expect(row.querySelector(".rq__details")).not.toBeNull();
+    expect(row.textContent?.split("Alerta 3 já foi resolvido.").length).toBe(2);
   });
 
   test("a request in the conversation: approve calls the API, the card stays and says who approved; events update it", async () => {

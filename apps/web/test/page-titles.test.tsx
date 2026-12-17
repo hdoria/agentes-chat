@@ -52,6 +52,7 @@ type Elsewhere = { elsewhere: string };
 const PAGES: Record<string, Titled | Keeps | Elsewhere> = {
   "/org/$orgId/home": { path: at("home"), title: "Início · Acme" },
   "/org/$orgId/c/$channelId": { path: at(`c/${ENG_ID}`), title: "#eng · Acme" },
+  "/org/$orgId/call/$channelId": { path: at(`call/${ENG_ID}`), title: "#eng · Acme" },
   "/org/$orgId/dm/agent/$agentId": { path: at(`dm/agent/${ADA_ID}`), title: "Ada · Acme" },
   "/org/$orgId/dm/person/$userId": { path: at("dm/person/u-joao"), title: "João · Acme" },
   "/org/$orgId/notifications": { path: at("notifications"), title: "Caixa de entrada · Acme" },

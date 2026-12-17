@@ -166,10 +166,10 @@ describe("in the channel", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(stoppedReplies(seedState())) });
     await settle(5);
     const lines = [...document.querySelectorAll<HTMLElement>(".ac-msg__body > .run-canceled")];
-    const [atlas, ada, again] = lines;
-    expect(lines.length).toBe(3);
+    const [atlas, ada, again, alone] = lines;
+    expect(lines.length).toBe(4);
     // components.css lifts a non-button event line that follows the name (or a grouped row's hidden name).
-    for (const line of [ada, again]) {
+    for (const line of [ada, again, alone]) {
       expect(line?.classList.contains("ac-eventpill")).toBe(true);
       expect(line?.querySelector(".ac-btn")).toBeNull();
     }
@@ -180,6 +180,16 @@ describe("in the channel", () => {
     expect(above?.matches(".ac-tools--away:not([data-open])")).toBe(true);
     expect(above?.previousElementSibling?.matches(".ac-msg__head")).toBe(true);
     expect(again?.previousElementSibling?.matches(".ac-visually-hidden:first-child")).toBe(true);
+    // It starts where the name does: in the face's lane, the rows the kit's rule reads as such...
+    for (const line of [ada, again]) expect(line?.closest(".ac-msg")?.hasAttribute("data-bubble-face")).toBe(true);
+    // ...and alone in its turn, past the face on the name's line.
+    expect(alone?.closest(".ac-msg")?.hasAttribute("data-bubble-face")).toBe(false);
+    // Past its closed work too, as Ada's.
+    const work = alone?.previousElementSibling;
+    expect(work?.matches(".ac-tools--away:not([data-open])")).toBe(true);
+    const head = work?.previousElementSibling;
+    expect(head?.matches(".ac-msg__bubble-head")).toBe(true);
+    expect([...(head?.children ?? [])].some((el) => el.matches(".ac-msg__avatar"))).toBe(true);
     // After words, the line keeps the gap between parts.
     expect(atlas?.previousElementSibling?.matches(".ac-msg__text")).toBe(true);
   });

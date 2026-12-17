@@ -21,6 +21,7 @@ import {
   presentTools,
   type ToolContext,
   type ToolDefinition,
+  useToolInput,
 } from "../src";
 import { type Fixture, SECRET, setup } from "./fixtures";
 
@@ -188,6 +189,67 @@ test("find_tools finds a tool not loaded; use_tool and its real name run it, as 
     "list_issues",
     "use_tool",
   ]);
+});
+
+test("use_tool reads the other spellings of its keys, and arguments given as a JSON string", async () => {
+  f = await setup();
+  const ran: { name: string; input: Record<string, unknown> }[] = [];
+  const gateway = createToolGateway({
+    sources: [
+      {
+        name: "fake",
+        tools: async () =>
+          tools().map((t) => ({
+            ...t,
+            inputSchema: { type: "object", properties: { title: { type: "string" } }, additionalProperties: false },
+            execute: async (input: Record<string, unknown>) => {
+              ran.push({ name: t.name, input });
+              return { content: `${t.name} ok` };
+            },
+          })),
+      },
+    ],
+  });
+  await grantScopes(f.db, f.org.id, f.agent.id, [
+    { connectionId: null, scope: "issues:read" },
+    { connectionId: null, scope: "issues:write" },
+  ]);
+  const ctx = await ctxOf(f, []);
+  const call = (input: Record<string, unknown>) =>
+    gateway.invoke(ctx, { toolUseId: `tu_${Math.random()}`, name: "use_tool", input });
+  const spellings: Record<string, unknown>[] = [
+    { ToolName: "create_issue", Arguments: { title: "a" } },
+    { toolName: "create_issue", args: { title: "b" } },
+    { tool_name: "create_issue", input: { title: "c" } },
+    { name: "create_issue", parameters: { title: "d" } },
+    { tool: "create_issue", arguments: '{"title": "e"}' },
+  ];
+  for (const input of spellings) expect(await call(input)).toMatchObject({ output: { content: "create_issue ok" } });
+  expect(ran).toEqual(["a", "b", "c", "d", "e"].map((title) => ({ name: "create_issue", input: { title } })));
+  // A name nowhere still says so, and no name by any spelling says how to give one, never a tool named "".
+  expect(await call({ ToolName: "nope", Arguments: {} })).toMatchObject({
+    output: { isError: true, content: expect.stringContaining('No other tool named "nope"') },
+  });
+  expect(await call({ function: "create_issue", Arguments: { title: "f" } })).toMatchObject({
+    output: {
+      isError: true,
+      content: expect.stringContaining('Name the tool in "tool" and give its input in "arguments"'),
+    },
+  });
+  expect(ran).toHaveLength(5);
+});
+
+test("useToolInput: the name and the input by any of their spellings", () => {
+  expect(useToolInput({ ToolName: " read_conversation ", Arguments: { id: 1 } })).toEqual({
+    named: "read_conversation",
+    args: { id: 1 },
+  });
+  expect(useToolInput({ tool: "x", ToolName: "y", arguments: "[1]", args: { a: 1 } })).toEqual({
+    named: "x",
+    args: { a: 1 },
+  });
+  expect(useToolInput({ tool: "x", arguments: "not json {" })).toEqual({ named: "x", args: {} });
+  expect(useToolInput({})).toEqual({ named: "", args: {} });
 });
 
 test("chooseToolGroups for a routine: the judge's pick for the same prompt and groups stands, a failure is never kept", async () => {

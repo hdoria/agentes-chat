@@ -7,6 +7,7 @@ import {
   approvalNeeded,
   approvalOf,
   badActorCode,
+  badActorReason,
   badActorRefusal,
   commandKind,
   commandWords,
@@ -497,6 +498,36 @@ describe("secrets are refused to every read tool", () => {
     expect(secretRead("Read", { file_path: "config/token.json" }, system)).toBe(false);
     expect(bash("cat package.json")).toBe(true);
     expect(readOnlyCall("Bash", { command: "cat ../mission-1/notes.md" }, system)).toBe(true);
+  });
+
+  test("a skill or plugin file in an AI account's folder is read; its sign-ins and anything by a secret's name aren't", () => {
+    const worker = { ...scope, runnerHome: `${AGENT_WORKER_HOMES}/ag-1` };
+    const account = `${AGENT_WORKER_HOMES}/ag-1/accounts/codex/0193dddd-0000-4000-8000-000000000002`;
+    for (const file of [
+      `${account}/plugins/cache/example-market/deployer/1.2.0/skills/deploy/SKILL.md`,
+      `${account}/skills/.system/notes/SKILL.md`,
+    ]) {
+      expect([file, secretRead("Read", { file_path: file }, worker)]).toEqual([file, false]);
+      expect([file, secretRead("Bash", { command: `cat ${file}` }, worker)]).toEqual([file, false]);
+      expect([file, readOnlyCall("Bash", { command: `cat ${file}` }, worker)]).toEqual([file, true]);
+      expect([file, badActorReason("Bash", { command: `head -50 ${file}` }, worker)]).toEqual([file, null]);
+      // Never written: a link planted there could point at a sign-in.
+      expect(badActorReason("Write", { file_path: file, content: "x" }, worker)).not.toBeNull();
+    }
+    for (const file of [
+      `${account}/auth.json`,
+      `${account}/config.toml`,
+      `${account}/plugins/cache/example-market/deployer/1.2.0/.env`,
+      `${account}/skills/../auth.json`,
+      // Patterns the shell can expand to `..`.
+      `${account}/skills/.?/auth.json`,
+      `${account}/skills/.[.]/auth.json`,
+      `${account}/skills/.*/auth.json`,
+      `${account}/plugins/cache/{..,x}/../auth.json`,
+      `${account}/skills/{..,x}/auth.json`,
+    ]) {
+      expect([file, secretRead("Bash", { command: `cat ${file}` }, worker)]).toEqual([file, true]);
+    }
   });
 
   test("Claude Code's own rules for credential stores match the shell spellings", () => {

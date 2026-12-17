@@ -466,8 +466,9 @@ describe("a change of department", () => {
     const [row] = (await cardRows(f, bia.id)).rows;
     expect(row?.settings).toEqual([{ field: "group", from: "Vendas", to: "Suporte" }]);
     await askProposal(deps, bia.id, f.org.id, row?.id ?? "");
-    // A second "Suporte" made while the card waits: accepting it can't tell which one was meant.
-    await createAgentGroup(deps, f.owner.id, f.org.id, { name: "Suporte" });
+    // A second "Suporte" (as workspaces made before names were unique have) while the card waits: accepting it can't
+    // tell which one was meant.
+    await f.db.insert(schema.agentGroups).values({ orgId: f.org.id, name: "Suporte", position: 2 });
     await expect(decideProposal(f.db, f.owner.id, f.org.id, row?.id ?? "", "accept", deps)).rejects.toMatchObject({
       code: "agent_group.ambiguous",
     });

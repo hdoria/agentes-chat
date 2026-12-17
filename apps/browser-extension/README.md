@@ -108,6 +108,14 @@ To rebuild just the extension, run `bun run --cwd apps/browser-extension build`.
 download and writes `apps/browser-extension/.data/agentes-chat-chromium.zip`. You can also load
 `apps/browser-extension/dist/` directly.
 
+## Release
+
+Run the **Browser extension** workflow in GitHub Actions on `main` (`.github/workflows/browser-extension.yml`).
+It raises the version in `public/manifest.json` and `package.json` and tags `browser-extension-v<version>`. It
+then publishes the ZIP and its checksum in a GitHub Release and submits the same ZIP to the Chrome Web Store
+for review. Choose `none` to only build the ZIP as a run artifact. The Chrome Web Store step needs the setup
+described at the top of the workflow. Until that setup is in place, the step only shows a warning.
+
 ## Run the end-to-end check
 
 Use Linux, a separate X11 display, `xvfb-run`, `xdotool`, `scrot` and a Chromium binary that permits loading

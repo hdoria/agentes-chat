@@ -1,5 +1,5 @@
 /*
- * `.ac-grouped`: a page of settings drawn as sections over rows in one box (ADR 0312). A card is a section, not a box:
+ * `.ac-grouped`: a page of settings drawn as sections over rows in one box (ADR 0313). A card is a section, not a box:
  * its head is the section's title over the rows, and the rows are the one box, a hairline between each. The page's own
  * header is a quiet title, not a big one. Set on the page that holds the cards (the web app's Settings).
  */
@@ -41,7 +41,7 @@
 }
 
 /* The rows: one box, a hairline between each. The one place the design system's rule of grouping by space (G9,
-   apps/web/test/spacing-ratchet.test.ts) gives way, on purpose (ADR 0312): a long list of rows of the same kind, each a
+   apps/web/test/spacing-ratchet.test.ts) gives way, on purpose (ADR 0313): a long list of rows of the same kind, each a
    label and its control, reads row by row along a line, where space alone lets a label drift from its control on a
    wide page. apps/web/test/ratchets/hairlines.json counts it. */
 .ac-grouped .ac-setrows {

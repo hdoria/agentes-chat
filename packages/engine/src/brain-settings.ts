@@ -43,6 +43,8 @@ import {
   contextWindowOf,
   isAutoModel,
   isContextLimit,
+  isImageModel,
+  looksLikeImageModel,
   MODEL_CATALOG,
   makerOfModel,
   modelProvider,
@@ -490,6 +492,15 @@ export function normalizeBrainModel(
   if (kind === "model") {
     throw new ValidationError("The API brain uses the agent's model", "brain.invalid_model");
   }
+  // Image models never think (ADR 0197): a run on one fails its first turn every time. Before the stored check, so a
+  // save that repeats one doesn't keep it.
+  if (isImageModel(v) || looksLikeImageModel(v) || /nano-?banana/i.test(v)) {
+    throw new ValidationError(
+      `${v} is an image model: an agent thinks with a chat model and makes pictures with generate_image (the workspace's image AI) or its CLI's own image tool. Leave its model on auto.`,
+      "brain.invalid_model",
+      { brain: kind, model: v },
+    );
+  }
   // The apps send the model with every save, and a plan's list may have dropped it since: repeating it is no new choice.
   if (v === stored) return v;
   // "Automático": each run picks the tier (`auto-model.ts`).
@@ -831,6 +842,11 @@ export interface AgentBrainView {
    * it chosen even when it isn't the default; null with none (the server's own key may serve) or on a plan.
    */
   keyId?: string | null;
+  /**
+   * On the API: the agent's stored model (`auto`, a catalog id, or `custom:<credentialId>:<model>`), so the picker
+   * shows it chosen when reopened; null on a plan or for the right hand's personal view.
+   */
+  apiModel?: string | null;
 }
 
 /** The account part of the brain view. */
@@ -991,6 +1007,7 @@ function view(
     brain,
     model: brain === "model" ? null : agent.brainModel,
     effectiveModel: brain === "model" ? null : (agent.brainModel ?? defaultBrainModel(brain)),
+    apiModel: brain === "model" ? agent.model : null,
     fallback: false,
     extraUsage: paysExtraUsage(agent, userId),
     computer: machine
@@ -1136,6 +1153,7 @@ async function personalView(db: Database, userId: string, orgId: string, agent: 
   ]);
   return {
     ...view(mine, machine, [], accounts, userId),
+    apiModel: null,
     scope: "mine",
     workspaceAi: fallback,
     // It serves the caller alone: their own computer's sign-in too, as for any agent they own.
@@ -2322,7 +2340,7 @@ export async function agentBrainSummaries(
       row &&
       person &&
       !isRightHand(a) &&
-      !ownsAgent(a, viewerId, person.roleIds) &&
+      a.ownerUserId !== viewerId &&
       !accountAudienceAllows(accountPermissionsOf(row).reply, person);
     const canOpen = Boolean(person && (row?.createdBy === viewerId || person.admin));
     out.set(a.id, {

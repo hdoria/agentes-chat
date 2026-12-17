@@ -221,4 +221,16 @@ describe("A request's details: asked of a role (request_approval)", () => {
     expect(pane.querySelector(".ap-bar__text")?.textContent).toContain("Pedido por quem também aprova pelo cargo");
     expect(pane.querySelector("[data-approve]")).toBeNull();
   });
+
+  test("not mine to decide: the footer says on whom it waits, said once (no fact repeating it)", async () => {
+    const state = seedState();
+    const merge = state.approvals.find((a) => a.id === "ap-merge");
+    if (!merge) throw new Error("no approval");
+    Object.assign(merge, { canDecide: false, approvers: null });
+    const pane = await details(state);
+    expect(pane.querySelector(".ap-bar__text")?.textContent).toMatch(/^Aguardando /);
+    const labels = [...pane.querySelectorAll(".ac-facts__label")].map((l) => l.textContent);
+    expect(labels).not.toContain("Quem decide");
+    expect(pane.querySelector("[data-approve]")).toBeNull();
+  });
 });

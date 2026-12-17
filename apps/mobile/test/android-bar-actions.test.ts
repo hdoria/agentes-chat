@@ -47,7 +47,7 @@ describe("a bar button's menu on Android is Material 3's, from the button itself
     expect(menu).toContain("selected={m.checked}");
     expect(menu).toContain("colors={{ containerColor: colors.chrome, selectedContainerColor: colors.tonal }}");
     expect(menu).toContain('{glyph("check", m.destructive ? colors.danger : colors.ink)}');
-    expect(menu).toContain("<DropdownMenuItem key={m.label} onClick={choose(j)}>");
+    expect(menu).toContain("<DropdownMenuItem key={m.label} enabled={!m.disabled} onClick={choose(j)}>");
     expect(menu).toContain("(m.destructive ? colors.danger : colors.muted)");
     // A pick closes the menu, then does its thing.
     expect(menu).toMatch(/const choose = \(j: number\) => \(\) => \{\s*setOpen\(false\);\s*onPick\(j\);/);
@@ -171,7 +171,7 @@ describe("a sheet's action row on Android is Material 3's list item", () => {
     // A lead its caller marks as an avatar stands in the list's avatar column (`GROUPED_ROW.lead`, 40 on Android); an
     // icon or a small face in the 24 icon column, so their words start together (52; 68 beside an avatar).
     expect(parts).toContain("  avatar?: boolean;\n");
-    expect(row).toContain("<View style={[styles.actionLead, ANDROID && !it.avatar && { width: ACTION_GLYPH }]}>");
+    expect(row).toContain("<View style={[styles.actionLead, ANDROID && !it.avatar && { width: ACTION_GLYPH }, off]}>");
     expect(parts).toContain("actionLead: { width: GROUPED_ROW.lead,");
     expect(parts).toContain("const ACTION_GLYPH = 24;");
   });
@@ -200,7 +200,10 @@ describe("a sheet's action row on Android is Material 3's list item", () => {
     expect(parts).toMatch(
       /const ACTION_HINT = ANDROID\s*\? \(\{ variant: "subhead", tone: "muted" \} as const\)\s*: \(\{ variant: "footnote", tone: "faint" \} as const\);/,
     );
-    expect(row).toContain("<Text variant={ACTION_HINT.variant} tone={ACTION_HINT.tone}");
+    // Off, faint with its label, never fainter: it says why (ADR 0273, addendum of 2026-12-16).
+    expect(row).toMatch(
+      /<Text\s+variant=\{ACTION_HINT\.variant\}[^>]*tone=\{it\.disabled \? "faint" : ACTION_HINT\.tone\}/,
+    );
     expect(parts).toContain("const SWITCH_HALF = ANDROID ? 16 : 14;");
     expect(row).toContain(
       "{ marginTop: line.middle - SWITCH_HALF, marginBottom: line.height - line.middle - SWITCH_HALF }",

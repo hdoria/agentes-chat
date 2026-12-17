@@ -291,7 +291,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
       "Kopiere den Block in `SKILL.md` und packe nur diese Datei in `create-agent-package.zip`. Wähle unter **Skills › Etwas Neues beibringen › .zip-Datei** im Web oder **Skills › Skill installieren › .zip hochladen** auf dem Smartphone das ZIP aus, installiere den Skill und wähle den Agenten dafür.",
     ask: "Bitte ihn zum Beispiel „Erstelle ein .agentes-Paket für zwei Videoagenten mit Schnittboard und Wiki-Anleitung. Nur der Agent für Drehbücher soll Notion nutzen.“",
     description:
-      "Zum Erstellen, Prüfen und Korrigieren von .agentes-Paketen mit Agenten, Skills, Wiki, Board, Routinen und MCP-Anfragen für Lodi.",
+      "Zum Erstellen, Prüfen und Korrigieren von .agentes-Paketen mit Agenten, Skills, Wiki, Board, Routinen, MCP-Anfragen und Plugins für Lodi.",
     plan: "Kläre die Rolle und Ergebnisse jedes Agenten, die Zeitzone und wer welche App braucht. Verwende nur für dieses Team vorgesehene Dateien.",
     optional:
       "Das Beispiel im Skill zeigt optionale Felder. Lass weg, was nicht gewünscht ist. Möglich sind bis zu 40 Skills, 100 Seiten, 40 Spalten, 100 Aufgaben und 20 Routinen. stage erlaubt todo, in_progress, in_review, done und canceled. Nutze HH:mm und eine IANA-Zeitzone. Für tägliche Ausführung entfällt weekdays.",
@@ -312,6 +312,12 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
       "Fordere unter mcps bis zu 10 Verbindungen an. Trage die Kennungen unter agents und den Grund unter why ein. Nutze connector für die Katalog-ID oder url für eine öffentliche HTTPS-Adresse ohne Parameter. Füge keine Schlüssel, Token, Passwörter, Header oder Befehle ein.",
     signIn:
       "Wähle nach der Installation auf Lodis Karte **Verbinden** und melde dich an. Gib einen nötigen Schlüssel nur im Verbindungsformular ein. Ein neues persönliches Konto gibt den genannten Agenten Lese- und Schreibzugriff. Für ein vorhandenes Konto wähle **Zugriff prüfen**. Du kannst später zurückkehren.",
+    plugins: "Plugins anfordern",
+    pluginRule:
+      "Fordere unter plugins bis zu 10 Plugins an, jedes für einen Agenten. Trage die ID unter plugin ein (heygen, whatsapp, x-api, telegram, app-store-connect oder google-play), die Kennung unter agent und den Grund unter why. Füge keine Schlüssel, Konten, Telefonnummern oder Befehle ein.",
+    pluginInstall:
+      "Wähle nach der Installation auf Lodis Karte neben jedem Plugin **Installieren** und folge den Schritten. Wenn du ein Plugin installierst, wird **Code ausführen** für seinen Agenten eingeschaltet.",
+    video: "Freigegebene Drehbücher in Avatar-Videos umsetzen.",
     send: "Packen und an Lodi senden",
     archive:
       "Packe den Inhalt von team mit manifest.json ganz oben in `team.agentes`. Alternativ kannst du diesen Code mit Python 3 im übergeordneten Ordner ausführen.",
@@ -1076,6 +1082,14 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Agent erstellen** in der Seitenleiste legt einen neuen Agenten an, oder du [holst Agenten aus einer anderen App](/help/import). Jeder Agent hat eine eigene Seite, die sich über seinen Namen öffnet: seine Anweisungen, die KI, mit der er denkt, wer mit ihm sprechen und wer ihn bearbeiten darf, seine Apps, sein Rechner, sein Budget und sein Gedächtnis.",
           "Ein Agent nutzt nur, was sein Zugriff erlaubt (**Einstellungen\u00a0›\u00a0Agenten und Zugriff**), und auf [einem Rechner](/help/computers) nur, was die Person an diesem Rechner erlaubt.",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "Abteilungen",
+        blocks: [
+          "Eine Abteilung fasst Agenten und Kanäle nach Bereich, Kunde oder Thema zusammen und ändert keine Berechtigung. **Team\u00a0›\u00a0Abteilungen** zeigt alle, mit Leitung, Agenten und Kanälen. Die Auswahl **Abteilung** eines Kanals oder Agenten endet mit **Abteilungen verwalten**, das diese Liste öffnet.",
+          "Wer Agenten verwaltet, legt dort über das Menü jeder Karte Abteilungen an, bearbeitet, legt zusammen und löscht sie. Zwei Abteilungen haben nie denselben Namen. Um zwei doppelte zusammenzulegen, wähl bei einer davon **Mit einer anderen zusammenlegen**: Ihre Agenten und Kanäle kommen in die andere, und sie wird gelöscht. Wer eine Abteilung löscht, löscht keine Agenten und keine Kanäle: Sie landen bei **Keine Abteilung**.",
         ],
       },
       {

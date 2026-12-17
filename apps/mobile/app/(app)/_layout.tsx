@@ -1,13 +1,17 @@
-import { RECENT_PREFETCH, useBoot, usePrefetchRecent, useSendWaiting } from "@agenteschat/client";
+import { RECENT_PREFETCH, type ReadyToSend, useBoot, usePrefetchRecent, useSendWaiting } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Sheet } from "@lodev09/react-native-true-sheet/navigation/expo-router";
 import type { ErrorBoundaryProps } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { type ComponentRef, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useArrival } from "@/features/arrival/useArrival";
 import { usePlanTurnedOn } from "@/features/billing/PaidMoment";
 import { useCallRings } from "@/features/calls/entry";
+import { useCallRecordingSignals } from "@/features/calls/RecordingMark";
+import { HoldMenu } from "@/features/chat/hold/HoldMenu";
+import { readyLocalFiles } from "@/features/chat/send-files";
+import { localFilesOf } from "@/features/files/local-files";
 import { NoticeIsland } from "@/features/island/NoticeIsland";
 import { AfterLaunch } from "@/features/launch/after-launch";
 import { Lightbox } from "@/features/lightbox/Lightbox";
@@ -49,13 +53,19 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 export default function AppLayout() {
   const { colors } = useTheme();
   const org = useOrgGate();
+  // The app's screens, which a held message's menu blurs under it on Android (a picture of them).
+  const screens = useRef<ComponentRef<typeof View>>(null);
   // Signed in, the organization not known yet (the splash or `Entering` covers this) or none (the first run's steps, pushed over this, cover it):
   // the screens need one, so they mount once it's chosen, at the URL the app opened with.
   if (!org.state) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   return (
     <>
-      <AppSheets />
+      <View ref={screens} collapsable={false} style={styles.screens}>
+        <AppSheets />
+      </View>
       <AppWork />
+      {/* A message held still, lifted over the conversation with its reactions and its actions (ADR 0310). */}
+      <HoldMenu behind={screens} />
       {/* A message's pictures and videos, grown out of their tiles over every screen (a sheet that shows messages has
           its own, as it presents over this). Mounted at once (it draws nothing while closed): mounted later, it would
           register after a sheet's own and open pictures behind that sheet. */}
@@ -88,6 +98,8 @@ function AppWork() {
   useVoiceOutbox();
   // A call ringing for me while the app is open comes up over whatever is on screen (ADR 0297).
   useCallRings();
+  // A call this phone is in starts or stops recording: a toast and its sound for everyone in it.
+  useCallRecordingSignals();
   useAppIconBadge();
   // The app's sounds (ADR 0070): the player and its audio session.
   useSounds();
@@ -108,12 +120,26 @@ function AppWork() {
   // Someone who just arrived here, or a plan that just turned on: the welcome's sheets, one after the other (ADR 0264's
   // addendum).
   useArrival();
-  // What I sent while the connection was down goes out once it's back, whatever screen is open.
+  // What I sent while the connection was down goes out once it's back, whatever screen is open: a message's photos and
+  // files still on the phone go up first.
   const { t, i18n } = useTranslation();
   const toast = useToast();
-  useSendWaiting(orgId, useConnection(), (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }));
+  useSendWaiting(
+    orgId,
+    useConnection(),
+    (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
+    readyWaiting,
+  );
   return null;
 }
+
+/**
+ * A waiting message's files go up before it (`readyLocalFiles`). The chat's sending module, with the photo library and
+ * the image tools it leans on, loads only when one has files, never at launch (imports load where they are first used:
+ * metro.config.js).
+ */
+const readyWaiting: ReadyToSend = (local, how) =>
+  localFilesOf(local.meta).length > 0 ? readyLocalFiles(local, how) : Promise.resolve(local);
 
 /**
  * The conversation's screen, a large part of the app (the chat, its cards, its composer): the launch doesn't load it,
@@ -205,3 +231,5 @@ function AppSheets() {
     </Sheet>
   );
 }
+
+const styles = StyleSheet.create({ screens: { flex: 1 } });

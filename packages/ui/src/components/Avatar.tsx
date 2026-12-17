@@ -43,7 +43,7 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   /** The agent's look: color, eyes and an accessory (agents only). */
   appearance?: AgentAppearance;
   /**
-   * Agents only: a picture shown in place of its symbol (ADR 0313), the address of its large file
+   * Agents only: a picture shown in place of its symbol (ADR 0314), the address of its large file
    * (`appearance.picture`); the small one loads for the small faces. While it can't load, the symbol in `appearance`.
    */
   picture?: string | null;
@@ -180,7 +180,7 @@ function AgentBody({
  * body with the cut corner, white eyes and a pixel accessory, turning its
  * head, blinking and now and then making a face (see `state` and
  * `expression`). Unframed (`xs`, `xl`), the agent stands on its own. At work (`thinking`, `writing`) it wears its aura
- * behind it, the one sign of an agent at work everywhere. An agent given a picture (ADR 0313) shows it in its tile's
+ * behind it, the one sign of an agent at work everywhere. An agent given a picture (ADR 0314) shows it in its tile's
  * shape instead of the symbol, with the same aura and badge; the symbol comes back if the picture can't load.
  */
 export function Avatar({

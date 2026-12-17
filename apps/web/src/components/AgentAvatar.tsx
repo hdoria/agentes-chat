@@ -27,7 +27,7 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
   /** Overrides the look (the customizer's preview and choices). */
   appearance?: AgentAppearance;
   /**
-   * Its picture in place of the symbol (ADR 0313): by default the one its look carries (`appearance.picture` of the
+   * Its picture in place of the symbol (ADR 0314): by default the one its look carries (`appearance.picture` of the
    * directory's agent, or of `agent`); null shows the symbol (a look being tried on).
    */
   picture?: string | null;
@@ -46,7 +46,7 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
 
 /**
  * The only way `apps/web` draws an agent: the living symbol with the agent's
- * appearance (color, eyes, accessory), or the picture it was given (ADR 0313), and, for a real agent, the live run
+ * appearance (color, eyes, accessory), or the picture it was given (ADR 0314), and, for a real agent, the live run
  * state (looks around while it thinks, dash eyes while words arrive).
  * `channelId` limits the state to one conversation; `state` overrides it.
  */

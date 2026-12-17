@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { type Database, rowsOf, schema, sql } from "@agenteschat/db";
+import { type Database, rowsOf, schema, sql, tracingLogger } from "@agenteschat/db";
 import { createTestDatabase } from "@agenteschat/db/testing";
 import { PGlite } from "@electric-sql/pglite";
 import { createPostgresSearchResolver, type SearchIndex } from "../src";
@@ -72,6 +72,32 @@ test("without pg_trgm there is no typo fallback, and the rest works", async () =
   expect(await find("anuncio")).toHaveLength(2);
 });
 
+test("`any` ranks only the newest matches; `all` still finds the older ones", async () => {
+  const [org] = await db.select().from(schema.organizations);
+  if (!org) throw new Error("no org");
+  index = await createPostgresSearchResolver(db, { anyRankCandidates: 1 }).forOrg(org.id);
+  // The exact form would rank first, but the inflected one is newer.
+  expect(await find("anúncio", { match: "any" })).toEqual(["novos anúncios de março"]);
+  expect(await find("anúncio")).toEqual(["o anúncio da campanha foi aprovado", "novos anúncios de março"]);
+
+  // Memory matches among the org's own rows, and is capped the same.
+  const memory = (body: string, daysAgo: number) => ({
+    orgId: org.id,
+    kind: "context_item" as const,
+    sourceId: crypto.randomUUID(),
+    channelIds: [],
+    body,
+    createdAt: new Date(Date.now() - daysAgo * 86_400_000),
+  });
+  await index.upsert([
+    memory("o anúncio sai na sexta", 3),
+    memory("planejamento do time", 1),
+    memory("anúncios de abril", 2),
+  ]);
+  const memories = await index.query({ text: "anúncio", kinds: ["context_item"], visibleChannelIds: [], match: "any" });
+  expect(memories.map((h) => h.snippet)).toEqual(["anúncios de abril"]);
+});
+
 test("full-text search reads the stored folded words and their index", async () => {
   const t = schema.searchDocuments;
   const explain = (where: ReturnType<typeof sql>) =>
@@ -120,6 +146,62 @@ test("rows from before the stored words are found the same, before and after the
   expect(await backfillFoldedSearch(db)).toBe(0);
   index = await createPostgresSearchResolver(db).forOrg(org.id);
   expect(await all()).toEqual(stored);
+});
+
+test("memory and the wiki match among the org's own rows: same hits, and never the words' index of every workspace", async () => {
+  const [org] = await db.select().from(schema.organizations);
+  if (!org) throw new Error("no org");
+  const doc = (kind: "context_item" | "wiki", body: string) => ({
+    orgId: org.id,
+    kind,
+    sourceId: crypto.randomUUID(),
+    channelIds: [],
+    body,
+    createdAt: new Date(),
+  });
+  await index.upsert([
+    doc("context_item", "a campanha de março precisa de aprovação"),
+    doc("context_item", "o anúncio novo sai na sexta"),
+    doc("context_item", "planejamento trimestral do time"),
+    doc("wiki", "Como aprovar um anúncio: a campanha passa pelo jurídico"),
+  ]);
+  const text = "o anúncio da campanha de março sai na sexta?";
+  const ofKind = async (kind: "context_item" | "wiki", extra: { minTextRank?: number } = {}) => {
+    const only = await index.query({ text, kinds: [kind], visibleChannelIds: [], match: "any", ...extra });
+    // With messages among the kinds the words' index is still read: the same rows, ranked the same, come back.
+    const mixed = await index.query({ text, kinds: [kind, "message"], visibleChannelIds: [], match: "any", ...extra });
+    expect(only.length).toBeGreaterThan(0);
+    expect(only.map((h) => h.sourceId)).toEqual(mixed.filter((h) => h.kind === kind).map((h) => h.sourceId));
+  };
+  await ofKind("context_item");
+  await ofKind("wiki", { minTextRank: 0.01 });
+
+  // Drizzle hands its logger each statement and its parameters.
+  const logger = tracingLogger as unknown as { logQuery: (query: string, params: unknown[]) => void };
+  const statements: { query: string; params: unknown[] }[] = [];
+  const log = logger.logQuery;
+  logger.logQuery = (query, params) => {
+    statements.push({ query, params });
+    log.call(logger, query, params);
+  };
+  try {
+    await index.query({ text, kinds: ["context_item"], visibleChannelIds: [], match: "any" });
+  } finally {
+    logger.logQuery = log;
+  }
+  const ranked = statements.find((s) => s.query.includes("select hit.id"));
+  if (!ranked) throw new Error("no full-text statement");
+  // A table this small needs no index: with the others gone and scans off, the words' index is the only way left.
+  const plan = await (db as unknown as { $client: PGlite }).$client.transaction(async (tx) => {
+    await tx.exec(`drop index search_documents_org_id_kind_index;
+      drop index search_documents_org_id_kind_source_created_at_index;
+      alter table search_documents drop constraint "search_documents_kind_sourceId_unique";
+      set local enable_seqscan = off`);
+    const explained = await tx.query(`explain ${ranked.query}`, ranked.params);
+    await tx.rollback();
+    return explained.rows;
+  });
+  expect(JSON.stringify(plan)).not.toMatch(/search_documents_fold_(tsv_)?idx/);
 });
 
 test("without unaccent the migration still folds Latin accents", async () => {

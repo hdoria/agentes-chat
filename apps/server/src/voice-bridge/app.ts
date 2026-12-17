@@ -1,18 +1,35 @@
 import {
   applyVoiceEvents,
+  type CallRoomEvent,
   type CallsEngine,
+  recordingUpload,
+  relayRoomEvents,
   safeEqual,
   type VoiceEvent,
   voiceChat,
   voiceContext,
   voiceHandoff,
   voiceReply,
+  voiceWho,
 } from "@agenteschat/engine";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { apiError, domainErrorResponse, errorResponse, routeOf, validationHook } from "../http/errors";
 import type { Logger } from "../logger";
 import { json } from "../routes/app/context";
-import { VoiceChat, VoiceContext, VoiceEvents, VoiceHandoff, VoiceOk, VoicePosted, VoiceReply } from "./schemas";
+import {
+  VoiceChat,
+  VoiceContext,
+  VoiceEvents,
+  VoiceHandoff,
+  VoiceOk,
+  VoicePosted,
+  VoiceRecordingUpload,
+  VoiceRecordingUploadUrl,
+  VoiceReply,
+  VoiceRoom,
+  VoiceWho,
+  VoiceWhoAnswer,
+} from "./schemas";
 
 export const VOICE_PREFIX = "/api/voice/v1";
 
@@ -22,7 +39,7 @@ const errors = {
   401: errorResponse("Missing or wrong bridge token"),
   403: errorResponse("Not allowed (`call.agent_not_in`, `call.speaker`)"),
   404: errorResponse("No such call (`call.not_found`)"),
-  409: errorResponse("The call ended (`call.ended`)"),
+  409: errorResponse("The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)"),
 };
 const body = <T extends z.ZodType>(schema: T) => ({ required: true, content: { "application/json": { schema } } });
 
@@ -65,6 +82,25 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
     async (c) => {
       const { events } = c.req.valid("json");
       await applyVoiceEvents(calls, events as VoiceEvent[]);
+      return c.json({ ok: true as const }, 200);
+    },
+  );
+
+  api.openapi(
+    createRoute({
+      method: "post",
+      path: "/room",
+      tags,
+      summary: "What the agents in a call show live: faces, captions, what they are doing",
+      description:
+        "Passed on to each person in the call (`call.room` on their own topic), never stored. Events from anyone but " +
+        "an agent in the call are dropped; an ended call drops them all.",
+      request: { body: body(VoiceRoom) },
+      responses: { 200: json(VoiceOk), ...errors },
+    }),
+    async (c) => {
+      const { callId, events } = c.req.valid("json");
+      await relayRoomEvents(calls, callId, events as CallRoomEvent[]);
       return c.json({ ok: true as const }, 200);
     },
   );
@@ -151,9 +187,25 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
   api.openapi(
     createRoute({
       method: "post",
+      path: "/who",
+      tags,
+      summary: "Which agents answer a person's turn, in order",
+      description:
+        "The model `VOICE_WHO_MODEL` names reads the turn, what was said before it and who is in the call. Recorded " +
+        "as router usage. Answers 409 (`call.who_failed`) when it can't answer in time: nobody answers that turn.",
+      request: { body: body(VoiceWho) },
+      responses: { 200: json(VoiceWhoAnswer), ...errors },
+    }),
+    async (c) => c.json(await voiceWho(calls, { ...c.req.valid("json"), signal: c.req.raw.signal }), 200),
+  );
+
+  api.openapi(
+    createRoute({
+      method: "post",
       path: "/handoff",
       tags,
-      summary: "Real work asked for out loud: posted as the person who said it, naming the agent",
+      summary:
+        "Real work asked for out loud: the agent's own run in the call's conversation, for the person who said it, its answer spoken when it ends",
       request: { body: body(VoiceHandoff) },
       responses: { 200: json(VoicePosted), ...errors },
     }),
@@ -170,6 +222,24 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       responses: { 200: json(VoicePosted), ...errors },
     }),
     async (c) => c.json(await voiceChat(calls, c.req.valid("json")), 200),
+  );
+
+  api.openapi(
+    createRoute({
+      method: "post",
+      path: "/recordings/{recordingId}/upload",
+      tags,
+      summary: "Where to put a recording's video: one presigned PUT straight to the workspace's bucket",
+      description:
+        "Valid for an hour; asking again signs the same key. 409 `recording.not_uploading` once the recording is ready " +
+        "or failed, `storage.full` when the workspace has no room for it.",
+      request: { params: z.object({ recordingId: z.uuid() }), body: body(VoiceRecordingUpload) },
+      responses: { 200: json(VoiceRecordingUploadUrl), ...errors },
+    }),
+    async (c) => {
+      const { recordingId } = c.req.valid("param");
+      return c.json(await recordingUpload(calls, recordingId, c.req.valid("json")), 200);
+    },
   );
 
   api.doc31("/openapi.json", {

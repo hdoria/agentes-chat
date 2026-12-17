@@ -278,7 +278,11 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   const notYours =
     noAi?.reason === "plans_not_yours" && typeof noAi.owner === "string"
       ? { owner: firstName(noAi.owner), plan: typeof noAi.plan === "string" ? noAi.plan : "Claude" }
-      : {};
+      : noAi?.reason === "plan_not_shared" && typeof noAi.owner === "string"
+        ? { owner: firstName(noAi.owner) }
+        : {};
+  // A card from before its line named whom the plan answers: its own words.
+  if (noAi?.reason === "plan_not_shared" && typeof noAi.owner !== "string") return body;
   // i18next takes the first key that exists: a body with no `…NoComputer` words keeps its own.
   return t(params.computer && !namesComputer ? [`${key}NoComputer`, key] : key, {
     ...params,

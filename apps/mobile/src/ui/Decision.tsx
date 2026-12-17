@@ -31,9 +31,22 @@ export const DECISION_CLEAR = SPACE[2];
  * whole row (a question's Skip once its answers are the choices over it). `other` may be a list (a step's Skip, Back
  * and Decline, versions that weigh the same): each a half of its own, two to a line. Last in its card: it reaches to 8
  * from the card's sides and bottom (`DecisionEdges`).
+ *
+ * `more`, the request's ⋯ (`DecisionMore`, ADR 0273, addendum of 2026-12-16): first in the first other choice's half,
+ * that choice taking the rest of it, so the halves stay the halves; with no other choice, before the main one.
  */
-export function DecisionRow({ main, other }: { main?: ReactNode; other?: ReactNode }) {
+export function DecisionRow({ main, other, more }: { main?: ReactNode; other?: ReactNode; more?: ReactNode }) {
   const edges = useContext(DecisionEdges);
+  const others = Children.toArray(other).filter(isValidElement);
+  const withMore = (button: ReactNode) =>
+    more ? (
+      <View style={styles.withMore}>
+        {more}
+        <View style={styles.rest}>{button}</View>
+      </View>
+    ) : (
+      button
+    );
   return (
     <View
       style={[
@@ -41,15 +54,13 @@ export function DecisionRow({ main, other }: { main?: ReactNode; other?: ReactNo
         edges ? { marginHorizontal: DECISION_CLEAR - edges.x, marginBottom: DECISION_CLEAR - edges.y } : null,
       ]}
     >
-      {main ? <View style={styles.half}>{main}</View> : null}
-      {Children.toArray(other).map((button) =>
+      {main ? <View style={styles.half}>{others.length === 0 ? withMore(main) : main}</View> : null}
+      {others.map((button, i) => (
         // Each keeps the key `toArray` gives it.
-        isValidElement(button) ? (
-          <View key={button.key} style={styles.half}>
-            {button}
-          </View>
-        ) : null,
-      )}
+        <View key={button.key} style={styles.half}>
+          {i === 0 ? withMore(button) : button}
+        </View>
+      ))}
     </View>
   );
 }
@@ -60,4 +71,7 @@ const styles = StyleSheet.create({
   // Each as wide as its words or half the row, whichever is more: two short ones share the row in halves (the gap
   // takes the rest of what 48% leaves), a long one pushes the other to a line of its own, where both fill the width.
   half: { flexGrow: 1, flexShrink: 0, flexBasis: "auto", minWidth: "48%" },
+  // The ⋯ at its own width, then the choice it stands beside over what is left of their half.
+  withMore: { flexDirection: "row", gap: SPACE[2] },
+  rest: { flexGrow: 1, flexShrink: 1, flexBasis: "auto" },
 });

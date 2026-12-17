@@ -42,6 +42,38 @@ describe("a request that got no answer", () => {
     expect(await files.blob("/x").catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
   });
 
+  test("the phone's fetch (Expo's) says it as a plain Error: a NetworkError too, so a message waits instead of failing", async () => {
+    const offline = new Error("fetch failed: The Internet connection appears to be offline.");
+    const unanswered = async () => {
+      throw offline;
+    };
+    const error = await createRequester({ fetch: unanswered })("/x", { json: { body: "oi" } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NetworkError);
+    expect((error as NetworkError).cause).toBe(offline);
+    expect(sendWaits(error)).toBe(true);
+    expect(noAnswer(error)).toBe(true);
+    const files = createFileRequester({ fetch: unanswered });
+    expect(await files.upload("/x", new FormData()).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
+    // Its stop of a request the app stopped reads the same: it stays a stop.
+    const stopped = new Error("fetch failed: The operation was aborted.");
+    const stop = new AbortController();
+    stop.abort();
+    const request = createRequester({
+      fetch: async () => {
+        throw stopped;
+      },
+    });
+    expect(await request("/x", { json: {}, signal: stop.signal }).catch((e: unknown) => e)).toBe(stopped);
+    // Any other throw of the phone's is no network failure.
+    const broken = new Error("Unsupported FormDataPart implementation");
+    const failing = createRequester({
+      fetch: async () => {
+        throw broken;
+      },
+    });
+    expect(await failing("/x", { json: {} }).catch((e: unknown) => e)).toBe(broken);
+  });
+
   test("a request the app stopped stays what it was", async () => {
     const stopped = new DOMException("The operation was aborted.", "AbortError");
     const request = createRequester({
@@ -129,6 +161,24 @@ describe("a failed request in the person's words (errorText)", () => {
       expect(offline(() => errorText(t, network))).toBe("common.offline");
       expect(offline(() => errorText(t, proxy))).toBe("common.offline");
     }
+  });
+
+  test("a host the server couldn't resolve says the server couldn't, and names both allow-lists", () => {
+    const lang = (lng: string) => {
+      const instance = i18next.createInstance();
+      void instance.init({ lng, fallbackLng: "en", resources, initAsync: false });
+      return instance.t;
+    };
+    const unresolved = new ApiError(400, "url.not_found", "Couldn't find git.corp.example", {
+      host: "git.corp.example",
+    });
+    expect(errorText(lang("en"), unresolved)).toBe(enStrings.errors.said.hostNotFound);
+    expect(errorText(lang("pt-BR"), unresolved)).toBe(ptBR.errors.said.hostNotFound);
+    const internal = new ApiError(400, "url.internal", "This address points to an internal network", {
+      host: "git.corp.example",
+    });
+    expect(errorText(lang("en"), internal)).toBe(enStrings.errors.said.privateNetwork);
+    expect(errorText(lang("pt-BR"), internal)).toBe(ptBR.errors.said.privateNetwork);
   });
 
   test("a 500 says it failed on our side in both languages, never the server's own line", () => {
@@ -515,6 +565,22 @@ const PLAIN_LINE = new Set([
   "call.agent_not_in",
   "call.no_model",
   "call.speaker",
+  "call.who_failed",
+  "call.who_off",
+  // Recording a call: the recorder and the voice service meet the token, upload and size codes on their own routes;
+  // `recording.already` is adopted by the app as the live recording; a stopped one is gone from the bar.
+  "recording.already",
+  "recording.not_found",
+  "recording.not_uploading",
+  "recording.token",
+  "recording.too_large",
+  // Calls' media signaling (`sfu` joins): the device's media engine acts on these (rebuilds, stops, or says the call
+  // moved to the person's other device), and a failed join is worded by the apps' own media errors.
+  "call.media_busy",
+  "call.media_gone",
+  "call.media_refused",
+  "call.media_replaced",
+  "call.media_full",
   // A proxy card saved twice (ADR 0262): once saved, the card shows it and has no Save left.
   "proxy.card_saved",
   // A person's open on a computer whose Google Chrome is too old: the address bar words it (`openRefusalKey`), with
@@ -615,6 +681,10 @@ const PLAIN_LINE = new Set([
   "action_card.not_requester",
   "action_card.unknown",
   "action_card.yours",
+  // A plugin an .agentes package asked for (ADR 0301, addendum of 2026-12-15): Lodi's card offers Install only once the
+  // package is in, and only on the rows the package asked for (`packagePluginRows`).
+  "agent_package.not_installed",
+  "agent_package.plugin",
   // Every "Responde a" picker and drag offers only what `mayReportTo` allows, the server's own rules.
   "agent.reports_to",
   "agent_proposal.yours",

@@ -25,6 +25,8 @@ import {
 } from "@/ui";
 import { fullLook } from "../agents/edit";
 import { RecapCard } from "../calls/RecapCard";
+import { RecordingCard } from "../calls/RecordingCard";
+import { callRecordingOf } from "../calls/recording";
 import { Face } from "../shared/Face";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { ConsultPairRow } from "./ConsultGroup";
@@ -182,6 +184,13 @@ function SystemLine({ message, gap }: { message: Message; gap: number }) {
     return (
       <View style={eventRowFrame(gap, "card")}>
         <RecapCard message={message} time={time} />
+      </View>
+    );
+  const recording = callRecordingOf(message.meta);
+  if (recording)
+    return (
+      <View style={eventRowFrame(gap, "card")}>
+        <RecordingCard card={recording} time={time} />
       </View>
     );
   return (

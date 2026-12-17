@@ -103,3 +103,35 @@ test("an agent changed its memory in the open conversation: that agent's memory 
   expect(stale(qc, keys.memory("o1", "a1"))).toBe(true);
   expect(stale(qc, keys.memory("o1", "a2"))).toBe(false);
 });
+
+test("a question asked or answered in an open thread refreshes the Threads badge", () => {
+  const badge = keys.unreadThreads("o1");
+  const qc = filled([badge, keys.unreadThreads("o2")]);
+  for (const type of ["question.asked", "question.answered"] as const) {
+    qc.setQueryData(badge, { count: 0, waiting: 0 });
+    const event = {
+      type,
+      channelId: "c1",
+      threadId: null,
+      question: {
+        id: "q1",
+        agentId: "a1",
+        channelId: "c1",
+        threadId: null,
+        messageId: "m1",
+        text: "Can you review the report?",
+        choices: null,
+        status: type === "question.asked" ? "open" : "answered",
+        answer: null,
+        answeredByUserId: null,
+      },
+    } satisfies ChannelEvent;
+    expect(applyConversationEvent(qc, "o1", event)).toBe(false);
+    expect(stale(qc, badge)).toBe(false);
+    expect(
+      applyConversationEvent(qc, "o1", { ...event, threadId: "t1", question: { ...event.question, threadId: "t1" } }),
+    ).toBe(true);
+    expect(stale(qc, badge)).toBe(true);
+  }
+  expect(stale(qc, keys.unreadThreads("o2"))).toBe(false);
+});

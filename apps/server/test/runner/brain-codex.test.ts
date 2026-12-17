@@ -6,6 +6,7 @@ import { type CodexSandbox, type MachineRequest, parseBrainEvent } from "@agente
 import {
   CODEX_CHAT_CONFIG,
   CODEX_CHAT_OFF,
+  CODEX_LIVE_SEARCH,
   type CodexBrainEvent,
   CodexEventMapper,
   CodexThreads,
@@ -965,6 +966,22 @@ test("a chat turn has no sub-agents: the catalog's collaboration tools are off",
   const work = codexTurnArgs({ cwd: "/c", lastFile: "/l.txt", runId: RUN, mcp: {} });
   expect(overrides(chat)).toContain("agents.enabled=false");
   expect(overrides(work)).not.toContain("agents.enabled=false");
+});
+
+test("a plan or work turn searches the web with Codex's own live search, a chat turn never; each search is on the trail", () => {
+  const overrides = (args: string[]) => args.flatMap((a, i) => (args[i - 1] === "-c" ? [a] : []));
+  for (const profile of ["work", "plan"] as const) {
+    const turn = codexTurnArgs({ cwd: "/c", lastFile: "/l.txt", runId: RUN, mcp: {}, profile });
+    expect(overrides(turn)).toContain(CODEX_LIVE_SEARCH);
+  }
+  const chat = overrides(codexTurnArgs({ cwd: "/c", lastFile: "/l.txt", runId: RUN, mcp: {}, chat: true }));
+  expect(chat).toContain('web_search="disabled"');
+  expect(chat).not.toContain(CODEX_LIVE_SEARCH);
+  // Named as Claude Code's, so the run counts it as outside content (ADR 0117) and the trail shows it.
+  const m = new CodexEventMapper({ cwd: "/c" });
+  expect(m.event({ type: "item.completed", item: { id: "w1", type: "web_search", query: "preço do voo" } })).toEqual([
+    { type: "tool_call", id: "w1", name: "WebSearch", input: { query: "preço do voo" }, executed: { content: "" } },
+  ]);
 });
 
 test("a chat turn's kill: anything but the model's words or our bridge's calls", () => {

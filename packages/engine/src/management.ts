@@ -108,6 +108,8 @@ export interface OrgSettings extends MediaSettings {
   teamWatch: boolean;
   /** The right hand greets each person who joins, once. On by default. */
   welcomePeople: boolean;
+  /** Newly invited members open the workspace without the first-agent screen. */
+  skipMemberAgentOnboarding: boolean;
   /** The right hand learns from conversations on its own (each person may also turn it off for themselves). On by default. */
   rightHandLearns: boolean;
   /** What agents without their own choice ask before acting (ADR 0173). Set with `setWorkspaceApprovalsLevel`. */
@@ -138,6 +140,7 @@ export async function getOrgSettings(db: Database, actorId: string, orgId: strin
     mode: isWorkspaceMode(s?.mode) ? s.mode : "team",
     teamWatch: s?.teamWatch ?? true,
     welcomePeople: s?.welcomePeople ?? true,
+    skipMemberAgentOnboarding: s?.skipMemberAgentOnboarding ?? false,
     rightHandLearns: s?.rightHandLearns ?? true,
     approvalsLevel: s?.approvalsLevel ?? DEFAULT_APPROVALS_LEVEL,
     ...mediaSettingsFrom(s),
@@ -290,6 +293,9 @@ export async function updateOrgSettings(
       ...(input.mode !== undefined ? { mode: input.mode } : {}),
       ...(input.teamWatch !== undefined ? { teamWatch: input.teamWatch } : {}),
       ...(input.welcomePeople !== undefined ? { welcomePeople: input.welcomePeople } : {}),
+      ...(input.skipMemberAgentOnboarding !== undefined
+        ? { skipMemberAgentOnboarding: input.skipMemberAgentOnboarding }
+        : {}),
       ...(input.rightHandLearns !== undefined ? { rightHandLearns: input.rightHandLearns } : {}),
       ...(input.autoModels !== undefined
         ? { autoModels: mergeAutoModels(await storedAutoModels(), input.autoModels) }
@@ -729,17 +735,17 @@ export async function updateChannel(
         if (!member)
           throw new ValidationError("The responsible agent must be in the channel", "channel.lead_not_member");
       }
-      const [row] = await tx
-        .update(channels)
-        .set({
-          ...(name !== undefined ? { name } : {}),
-          ...(input.topic !== undefined ? { topic: input.topic } : {}),
-          ...(input.replyInThreads !== undefined ? { replyInThreads: input.replyInThreads } : {}),
-          ...(input.leadAgentId !== undefined ? { leadAgentId: input.leadAgentId } : {}),
-          ...access,
-        })
-        .where(eq(channels.id, channelId))
-        .returning();
+      const set = {
+        ...(name !== undefined ? { name } : {}),
+        ...(input.topic !== undefined ? { topic: input.topic } : {}),
+        ...(input.replyInThreads !== undefined ? { replyInThreads: input.replyInThreads } : {}),
+        ...(input.leadAgentId !== undefined ? { leadAgentId: input.leadAgentId } : {}),
+        ...access,
+      };
+      // Nothing to write (a move into a sector alone): Drizzle refuses an empty `set` with "No values to set".
+      const [row] = Object.keys(set).length
+        ? await tx.update(channels).set(set).where(eq(channels.id, channelId)).returning()
+        : await tx.select().from(channels).where(eq(channels.id, channelId));
       return { row, leavers: row ? await dropRoleLeavers(tx, orgId, { channelId, roleIds: dropped }) : [] };
     });
     if (!row) throw new NotFoundError("Channel not found");

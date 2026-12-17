@@ -3,7 +3,14 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { ACCESSORIES, AGENT_ACCESSORIES, Avatar, normalizeAppearance, randomAppearance } from "@agenteschat/ui";
+import {
+  ACCESSORIES,
+  AGENT_ACCESSORIES,
+  AGENT_EYES,
+  Avatar,
+  normalizeAppearance,
+  randomAppearance,
+} from "@agenteschat/ui";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -59,12 +66,23 @@ describe("the agent's look", () => {
     seedDm(state, { type: "agent", id: ADA_ID });
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(state) });
     await settle(8);
-    // In place: the colors, then the eyes and what it wears as one sliding row each.
     const page = screen();
+    const choose = async (field: string, option: string, count: number) => {
+      const trigger = page.getByRole("combobox", { name: field });
+      trigger.focus();
+      await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
+      const list = within(page.getByRole("listbox"));
+      expect(list.getAllByRole("option")).toHaveLength(count);
+      const item = list.getByRole("option", { name: option });
+      expect(item.querySelector(".ac-avatar")).toBeTruthy();
+      await click(item);
+      await settle(2);
+      expect(trigger.textContent).toBe(option);
+    };
     await click(within(page.getByRole("group", { name: "Cor" })).getByRole("button", { name: "Rosa" }));
-    await click(within(page.getByRole("group", { name: "Olhos" })).getByRole("button", { name: /Felizes/ }));
-    await click(within(page.getByRole("group", { name: "Acessório" })).getByRole("button", { name: /Coroa/ }));
-    expect(document.querySelector(".ac-carousel")).not.toBeNull();
+    await choose("Olhos", "Felizes", AGENT_EYES.length);
+    await choose("Acessório", "Coroa", AGENT_ACCESSORIES.length);
+    expect(state.calls.some((c) => c.method === "agents.update")).toBe(false);
     // The agent's face over the cover's edge is the draft.
     const cover = document.querySelector(".agp-face .ac-avatar") as HTMLElement;
     expect(cover.getAttribute("data-eyes")).toBe("happy");

@@ -48,7 +48,14 @@ import { approvalOwnerOf, ownerNameIn } from "../shared/owner";
 import { successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { ApprovalDecision } from "./ApprovalDecision";
-import { approvalAction, approvalRisk, approveAlwaysLabel, approveAlwaysOffered, approveAlwaysToast } from "./logic";
+import {
+  approvalAction,
+  approvalRisk,
+  approveAlwaysLabel,
+  approveAlwaysOffered,
+  approveAlwaysOffWhy,
+  approveAlwaysToast,
+} from "./logic";
 import {
   ApprovalAheadLine,
   ApprovalChangePreview,
@@ -301,6 +308,8 @@ function Request({
   const lead = pending ? approvalWords(a) : null;
   const offersAlways = pending && a.canDecide && approveAlwaysOffered(a);
   const alwaysScope = offersAlways ? approveAlwaysWords(t, a) : "";
+  // Off for me: faint with why, never hidden from who decides it (ADR 0273, addendum of 2026-12-16).
+  const alwaysOff = pending && a.canDecide && !offersAlways ? approveAlwaysOffWhy(t, a, name) : null;
   return (
     <>
       {/* The agent's words, as on its card: the body's size, regular, in ink (code drawn as code). */}
@@ -338,6 +347,15 @@ function Request({
                 toggle={always}
                 disabled={decide.isPending}
                 onPress={() => setAlways((on) => !on)}
+              />
+            ) : alwaysOff ? (
+              <GroupedRow
+                key="always"
+                label={approveAlwaysLabel(t, a)}
+                sub={alwaysOff}
+                subLines={2}
+                toggle={false}
+                disabled
               />
             ) : null}
             {whole ? (

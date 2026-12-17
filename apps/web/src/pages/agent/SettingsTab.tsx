@@ -16,8 +16,6 @@ import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   type AgentAppearance,
-  agentGradient,
-  agentPictureOf,
   Button,
   Card,
   CheckboxPill,
@@ -26,19 +24,18 @@ import {
   Field,
   Icon,
   type IconName,
+  Menu,
+  MenuRadioGroup,
   Meter,
   OptionList,
   randomAppearance,
-  Select,
   SettingNote,
-  useCentreCurrent,
-  useScrollSides,
 } from "@agenteschat/ui";
-import { type CSSProperties, type ReactNode, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { CameraCard } from "@/calls/CameraCard";
 import { VoiceCallsCard } from "@/calls/VoiceCallsCard";
 import { AudienceChoice, AudiencePeoplePicker, EditorsChoice } from "@/components/AgentAudience";
-import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentComputerPanel } from "@/components/AgentComputer";
 import {
   BudgetField,
@@ -50,11 +47,10 @@ import {
   RoleTag,
   usd,
 } from "@/components/AgentFields";
-import { AgentPicturePopover } from "@/components/AgentPicture";
 import { AgentSecretsList } from "@/components/AgentSecrets";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { agentLightGround } from "@/components/Sky";
+import { SectorSelect } from "@/components/SectorSelect";
 import { ReportsList, ReportsToField } from "@/components/team/ReportsTo";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -64,7 +60,9 @@ import {
   type AgentSection,
   type Field as EditField,
   FIELD_PLACE,
+  isAgentSection,
   ownsOrManages,
+  sameLook,
 } from "@/lib/agent-edit";
 import { BLANK_LOOK, cleanHandle } from "@/lib/new-agent";
 import { BrakesCard } from "./BrakesCard";
@@ -82,6 +80,90 @@ const SECTION_ICON: Record<AgentSection, IconName> = {
   computer: "computer",
   danger: "archiveBox",
 };
+
+/** The editable identity starts in the cover, before the appearance controls. */
+export function sectionTarget(section: AgentSection) {
+  return document.getElementById(section === "identity" ? "agp-profile" : `agp-sec-${section}`);
+}
+
+/** Both widths navigate the same visible sections and mark the same unsaved edits. */
+function SectionNav({
+  sections,
+  section,
+  onSection,
+}: {
+  sections: AgentSection[];
+  section?: AgentSection;
+  onSection: (section: AgentSection) => void;
+}) {
+  const { t } = useTranslation();
+  const { changes } = useAgentEdit();
+  const pending = useRef<AgentSection | null>(null);
+  const title = t("agentPage.settings.sections");
+  const current = section && sections.includes(section) ? section : sections[0];
+  const items = sections.map((value) => {
+    const count = changes.filter((c) => FIELD_PLACE[c.field].sec === value).length;
+    return {
+      value,
+      leading: <Icon name={SECTION_ICON[value]} size={14} />,
+      label: (
+        <>
+          {t(`agentPage.settings.${value}`)}
+          {count > 0 && (
+            <span className="agp-tag agp-tag--dot">
+              <Icon name="edit" size={14} />
+              <span className="ac-visually-hidden">{t("agentPage.changesCount", { count })}</span>
+            </span>
+          )}
+        </>
+      ),
+    };
+  });
+  return (
+    <nav className="agp-subnav" aria-label={title}>
+      <div className="agp-subnav__jump">
+        <Menu
+          label={title}
+          onClosed={() => {
+            // Returning focus to the sticky trigger interrupts a smooth jump. Tab should enter the chosen card.
+            const next = pending.current;
+            pending.current = null;
+            if (!next) return;
+            sectionTarget(next)?.focus({ preventScroll: true });
+            onSection(next);
+          }}
+          trigger={
+            <Button block icon="list">
+              <span className="agp-subnav__label">{title}</span>
+              <Icon name="chevronDown" size={16} />
+            </Button>
+          }
+        >
+          <MenuRadioGroup
+            label={title}
+            value={current ?? ""}
+            options={items}
+            onValueChange={(next) => {
+              if (isAgentSection(next)) pending.current = next;
+            }}
+          />
+        </Menu>
+      </div>
+      {items.map(({ value, leading, label }) => (
+        <Button
+          key={value}
+          variant="bare"
+          className="agp-subnav__item"
+          aria-current={current === value ? "true" : undefined}
+          onClick={() => onSection(value)}
+        >
+          {leading}
+          {label}
+        </Button>
+      ))}
+    </nav>
+  );
+}
 
 /** A section of Configurações: a card with its head and, when changed, the outline. */
 function Section({
@@ -109,6 +191,7 @@ function Section({
       as="section"
       id={`agp-sec-${id}`}
       className="agp-card agp-sec"
+      tabIndex={-1}
       data-changed={keys.length > 0 || undefined}
       aria-labelledby={`agp-h-${id}`}
     >
@@ -129,17 +212,14 @@ function Section({
 /** A read-only value where an input would be (members, or what the owner can't change). */
 const ReadValue = ({ children }: { children: ReactNode }) => <span className="agp-ro">{children}</span>;
 
-/**
- * The agent's identity as a card: its name big, then "@handle · role". Each piece edits where it is (into the draft,
- * which the page's save bar saves) and reads as a plain value for who can't change it.
- */
-function IdentityCard() {
+/** Edit the identity directly beside the live avatar, using the same draft as the settings below. */
+export function IdentityFields() {
   const { t } = useTranslation();
   const { agent, draft, set, can, errors, changeOf } = useAgentEdit();
   const changed = (["name", "handle", "role"] as const).some((k) => changeOf(k)?.was);
   return (
-    <>
-      <div className="agp-id__name ac-captop">
+    <div className="agp-id__fields">
+      <h1 className="agp-id__name ac-captop">
         {can("name") ? (
           <InPlaceText
             id="agp-name"
@@ -154,7 +234,7 @@ function IdentityCard() {
         ) : (
           draft.name
         )}
-      </div>
+      </h1>
       <div className="agp-id__line">
         <span className="agp-id__handle">
           {can("handle") ? (
@@ -203,7 +283,7 @@ function IdentityCard() {
       {draft.handle !== agent.handle && !errors.handle && (
         <span className="small muted">{t("agent.handleMoves", { handle: draft.handle, old: agent.handle })}</span>
       )}
-    </>
+    </div>
   );
 }
 
@@ -239,7 +319,7 @@ export function SettingsTab({
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const edition = useComputerEdition(org.id);
-  const { agent, g, viewer, draft, set, can, changes, ownerLabel, openWork, changeOf, revert } = useAgentEdit();
+  const { agent, g, viewer, draft, set, can, ownerLabel, openWork } = useAgentEdit();
   const admin = viewer === "admin";
   const groups = useAgentGroups(org.id).data ?? [];
   const inGroup = groupOf(groups, agent.id);
@@ -257,40 +337,11 @@ export function SettingsTab({
   // Where I may put it or take it out (the channels' ⓘ says so when some aren't).
   const placeable = visibleChannels.filter((c) => addsAgentsTo(c, me.user.id, org));
   const look = draft.look;
-  // On a narrow page the list is a strip that slides, as the workspace settings' is: the current section in its middle,
-  // a fade at the side with more.
-  const strip = useRef<HTMLElement>(null);
-  useCentreCurrent(strip, section ?? "");
-  const more = useScrollSides(strip);
   return (
     <>
       <ReadOnlyNote />
       <div className="agp-cfg" data-part={part === "basic" ? "basic" : undefined}>
-        {part !== "basic" && (
-          <nav ref={strip} className="agp-subnav" data-more={more} aria-label={t("agentPage.settings.sections")}>
-            {sections.map((s) => {
-              const n = changes.filter((c) => FIELD_PLACE[c.field].sec === s).length;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  className="agp-subnav__item"
-                  aria-current={(section ?? sections[0]) === s ? "true" : undefined}
-                  onClick={() => onSection(s)}
-                >
-                  <Icon name={SECTION_ICON[s]} size={14} />
-                  {s === "computer" ? t("agentPage.settings.computer") : t(`agentPage.settings.${s}`)}
-                  {n > 0 && (
-                    <span className="agp-tag agp-tag--dot">
-                      <Icon name="edit" size={14} />
-                      <span className="ac-visually-hidden">{t("agentPage.changesCount", { count: n })}</span>
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        )}
+        {part !== "basic" && <SectionNav sections={sections} section={section} onSection={onSection} />}
         <div className="agp-col agp-col--cfg">
           {has("identity") && (
             <Section
@@ -315,64 +366,37 @@ export function SettingsTab({
                 ) : undefined
               }
             >
-              <div className="agp-id">
-                <span
-                  className="agp-id__look"
-                  style={{ "--a": agentGradient(look.color)[0], "--b": agentGradient(look.color)[1] } as CSSProperties}
-                >
-                  {/* Its picture (ADR 0313) unless a look being edited would replace it; who may change its look
-                      opens the popover from it, as on the page's hero. */}
-                  {can("look") ? (
-                    <AgentPicturePopover
-                      agent={agent}
-                      onLookSaved={() => revert("look")}
-                      trigger={
-                        <Button
-                          variant="bare"
-                          className="agp-face__edit"
-                          data-symbol={changeOf("look") || !agentPictureOf(agent.appearance) ? "" : undefined}
-                          aria-label={t("agentPicture.change", { name: draft.name || agent.name })}
-                          title={t("agentPicture.change", { name: draft.name || agent.name })}
-                        >
-                          <AgentAvatar
-                            size="lg"
-                            framed={false}
-                            ground={agentLightGround(look.color)}
-                            name={draft.name || agent.name}
-                            appearance={look}
-                            picture={changeOf("look") ? null : agentPictureOf(agent.appearance)}
-                          />
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    <AgentAvatar
-                      size="lg"
-                      framed={false}
-                      ground={agentLightGround(look.color)}
-                      name={draft.name || agent.name}
-                      appearance={look}
-                      picture={agentPictureOf(agent.appearance)}
-                    />
+              {can("look") ? (
+                <>
+                  <LookRows compact look={look} onChange={(next) => set("look", next)} />
+                  {!sameLook(look, BLANK_LOOK) && (
+                    <div className="agp-row">
+                      <Button size="sm" variant="ghost" icon="undo" onClick={() => set("look", { ...BLANK_LOOK })}>
+                        {t("agentPicture.reset")}
+                      </Button>
+                    </div>
                   )}
+                  <WasLine changeKey="look" />
+                </>
+              ) : (
+                <span className="agp-chips">
+                  <Chip icon="agent">
+                    {[
+                      t(`look.colors.${colorKey(look.color)}`),
+                      t(`look.eyesNames.${look.eyes}`),
+                      ...(look.accessory !== "none" ? [t(`look.accessories.${look.accessory}`)] : []),
+                    ].join(" · ")}
+                  </Chip>
                 </span>
-                <div className="agp-id__fields">
-                  <IdentityCard />
-                </div>
-              </div>
-              {/* Under the face and its two lines, the card's width theirs (a face never owns a column beside them). */}
+              )}
               <div className="agp-id__more">
-                {/* Only once the workspace has groups (ADR 0083); they are made in the sidebar. */}
+                {/* Only once the workspace has groups (ADR 0083); they are made on Equipe › Setores. */}
                 {groups.length > 0 && can("group") ? (
                   <div className="agp-field">
                     <Field label={t("agentPage.fields.group")} id="agp-group">
-                      <Select
-                        value={draft.group}
-                        onValueChange={(v) => set("group", v)}
-                        options={[
-                          { value: NO_GROUP, label: t("agentGroups.none") },
-                          ...groups.map((g) => ({ value: g.id, label: g.name })),
-                        ]}
+                      <SectorSelect
+                        value={draft.group === NO_GROUP ? null : (draft.group ?? null)}
+                        onChange={(id) => set("group", id ?? NO_GROUP)}
                       />
                     </Field>
                     <WasLine changeKey="group" />
@@ -389,22 +413,6 @@ export function SettingsTab({
                     personal workspace it is in Advanced, with its owner. */}
                 {part === "all" && <ReportsTo />}
               </div>
-              {can("look") ? (
-                <>
-                  <LookRows look={look} onChange={(next) => set("look", next)} />
-                  <WasLine changeKey="look" />
-                </>
-              ) : (
-                <span className="agp-chips">
-                  <Chip icon="agent">
-                    {[
-                      t(`look.colors.${colorKey(look.color)}`),
-                      t(`look.eyesNames.${look.eyes}`),
-                      ...(look.accessory !== "none" ? [t(`look.accessories.${look.accessory}`)] : []),
-                    ].join(" · ")}
-                  </Chip>
-                </span>
-              )}
             </Section>
           )}
 
@@ -459,6 +467,7 @@ export function SettingsTab({
           )}
 
           {part !== "basic" && <VoiceCallsCard agent={agent} editable={can("look")} />}
+          {part !== "basic" && <CameraCard agent={agent} editable={can("look")} />}
           {has("computer") && (
             <Section id="computer" title={t("computer.title", g)} fields={["machine"]}>
               {!ownsOrManages(viewer) ? (

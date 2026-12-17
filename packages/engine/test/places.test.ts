@@ -24,6 +24,10 @@ test("a place reads in the person's language, with its full link", () => {
   expect(localizePlaces(other, "pt-BR", to)).toBe(other);
 });
 
+test("departments are managed on Team's own view, which the link opens", () => {
+  expect(localizePlaces(place("sectors"), "pt-BR", to)).toBe("[Equipe › Setores](/org/org-1/team?view=sectors)");
+});
+
 test("a place with no line of its own is named through the page that holds it", () => {
   expect(placeName("billing", "pt-BR")).toBe("Configurações › IA e uso › Plano e cobrança");
   expect(placeName("voice", "pt-BR")).toBe("Configurações › Workspace › Voz");

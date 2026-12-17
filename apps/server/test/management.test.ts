@@ -7,6 +7,26 @@ beforeEach(async () => {
 });
 afterEach(() => t.close());
 
+test("only workspace configurators can skip first-agent setup and members can still create agents", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const root = `/api/app/organizations/${orgId}`;
+  const settings = `${root}/settings`;
+  expect(await (await owner(settings)).json()).toMatchObject({ skipMemberAgentOnboarding: false });
+  expect((await owner(settings, { method: "PATCH", json: { skipMemberAgentOnboarding: true } })).status).toBe(200);
+
+  const member = await joinByInvitation(t, owner, orgId, "member@example.com");
+  expect(await (await member(settings)).json()).toMatchObject({ skipMemberAgentOnboarding: true });
+  expect((await member(settings, { method: "PATCH", json: { skipMemberAgentOnboarding: false } })).status).toBe(403);
+  expect(
+    (await member(`${root}/agents`, { json: { name: "Iara", handle: "iara", model: "claude-sonnet-5-5" } })).status,
+  ).toBe(201);
+  expect(
+    await (await owner(settings, { method: "PATCH", json: { skipMemberAgentOnboarding: false } })).json(),
+  ).toMatchObject({ skipMemberAgentOnboarding: false });
+});
+
 test("management API: settings, overview, people, invitations, credentials, agent detail, runs, usage, channels", async () => {
   const owner = browser(t);
   await signUp(owner, "owner@example.com");

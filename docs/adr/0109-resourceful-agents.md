@@ -43,3 +43,29 @@ A second production case: asked to pull its owner's spend on one product from an
 ## Addendum (2026-11-03): no stop on a person-only step
 
 §4's blocker line ("a real blocker is only something a person must give: a code, a sign-in…") is replaced: a step only a person can do is handed to them with its request, then the agent goes on, and `untried` covers a stop on it while the means can hand it over. See ADR 0097, addendum 2026-11-03.
+
+## Addendum (2026-12-15): the brain's own web search first, the visible browser last
+
+A production case: asked to research a subject on the web, an agent on a computer called `web_search` three times.
+With no search service set, each call opened a search engine in the agent's own browser, which the person watched.
+Google showed a captcha, so Bing answered, with a bot page that had its own frame (search box, menus, footer) and
+not one result. That page passed as a result, so the agent got nothing and went on to drive the browser itself
+through more search engines. The tool texts invited it ("read it in your browser", "search in your browser if you
+have one").
+
+1. **Native search on computer brains.** Claude Code turns keep its `WebSearch` (`NATIVE_SEARCH_TOOLS` in
+   `runner/brain.ts`: work, plan, a code session, the owner's settings and a shared sign-in), allowed without our
+   prompt tool: it only reads, and its calls count as outside content (`HARNESS_OUTSIDE`, ADR 0117). Its `WebFetch`
+   stays off: our `web_fetch` opens only public addresses. Codex `plan` and `work` turns search live
+   (`CODEX_LIVE_SEARCH`, exec and app-server), and each search is forwarded as a `WebSearch` call, so it is outside
+   content and on the trail too. A locked turn (`chat`, `files`) has no web of its own. A computer brain never
+   holds a confidential thread's text (ADR 0190 §6), so the confidential lock has nothing to add here.
+2. **Our `web_search` is the fallback** where a brain has its own search, and the only search of API brains. Its
+   providers now try DuckDuckGo's HTML page before the browser, and the browser last; a search engine's page counts
+   as results only when it names another site's address (`listsResults`), so an empty bot page tries the next engine.
+3. **Texts.** No tool text sends the agent to its browser to search or to read a public page. "How you work" and the
+   browser tools say the browser is for pages that need a real browser (a sign-in, clicks, forms, a web app), never
+   to search, read public pages or open files, and that a request to plan or schedule is answered with the plan.
+4. **Not done here.** API brains still search with our tool: the providers' server-side search tools change the
+   transcript's blocks and are priced per search. The Cloud's fallback is a real search service only once
+   `BRAVE_SEARCH_API_KEY` or `SEARXNG_URL` is set.

@@ -84,6 +84,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   drive: "folder",
   undo: "undo",
   issue: "radio_button_checked",
+  record: "radio_button_checked",
   gitPull: "merge",
   brain: "psychology",
   bolt: "bolt",
@@ -146,6 +147,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   video: "videocam",
   videoOff: "videocam_off",
   captions: "closed_caption",
+  hand: "back_hand",
 };
 
 /** The tab bar's glyphs on Android (`tabGlyphs.ts`): Agentes keeps our agent; the Drive is the folder (as `drive`). */

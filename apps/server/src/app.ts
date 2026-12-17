@@ -123,6 +123,7 @@ import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPluginTokens } from "./routes/plugin-tokens";
 import { pushRelayRoutes } from "./routes/push-relay";
+import { registerRecorderRoutes } from "./routes/recorder";
 import { registerSiteIcons } from "./routes/site-icons";
 import { registerWaitlist } from "./routes/waitlist";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
@@ -337,6 +338,8 @@ export function createApp(options: AppOptions) {
     registerMachinePublicRoutes(api, deps);
     // A plugin's program asks for its short-lived token here, with its install's credential (ADR 0280).
     registerPluginTokens(api, deps);
+    // A call's hidden recording viewer: its own secret, its own routes.
+    registerRecorderRoutes(api, deps);
     registerConnectLinkInfo(api, deps);
     registerDesktopRoutes(
       api,
@@ -408,6 +411,14 @@ export function createApp(options: AppOptions) {
         route: routeOf(c),
         orgId: c.req.param("orgId"),
         allowWith: "OUTBOUND_ALLOW_HOSTS or OUTBOUND_ALLOW_CIDRS",
+      });
+    }
+    if (error instanceof ValidationError && error.code === "url.not_found") {
+      log.warn("outbound address refused: host not found", {
+        host: error.params?.host,
+        route: routeOf(c),
+        orgId: c.req.param("orgId"),
+        resolveOn: "this server",
       });
     }
     const mapped = domainErrorResponse(error, c);

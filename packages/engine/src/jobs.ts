@@ -35,7 +35,13 @@ import {
   ringTimedOut,
   sweepCalls,
 } from "./calls/calls";
-import { postCallRecap } from "./calls/recap";
+import { failCallRecap, postCallRecap } from "./calls/recap";
+import {
+  CALL_RECORDING_LIMIT_JOB,
+  CALL_RECORDING_WATCH_JOB,
+  recordingLimitReached,
+  recordingStartTimedOut,
+} from "./calls/recordings";
 import { CHANNEL_DELETE_JOB, purgeChannel } from "./channel-deletion";
 import { announceJoins, CHANNEL_JOINED_JOB } from "./channel-joins";
 import { tellChannelLead } from "./channel-lead";
@@ -1092,18 +1098,43 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     [CALL_RECAP_JOB]: async (job) => {
       if (!deps.calls) return;
-      await postCallRecap({ ...deps.calls, resolveModel: deps.calls.recapModel }, String(job.payload.callId));
+      const recap = { ...deps.calls, resolveModel: deps.calls.recapModel };
+      const callId = String(job.payload.callId);
+      try {
+        await postCallRecap(recap, callId);
+      } catch (error) {
+        // The card says "writing" until the last try, then that the recap couldn't be written.
+        if (error instanceof PermanentJobError || job.attempts >= job.maxAttempts) await failCallRecap(recap, callId);
+        throw error;
+      }
     },
     [CALL_SWEEP_JOB]: async () => {
       if (deps.calls) await sweepCalls(deps.calls);
     },
     [CALL_SAY_JOB]: async (job) => {
       if (!deps.calls) return;
-      const { callId, agentId, runId } = job.payload;
-      await sayRunAnswer(deps.calls, { callId: String(callId), agentId: String(agentId), runId: String(runId) });
+      const { callId, agentId, runId, status, personId } = job.payload;
+      await sayRunAnswer(deps.calls, {
+        callId: String(callId),
+        agentId: String(agentId),
+        runId: String(runId),
+        ...(status === "failed" || status === "canceled" || status === "waiting_approval" || status === "waiting_input"
+          ? { status }
+          : {}),
+        ...(typeof personId === "string" ? { personId } : {}),
+      });
     },
     [CALL_RING_TIMEOUT_JOB]: async (job) => {
-      if (deps.calls) await ringTimedOut(deps.calls, String(job.payload.callId), String(job.payload.userId));
+      if (deps.calls) {
+        const ringAt = typeof job.payload.ringAt === "string" ? new Date(job.payload.ringAt) : undefined;
+        await ringTimedOut(deps.calls, String(job.payload.callId), String(job.payload.userId), ringAt);
+      }
+    },
+    [CALL_RECORDING_WATCH_JOB]: async (job) => {
+      if (deps.calls) await recordingStartTimedOut(deps.calls, String(job.payload.recordingId));
+    },
+    [CALL_RECORDING_LIMIT_JOB]: async (job) => {
+      if (deps.calls) await recordingLimitReached(deps.calls, String(job.payload.recordingId));
     },
     [VOICE_JOB]: async (job, ctx) => {
       if (!deps.voice) throw new PermanentJobError("no voice engine configured");

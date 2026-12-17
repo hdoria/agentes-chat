@@ -11,6 +11,7 @@ const MODE: Record<CallTileState, RippleMode> = {
   speaking: "speaking",
   listening: "listening",
   thinking: "thinking",
+  working: "thinking",
   joining: "quiet",
 };
 

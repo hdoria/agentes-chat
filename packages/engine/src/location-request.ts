@@ -33,7 +33,7 @@ export function createAskLocationToolSource(): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_LOCATION_TOOL,
     description:
-      "Ask the person you're helping to share where they are, once, when what they asked depends on it: places, routes or what's open near them. Not when they already said where they are, or when a city or neighborhood they named is enough. Their app shows a card with Share and Decline; you get the point (latitude, longitude, accuracy) and the place their phone names, for this request only. `message` is what you say to them, in their language, as you would in the chat: one short question that says what you'll do with it (e.g. \"Can you share your location? Then I'll find restaurants open near you.\"). The card shows it: don't write it in your text too; after calling, end your turn. To find places near the point, use web search or your browser.",
+      "Ask the person you're helping to share where they are, once, when what they asked depends on it: places, routes or what's open near them. Not when they already said where they are, or when a city or neighborhood they named is enough. Their app shows a card with Share and Decline; you get the point (latitude, longitude, accuracy) and the place their phone names, for this request only. `message` is what you say to them, in their language, as you would in the chat: one short question that says what you'll do with it (e.g. \"Can you share your location? Then I'll find restaurants open near you.\"). The card shows it: don't write it in your text too; after calling, end your turn. To find places near the point, use web search; a maps site in your browser only when its results aren't enough.",
     scope: "",
     inputSchema: {
       type: "object",

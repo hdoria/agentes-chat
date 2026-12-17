@@ -621,6 +621,46 @@ export function approveAlwaysHint(
   return t(key, { ...agentGrammar(agentName), actions: approveAlwaysWords(t, approval), target: target ?? "" });
 }
 
+/** Covers its kind with any values from now on, and no narrower: what "Aprovar sempre: <request>" can say in a line. */
+const coversAnyValue = (kind: Approval["approveAlways"]) =>
+  !!kind &&
+  !kind.routineId &&
+  kind.tool !== COMMAND_RULE_TOOL &&
+  plainGitTool(kind.tool) !== BRANCH_PUSH &&
+  sqlReadsTarget(kind.actions[0]) === null;
+
+/**
+ * Under "Aprovar sempre: <request>" on the ⋯ at the foot of a card of several (ADR 0273, addendum of 2026-12-16): how
+ * many of its requests it approves now (`also` the others of that kind), and that the next run unasked with any values.
+ * A narrower kind (one branch, one project's reads, a command, a routine) says exactly what, as on a card of one.
+ */
+export function approveAlwaysSeveralHint(
+  t: TFunction,
+  approval: Pick<Approval, "approveAlways"> & Partial<Pick<Approval, "origin">>,
+  also: number,
+  agentName: string,
+) {
+  return coversAnyValue(approval.approveAlways)
+    ? t("approval.always.several", { count: also + 1 })
+    : approveAlwaysHint(t, approval, agentName);
+}
+
+/**
+ * Why "Aprovar sempre" is off on a request for this person, said beside it faint (ADR 0273, addendum of 2026-12-16); null
+ * where it is offered. A server from before the reason was kept says nothing: not offered there is this time only.
+ */
+export function approveAlwaysOffWhy(
+  t: TFunction,
+  approval: Pick<Approval, "approveAlways" | "approveAlwaysOff"> & Partial<Pick<Approval, "approvers">>,
+  agentName: string,
+) {
+  const off = approval.approveAlwaysOff ?? (approval.approveAlways ? null : "once");
+  if (!off) return null;
+  const label = approval.approvers?.label;
+  if (off === "named") return label ? t("approval.always.off.named", { label }) : t("approval.always.off.once");
+  return t(`approval.always.off.${off}`, { name: agentName });
+}
+
 /** Where a rule applies, for its list: the connection's name, or the agent's computer for a command. */
 export const approvalRuleServer = (t: TFunction, rule: Pick<ApprovalRule, "server">) =>
   rule.server ?? t("approval.always.computer");

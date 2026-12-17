@@ -33,6 +33,7 @@ import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { inlineWords } from "@/lib/markdown";
 import { inPlaceClick } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
 import { useLive, useLiveStore } from "@/realtime/context";
@@ -244,14 +245,14 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
 }
 
 /**
- * An agent's question (`meta.question`): one asked in words (`ask_user`), or one for the person's location
- * (`ask_location`, `kind: "location"`).
+ * An agent's question (`meta.question`): one asked in words (`ask_user`, with the agent's `why` from `meta.why`), or
+ * one for the person's location (`ask_location`, `kind: "location"`).
  */
-export function QuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
+export function QuestionCard({ question, asker, why }: { question: AgentQuestion; asker?: string; why?: string }) {
   return question.kind === "location" ? (
     <LocationCard question={question} asker={asker} />
   ) : (
-    <WordsQuestionCard question={question} asker={asker} />
+    <WordsQuestionCard question={question} asker={asker} why={why} />
   );
 }
 
@@ -260,9 +261,10 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
  * choices as a list, one a line with its number key, and "Outra resposta" (or
  * "Responder" without choices) opening a field in the card. The field answers this question wherever the card shows (a thread
  * in the panel, a consultation, a channel whose composer posts elsewhere), so
- * it never depends on which composer is on screen.
+ * it never depends on which composer is on screen. While it waits, the agent's `why` stands whole under the question:
+ * what it found, or what it asks about, may be there alone.
  */
-function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
+function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; asker?: string; why?: string }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
@@ -380,6 +382,7 @@ function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker
       {error}
     </p>
   ) : null;
+  const reason = why?.trim() && !done ? <p className="rq__why rq__why--whole">{inlineWords(why, "rq-w")}</p> : null;
   const field = writing && (
     <div className="rq__field">
       <Textarea
@@ -415,8 +418,9 @@ function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker
       lead={current.text}
       answer={how}
       body={
-        (mine && choices.length > 0) || (mine && field) || errorLine ? (
+        reason || (mine && choices.length > 0) || (mine && field) || errorLine ? (
           <>
+            {reason}
             {mine && choices.length > 0 && (
               <RequestChoices
                 choices={choices.map((label) => ({ label, busy: picking(label) }))}

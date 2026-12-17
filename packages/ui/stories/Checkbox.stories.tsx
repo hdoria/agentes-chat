@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { Checkbox, CheckboxPill, Radio, RadioCard, RadioGroup } from "../src/components/Checkbox";
+import { AgentCamera } from "../src/components/AgentCamera";
+import { Checkbox, CheckboxPill, Radio, RadioCard, RadioGroup, RadioPicture } from "../src/components/Checkbox";
 import { Chip } from "../src/components/Chip";
 
 const meta = {
   title: "Kit/Forms/Checkbox",
   component: Checkbox,
-  subcomponents: { CheckboxPill, RadioGroup, Radio, RadioCard },
+  subcomponents: { CheckboxPill, RadioGroup, Radio, RadioCard, RadioPicture },
   parameters: { layout: "centered" },
   args: { checked: false, onCheckedChange: fn(), "aria-label": "Select Ada" },
 } satisfies Meta<typeof Checkbox>;
@@ -114,6 +115,33 @@ export const LongRadioCard: Story = {
         description="A description that is long enough to wrap over several lines inside a narrow card, to see where it stops."
         aside={<Chip>Recommended for everyone</Chip>}
       />
+    </RadioGroup>
+  ),
+};
+
+/** Pictures to choose from (an agent's camera rooms): the chosen one checked in its corner, a long name wrapping. */
+export const RadioPictures: Story = {
+  parameters: { layout: "padded" },
+  render: () => (
+    <RadioGroup
+      value="cafe"
+      onValueChange={fn()}
+      aria-label="Room"
+      style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(144px, 1fr))", gap: 12, maxWidth: 640 }}
+    >
+      {[
+        ["office", "Home office"],
+        ["cafe", "Café"],
+        ["lighthouse", "Lighthouse"],
+        ["desert", "Desert camp at dusk, with a very long name that wraps"],
+      ].map(([id, name]) => (
+        <RadioPicture
+          key={id}
+          value={id as string}
+          title={name}
+          picture={<AgentCamera scene={id as string} color="teal" still label={name as string} />}
+        />
+      ))}
     </RadioGroup>
   ),
 };

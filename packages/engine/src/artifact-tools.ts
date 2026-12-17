@@ -707,7 +707,9 @@ export function createArtifactToolSource(
           }
           const a = result.artifact;
           let from = "It was already visible here.";
-          if (result.copied && result.from.kind === "dm") {
+          if (result.from.kind === "voice") {
+            from = "The voice message's recording is now a file here, kept in the Drive like any other.";
+          } else if (result.copied && result.from.kind === "dm") {
             from =
               'It came from a DM: a copy was saved here. Say you are bringing it from your private conversation (e.g. "bringing it over from our DM").';
           } else if (result.copied) from = "It came from another conversation: a copy was saved here.";

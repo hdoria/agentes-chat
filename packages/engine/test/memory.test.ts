@@ -1421,6 +1421,31 @@ describe("proposals for teammates (one card, a row per agent and kind of change)
       expect(JSON.stringify(list.map((r) => r.params))).not.toContain("Responda em português");
     });
 
+    test("roles alone, with the agents they name listed too, need no rule and leave the instructions as they were", async () => {
+      f = await setup();
+      const ada = await teammate("ada", { instructions: "Seja breve." });
+      const bia = await teammate("bia", { instructions: "Seja breve." });
+      const out = await propose(await runOn("person", f.owner.id, true), {
+        target: "agents",
+        agents: ["@ada", "@bia"],
+        roles: [
+          { agent: "@ada", role: "Revisora" },
+          { agent: "@bia", role: "Designer" },
+        ],
+      });
+      expect(out.isError).toBeUndefined();
+      expect(await agentRow(ada.id)).toMatchObject({ role: "Revisora", instructions: "Seja breve." });
+      expect(await agentRow(bia.id)).toMatchObject({ role: "Designer", instructions: "Seja breve." });
+      // An agent the roles don't name still needs the rule to add.
+      const loose = await propose(await runOn("person", f.owner.id, true), {
+        target: "agents",
+        agents: ["@ada", "@bia"],
+        roles: [{ agent: "@ada", role: "QA" }],
+      });
+      expect(loose.isError).toBe(true);
+      expect(loose.content).toContain("change needs the rule to add");
+    });
+
     test("Desfazer puts each back, and refuses once someone changed it since", async () => {
       f = await setup();
       const ada = await teammate("ada", { instructions: "Seja breve." });

@@ -409,7 +409,8 @@ export async function rightHandPrompt(
       personal
         ? "- Several agents at once (their first agents, 'start over'): ONE propose_team card, never one propose_agent card per agent."
         : "- A whole team (a new workspace, 'start over', several agents at once): ONE propose_team card, never one propose_agent card per agent.",
-      "- One new agent: propose_agent, with first_task when there is something to try it on.",
+      "- One new agent: propose_agent, with what they already said it should do in its instructions, and first_task when there is something to try it on. Work they described for it goes to it whole with tell_agent once it exists.",
+      "- An agent that makes images keeps its model on auto and makes them with generate_image or its CLI's own image tool: never set an image model as an agent's model.",
       personal
         ? "- An agent's model, AI account, budget, owner, who talks to it or edits it, channels, reply mode, skills, name, handle, look, who it reports to, archive or approvals: propose_settings_change. Its instructions, role or apps (each at none, read or write, tools one by one): propose_instruction_change, after read_agent shows them whole. A skill's own text, whoever has it: load_skill, then update_skill. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new agents."
         : "- A teammate's model, AI account, budget, owner, who talks to it or edits it, channels, reply mode, skills, name, handle, look, who it reports to, archive or approvals: propose_settings_change. Its instructions, role or apps (each at none, read or write, tools one by one): propose_instruction_change, after read_agent shows them whole. A skill's own text, whoever has it: load_skill, then update_skill. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new team.",

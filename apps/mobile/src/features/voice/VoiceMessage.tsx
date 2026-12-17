@@ -52,6 +52,8 @@ const PLAY = 36;
 const ROW_GAP = 12;
 /** The list recycles rows: what a clip learnt lives outside them (where a clip stands: `placeOf`). */
 const expired = new Set<string>();
+/** A voice message's words show this many lines until "Ver mais" (the web's `.ac-voice__words`). */
+const WORDS_FOLD = 3;
 
 /** My bubble of a color of my own (`bubbleInk`): its words' color, and its fill, the play key's glyph. */
 export interface OwnBubble {
@@ -202,12 +204,16 @@ export function VoiceClip({
   const rate = useSyncExternalStore(subscribeVoiceSpeed, voiceSpeed);
   const [gone, setGone] = useState(() => expired.has(clipId) || expiredAtStart);
   const [broken, setBroken] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [lines, setLines] = useState(0);
 
   // A recycled row takes on another message.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the row shows another recording
   useEffect(() => {
     setGone(expired.has(clipId) || expiredAtStart);
     setBroken(false);
+    setOpen(false);
+    setLines(0);
   }, [clipId]);
   // The wave follows its clip's place on every tick without a render (the UI thread draws it), from wherever it stands
   // as the row is drawn (a clip that kept playing while its row was away included); never under a scrubbing finger.
@@ -416,16 +422,48 @@ export function VoiceClip({
           ) : null}
         </View>
         {words ? (
-          // Whole, as the message's words: their size, line and ink (on my bubble, its words' color).
-          <Text
-            variant="body"
-            tone={text ? "ink2" : "ink"}
-            selectable={false}
-            style={[bare ? null : styles.words, text, own ? { color: own.ink } : null]}
-            {...(text ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
+          // As the message's words: their size, line and ink (on my bubble, its words' color), folded to their first
+          // lines with "Ver mais" when there are more. The twin, unseen and unfolded, counts the lines at this width:
+          // a folded text reports only what it shows on Android.
+          <View>
+            <Text
+              variant="body"
+              tone={text ? "ink2" : "ink"}
+              selectable={false}
+              numberOfLines={open ? undefined : WORDS_FOLD}
+              style={[bare ? null : styles.words, text, own ? { color: own.ink } : null]}
+              {...(text ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
+            >
+              {words}
+            </Text>
+            <Text
+              variant="body"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              onTextLayout={(e) => setLines(e.nativeEvent.lines.length)}
+              style={[bare ? null : styles.words, text, styles.twin]}
+              {...(text ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
+            >
+              {words}
+            </Text>
+          </View>
+        ) : null}
+        {words && lines > WORDS_FOLD ? (
+          // The conversation's "Ver mais" (ClippedMessage): a 20-point line, 12 of slop for the 44-point target.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            hitSlop={12}
+            onPress={() => setOpen(!open)}
+            style={({ pressed }) => [styles.more, bare ? null : styles.words, pressed && styles.pressed]}
           >
-            {words}
-          </Text>
+            <Text variant="label" tone="ink2" style={own ? { color: own.ink } : undefined}>
+              {open ? t("folded.less") : t("channel.long.more")}
+            </Text>
+            <View style={open ? styles.flip : undefined}>
+              <Icon name="chev" size={14} color={own?.ink ?? c.ink2} />
+            </View>
+          </Pressable>
         ) : null}
       </View>
       {broken ? (
@@ -484,6 +522,9 @@ const styles = StyleSheet.create({
   speedIn: { alignItems: "center", justifyContent: "center" },
   speedText: { fontVariant: ["tabular-nums"], fontWeight: "700" },
   pressed: { opacity: 0.6 },
+  twin: { position: "absolute", left: 0, right: 0, top: 0, opacity: 0 },
+  more: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: SPACE[1] },
+  flip: { transform: [{ rotate: "180deg" }] },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
   // On the card's words' edge, as far in as its other side (14).
   words: { paddingLeft: SPACE[1] },

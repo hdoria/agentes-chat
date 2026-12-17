@@ -18,6 +18,7 @@ import { keys } from "./keys";
 import { useMissionBrain, useSetMissionBrain } from "./missions";
 import {
   useAgentBrain,
+  useAgents,
   useAiAccounts,
   useBrainMachines,
   useMe,
@@ -182,12 +183,15 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
   const settings = useSettings(orgId);
   const updateSettings = useUpdateSettings(orgId);
   const models = useModels();
+  // On the API an agent's model is its own field, which its brain's view leaves out.
+  const listed = useAgents(orgId, target.kind === "agent").data;
 
   const current = currentOf(target, {
     brain: brain.data,
     newSetup: newSetup.data,
     mission: mission.data,
     autoModels: settings.data?.autoModels,
+    ...(target.kind === "agent" ? { apiModel: listed?.find((a) => a.id === target.agentId)?.model } : {}),
   });
   const view = brain.data;
   const rows = aiChoiceRows(hub, {
@@ -219,9 +223,10 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
           // Lodi on the API is the workspace's, whose model isn't theirs to change.
           if (choice.brain === "model") {
             const { model, ...rest } = choice;
+            const modelChanged = !!model && model !== current?.model;
             const fields = {
               ...(choice.key !== undefined ? { credentialId: choice.key } : {}),
-              ...(model ? { model } : {}),
+              ...(model && (choice.key !== undefined || modelChanged) ? { model } : {}),
             };
             if (scope !== "mine" && Object.keys(fields).length > 0)
               await api.agents.update(orgId, target.agentId, fields);
@@ -296,6 +301,7 @@ export function currentOf(
       brain: AiChoice["brain"];
       account: string | null;
       model: string | null;
+      apiModel?: string | null;
       effort: AiChoice["effort"];
       computer: { machineId: string } | null;
       keyId?: string | null;
@@ -310,6 +316,8 @@ export function currentOf(
     } | null;
     mission?: { effectiveBrain: AiChoice["brain"]; effectiveModel: string | null };
     autoModels?: Partial<Record<string, Partial<Record<string, string>>>>;
+    /** An agent's own model, what it thinks with on the API (its brain's view says null there). */
+    apiModel?: string | undefined;
   },
 ): AiChoice | null {
   switch (target.kind) {
@@ -321,7 +329,7 @@ export function currentOf(
         brain: b.brain,
         account: b.brain === "model" ? null : b.account,
         machineId: b.computer?.machineId ?? null,
-        model: b.model,
+        model: b.brain === "model" ? (b.apiModel ?? from.apiModel ?? b.model) : b.model,
         effort: b.effort,
         ...(b.brain === "model" && b.keyId ? { usesKey: b.keyId } : {}),
       };

@@ -15,6 +15,7 @@ import {
   type GroupDialogFor,
   GroupMenu,
   GroupNameDialog,
+  MergeGroupDialog,
   useAgentDrag,
 } from "@/components/AgentGroups";
 import { useOrg } from "@/components/org-context";
@@ -44,6 +45,7 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
   const drag = useAgentDrag(groups);
   const [dialog, setDialog] = useState<GroupDialogFor | null>(null);
   const [deleting, setDeleting] = useState<AgentGroup | null>(null);
+  const [merging, setMerging] = useState<AgentGroup | null>(null);
   const agents = team.agents.filter((a) => !look.isLodi(a));
   const placed = new Set(groups.flatMap((g) => g.agentIds));
   const outside = agents.filter((a) => !placed.has(a.id));
@@ -82,6 +84,7 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
               groups={groups}
               drag={drag}
               arranges={arranges}
+              onMerge={() => setMerging(g)}
               menu={
                 arranges && (
                   <GroupMenu
@@ -89,6 +92,7 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
                     index={i}
                     count={groups.length}
                     onRename={() => setDialog({ mode: "rename", group: g })}
+                    onMerge={() => setMerging(g)}
                     onDelete={() => setDeleting(g)}
                   />
                 )
@@ -119,6 +123,7 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
       )}
       {dialog && <GroupNameDialog purpose={dialog} onClose={() => setDialog(null)} />}
       {deleting && <DeleteGroupDialog group={deleting} onClose={() => setDeleting(null)} />}
+      {merging && <MergeGroupDialog group={merging} onClose={() => setMerging(null)} />}
     </section>
   );
 }
@@ -159,6 +164,7 @@ function SectorCard({
   groups,
   drag,
   arranges,
+  onMerge,
   menu,
 }: {
   group: AgentGroup;
@@ -166,6 +172,7 @@ function SectorCard({
   groups: AgentGroup[];
   drag: Drag;
   arranges: boolean;
+  onMerge: () => void;
   menu: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -177,6 +184,8 @@ function SectorCard({
   const routines = (useRoutines(org.id).data ?? []).filter((r) => r.active && group.agentIds.includes(r.agentId));
   const reach = sectorReach(group, team.agents);
   const gap = sectorGap(group);
+  // Two of one name, made before names were unique: said on the card, with the way to make them one.
+  const twin = groups.some((g) => g.id !== group.id && g.name.trim().toLowerCase() === group.name.trim().toLowerCase());
   const people = look.dir.members;
   const pick = (key: "leadUserId" | "backupUserId", value: string) => {
     const id = value === NOBODY ? null : value;
@@ -238,6 +247,19 @@ function SectorCard({
         </div>
         {menu && <span className="ac-mediarow__end">{menu}</span>}
       </header>
+      {twin && (
+        <p className="team-sector-card__twin small">
+          {t("team.sectors.sameName")}
+          {arranges && (
+            <>
+              {" "}
+              <Button variant="link" onClick={onMerge}>
+                {t("agentGroups.mergeAction")}
+              </Button>
+            </>
+          )}
+        </p>
+      )}
       <dl className="team-sector-card__rows">
         {/* Each in the label column: beside the lead, "Substitute" lost its select to the next line on a phone. */}
         <dt>{t("team.sectors.leadLabel")}</dt>
@@ -262,9 +284,7 @@ function SectorCard({
             <span className="team-who">
               <AvatarStack>
                 {reach.people.slice(0, 5).map((id) => (
-                  <span key={id} title={look.personName(id)}>
-                    <PersonAvatar id={id} name={look.personName(id)} size="xs" />
-                  </span>
+                  <PersonAvatar key={id} id={id} name={look.personName(id)} title={look.personName(id)} size="xs" />
                 ))}
               </AvatarStack>
               {reach.people.map((id) => look.personName(id)).join(", ")}

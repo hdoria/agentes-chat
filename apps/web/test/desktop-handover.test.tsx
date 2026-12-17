@@ -285,6 +285,23 @@ describe("the desktop app's notifications", () => {
     });
   });
 
+  test("a call ringing me: who calls, a click opens its conversation, and the app keeps ringing (ADR 0298)", () => {
+    const ringing = n({
+      kind: "call_incoming",
+      waiting: true,
+      actors: [{ type: "user", id: "u_ana" }],
+      source: { channelId: "c1" },
+      latest: {},
+    });
+    expect(desktopNotice(t, "o1", ringing, undefined, (id) => (id === "u_ana" ? "Ana" : undefined))).toEqual({
+      title: "Ana is calling",
+      body: "Voice call",
+      path: "/org/o1/c/c1",
+      ring: true,
+    });
+    expect(desktopNotice(t, "o1", ringing)?.title).toBe("Incoming call");
+  });
+
   test("merged into one already shown, read, done, or not worth a notification: none", () => {
     expect(desktopNotice(t, "o1", n({ count: 2 }))).toBeNull();
     expect(desktopNotice(t, "o1", n({ readAt: "2026-10-25T10:00:00Z" }))).toBeNull();

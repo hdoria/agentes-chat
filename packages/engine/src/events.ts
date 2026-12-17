@@ -4,6 +4,7 @@ import {
   orgTopic,
   type PubSub,
   personTopic,
+  recorderTopic,
   typingTopic,
   userTopic,
 } from "@agenteschat/adapters";
@@ -18,7 +19,7 @@ import type { ChoicesView, PollView } from "./blocks";
 import type { BrainPhase } from "./brains/types";
 import type { BrowserHandoffView } from "./browser/handoff";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
-import type { CallRecapCard, CallView } from "./calls/types";
+import type { CallMediaList, CallRecapCard, CallRecordingCard, CallRoomEvent, CallView } from "./calls/types";
 import type { CliProgress, CliToolSummary } from "./cli-tools";
 import type { CodeSuggestion } from "./code-suggestions";
 import { isConfidential, wordsOf } from "./confidential";
@@ -152,6 +153,16 @@ export type ChannelEvent =
       agentRunId?: string | null;
       /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
       authorUserId?: string | null;
+      /**
+       * Its run posted it and goes on working (ADR 0112): not that run's end, so the apps keep its working row. Only on
+       * a run the conversation shows working, never a routine's in the background.
+       */
+      goesOn?: true;
+      /**
+       * Not a new message: one already there changed in place (a run's line that its provider or its internet is back).
+       * No answer and no end of its run: the apps only redraw it.
+       */
+      changed?: true;
     }
   /** An agent run changed state (`running` = typing indicator). */
   | {
@@ -803,7 +814,15 @@ export type ChannelEvent =
    */
   | { type: "call.started" | "call.updated" | "call.ended"; channelId: string; call: CallView }
   /** The recap card on a message changed (its action items became tasks): the message's whole `meta.callRecap` now. */
-  | { type: "call_recap.updated"; channelId: string; threadId: string | null; messageId: string; recap: CallRecapCard };
+  | { type: "call_recap.updated"; channelId: string; threadId: string | null; messageId: string; recap: CallRecapCard }
+  /** A recording's card changed (its video saved, or it failed): the message's whole `meta.callRecording` now. */
+  | {
+      type: "call_recording.updated";
+      channelId: string;
+      threadId: string | null;
+      messageId: string;
+      recording: CallRecordingCard;
+    };
 
 const INLINE_LIMIT = 6000;
 
@@ -887,11 +906,19 @@ export function activityLine(message: MessageView): ActivityLine | null {
   return Buffer.byteLength(JSON.stringify(line)) <= ACTIVITY_LINE_LIMIT ? line : null;
 }
 
-/** `activity: false`: a message changed in place, which the conversation lists don't hear (nothing new to count). */
-export async function publishMessageCreated(pubsub: PubSub, posted: MessageView, options: { activity?: boolean } = {}) {
+/**
+ * `activity: false`: a message changed in place, which the conversation lists don't hear (nothing new to count).
+ * `goesOn`: its run posted it and works on (ADR 0112), said on every part of it. `changed`: a run's message changed in
+ * place while that run works, which the apps take for no answer of it and no end.
+ */
+export async function publishMessageCreated(
+  pubsub: PubSub,
+  posted: MessageView,
+  options: { activity?: boolean; goesOn?: boolean; changed?: boolean } = {},
+) {
   // The parts of a long agent text written ahead of this one go out first, each as the message it is.
   const { before, ...message } = posted;
-  for (const part of before ?? []) await publishMessageCreated(pubsub, part);
+  for (const part of before ?? []) await publishMessageCreated(pubsub, part, { goesOn: options.goesOn });
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
   const authorUserId = message.author.type === "person" ? message.author.id : null;
   await publishChannelEvent(pubsub, {
@@ -899,6 +926,8 @@ export async function publishMessageCreated(pubsub: PubSub, posted: MessageView,
     channelId: message.channelId,
     messageId: message.id,
     ...(inline ? { message } : { threadId: message.threadId, agentRunId: message.agentRunId, authorUserId }),
+    ...(options.goesOn ? { goesOn: true as const } : {}),
+    ...(options.changed ? { changed: true as const } : {}),
   });
   if (options.activity === false) return;
   try {
@@ -1048,6 +1077,18 @@ export async function publishUserEvent(pubsub: PubSub | undefined, orgId: string
   } catch {}
 }
 
+/** An event for a call's hidden recording viewer (its event stream forwards it by `type`). */
+/** What the recording view's events say when it should stop filming: the recording stopped. */
+export const RECORDER_STOP = "recorder.stop";
+export type RecorderEvent = { type: string; [key: string]: unknown };
+
+export async function publishRecorderEvent(pubsub: PubSub | undefined, callId: string, event: RecorderEvent) {
+  if (!pubsub) return;
+  try {
+    await pubsub.publish(recorderTopic(callId), event);
+  } catch {}
+}
+
 /** An event for one person in every organization they have open (`personTopic`). */
 export async function publishPersonEvent(pubsub: PubSub | undefined, userId: string, event: UserEvent) {
   if (!pubsub) return;
@@ -1080,8 +1121,19 @@ export type CallRingingEvent = {
   type: "call.ringing";
   callId: string;
   channelId: string;
+  /** A DM's call, or a channel's someone was invited to (`invitePerson`). */
+  kind: "dm" | "channel";
   from: { kind: "person" | "agent"; id: string };
 };
+
+/**
+ * The media list of a call I'm in changed (`sfu` calls): who has media open and the tracks they publish. On my own
+ * topic, only while my row is `in`; a device keeps the list with the highest `version`.
+ */
+export type CallMediaEvent = { type: "call.media"; callId: string; list: CallMediaList };
+
+/** What the agents in a call I'm in show live (faces, captions, what they are doing): on my own topic, never stored. */
+export type CallRoomPushEvent = { type: "call.room"; callId: string; events: CallRoomEvent[] };
 
 /** The ring stopped on every one of my devices: answered or declined on one of them, missed, or the call ended. */
 export type CallRingEndedEvent = {

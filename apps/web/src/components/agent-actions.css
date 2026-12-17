@@ -222,13 +222,6 @@ html:not([data-pointer]) .ag-rc__btn:focus-visible {
   color: var(--ink);
 }
 
-/* A change's "See the change" and Undo: under its sentence, as words that flow, never a column (rule 18). */
-.ag-rc__end {
-  display: block;
-}
-.ag-rc__end > * + * {
-  margin-inline-start: var(--space-4);
-}
 /* A webhook routine's address to copy: under the sentence, lined up with it. */
 .ag-rc__extra {
   display: flex;

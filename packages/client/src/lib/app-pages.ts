@@ -85,6 +85,7 @@ export const APP_PAGES = {
     label: "proposals.title",
   },
   routines: { web: "/routines", phone: "/routines", may: null, label: "shell.routines" },
+  sectors: { web: "/team?view=sectors", phone: "/team", may: null, label: "team.view.sectors" },
   drive: { web: "/drive", phone: "/drive", may: null, label: "shell.drive" },
   wiki: { web: "/wiki", phone: "/wiki", may: null, label: "shell.wiki" },
   issues: { web: "/issues", phone: "/issues", may: null, label: "shell.issues" },

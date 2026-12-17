@@ -6,13 +6,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useRealtime } from "@/providers/realtime";
-import { Button, type HeaderMenuItem, Text, useTheme, useToast } from "@/ui";
+import { Button, type HeaderMenuItem, Icon, type IconName, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
-import { useMeId, useOrgId } from "../shared/hooks";
-import { liveCallIn, offersCall, ringEventOf } from "./logic";
+import { Face } from "../shared/Face";
+import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { inCall, liveCallIn, offersCall, ringEventOf, type StripMark, stripFaces } from "./logic";
 import { callKeys, useCallPresence, useCalls, useCallsAvailable, useLiveCalls } from "./queries";
+import { RecordingDotSaid } from "./RecordingMark";
+import { isCapturing, liveRecordingOf } from "./recording";
 import { callNow, joinCall, useCallSession } from "./session";
+import type { CallView } from "./types";
 
 /** Where a call happens, in words: a channel's name, or who a DM is with. */
 export function useCallPlace(channelId: string | undefined): string {
@@ -42,6 +46,7 @@ export function useInCallText(kind: "person" | "agent", id: string): string | nu
  */
 export function useStartCall() {
   const calls = useCalls();
+  const { connection } = useRealtime();
   const orgId = useOrgId();
   const meId = useMeId();
   const qc = useQueryClient();
@@ -70,6 +75,7 @@ export function useStartCall() {
           meId,
           join: answer.join,
           kind: answer.call.kind,
+          realtime: connection,
         });
       } catch (error) {
         toast({ title: errorText(t, error, i18n.language), icon: "x" });
@@ -77,7 +83,7 @@ export function useStartCall() {
         setPending(false);
       }
     },
-    [calls, orgId, meId, qc, toast, t, i18n.language, pending],
+    [calls, orgId, meId, qc, toast, t, i18n.language, pending, connection],
   );
   return { start, pending };
 }
@@ -85,6 +91,7 @@ export function useStartCall() {
 /** A call that rings or is live and not joined yet: its room's token asked, then joined. */
 export function useJoinCall() {
   const calls = useCalls();
+  const { connection } = useRealtime();
   const orgId = useOrgId();
   const meId = useMeId();
   const toast = useToast();
@@ -96,14 +103,14 @@ export function useJoinCall() {
       setPending(true);
       try {
         const answer = await calls.token(orgId, callId);
-        await joinCall({ calls, orgId, callId, channelId, meId, join: answer });
+        await joinCall({ calls, orgId, callId, channelId, meId, join: answer, realtime: connection });
       } catch (error) {
         toast({ title: errorText(t, error, i18n.language), icon: "x" });
       } finally {
         setPending(false);
       }
     },
-    [calls, orgId, meId, toast, t, i18n.language, pending],
+    [calls, orgId, meId, toast, t, i18n.language, pending, connection],
   );
   return { join, pending };
 }
@@ -147,12 +154,18 @@ export function useCallStrip(channelId: string, enabled: boolean) {
   return useMemo(() => {
     if (!enabled || !available || !live) return null;
     const mine = session?.callId === live.id && session.status !== "ended";
-    const count = live.participants.filter((p) => p.state === "in").length;
+    const count = live.participants.filter(inCall).length;
     return (
       <View style={[styles.strip, { backgroundColor: colors.raised, borderColor: colors.line }]}>
-        <Text variant="subhead" numberOfLines={2} style={styles.stripWords}>
-          {t("mobile.phoneCall.liveHere", { count })}
-        </Text>
+        <View style={styles.stripWords}>
+          <View style={styles.stripLine}>
+            {isCapturing(liveRecordingOf(live)) ? <RecordingDotSaid /> : null}
+            <Text variant="subhead" numberOfLines={2} style={styles.stripText}>
+              {t("mobile.phoneCall.liveHere", { count })}
+            </Text>
+          </View>
+          <StripFaces call={live} />
+        </View>
         <Button
           variant="primary"
           size="sm"
@@ -163,6 +176,60 @@ export function useCallStrip(channelId: string, enabled: boolean) {
       </View>
     );
   }, [enabled, available, live, session, colors, t, pending, start, channelId]);
+}
+
+const MARK_ICON: Record<StripMark, IconName> = {
+  hand: "flag",
+  screen: "present",
+  camera: "video",
+  silenced: "mute",
+  micOff: "micOff",
+  quiet: "micOff",
+  capped: "micOff",
+};
+const FACE = 28;
+const MARK = 14;
+
+/**
+ * Who is in the call, each face with small marks under it (a shared screen, a camera on, the microphone off), as their
+ * devices told the server: the twin of the web sidebar's roster, for someone who hasn't joined.
+ */
+function StripFaces({ call }: { call: CallView }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const dir = useDirectory();
+  return (
+    <View style={styles.faces}>
+      {stripFaces(call).map((p) => {
+        const who = { type: p.kind, id: p.id };
+        const name = dir.nameOf(who);
+        const said = p.marks.map((m) =>
+          m === "micOff"
+            ? t("call.micOff")
+            : m === "capped"
+              ? t("mobile.phoneCall.capMark", { name })
+              : t(`call.roster.${m}`),
+        );
+        return (
+          <View
+            key={`${p.kind}:${p.id}`}
+            accessible
+            accessibilityLabel={[name, ...said].join(", ")}
+            style={styles.face}
+          >
+            <Face who={who} size={FACE} live={false} />
+            {p.marks.length ? (
+              <View style={[styles.marks, { backgroundColor: colors.raised, borderColor: colors.line }]}>
+                {p.marks.map((m) => (
+                  <Icon key={m} name={MARK_ICON[m]} size={MARK} color={colors.muted} />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 /**
@@ -200,5 +267,17 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE[2],
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  stripWords: { flex: 1, minWidth: 0 },
+  stripWords: { flex: 1, minWidth: 0, gap: SPACE[2] },
+  stripLine: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },
+  stripText: { flex: 1, minWidth: 0 },
+  faces: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[3] },
+  face: { alignItems: "center" },
+  marks: {
+    flexDirection: "row",
+    gap: SPACE[1],
+    marginTop: -SPACE[2],
+    padding: SPACE[1],
+    borderRadius: SPACE[3],
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 });

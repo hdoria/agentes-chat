@@ -330,6 +330,11 @@
       "desc": "공개 또는 비공개.",
       "short": "채널 만들기"
     },
+    "record_calls": {
+      "title": "통화 녹화",
+      "desc": "통화 녹화를 시작하고 멈춥니다. 통화 중인 모두에게 알림이 가고, 영상은 대화에 저장됩니다.",
+      "short": "통화 녹화"
+    },
     "mention_everyone": {
       "title": "모두 멘션",
       "desc": "@모두 로 채널의 모두(사람과 에이전트)에게 알려요.",
@@ -1812,6 +1817,7 @@
     "routine_paused": "루틴이 일시 중지됐어요",
     "browser_handoff": "에이전트가 브라우저에서 도움을 요청해요",
     "secret_request": "에이전트가 비밀 정보를 요청해요",
+    "call_incoming": "수신 전화",
     "waiting": "기다리는 항목이 있어요",
     "deviceInUse": "{{agent}}이(가) {{deviceName}}을(를) 사용 중이에요",
     "deviceInUseAny": "에이전트가 {{deviceName}}을(를) 사용 중이에요",
@@ -2359,6 +2365,12 @@
     "moveUp": "위로 이동",
     "moveDown": "아래로 이동",
     "delete": "부서 삭제",
+    "manage": "부서 관리",
+    "merge": "다른 부서와 합치기",
+    "mergeTitle": "{{name}} 부서 합치기",
+    "mergeInto": "합칠 부서",
+    "mergeText": "에이전트와 채널은 고른 부서로 옮겨지고 {{name}} 부서는 삭제돼요.",
+    "mergeAction": "합치기",
     "deleteTitle": "{{name}} 부서를 삭제할까요?",
     "deleteText": "그룹의 에이전트는 부서 없음으로 옮겨져요.",
     "deleteChannels": "그룹의 채널은 채널 목록으로 돌아가요.",
@@ -2753,6 +2765,7 @@
       "supervisorDone_other": "{{sector}}의 에이전트 {{count}}명이 이제 {{name}}에게 보고해요",
       "supervisorCleared_other": "{{sector}}의 에이전트 {{count}}명이 더 이상 감독에게 보고하지 않아요",
       "nobody": "없음",
+      "sameName": "같은 이름의 부서가 있어요.",
       "none": "없음",
       "channels": "채널",
       "routines": "루틴",
@@ -2885,6 +2898,8 @@
     "emoji": "이모지",
     "uploading": "업로드 중…",
     "uploadFailed": "업로드되지 않았어요",
+    "fileUploading": "업로드 중…",
+    "fileNotSent": "보내지 못했어요",
     "removeFile": "{{name}} 삭제",
     "dropFileTitle": "놓아서 첨부",
     "dropFileNote": "보내기 전까지 파일은 이 대화의 임시 저장 메시지에 남아 있어요.",
@@ -3410,6 +3425,7 @@
       "department": "부서 <b>{{name}}</b> 변경",
       "department_create": "부서 <b>{{name}}</b> 만들기",
       "department_delete": "부서 <b>{{name}}</b> 영구 삭제",
+      "department_merge": "부서 <b>{{name}}</b>을(를) <b>{{into}}</b>에 합치기",
       "duplicate_channel": "메시지 없이 <b>#{{channel}}</b> 복제",
       "my_channel_join": "<b>#{{channel}}</b> 참여",
       "my_channel_leave": "<b>#{{channel}}</b> 나가기",
@@ -4048,7 +4064,9 @@
     "never": {
       "title": "묻지 않기",
       "text": "머지, 배포, 결제를 포함해 아무것도 묻지 않습니다. 예외: 루틴의 웹훅이나 연동 앱으로 시작된 실행에서는 웹훅이 우리 시스템에서 온 것이 아니면 컴퓨터에서 명령을 실행하지 않고, 루틴 자체의 작업 말고는 연결된 앱을 바꾸지 않습니다.",
-      "when": "안 함"
+      "when": "안 함",
+      "short": "머지, 배포, 결제를 포함해 아무것도 묻지 않습니다.",
+      "exception": "예외: 루틴의 웹훅이나 연동 앱으로 시작된 실행에서는 웹훅이 우리 시스템에서 온 것이 아니면 컴퓨터에서 명령을 실행하지 않고, 루틴 자체의 작업 말고는 연결된 앱을 바꾸지 않습니다."
     },
     "change": "묻는 시점 바꾸기",
     "whenAsks": "실행 전에 묻기",
@@ -4418,6 +4436,7 @@
       "changed_department": "부서 <b>{{name}}</b>을(를) 변경했어요",
       "changed_department_create": "부서 <b>{{name}}</b>을(를) 만들었어요",
       "changed_department_delete": "부서 <b>{{name}}</b>을(를) 삭제했어요",
+      "changed_department_merge": "부서 <b>{{name}}</b>을(를) <b>{{into}}</b>에 합쳤어요",
       "changed_duplicate_channel": "<b>#{{channel}}</b>을(를) 복제했어요",
       "changed_my_channel_join": "<b>#{{channel}}</b>에 참여했어요",
       "changed_my_channel_leave": "<b>#{{channel}}</b>에서 나왔어요",
@@ -5567,7 +5586,18 @@
       "thisRoutine": "이 루틴",
       "noteRoutine": "이제부터 {{routine}}은 값에 상관없이 {{actions}}을 알아서 해요. 이 루틴 밖에서는 계속 물어봐요. 되돌리기: 루틴 설정.",
       "doneRoutine": "승인했어요. {{routine}}은 이제 이걸 묻지 않아요.",
-      "undoRoutine": "되돌리려면 루틴 설정으로 가세요."
+      "undoRoutine": "되돌리려면 루틴 설정으로 가세요.",
+      "several_other": "이 {{count}}건과 앞으로의 같은 요청을 값과 관계없이 승인해요.",
+      "off": {
+        "level": "{{name}}은(는) 항상 묻기로 설정돼 있어요.",
+        "mail": "이메일 작업은 매번 확인을 받아요.",
+        "outside": "웹훅이나 연동 앱에서 온 요청이라 이번 한 번만이에요.",
+        "asked": "{{name}}이(가) 일부러 확인을 요청했어요.",
+        "once": "이 요청은 이번 한 번만 유효해요.",
+        "cover": "다른 사람을 대신하고 있어서 이번 한 번만 승인해요.",
+        "named": "항상 승인은 {{label}}만 할 수 있어요.",
+        "owner": "{{name}}의 담당자가 요청 후에 바뀌었어요."
+      }
     },
     "valueLine": "{{label}}: {{value}}",
     "email": {
@@ -5614,6 +5644,7 @@
     "group": "승인 요청",
     "groupDone": "승인 완료",
     "groupRefused": "요청 거절됨",
+    "runSeeAll_other": "요청 {{count}}건 보기",
     "groupExpired": "요청 만료됨",
     "groupCanceled": "요청 취소됨",
     "approvedBy": "{{name}}님이 승인함 · {{when}}",
@@ -6275,6 +6306,122 @@
         "expressive": "풍부하게"
       }
     },
+    "camera": {
+      "title": "카메라",
+      "sub": "통화 중 카메라에 보이는 {{name}}의 공간이에요.",
+      "shareOffice": "팀과 사무실 함께 쓰기",
+      "shareOfficeSub": "방이 사무실이면 {{name}}은(는) 사무실에 있는 다른 팀원들과 함께 앉고, 카메라로 서로를 볼 수 있어요.",
+      "kinds": {
+        "home": "집",
+        "offices": "사무실",
+        "studios": "스튜디오",
+        "cafes": "카페와 책",
+        "moving": "이동 중",
+        "outside": "야외",
+        "far": "아주 먼 곳",
+        "weather": "날씨와 시간",
+        "home-gear": "집: 화면과 장비",
+        "home-bright": "집: 밝고 미니멀",
+        "home-cosy": "집: 아늑함",
+        "home-small": "집: 작은 공간",
+        "home-family": "집: 가족과 반려동물",
+        "home-craft": "집: 만드는 사람과 예술가",
+        "home-world": "집: 세계 곳곳"
+      },
+      "scenes": {
+        "office": "홈 오피스",
+        "bedroom": "밤의 침실 책상",
+        "lounge": "라운지",
+        "minimal": "밝은 미니멀 방",
+        "attic": "비 오는 다락방",
+        "retro": "레트로 방",
+        "night-desk": "밤 도시가 보이는 책상",
+        "jungle": "식물로 가득한 방",
+        "gamer": "게이머 방",
+        "sunrise": "해 뜰 무렵의 침실",
+        "kitchen": "부엌 식탁",
+        "balcony": "밤의 발코니",
+        "garden": "정원 사무실",
+        "office-rain": "비 오는 아침의 홈 오피스",
+        "open": "오픈 오피스",
+        "cowork": "코워킹 로프트",
+        "tidy": "정돈된 사무실",
+        "corner": "코너 사무실",
+        "meeting": "회의실",
+        "support": "지원 데스크",
+        "servers": "서버실",
+        "studio": "스튜디오",
+        "design": "디자인 스튜디오",
+        "recording": "녹음 스튜디오",
+        "painter": "화가의 작업실",
+        "garage": "차고 작업장",
+        "lab": "연구실",
+        "greenhouse": "온실",
+        "cafe": "카페",
+        "terrace": "카페 테라스",
+        "diner": "밤의 다이너",
+        "teahouse": "찻집",
+        "library": "도서관",
+        "bookshop": "서점",
+        "train": "기차 창가",
+        "subway": "지하철 객차",
+        "boat": "선실",
+        "plane": "비행기 창가 좌석",
+        "rooftop": "해 질 녘 옥상",
+        "cabin": "눈 속의 오두막",
+        "mountain": "산장",
+        "beach": "해변 오두막",
+        "treehouse": "나무 위 집",
+        "desert": "해 질 녘 사막 캠프",
+        "ski": "스키 산장",
+        "lighthouse": "등대",
+        "observatory": "천문대",
+        "cockpit": "우주선 조종석",
+        "underwater": "해저 기지",
+        "moon": "달 기지",
+        "garden-rain": "비 오는 정원 사무실",
+        "terrace-night": "밤의 카페 테라스",
+        "library-night": "밤의 도서관",
+        "corner-night": "밤의 코너 사무실",
+        "train-night": "밤 기차",
+        "beach-dawn": "해 뜰 무렵의 해변 오두막",
+        "h-rgb": "모니터 3대 RGB 셋업",
+        "h-dark": "개발자의 어두운 방",
+        "h-trader": "새벽의 트레이딩 책상",
+        "h-lab": "남는 방의 홈랩",
+        "h-stream": "스트리머 코너",
+        "h-ultra": "울트라와이드와 분리형 키보드",
+        "h-scandi": "북유럽풍 자작나무 책상",
+        "h-stand": "창가의 스탠딩 책상",
+        "h-loft": "콘크리트 로프트",
+        "h-white": "흰 테이블 위 노트북",
+        "h-sunlit": "천창이 있는 햇살 가득한 로프트",
+        "h-nook": "안락의자 독서 공간",
+        "h-fire": "벽난로가 있는 거실",
+        "h-window": "비 오는 창가 벤치",
+        "h-vintage": "빈티지 서재",
+        "h-cabin": "오두막 책상, 밖에는 오로라",
+        "h-student": "어수선한 학생 책상",
+        "h-studio": "작은 아파트의 한쪽",
+        "h-cloffice": "옷장 속 책상",
+        "h-stairs": "계단 아래 책상",
+        "h-dorm": "이층 침대가 있는 기숙사 방",
+        "h-sofa": "소파 위 노트북",
+        "h-parent": "장난감이 있는 부모의 책상",
+        "h-dog": "강아지 침대가 있는 책상",
+        "h-cat": "책상 위의 고양이",
+        "h-shed": "정원 끝의 작은 창고",
+        "h-music": "뮤지션의 홈 스튜디오",
+        "h-artist": "예술가의 책상",
+        "h-maker": "메이커의 작업대",
+        "h-tatami": "다다미방, 낮은 책상",
+        "h-riad": "안뜰에 면한 타일 방",
+        "h-greek": "바닷가의 하얀 방",
+        "h-veranda": "해먹이 있는 베란다",
+        "h-highrise": "밤의 고층 아파트",
+        "h-van": "캠핑카 책상"
+      }
+    },
     "work": {
       "cell": {
         "label": "작동 방식",
@@ -6293,10 +6440,8 @@
       },
       "offline": "{{computer}}이(가) 오프라인이에요. 돌아오면 {{name}}이(가) 다시 답해요.",
       "open": {
-        "brain": "생각하는 AI 바꾸기",
         "computer": "작업 위치 바꾸기",
-        "computer_female": "작업 위치 바꾸기",
-        "browser": "브라우저 바꾸기"
+        "computer_female": "작업 위치 바꾸기"
       },
       "saved": {
         "brain": "이제 {{name}}은(는) {{brain}}(으)로 생각해요.",
@@ -6719,16 +6864,9 @@
       "seeApprovals": "요청 보기",
       "does": "{{name}}이(가) 하는 일",
       "readAll": "전체 읽기",
-      "recent": "최근 작업",
       "seeAll": "모두 보기",
-      "uses": "사용 가능 항목",
       "changeAccess": "접근 권한 변경",
-      "levelRead": "{{name}} · 보기만 해요",
-      "levelWrite": "{{name}} · 보고 변경하며, 민감한 작업 전에는 물어봐요",
-      "levelCustom": "{{name}} · 일부 작업",
       "seeAccess": "접근 권한 보기",
-      "noConnectors": "허용된 앱이 없어요.",
-      "andMore": "외 {{count}}개",
       "who": "책임자",
       "who_female": "책임자",
       "ownerRole": "소유자 · 승인 요청과 예산 알림을 받아요",
@@ -6740,7 +6878,21 @@
       "paused": "일시 중지됨",
       "spentOf": "{{month}} {{limit}} 중 {{spent}}",
       "percent": "에이전트 예산의 {{percent}}",
-      "percentDefault": "워크스페이스 기본 예산의 {{percent}}"
+      "percentDefault": "워크스페이스 기본 예산의 {{percent}}",
+      "appsNow": {
+        "read": "{{agent}}은(는) 이제 {{name}}에서 읽기만 해요.",
+        "write": "{{agent}}은(는) 이제 {{name}}에서 읽고 쓸 수 있어요.",
+        "none": "{{agent}}은(는) 이제 {{name}}을(를) 사용하지 않아요."
+      },
+      "addFromWorkspace": "이 워크스페이스",
+      "opensStore": "앱 스토어를 열어요",
+      "noAppsTitle": "{{name}}은(는) 아직 앱을 사용하지 않아요",
+      "noAppsText": "앱을 주면 그 앱에서 대신 일해요.",
+      "builtinCount_zero": "{{total}}개 모두 꺼짐",
+      "builtinCount_other": "{{total}}개 중 {{count}}개 켜짐",
+      "builtinChange": "변경",
+      "builtinSaved": "{{name}}의 기본 제공 도구를 저장했어요.",
+      "openInInstructions": "지침 탭에서 열기"
     },
     "instructions": {
       "showDiff": "변경 내용 보기",
@@ -8635,6 +8787,14 @@
     "clarity_insights_read": {
       "label": "대시보드 읽기",
       "description": "최근 1~3일 동안의 프로젝트 수치를 브라우저, 기기, 국가, 소스, 캠페인 또는 페이지별로 읽습니다. Clarity는 프로젝트당 하루 10회까지 읽을 수 있습니다."
+    },
+    "azure_devops_work_read": {
+      "label": "작업 항목 읽기",
+      "description": "프로젝트와 스프린트를 나열하고, WIQL로 작업 항목을 찾고, 설명, 링크, 댓글과 함께 하나를 읽어요."
+    },
+    "azure_devops_work_write": {
+      "label": "작업 항목 생성 및 업데이트",
+      "description": "작업 항목을 만들고, 상태, 필드, 담당자, 스프린트를 바꾸고, 댓글을 달아요. 매번 먼저 승인을 요청해요."
     },
     "telegram_messages_write": {
       "label": "메시지 보내기",
@@ -10797,8 +10957,10 @@
     "proposes": "<0>{{name}}</0>이(가) 시간을 제안해요",
     "proposalDetail": "{{when}} · {{people}}",
     "confirm": "확정하고 초대하기",
+    "confirmAlone": "확정하기",
     "otherTime": "다른 시간",
     "confirmed": "일정을 만들고 초대를 보냈어요.",
+    "confirmedAlone": "일정을 만들었어요.",
     "proposalDismissed": "제안을 넘겼어요",
     "proposalWaits": "{{name}}님이 이 일정을 확정해요.",
     "organizer": "{{name}} 님이 주최",
@@ -12634,6 +12796,25 @@
     "graph": "그래프",
     "graphLabel_other": "페이지 {{count}}개의 그래프",
     "graphFilter": "그래프 필터",
+    "scene": {
+      "views": "지도 보기",
+      "brain": "뇌",
+      "town": "도시",
+      "lines": "노선",
+      "shelves": "책장",
+      "graph": "그래프",
+      "other": "기타",
+      "label_other": "페이지 {{count}}개의 {{view}}",
+      "live": "실시간",
+      "read": "{{agent}} 님이 {{page}} 페이지를 읽었어요",
+      "edited": "{{agent}} 님이 {{page}} 페이지를 편집했어요",
+      "pause": "움직임 일시 정지",
+      "play": "움직임 다시 시작",
+      "linked_other": "연결된 페이지 {{count}}개",
+      "open": "페이지 열기",
+      "capped": "페이지 {{total}}개 중 가장 많이 연결된 {{shown}}개를 보여 줘요",
+      "unavailable": "이 보기는 더 새로운 서버가 필요해요. 그래프를 보여 드릴게요."
+    },
     "allPages": "전체",
     "search": "페이지 검색",
     "noMatch": "그런 이름의 페이지가 없어요.",
@@ -14128,7 +14309,6 @@
     },
     "label": "저장소",
     "all": "모든 저장소",
-    "allLower": "모든 저장소",
     "none": "저장소 없음",
     "noneChosen": "선택한 저장소가 없어요.",
     "count_other": "저장소 {{count}}개",
@@ -14530,6 +14710,11 @@
         "1": "최근 3일의 트래픽과 참여도 보기",
         "2": "분노 클릭, 데드 클릭, 오류 찾기"
       },
+      "azure_devops": {
+        "1": "작업 항목, 스프린트, 댓글 읽기",
+        "2": "작업 항목 생성 및 업데이트",
+        "ask": "Azure DevOps의 모든 변경은 승인을 요청해요"
+      },
       "meta_ads": {
         "1": "캠페인과 성과 보기",
         "2": "캠페인 만들기와 조정",
@@ -14921,6 +15106,7 @@
       "amplitude": "차트, 대시보드, 실험.",
       "himetrica": "방문자, 퍼널, 매출, 검색 유입.",
       "clarity": "최근 3일 동안 Clarity 프로젝트의 트래픽, 참여도, 불만 신호.",
+      "azure_devops": "Azure DevOps 조직의 Boards에 있는 작업 항목, 스프린트, 댓글.",
       "meta_ads": "Facebook과 Instagram 광고 캠페인과 성과.",
       "tiktok_ads": "TikTok 광고 캠페인, 광고 그룹, 광고와 성과.",
       "klaviyo": "캠페인, 플로, 목록, 프로필.",
@@ -15838,6 +16024,12 @@
       "send_feedback": "피드백 보내기",
       "offer_feedback": "문제 신고 제안",
       "live_insights": "Clarity 대시보드 읽기",
+      "list_iterations": "스프린트 목록 조회",
+      "query_work_items": "작업 항목 검색",
+      "get_work_item": "작업 항목 조회",
+      "create_work_item": "작업 항목 생성",
+      "update_work_item": "작업 항목 업데이트",
+      "comment_work_item": "작업 항목에 댓글 달기",
       "list_chats": "채팅 목록",
       "read_messages": "메시지 읽기",
       "get_chat": "채팅 보기",
@@ -15941,10 +16133,6 @@
       "preset_ask": "크레딧을 쓰거나 사람에게 닿거나 무엇이든 바꿀 수 있어요"
     },
     "asks_other": "작업 {{count}}개는 먼저 내 승인을 요청해요",
-    "see": "보기",
-    "seeAsks": "승인을 요청하는 항목 보기",
-    "agentTitle": "{{name}}이(가) 사용할 수 있는 것",
-    "agentSub": "앱과 주제별이에요. 기본적으로 민감한 작업은 승인을 요청해요.",
     "instructions": {
       "title": "서버 지침",
       "hint": "이 도구를 쓰는 에이전트는 자신의 지침 다음에 이 텍스트를 받아요.",
@@ -16195,11 +16383,19 @@
         "gitlab": "회사에서 직접 운영하는 GitLab일 때만 입력하세요. 비워 두면 gitlab.com입니다.",
         "git": "git 서버가 있는 곳입니다. 예: https://git.company.com"
       },
+      "addressInvalid": "https:// 주소나 호스트 이름을 사용해 주세요.",
       "tokenHelp": {
         "gitlab": "api와 write_repository 범위가 있는 GitLab 액세스 토큰(개인, 그룹 또는 프로젝트). 서버에만 보관되며 에이전트의 컴퓨터에는 전달되지 않습니다.",
         "bitbucket": "저장소와 풀 리퀘스트 쓰기 권한이 있는 워크스페이스 또는 저장소 액세스 토큰. 본인의 API 토큰을 쓰려면 Atlassian 이메일, 콜론, 토큰 순으로 입력하세요: you@company.com:TOKEN",
         "git": "서버가 git 비밀번호로 받는 토큰입니다. 사용자 이름이 필요하면 username:token으로 입력하세요."
       }
+    },
+    "azureDevops": {
+      "token": "개인용 액세스 토큰",
+      "organization": "조직",
+      "organizationHelp": "조직 이름 또는 조직을 여는 주소예요. 예: https://dev.azure.com/your-organization",
+      "organizationInvalid": "조직 이름이나 dev.azure.com 주소를 입력해 주세요.",
+      "steps": "Azure DevOps에서 User settings › Personal access tokens를 열고 New Token을 선택하세요. 이 조직, 만료 날짜, Work Items 범위(읽기만 하려면 Read, 만들고 바꾸려면 Read & write)를 고르세요. 토큰을 복사해 여기에 붙여 넣으세요. 에이전트는 토큰을 만든 사람으로 동작해요."
     },
     "clarity": {
       "token": "API 토큰",
@@ -16826,7 +17022,21 @@
       "ended": "이 통화는 종료되었습니다. 다시 이야기하려면 새 통화를 시작하세요.",
       "unavailable": "지금 이 워크스페이스에서는 통화가 켜져 있지 않습니다. 새로고침해서 지금 상태를 확인하세요.",
       "agentNotHere": "이 대화의 통화에는 이 대화의 에이전트만 참여합니다. 다른 에이전트는 각자의 대화에서 통화하세요.",
-      "agentNotMember": "{{agentName}}은(는) 이 채널에 없고, 소유자나 관리자만 추가할 수 있습니다. 그중 한 명에게 먼저 추가해 달라고 요청하세요."
+      "agentNotMember": "{{agentName}}은(는) 이 채널에 없고, 소유자나 관리자만 추가할 수 있습니다. 그중 한 명에게 먼저 추가해 달라고 요청하세요.",
+      "removeForbidden": "통화에서 다른 사람을 내보낼 수 있는 건 소유자와 관리자뿐이에요.",
+      "removeSelf": "직접 통화에서 나가려면 나가기를 누르세요.",
+      "muteForbidden": "다른 사람의 마이크를 끌 수 있는 건 소유자와 관리자뿐이에요.",
+      "personNotHere": "이 대화에 있는 사람만 통화에 참여할 수 있어요. 다른 사람은 함께 있는 채널에서 전화하세요.",
+      "personNotMember": "{{personName}}님은 이 채널에 없고, 사람을 추가할 수 있는 건 채널을 만든 사람이나 관리자뿐이에요. 그중 한 명에게 {{personName}}님을 먼저 추가해 달라고 요청하세요.",
+      "personSelf": "이미 이 통화에 참여 중이에요.",
+      "notIn": "녹화하려면 먼저 통화에 참여하세요.",
+      "recording": {
+        "forbidden": "내 역할로는 통화를 녹화할 수 없어요. 관리자가 역할에서 허용할 수 있어요.",
+        "busy": "지금은 녹화를 시작할 수 없어요. 녹화 중인 통화가 너무 많아요. 몇 분 뒤에 다시 시도하세요.",
+        "storageUnsupported": "녹화하려면 직접 업로드를 받는 파일 저장소가 필요해요. 관리자가 설정의 저장 공간에서 바꿀 수 있어요.",
+        "storageFull": "이 워크스페이스의 파일에 녹화를 저장할 공간이 없어요. Drive에서 공간을 비우세요.",
+        "off": "여기서는 통화 녹화가 켜져 있지 않아요."
+      }
     },
     "surface": {
       "off": "채팅 앱 연결이 꺼졌어요. 새로고침해서 지금 설정을 확인하세요.",
@@ -16877,7 +17087,8 @@
       "tooMany": "여기에 들어갈 수 있는 것보다 많아요. 일부를 빼고 다시 시도해 주세요.",
       "fillIn": "빠진 내용을 채우고 다시 시도해 주세요.",
       "checkAddress": "주소를 확인하고 다시 시도해 주세요.",
-      "privateNetwork": "이 주소는 사설 네트워크에 있어요. 공개 주소를 쓰거나, 직접 호스팅하는 서버라면 `OUTBOUND_ALLOW_CIDRS`로 허용해 주세요.",
+      "privateNetwork": "이 주소는 사설 네트워크에 있어요. 공개 주소를 쓰거나, 직접 호스팅하는 서버라면 `OUTBOUND_ALLOW_HOSTS`로 호스트를, `OUTBOUND_ALLOW_CIDRS`로 범위를 허용해 주세요.",
+      "hostNotFound": "agentes.chat을 실행하는 서버가 이 호스트를 찾지 못했어요. 주소를 확인해 주세요. 사설 네트워크에 있다면 그 서버가 호스트를 찾을 수 있어야 하고, `OUTBOUND_ALLOW_HOSTS`로 호스트를, `OUTBOUND_ALLOW_CIDRS`로 범위를 허용해야 해요.",
       "httpNotListed": "https:// 주소를 사용하세요. 자체 호스팅 서버는 운영자가 `OUTBOUND_ALLOW_HOSTS` 또는 `OUTBOUND_ALLOW_CIDRS`에 등록한 사설 호스트에만 http://로 연결합니다.",
       "tooLong": "너무 길어요. 줄이고 다시 시도해 주세요.",
       "updateComputerApp": "컴퓨터의 앱이 너무 오래됐어요. 업데이트하고 다시 시도해 주세요.",
@@ -17301,6 +17512,8 @@
     "agentGroup": {
       "notFound": "이 부서는 더 이상 없어요.",
       "tooMany": "이 워크스페이스에는 이미 부서가 {{max}}개 있어요. 먼저 하나를 삭제하세요.",
+      "nameTaken": "{{name}} 부서가 이미 있어요.",
+      "mergeSelf": "합칠 다른 부서를 고르세요.",
       "ambiguous": "{{name}}(이)라는 부서가 두 개 있어요. 하나의 이름을 바꾼 뒤 다시 시도하세요."
     },
     "rightHand": {
@@ -19318,6 +19531,8 @@
     "contextHelpPersonal": "매일 나를 도와줄 사람에게 나를 소개하듯이 적어 주세요.",
     "timezone": "시간대",
     "timezoneHelp": "루틴과 요약은 이 시간대를 사용해요.",
+    "skipMemberAgentOnboarding": "참여 시 첫 에이전트 만들기 건너뛰기",
+    "skipMemberAgentOnboardingHelp": "새 멤버는 워크스페이스로 바로 들어갑니다. 역할에 권한이 있으면 나중에 에이전트를 만들 수 있습니다.",
     "actionCheck": "에이전트가 팀이 이미 한 일을 확인해요",
     "actionCheckPersonal": "에이전트가 이미 한 일을 확인해요",
     "actionCheckHelp": "이메일, 메시지, 풀 리퀘스트를 보내기 전에 지난 30일 동안 팀의 누군가가 같은 사람이나 같은 곳에 이미 같은 일을 했는지 확인하고, 반복하지 않아요.",
@@ -19519,6 +19734,17 @@
     },
     "details": "자세히 보기",
     "limits": "지금 한도",
+    "bar": {
+      "label": "{{name}}의 한도",
+      "left": "{{percent}} 남음",
+      "budget": "예산",
+      "renews": "{{time}} 후 초기화",
+      "minutes": "{{m}}분",
+      "hours": "{{h}}시간",
+      "hoursMinutes": "{{h}}시간 {{m}}분",
+      "days": "{{d}}일",
+      "daysHours": "{{d}}일 {{h}}시간"
+    },
     "removedNote": "이 계정은 더 이상 어떤 컴퓨터에도 없어요. 사용량은 여기서 계속 집계돼요.",
     "oldNote": "계정을 기록하기 전의 사용량이라 어느 계정을 거쳤는지 알 수 없어요.",
     "apiNone": "지금 API로 생각하는 에이전트가 없어요.",
@@ -20174,6 +20400,7 @@
       "steer": "방향을 바꾸려면 {{name}}과(와) 대화하세요.",
       "talk": "{{name}}과(와) 대화",
       "missing": "이 대화는 더 이상 여기에 없어요.",
+      "missingWhy": "삭제되었거나, 요청된 곳을 더 이상 볼 수 없어요.",
       "helping": "{{name}} 돕는 중",
       "see": "대화 보기",
       "whole": "전체 대화 보기",
@@ -20409,6 +20636,7 @@
         "sendingDm": "다이렉트 메시지를 보냈어요",
         "settingStatus": "자기 상태를 업데이트했어요",
         "settingReplyStyle": "답변 방식을 조정했어요",
+        "settingVoice": "목소리를 바꿨어요",
         "settingCommitLine": "커밋의 에이전트 줄을 조정했어요",
         "sendingFeedback": "피드백 전송을 요청했어요",
         "offeringFeedback": "문제 보고를 제안했어요",
@@ -20537,6 +20765,7 @@
       "sendingDm": "다이렉트 메시지를 보내는 중",
       "settingStatus": "자기 상태를 업데이트하는 중",
       "settingReplyStyle": "답변 방식을 조정하는 중",
+      "settingVoice": "목소리를 바꾸는 중",
       "settingCommitLine": "커밋의 에이전트 줄을 조정하는 중",
       "sendingFeedback": "피드백을 준비하는 중",
       "offeringFeedback": "보고를 준비하는 중",
@@ -20603,6 +20832,7 @@
       "no_reply_cap": "오늘 #{{channel}}에 보낸 메시지에 답이 없었어요. 이 채널은 이름을 불러 요청하지 않은 답의 시간당 한도에 도달했어요. 답을 받으려면 {{agent}}을(를) 멘션하세요.",
       "no_reply_not_needed": "오늘 #{{channel}}에 보낸 메시지에 답이 없었어요. 에이전트가 필요 없는 메시지로 보여서 {{agent}}이(가) 답하지 않았어요. 답을 받으려면 {{agent}}을(를) 멘션하세요.",
       "call_recap": "통화 요약: {{name}}",
+      "call_recording": "통화 녹화: {{name}}",
       "call_voice_capped": "이번 달 음성 시간을 모두 사용했어요. 이 통화의 에이전트는 계속 듣고, 메모하고, 여기 채팅에서 답해요. 음성은 {{date}}에 돌아와요.",
       "lodi_slowed": "일일 요약이 도움이 되지 않는 것 같아서 덜 자주 보낼게요. 당신이 필요한 일이 생기면 그날 바로 알려 드릴게요.",
       "weekly_check_stopped": "주간 점검 루틴을 멈췄어요. 매주 금요일에 보내는 주간 카드가 기록에서 바로 가져온 숫자로 이미 그 일을 하고 있어요. 루틴을 다시 원하면 말해 주세요.",
@@ -20700,7 +20930,7 @@
       "no_ai_cli_failed": "지금은 답할 수 없어요: 내 요금제의 AI가 오류로 멈췄어요.",
       "no_ai_cli_failedWhy": "지금은 답할 수 없어요: 내 요금제의 AI가 오류로 멈췄어요({{why}}).",
       "no_ai_plan_limit": "지금은 답할 수 없어요: 내가 쓰는 요금제가 한도에 도달했어요.",
-      "no_ai_plan_not_shared": "워크스페이스 플랜으로는 답할 수 없어요. 소유자에게만 답하거든요. 내 플랜을 연결하면 답할게요.",
+      "no_ai_plan_not_shared": "{{owner}}님의 플랜으로 생각하는데, 이 플랜은 {{owner}}님에게만 답해요. {{owner}}님이나 관리자가 내 페이지에서 “다른 사람에게도 답해요”를 켜거나, 내 플랜을 연결하면 답할게요.",
       "no_ai_plans_not_yours": "여기 {{plan}}은(는) {{owner}}님 전용이에요. 내 것을 연결하면 답할게요.",
       "no_ai_plan_unattended": "답하지 않았어요. 사람이 보낸 요청이 아니고, 워크스페이스 플랜은 소유자에게만 답해요.",
       "no_ai_runner_outdated": "지금은 답할 수 없어요: 제 요금제 컴퓨터의 프로그램을 업데이트해야 해요.",
@@ -21794,6 +22024,8 @@
     "opening": "여는 중…",
     "failed": "지금은 열 수 없어요. 잠시 후 다시 시도하세요.",
     "adminsOnly": "워크스페이스의 agentes.chat 요금제는 소유자와 관리자만 관리할 수 있어요.",
+    "platformAiRefused": "AI의 작은 판단이 실패하고 있어요. 이 워크스페이스는 이번 달 플랫폼 AI를 다 썼고, AI 키가 {{name}}을(를) 거부했어요. 요금제와 결제에서 플랫폼 AI를 늘리거나 키에서 {{name}}을(를) 허용하세요.",
+    "platformAiRefusedPhone": "AI의 작은 판단이 실패하고 있어요. 이 워크스페이스는 이번 달 플랫폼 AI를 다 썼고, AI 키가 {{name}}을(를) 거부했어요. 키에서 {{name}}을(를) 허용하세요.",
     "seeOptions": "옵션 보기",
     "plan": "요금제",
     "planMonth": "{{plan}}, 월간",
@@ -23008,6 +23240,9 @@
     "showApps": "앱 {{total}}개 모두 보기",
     "fewer": "간략히 보기",
     "unavailable": "사용할 수 없음",
+    "pluginAsk": "관리자가 설치해요",
+    "installPlugin": "설치",
+    "pluginsRunCode": "플러그인을 설치하면 해당 에이전트의 코드 실행이 켜져요.",
     "title": "에이전트 패키지",
     "install": "패키지 설치",
     "review": "내용 확인",
@@ -25417,6 +25652,29 @@
     }
   },
   "call": {
+    "background": {
+      "button": "배경",
+      "title": "배경",
+      "cameraOff": "카메라가 켜져 있을 때 보여요.",
+      "failed": "이 브라우저에서는 배경을 바꿀 수 없어 카메라가 그대로 유지돼요. 최신 브라우저에서는 바꿀 수 있어요.",
+      "choice": {
+        "off": "없음",
+        "blur-light": "조금 흐리게",
+        "blur-strong": "많이 흐리게",
+        "sky": "낮 하늘",
+        "night": "밤하늘",
+        "dusk": "해질녘",
+        "meadow": "초원",
+        "agents": "에이전트",
+        "agents-night": "밤의 에이전트"
+      }
+    },
+    "work": {
+      "label": "{{name}} 님이 {{title}}에서 작업 중",
+      "open": "파일 열기",
+      "follow": "{{name}} 따라가기",
+      "people": "통화 중인 사람"
+    },
     "callName": "{{name}}에게 전화하기",
     "start": "통화 시작",
     "join": "참여",
@@ -25426,8 +25684,16 @@
     "mute": "음소거",
     "cameraOff": "카메라 끄기",
     "shareOn": "화면 공유",
-    "invite": "에이전트 초대",
-    "inviteNone": "부를 수 있는 에이전트가 모두 여기 있어요.",
+    "shareWithAgents": "화면 공유, 통화 중인 에이전트도 볼 수 있어요",
+    "invite": "초대",
+    "inviteTitle": "통화에 초대",
+    "inviteNone": "전화할 수 있는 모두가 이미 여기 있어요.",
+    "inviteSearch": "사람과 에이전트 검색",
+    "inviteEmpty": "“{{q}}”에 맞는 사람이 없어요",
+    "invitePeople": "사람",
+    "inviteAgents": "에이전트",
+    "inviteJoins": "아직 이 채널에 없음",
+    "ringing": "전화 거는 중",
     "inProgress": "통화 중",
     "nobody": "통화에 아무도 없습니다",
     "withName": "{{name}}님과 통화",
@@ -25436,13 +25702,59 @@
     "stage": "통화",
     "connecting": "연결 중",
     "reconnecting": "다시 연결 중",
+    "drop": {
+      "title": "다시 연결하는 중…",
+      "body": "있던 곳으로 다시 돌아갑니다.",
+      "lost": "다시 연결하지 못했습니다",
+      "lostBody": "2분 안에 연결이 돌아오지 않았습니다."
+    },
     "chip": {
-      "thinking": "생각 중"
+      "thinking": "생각 중",
+      "working": "작업 중"
+    },
+    "page": {
+      "people": "사람",
+      "chat": "채팅",
+      "beside": "통화 옆",
+      "fullScreen": "전체 화면",
+      "inCall": "통화 중",
+      "hands": "손 든 사람",
+      "agent": "에이전트",
+      "more_other": "통화 중 {{count}}명 더"
+    },
+    "raiseHand": "손 들기",
+    "popOut": "별도 창으로 열기",
+    "backToApp": "앱으로 돌아가기",
+    "captionPending": "말하는 내용을 받아 적는 중",
+    "quiet": "말하기가 멈췄어요. {{name}}은(는) 계속 듣고 채팅으로 답해요.",
+    "tile": {
+      "actions": "{{name}} 작업",
+      "handRaised": "{{name}}이(가) 손을 들었어요",
+      "handPlace": "{{name}} 님이 손을 들었어요, 순서 {{place}}번",
+      "lowerHand": "손 내리기",
+      "stopSpeaking": "말하기 멈추기",
+      "letSpeak": "다시 말하게 하기",
+      "muteForMe": "나에게만 음소거",
+      "unmuteForMe": "나에게만 음소거 해제",
+      "muteForAll": "모두에게 음소거",
+      "mutedForYou": "나에게 음소거됨",
+      "remove": "통화에서 내보내기"
     },
     "joiningSoon": "{{name}}이(가) 곧 참여해요",
     "capped": "이번 달 음성 시간을 다 썼어요. {{name}}은(는) 계속 듣고 메모하며 채팅으로 답해요. 음성은 {{date}}에 돌아와요.",
     "micOff": "마이크 꺼짐",
     "sharing": "{{name}}이(가) 화면을 공유하고 있어요",
+    "cameraOffFor": "{{name}}의 카메라 끄기",
+    "cameraOnFor": "{{name}}의 카메라 켜기",
+    "cameraOf": "{{name}}의 카메라: {{scene}}",
+    "roster": {
+      "hand": "손 들기",
+      "handPlace": "손을 들었어요, 순서 {{place}}번",
+      "screen": "화면 공유 중",
+      "camera": "카메라 켜짐",
+      "silenced": "나에게 음소거됨",
+      "quiet": "말하기 중지됨"
+    },
     "captions": "자막",
     "ring": {
       "title": "{{name}}의 전화",
@@ -25460,7 +25772,10 @@
       "idle": "5분 동안 조용해서 통화가 끝났어요.",
       "ended": "통화가 끝났어요.",
       "left": "통화에서 나왔어요.",
-      "again": "다시 걸기"
+      "moved": "다른 기기에서 이 통화에 참여했어요.",
+      "removed": "통화에서 내보내졌어요.",
+      "again": "다시 걸기",
+      "joinHere": "여기서 참여"
     },
     "problem": {
       "micBlocked": "이 사이트에서 마이크가 차단되어 있어요. 브라우저의 사이트 설정에서 허용한 뒤 다시 시도해 주세요.",
@@ -25485,7 +25800,47 @@
       "gentle": "다정한",
       "bold": "힘찬"
     },
-    "voiceNumbered": "{{word}} {{n}}"
+    "voiceNumbered": "{{word}} {{n}}",
+    "spoken": {
+      "question": "{{question}} 채팅에서 답해 주세요.",
+      "approval": "계속하기 전에 채팅에서 승인해 주세요.",
+      "input": "계속하기 전에 채팅에서 필요한 걸 주세요.",
+      "failed": "끝내지 못했어요. 잠시 후에 다시 부탁해 주세요."
+    },
+    "record": "녹화",
+    "stopRecording": "녹화 중지",
+    "recording": "녹화 중",
+    "recordConfirm": {
+      "title": "이 통화를 녹화할까요?",
+      "body": "통화 중인 모두에게 알리고 녹화 중이라는 표시가 보여요. 영상은 이 대화에 저장돼요.",
+      "record": "녹화"
+    },
+    "recordToast": {
+      "youStarted": "녹화를 시작했어요",
+      "started": "{{name}}님이 녹화를 시작했어요",
+      "youStopped": "녹화를 멈췄어요",
+      "stopped": "{{name}}님이 녹화를 멈췄어요",
+      "callEnded": "녹화가 멈췄어요. 통화가 끝났어요",
+      "maxLength": "3시간 한도에서 녹화가 멈췄어요",
+      "noStart": "녹화가 시작되지 않았어요. 1분 뒤에 다시 시도하세요.",
+      "recorder": "녹화가 멈췄어요. 녹화 중에 문제가 생겼어요. 녹화를 눌러 새로 시작하세요.",
+      "disk": "녹화가 멈췄어요. 녹화 서버의 공간이 부족해요. 몇 분 뒤에 다시 시도하세요.",
+      "ongoing": "이 통화는 녹화되고 있어요"
+    }
+  },
+  "callRecording": {
+    "title": "통화 녹화",
+    "titleOf": "{{title}} 녹화",
+    "saving": "녹화를 저장하는 중",
+    "download": "다운로드",
+    "open": "열기",
+    "failed": {
+      "recorder": "영상이 저장되기 전에 녹화가 멈췄어요.",
+      "upload": "영상을 이 워크스페이스의 파일에 올리지 못했어요.",
+      "disk": "영상이 저장되기 전에 녹화 서버의 공간이 부족해졌어요.",
+      "storage": "이 워크스페이스의 파일 저장소가 영상을 거부했어요.",
+      "other": "영상을 저장하지 못했어요."
+    }
   },
   "callRecap": {
     "title": "{{title}} 종료",
@@ -25501,6 +25856,16 @@
     "recap": "요약",
     "transcript": "대화록",
     "noTranscript": "이 통화에는 대화록이 없어요.",
-    "due": "기한 {{date}}"
+    "due": "기한 {{date}}",
+    "writing": "요약을 쓰는 중",
+    "failed": "요약을 쓰지 못했습니다",
+    "readTranscript": "대화록 읽기",
+    "downloadText": "텍스트 다운로드",
+    "downloadCsv": "CSV 다운로드",
+    "csvTime": "시간",
+    "csvSpeaker": "말한 사람",
+    "csvText": "내용",
+    "recorded": "녹화됨",
+    "watch": "보기"
   }
 }

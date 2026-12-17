@@ -19,6 +19,8 @@ import {
   MenuSeparator,
   MenuSub,
   MoreMenu,
+  RoleMark,
+  Select,
 } from "@agenteschat/ui";
 import { type DragEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -193,21 +195,81 @@ export function DeleteGroupDialog({ group, onClose }: { group: AgentGroup; onClo
   );
 }
 
-/** A group at `index` among the `count` groups, and what its Editar and Excluir open. */
+/**
+ * "Juntar o setor X": the sector it goes into (another one of the same name first), and what moves. Its agents and
+ * channels go to the end of that one's and it is deleted, for good. Mounted while open.
+ */
+export function MergeGroupDialog({ group, onClose }: { group: AgentGroup; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const action = useAgentGroupAction(org.id);
+  const others = (useAgentGroups(org.id).data ?? []).filter((g) => g.id !== group.id);
+  const twin = others.find((g) => g.name.trim().toLowerCase() === group.name.trim().toLowerCase());
+  const [into, setInto] = useState(twin?.id ?? others[0]?.id ?? "");
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("agentGroups.mergeTitle", { name: group.name })}
+      description={t("agentGroups.mergeText", { name: group.name })}
+      closeLabel={t("common.close")}
+      size="sm"
+    >
+      <Locked when={action.isPending}>
+        <DialogBody>
+          <Field label={t("agentGroups.mergeInto")} id="agent-group-merge-into">
+            {/* Each with its mark: two of one name are told apart by their color. */}
+            <Select
+              value={into}
+              onValueChange={setInto}
+              options={others.map((g) => ({
+                value: g.id,
+                label: g.name,
+                leading: <RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={16} />,
+              }))}
+            />
+          </Field>
+        </DialogBody>
+      </Locked>
+      <DialogFooter>
+        <Button type="button" onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!into || action.isPending}
+          loading={action.isPending}
+          onClick={() =>
+            action.mutate(
+              { type: "merge", groupId: group.id, into },
+              { onSuccess: onClose, onError: (e) => toast.show(errorText(t, e), "error") },
+            )
+          }
+        >
+          {t("agentGroups.mergeAction")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+/** A group at `index` among the `count` groups, and what its Editar, Juntar and Excluir open. */
 interface GroupChoices {
   group: AgentGroup;
   index: number;
   count: number;
   onRename: () => void;
+  onMerge?: () => void;
   onDelete: () => void;
 }
 
-/** A group's choices (owners and admins): rename, move among the groups, delete. Its "…" and its header's right click. */
+/** A group's choices (owners and admins): rename, move among the groups, merge, delete. Its "…" and its header's right click. */
 export function useGroupEntries() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const action = useAgentGroupAction(org.id);
-  return ({ group, index, count, onRename, onDelete }: GroupChoices): MenuEntry[] => {
+  return ({ group, index, count, onRename, onMerge, onDelete }: GroupChoices): MenuEntry[] => {
     const move = (to: number) => action.mutate({ type: "update", groupId: group.id, index: to });
     return [
       { kind: "item", id: "rename", label: t("agentGroups.rename"), icon: "edit", run: onRename },
@@ -229,6 +291,11 @@ export function useGroupEntries() {
               disabled: index === count - 1,
               run: () => move(index + 1),
             },
+          ] satisfies MenuEntry[])
+        : []),
+      ...(count > 1 && onMerge
+        ? ([
+            { kind: "item", id: "merge", label: t("agentGroups.merge"), icon: "merge", run: onMerge },
           ] satisfies MenuEntry[])
         : []),
       { kind: "separator" },

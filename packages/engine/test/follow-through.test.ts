@@ -33,6 +33,7 @@ import {
   openPersonAgentDm,
   openTaskConversation,
   PLATFORM_CAP,
+  PlatformCapRefusedError,
   pendingReturns,
   postPersonMessage,
   RETURNS_BRIEF_HEADING,
@@ -1815,6 +1816,15 @@ describe("a turn end's reads and judgment", () => {
     const routine = await decideTurnEnd(turn({ kind: "routine", verdict: down }));
     expect(routine).toMatchObject({ outcome: "continue", rule: "untried", judgeError: true });
     expect(routine.nudge).not.toContain("Not posted yet");
+    // The workspace's own key refusing the small model in Jev's place is the cap too: once per run, never judge_error
+    // on every turn.
+    const refused = () => Promise.reject(new PlatformCapRefusedError("claude-haiku-5-5", "Model blocked by guardrail"));
+    const once = await decideTurnEnd(turn({ verdict: refused, evidence }));
+    expect(once).toMatchObject({ outcome: "continue", rule: "untried", judgeError: true });
+    expect(await decideTurnEnd(turn({ state: advance({ count: 0 }, once, 1), verdict: refused }))).toMatchObject({
+      outcome: "done",
+      rule: "judge_error",
+    });
     // Out of the turn end's wait (a slow judge), or no judge at all (no Jev key, no small model): done at once.
     expect(await decideTurnEnd(turn({ verdict: () => Promise.reject(new JudgeBudgetError()) }))).toMatchObject({
       outcome: "done",

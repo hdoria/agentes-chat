@@ -1,4 +1,4 @@
-/* An agent's picture (ADR 0313): the popover under its face, with its three tabs. As wide as the look's rows need. */
+/* An agent's picture (ADR 0314): the photo picker under its face. */
 .agpic {
   width: min(360px, calc(100vw - var(--space-8)));
 }
@@ -8,13 +8,6 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-2) var(--space-2);
-}
-/* The look's rows as on the agent's settings, without the line and room that part them from the fields there. */
-.agpic__pane > .agp-look {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-  gap: var(--space-3);
 }
 .agpic__foot {
   display: flex;
@@ -72,12 +65,4 @@
   width: 100%;
   height: 100%;
   border-radius: 30%;
-}
-/* On its settings the face stands in the look's tile: the symbol 6px low, as it stands there, a picture in the middle. */
-.agp-id__look > .agp-face__edit {
-  place-items: center;
-  border-radius: inherit;
-}
-.agp-id__look > .agp-face__edit[data-symbol] {
-  padding-top: var(--space-3);
 }

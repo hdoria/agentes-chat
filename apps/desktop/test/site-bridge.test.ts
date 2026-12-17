@@ -49,6 +49,8 @@ const EVER_ASKED = {
     "cacheSet",
     "cacheRemove",
     "cacheClear",
+    // A call over everything: the main window floats small and on top (call_float.rs).
+    "callFloat",
   ],
   prefsTabs: ["folders", "tools", "updates", "servers"],
   privacyPanes: ["microphone", "camera", "network"],

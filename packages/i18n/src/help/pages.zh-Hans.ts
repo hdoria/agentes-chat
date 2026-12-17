@@ -287,7 +287,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
       "将下方内容复制到 `SKILL.md`，只把这一个文件压缩成 `create-agent-package.zip`。在 网页版的 **技能 › 教新本领 › .zip 文件** 或手机上的 **技能 › 安装技能 › 上传 .zip** 中选择 ZIP，安装技能并选用该技能的智能体。",
     ask: "试着说“给两个视频智能体制作一个 .agentes 包，加入剪辑看板和维基指南，只有编剧需要连接 Notion”。",
     description:
-      "用于创建、检查或修复交给 Lodi 的 .agentes 包，其中可以包含智能体、技能、维基、看板、例程和 MCP 请求。",
+      "用于创建、检查或修复交给 Lodi 的 .agentes 包，其中可以包含智能体、技能、维基、看板、例程、MCP 请求和插件。",
     plan: "先确认每个智能体的职责、交付物、时区和各应用的使用者。只使用为本团队准备的文件。",
     optional:
       "技能示例包含可选字段。去掉未要求的内容。最多可加入 40 个技能、100 个页面、40 列、100 个任务和 20 个例程。stage 可填 todo、in_progress、in_review、done 或 canceled。时间用 HH:mm 和 IANA 时区。每天运行时省略 weekdays。",
@@ -308,6 +308,12 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
       "在 mcps 中最多请求 10 个连接。在 agents 中填写智能体标识，在 why 中说明用途。用 connector 填写目录 ID，或用 url 填写不含参数的公开 HTTPS 地址。切勿包含密钥、令牌、密码、请求头或命令。",
     signIn:
       "安装后，在 Lodi 的卡片中选择**连接**并登录。需要密钥时仅在连接表单中输入。新个人账号会为指定的智能体提供读写权限。已有账号请选择**检查权限**。你可以稍后回到卡片。",
+    plugins: "请求插件",
+    pluginRule:
+      "在 plugins 中最多请求 10 个插件，每个只给一个智能体。在 plugin 中填写 ID（heygen、whatsapp、x-api、telegram、app-store-connect 或 google-play），在 agent 中填写智能体标识，在 why 中说明用途。切勿包含密钥、账号、电话号码或命令。",
+    pluginInstall:
+      "安装后，在 Lodi 的卡片中选择每个插件旁的**安装**，然后按步骤完成。安装插件会为其智能体开启**运行代码**。",
+    video: "把已批准的脚本做成数字人视频。",
     send: "打包并发送给 Lodi",
     archive:
       "压缩 team 文件夹中的内容，确保 manifest.json 在根目录，保存为 `team.agentes`。也可以在 team 的上级文件夹中用 Python 3 运行以下代码。",
@@ -1052,6 +1058,14 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "侧边栏的 **创建智能体** 可新建智能体，也可以[从别的应用迁入智能体](/help/import)。每个智能体都有自己的页面，从名字打开：指令、思考用的 AI、谁能和它对话、谁能编辑它、应用、电脑、预算和记忆。",
           "智能体只能用其访问权限允许的东西（**设置\u00a0›\u00a0智能体和访问权限**），在[电脑](/help/computers)上只能用那台电脑前的人允许的东西。",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "部门",
+        blocks: [
+          "部门按领域、客户或其他方式把智能体和频道归在一起，不会改变任何权限。**团队\u00a0›\u00a0部门**列出所有部门，以及每个部门的负责人、智能体和频道。频道或智能体的**部门**选择框最后一项是**管理部门**，可打开这个列表。",
+          "管理智能体的人可以在那里通过每张卡片的菜单创建、编辑、合并和删除部门。两个部门不能同名。要合并重复的部门，在其中一个上选择**合并到其他部门**：它的智能体和频道会移到另一个部门，然后它会被删除。删除部门不会删除智能体或频道：它们会移到**无部门**。",
         ],
       },
       {

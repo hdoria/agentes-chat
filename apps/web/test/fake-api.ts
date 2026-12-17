@@ -563,7 +563,7 @@ export function narrowView(view: UsageOverview, key: string): UsageOverview {
 const EMPTY_PAGE: NotebookPage = { content: "", fromOutside: false, updatedAt: null, by: null };
 const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
 
-/** The image model agents' pictures are made with in the fake workspace (ADR 0313). */
+/** The image model agents' pictures are made with in the fake workspace (ADR 0314). */
 export const FAKE_PICTURE_MODEL = { id: "gemini-nano-banana-2.1", label: "Nano Banana 2.1" };
 /** A picture "made" by the fake image model: one pixel. */
 export const FAKE_PICTURE = {
@@ -574,7 +574,7 @@ export const FAKE_PICTURE = {
 export interface FakeState {
   me: Me | null;
   /**
-   * An agent's picture (ADR 0313): the image model `agents.pictureModel` names (default Nano Banana 2.1; null: no key
+   * An agent's picture (ADR 0314): the image model `agents.pictureModel` names (default Nano Banana 2.1; null: no key
    * for an image AI) and the picture `agents.generatePicture` makes (default a 1×1 PNG).
    */
   pictureModel?: { id: string; label: string } | null;
@@ -792,6 +792,7 @@ export interface FakeState {
     channelId: string;
     with: { type: "person" | "agent"; id: string; name: string; handle: string | null };
     unread?: number;
+    lastReadAt?: string | null;
     everRead?: boolean;
     openedAt?: string;
   }[];
@@ -808,6 +809,7 @@ export interface FakeState {
   audit?: AuditRow[];
   /** The workspace switch "Agentes conferem o que o time já fez" (on when unset). */
   actionCheck?: boolean;
+  skipMemberAgentOnboarding?: boolean;
   /** Automático's models per provider and tier (Settings › Chaves); none when unset. */
   autoModels?: OrgSettings["autoModels"];
   /**
@@ -1825,6 +1827,15 @@ function presenceOf(state: FakeState, userId: string): Pick<Person, "online" | "
 export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   const log = (method: string, ...args: unknown[]): void => {
     state.calls.push({ method, args });
+  };
+  /**
+   * A waiting request as the server reads it now (`alwaysOffOf`): one that offers "Aprovar sempre" is off with `level`
+   * while its agent always asks, whatever it was when it asked; a reason of the reader's own comes first.
+   */
+  const offNow = <A extends Approval>(a: A): A => {
+    if (a.status !== "pending" || !a.approveAlways || (a.approveAlwaysOff && a.approveAlwaysOff !== "level")) return a;
+    const always = state.agents.find((x) => x.id === a.agentId)?.approvalsLevel === "always";
+    return { ...a, approveAlwaysOff: always ? "level" : null };
   };
   const requireMe = () => {
     if (!state.me) throw new ApiError(401, "unauthorized", "Sign in to continue");
@@ -2997,6 +3008,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         summaryModel: null,
         timezone: "America/Sao_Paulo",
         actionCheck: state.actionCheck ?? true,
+        skipMemberAgentOnboarding: state.skipMemberAgentOnboarding ?? false,
         autoModels: state.autoModels ?? {},
         teamWatch: state.lodiSwitches?.teamWatch ?? true,
         welcomePeople: state.lodiSwitches?.welcomePeople ?? true,
@@ -3031,6 +3043,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (input.defaultCredentialId !== undefined) state.defaultCredentialId = input.defaultCredentialId;
         if (input.defaultAgentBudgetUsd !== undefined) state.defaultAgentBudgetUsd = input.defaultAgentBudgetUsd;
         if (input.actionCheck !== undefined) state.actionCheck = input.actionCheck;
+        if (input.skipMemberAgentOnboarding !== undefined)
+          state.skipMemberAgentOnboarding = input.skipMemberAgentOnboarding;
         if (input.teamWatch !== undefined || input.welcomePeople !== undefined)
           state.lodiSwitches = {
             ...state.lodiSwitches,
@@ -3061,6 +3075,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           summaryModel: null,
           timezone: input.timezone ?? "America/Sao_Paulo",
           actionCheck: state.actionCheck ?? true,
+          skipMemberAgentOnboarding: state.skipMemberAgentOnboarding ?? false,
           autoModels: state.autoModels ?? {},
           teamWatch: state.lodiSwitches?.teamWatch ?? true,
           welcomePeople: state.lodiSwitches?.welcomePeople ?? true,
@@ -3284,6 +3299,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.calls.push({ method: "agentGroups.remove", args: [orgId, groupId] });
         state.agentGroups = (state.agentGroups ?? []).filter((g) => g.id !== groupId);
         for (const c of state.channels) if (c.groupId === groupId) c.groupId = null;
+        return structuredClone(state.agentGroups);
+      },
+      merge: async (orgId, groupId, into) => {
+        state.calls.push({ method: "agentGroups.merge", args: [orgId, groupId, into] });
+        const from = (state.agentGroups ?? []).find((g) => g.id === groupId);
+        state.agentGroups = (state.agentGroups ?? [])
+          .filter((g) => g.id !== groupId)
+          .map((g) => (g.id === into ? { ...g, agentIds: [...g.agentIds, ...(from?.agentIds ?? [])] } : g));
+        for (const c of state.channels) if (c.groupId === groupId) c.groupId = into;
         return structuredClone(state.agentGroups);
       },
       move: async (orgId, agentId, input) => {
@@ -4826,26 +4850,29 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     approvals: {
       list: async (_orgId, filter = {}) => {
         log("approvals.list", filter);
-        const all = structuredClone(state.approvals).filter(
-          (a) =>
-            (!filter.agentId || a.agentId === filter.agentId) &&
-            (!filter.messageId || a.messageId === filter.messageId) &&
-            (!filter.status || (filter.status === "pending") === (a.status === "pending")),
-        );
+        const all = structuredClone(state.approvals)
+          .map(offNow)
+          .filter(
+            (a) =>
+              (!filter.agentId || a.agentId === filter.agentId) &&
+              (!filter.messageId || a.messageId === filter.messageId) &&
+              (!filter.status || (filter.status === "pending") === (a.status === "pending")),
+          );
         if (filter.messageId || state.approvalsWindow === undefined) return all;
         return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, state.approvalsWindow);
       },
       get: async (_orgId, id) => {
         const a = state.approvals.find((x) => x.id === id);
         if (!a) throw new ApiError(404, "not_found", "Approval not found");
-        return structuredClone(a);
+        return offNow(structuredClone(a));
       },
       approve: async (orgId, approvalId, reason, always, via) => {
         if (via) log("via", via);
         if (!always) return decide(orgId, approvalId, "approved", reason);
         const a = state.approvals.find((x) => x.id === approvalId);
         const kind = a?.approveAlways;
-        if (!a || !kind)
+        // The server refuses it where it says why it's off for this person too (ADR 0273, addendum of 2026-12-16).
+        if (!a || !kind || offNow(a).approveAlwaysOff)
           throw new ApiError(409, "approval.always_unavailable", "This request can't be approved for good");
         const decided = await decide(orgId, approvalId, "approved", reason, true);
         const mine = state.approvalRules?.[a.agentId] ?? [];

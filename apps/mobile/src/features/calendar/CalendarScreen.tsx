@@ -1,5 +1,5 @@
 import { type CalendarProposal, useCalendar, useCalendarAction } from "@agenteschat/client";
-import { type CalItem, sameDay, startOfDay, viewRange } from "@agenteschat/client/lib/calendar";
+import { type CalItem, proposalConfirmedText, sameDay, startOfDay, viewRange } from "@agenteschat/client/lib/calendar";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { toYmd } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -15,7 +15,7 @@ import { type HeaderAction, RefreshControl, SkeletonList, TOUCH, useReducedMotio
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { LoadFailed } from "../shared/FirstUse";
-import { useDirectory, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useDirectory, useMeId, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { successHaptic } from "../shared/parts";
 import { CalendarTabs } from "./CalendarTabs";
@@ -65,6 +65,7 @@ export function CalendarScreen() {
   const orgId = useOrgId();
   const { org } = useOrg();
   const dir = useDirectory();
+  const meId = useMeId();
   const { day: linked, view } = useLocalSearchParams<{ day?: string; view?: string }>();
   // The clock the now line and the faint rows follow, a tick a minute; the day changes with it at midnight.
   const nowMs = useNow(60_000);
@@ -156,12 +157,12 @@ export function CalendarScreen() {
           onSuccess: () => {
             if (decision !== "confirm") return;
             successHaptic();
-            toast({ title: t("calendar.confirmed"), agentId: proposal.agentId });
+            toast({ title: proposalConfirmedText(t, proposal, meId), agentId: proposal.agentId });
           },
           onError: (error) => toast({ title: errorText(t, error, locale), icon: "x" }),
         },
       ),
-    [action, toast, t, locale],
+    [action, toast, t, locale, meId],
   );
   const onConfirm = useCallback((p: CalendarProposal) => decide(p, "confirm"), [decide]);
   const onDismiss = useCallback((p: CalendarProposal) => decide(p, "dismiss"), [decide]);

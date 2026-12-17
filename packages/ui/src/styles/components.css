@@ -1830,9 +1830,8 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   max-width: 100%;
   font-weight: 650;
 }
-/* The speaker's name and the composer's file name both share a single line with fixed controls. */
-.ac-msg__name,
-.ac-composer__file-name {
+/* The speaker's name shares a single line with fixed controls. */
+.ac-msg__name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3436,6 +3435,33 @@ html:not([data-pointer]) .ac-radio:focus-visible {
     top: calc(var(--space-3) + 0.5lh - 9px - var(--cap-mid));
   }
 }
+/* A picture to choose (`RadioPicture`): the picture on top in a 16:9 frame, its name under it; chosen, the check sits
+   on the picture's corner. */
+.ac-option--picture {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.ac-option__picture {
+  display: grid;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: calc(var(--radius-lg) - var(--space-2));
+}
+.ac-option--picture[data-state="checked"]::after {
+  content: "";
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background:
+    var(--ink)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8.5'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
 /* Nothing runs under the check: the title, and whatever sits on the right (a chip like "Em uso"). */
 .ac-option[aria-pressed="true"] .ac-option__title {
   padding-right: 22px;
@@ -4344,6 +4370,130 @@ html:not([data-pointer]) .ac-dialog__navitem:focus-visible {
   color: var(--danger);
 }
 
+/*
+ * A bar with its words inside (FillBar.tsx): its part from the start in a light shade of its tone, the rest a faint
+ * tint of it, hatched where the rest is used up (a plan's window, whose fill is what is left). The words stay ink on
+ * both. A small control's height, its corners 30% of it, the tag at its end inset by a space all round.
+ */
+.ac-fillbar {
+  --fill-c: var(--fill-deep, var(--ink));
+  /* How much of the tone the fill takes: less of plain ink, which reads heavy at a tone's share. */
+  --fill-mix: 32%;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fill-c) 8%, transparent);
+  font-size: var(--text-md);
+  line-height: 20px;
+  color: var(--ink);
+}
+[data-theme="dark"] .ac-fillbar {
+  --fill-c: var(--fill-light, var(--ink));
+}
+.ac-fillbar:not([data-toned], [data-level]) {
+  --fill-mix: 18%;
+}
+/* Near a limit the whole bar takes its level's colour, as a plan meter's bar does: amber, then red. */
+.ac-fillbar[data-level="almost"] {
+  --fill-c: var(--warn);
+}
+.ac-fillbar:is([data-level="critical"], [data-level="limited"]) {
+  --fill-c: var(--danger);
+}
+/* Not known now (a reading too old to trust): dots, as the days still to come are drawn, and no fill. */
+.ac-fillbar[data-unknown] {
+  --dot: color-mix(in srgb, var(--line-strong) 45%, transparent);
+  background: radial-gradient(circle, var(--dot) 0.7px, transparent 0.85px) 0 0 / 4px 4px;
+  color: var(--muted);
+}
+.ac-fillbar__fill {
+  position: absolute;
+  z-index: var(--z-under);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  min-width: 4px;
+  background: color-mix(in srgb, var(--fill-c) var(--fill-mix), transparent);
+}
+/* What is used up, from the fill's end: hatched in its tone, a min-width sliver of the fill never under it. */
+.ac-fillbar__used {
+  position: absolute;
+  z-index: var(--z-under);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--fill-c) 34%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+}
+/*
+ * Where the time left until it renews stands: a fill past it lasts. A notch at the top and the bottom edge, so it
+ * never runs through the words in the middle.
+ */
+.ac-fillbar__mark {
+  position: absolute;
+  z-index: var(--z-under);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  translate: -50% 0;
+  background:
+    linear-gradient(var(--ink), var(--ink)) top / 100% var(--space-1h) no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom / 100% var(--space-1h) no-repeat;
+}
+.ac-fillbar__words {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ac-fillbar__amount,
+.ac-fillbar__end {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ac-fillbar__end {
+  flex: none;
+  margin-left: auto;
+}
+/* A label at the end, inset by a space from the top, the bottom and the end: its corners the bar's less that space. */
+.ac-fillbar__tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--icon-gap-sm);
+  height: calc(var(--control-h-sm) - 2 * var(--space-1));
+  margin-left: auto;
+  margin-right: calc(var(--space-1) - var(--space-3));
+  padding: 0 var(--space-2);
+  border-radius: calc(var(--radius-md) - var(--space-1));
+  background: var(--raised);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink2);
+}
+/* Each window's bar side by side, as wide as the others, a row of them wrapping when the room runs out. */
+.ac-limitbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 /* A month day by day (UsageDays.tsx): a column per day stacked by source, in 1-px rows; days ahead dotted. */
 .ac-usage-days {
   --dot: color-mix(in srgb, var(--line-strong) 45%, transparent);
@@ -4393,8 +4543,10 @@ html:not([data-pointer]) .ac-dialog__navitem:focus-visible {
   gap: var(--space-3);
   /* Read by the foot to reach the card's edges; pages that change the padding set this instead. */
   --card-pad: var(--space-4);
+  /* The room above and below, where a page keeps less than at the sides: rows that reach the card's edges read it. */
+  --card-py: var(--card-pad);
   --bleed: var(--card-pad);
-  padding: var(--card-pad);
+  padding: var(--card-py) var(--card-pad);
   background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -5207,6 +5359,10 @@ html:not([data-pointer]) .ac-details__name:focus-visible {
   /* As far under its line as over the bottom edge. */
   padding: var(--space-3) var(--details-pad);
   border-top: 1px solid var(--line);
+}
+/* A footer whose content renders nothing (a decided request has no decision to offer): no empty band under a line. */
+.ac-details__foot:empty {
+  display: none;
 }
 
 /* Selectable list item in a side list. What people and agents wrote in it (a version's note, a proposal's title) breaks
@@ -8260,7 +8416,7 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   height: 100%;
   border-radius: inherit;
 }
-/* An agent's picture (ADR 0313): a tile's shape at every size, framed or not, with the agent's color behind it while
+/* An agent's picture (ADR 0314): a tile's shape at every size, framed or not, with the agent's color behind it while
    it loads. */
 .ac-avatar--agent.ac-avatar--picture {
   border-radius: 30%;
@@ -8951,6 +9107,30 @@ article.ac-msg[data-bubble-face]:is([data-run="end"], [data-run="solo"]) {
   + .ac-eventpill:not(:has(.ac-btn), .rq-open) {
   margin-top: calc(var(--msg-part-gap) + (var(--pill-line) - var(--control-h-sm)) / 2);
 }
+/* That line, with no bubble behind it, starts where the name does: in the face's lane on the bubbles' words' edge
+   (a grouped row, its name hidden, too), with the face on the name's line past the face. */
+.ac-msg[data-bubble-face]
+  > .ac-msg__body
+  > :is(.ac-msg__bubble-head, .ac-visually-hidden:first-child)
+  + .ac-eventpill:not(.rq-open),
+.ac-msg[data-bubble-face]
+  > .ac-msg__body
+  > :is(.ac-msg__bubble-head, .ac-visually-hidden:first-child)
+  + .ac-tools--away:not([data-open])
+  + .ac-eventpill:not(.rq-open) {
+  padding-inline-start: var(--bubble-x);
+}
+.ac-msg[data-look="bubbles"]:not([data-bubble-face])
+  > .ac-msg__body
+  > .ac-msg__bubble-head:has(> .ac-msg__avatar)
+  + .ac-eventpill:not(.rq-open),
+.ac-msg[data-look="bubbles"]:not([data-bubble-face])
+  > .ac-msg__body
+  > .ac-msg__bubble-head:has(> .ac-msg__avatar)
+  + .ac-tools--away:not([data-open])
+  + .ac-eventpill:not(.rq-open) {
+  padding-inline-start: calc(var(--space-1) + var(--name-face) + var(--space-2));
+}
 .ac-msg__bubble-head {
   --msg-byline-height: max(var(--name-face), var(--msg-line-tight));
   flex-wrap: nowrap;
@@ -9293,11 +9473,14 @@ html:not([data-pointer]) .ac-workline__action:focus-visible {
   gap: 6px;
 }
 .ac-react {
+  /* Its fill, which the faces of agents that reacted (an `.ac-avatar-stack`) are also cut out of. */
+  --react-bg: color-mix(in srgb, var(--sunken) 40%, var(--raised));
+  --stack-ring: var(--react-bg);
   height: 32px;
   padding: 0 10px;
   border-radius: 10px;
   border: 0;
-  background: color-mix(in srgb, var(--sunken) 40%, var(--raised));
+  background: var(--react-bg);
   box-shadow: inset 0 0 0 1px var(--line);
   font: inherit;
   font-size: 13px;
@@ -9319,11 +9502,11 @@ html:not([data-pointer]) .ac-workline__action:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .ac-react:hover {
-  background: color-mix(in srgb, var(--plate-soft) 100%, var(--raised));
+  --react-bg: color-mix(in srgb, var(--plate-soft) 100%, var(--raised));
   color: var(--ink);
 }
 .ac-react[aria-pressed="true"] {
-  background: var(--sunken);
+  --react-bg: var(--sunken);
   color: var(--ink);
   box-shadow:
     inset 0 1px 3px color-mix(in srgb, var(--shade) 12%, transparent),
@@ -9370,9 +9553,8 @@ html:not([data-pointer]) .ac-react:focus-visible {
   --composer-r: calc(var(--composer-btn) / 2 + var(--space-2));
   /* Where words start in the card: the "+"'s glyph, `--space-2` in and centred in its circle. */
   --composer-words: calc(var(--space-2) + (var(--composer-btn) - var(--composer-icon)) / 2);
-  /* Its files' tiles, `--space-2` in from the corner, and their icons 6 in from theirs. */
+  /* Its files' cards, `--space-2` in from the corner. */
   --composer-file-r: calc(var(--composer-r) - var(--space-2));
-  --composer-file-icon-r: calc(var(--composer-file-r) - 6px);
   /* The buttons' face, and send: a key in the ink with something to send, a quiet circle without. */
   --composer-face: color-mix(in srgb, var(--shade) 5%, transparent);
   --composer-face-hover: color-mix(in srgb, var(--shade) 9%, transparent);
@@ -9722,17 +9904,10 @@ html:not([data-pointer]) .ac-composer__send:focus-visible {
   text-wrap: pretty;
 }
 .ac-composer__attachments {
-  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) 0;
-}
-/* Too narrow for two files side by side (200 each, 8 apart), each takes the row: one column of one width. */
-@container (max-width: 407px) {
-  .ac-composer__attachments > .ac-composer__file:not(.ac-composer__file--image) {
-    width: 100%;
-  }
 }
 /* Why the text can't go yet, and the way out: its words wrap, the action follows them or drops under them. */
 .ac-composer__notice {
@@ -9925,8 +10100,9 @@ button.ac-voice__play:active {
   color: var(--ink);
 }
 /*
- * What it says, whole under the wave, 4 under it, as the message's words (ADR 0100, addendum of 2026-12-14): their
- * size, line and ink, on the card's words' edge (12 in, as far as its other side).
+ * What it says, under the wave, 4 under it, as the message's words (ADR 0100, addendum of 2026-12-14): their size,
+ * line and ink, on the card's words' edge (12 in, as far as its other side). Three lines until "Ver mais" opens the
+ * rest (`.ac-voice__more`, there only when the fold hides some at this width).
  */
 .ac-voice__words {
   margin: 0;
@@ -9936,6 +10112,24 @@ button.ac-voice__play:active {
   color: var(--ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.ac-voice__words:not([data-open]) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+/* The chat's "Ver mais" (`.msg-clip__more`): the words' own color, its line only on hover, on the words' edge. */
+.ac-voice__more {
+  align-self: flex-start;
+  margin-inline-start: var(--space-1);
+  font-size: var(--text-sm);
+  color: inherit;
+  text-decoration-color: transparent;
+}
+.ac-voice__more > .ac-icon {
+  margin-inline-start: var(--space-1);
 }
 /*
  * In its message's bubble (`bubble`): the bubble is its card, so the player and its words are the bubble's own lines,
@@ -9965,6 +10159,10 @@ button.ac-voice__play:active {
 .ac-voice--bubble :is(.ac-voice__words, .ac-voice__note, .ac-msg__unsent) {
   margin: var(--space-1) 0 0;
   padding: 0;
+}
+.ac-voice--bubble .ac-voice__more {
+  display: block;
+  margin: var(--space-1) 0 0;
 }
 .ac-voice--bubble .ac-voice__words {
   font-size: inherit;
@@ -10556,144 +10754,277 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-/* A picked file: a small card (type, name, size) or an image thumbnail, side by side. */
+@media (prefers-reduced-motion: reduce) {
+  .ac-formatbar__btn {
+    transition: none;
+  }
+}
+/*
+ * A composer's files (`ComposerFiles`): cards of one width, as many side by side as the box holds, three rows in
+ * sight. Past them the files scroll inside the card, half of the next row showing under a fade (`[data-scrollfade]`).
+ */
+.ac-composer__files {
+  --ac-fade: var(--space-8);
+  /* Two rows more at most: the fade says there are more, and no scrollbar takes the cards' edge from the card's. */
+  --scroll-strip: linear-gradient(transparent 0 0);
+  flex: 1 1 100%;
+  min-width: 0;
+  max-height: calc(3.5 * (var(--control-h-lg) + 2 * var(--space-2)) + 3 * var(--space-2));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  container-type: inline-size;
+}
+.ac-composer__files::-webkit-scrollbar {
+  display: none;
+}
+.ac-composer__files-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(232px, 100%), 1fr));
+  gap: var(--space-2);
+}
+/* On a touch screen too narrow for two side by side: one row that slides sideways, its cut end fading, so the next
+   card's start says there is more. */
+@media (pointer: coarse) {
+  @container (max-width: 471px) {
+    .ac-composer__files-row {
+      display: flex;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .ac-composer__files-row::-webkit-scrollbar {
+      display: none;
+    }
+    .ac-composer__files-row > .ac-composer__file {
+      flex: none;
+      width: 248px;
+    }
+    .ac-composer__files-row:is([data-fade-start="true"], [data-fade-end="true"]) {
+      --ac-row-fade: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--ac-row-fade-start, 0px),
+        #000 calc(100% - var(--ac-row-fade-end, 0px)),
+        transparent
+      );
+      -webkit-mask-image: var(--ac-row-fade);
+      mask-image: var(--ac-row-fade);
+    }
+    .ac-composer__files-row[data-fade-start="true"] {
+      --ac-row-fade-start: var(--space-8);
+    }
+    .ac-composer__files-row[data-fade-end="true"] {
+      --ac-row-fade-end: var(--space-8);
+    }
+  }
+}
+/*
+ * A file (`ComposerFile`): one card of one height whatever it is, its picture in a square a large control tall, its
+ * name beside it with what it is under it, its × in a column of its own. Its corner is concentric with the composer's
+ * (`--composer-file-r`, the same 18 outside one), its picture's is that less the padding between them.
+ */
 .ac-composer__file {
+  --file-r: var(--composer-file-r, var(--radius-xl));
   position: relative;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: var(--control-h-lg) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  height: 52px;
-  /* As wide as its name, from 200 up to the card's width: a name is cut only where the card runs out. */
-  width: max-content;
-  min-width: min(200px, 100%);
-  max-width: 100%;
+  column-gap: var(--space-3);
+  min-width: 0;
+  height: calc(var(--control-h-lg) + 2 * var(--space-2));
   box-sizing: border-box;
-  padding: 0 4px 0 6px;
-  /* In a composer, concentric with the card's corner; elsewhere (a task's files) the kit's. */
-  border-radius: var(--composer-file-r, var(--radius-md));
-  background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--line),
-    var(--e1);
-  color: var(--ink2);
-  font-size: 12.5px;
-}
-.ac-composer__file-icon {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--composer-file-icon-r, var(--radius-sm));
+  padding: var(--space-2);
+  border-radius: var(--file-r);
   background: var(--tray, var(--sunken));
+  /* What reaches past it stays in it: a link's touch target under its last line (Tentar de novo's on a phone) would let
+     the box of files scroll by a pixel. */
+  overflow: clip;
 }
-/* Beside its tile, as tall as it: the name's capitals on the tile's top (`.ac-captop`, the two lines centred on the
-   tile with it), the size under the name, its last letters on the tile's foot. */
-.ac-composer__file-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+/* Not sent: a ring of the danger's colour, its words under the name. */
+.ac-composer__file[data-status="failed"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent);
 }
-.ac-composer__file-detail {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.ac-composer__file[data-status="uploading"] .ac-composer__file-icon {
-  color: var(--muted);
-}
-.ac-composer__file[data-status="failed"] .ac-composer__file-icon,
-.ac-composer__file[data-status="failed"] .ac-composer__file-detail {
-  color: var(--danger);
-}
-.ac-composer__file-name {
-  font-weight: 600;
-}
-.ac-composer__file--image {
-  width: 52px;
-  min-width: 0;
-  padding: 0;
+.ac-composer__file-pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--control-h-lg);
+  height: var(--control-h-lg);
+  border-radius: calc(var(--file-r) - var(--space-2));
   overflow: hidden;
-  background: var(--tray, var(--sunken));
 }
-.ac-composer__file--image img {
+/* On its way: its picture waits behind a veil. */
+.ac-composer__file[data-status="uploading"] .ac-composer__file-pic {
+  opacity: 0.45;
+}
+.ac-composer__file-pic > :is(img, video) {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.ac-composer__file--image[data-status="uploading"] img {
-  opacity: 0.5;
-}
-.ac-composer__file-state {
+/* A photo or a video's still keeps its edge on the card's grey, whatever colour its own edge is. */
+.ac-composer__file-pic:is(.ac-composer__file-pic--photo, .ac-composer__file-pic--video)::after {
+  content: "";
   position: absolute;
   inset: 0;
+  z-index: var(--z-raised);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line);
+  pointer-events: none;
+}
+/* The still shows once its frame is there, over the paper that says the type until then. */
+.ac-composer__file-still {
+  opacity: 0;
+}
+.ac-composer__file-still[data-drawn] {
+  opacity: 1;
+}
+/* A video's still dims a little under its play mark, solid and white, so the mark reads over any frame. */
+.ac-composer__file-pic--video::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  background: color-mix(in srgb, var(--scrim) 55%, transparent);
+}
+.ac-composer__file-play {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  display: grid;
+  place-items: center;
+  color: var(--on-dark);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+.ac-composer__file-play .ac-icon {
+  fill: currentColor;
+}
+/* The name's capitals on the picture's top (`.ac-captop`), what it is right under it. */
+.ac-composer__file-text {
+  align-self: start;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  min-width: 0;
+}
+.ac-composer__file-name {
   color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 16px;
 }
-.ac-composer__file--image[data-status="failed"] {
-  box-shadow: 0 0 0 2px var(--danger);
+/* What it is ("PDF · 184 kB · 1:24"), the bar while it goes, or why it didn't and the way to send it again. */
+.ac-composer__file-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
 }
-.ac-composer__file--image[data-status="failed"] .ac-composer__file-state {
-  background: color-mix(in srgb, var(--raised) 70%, transparent);
+.ac-composer__file-meta--failed {
   color: var(--danger);
 }
-/* The share sent, along the tile's foot: the tile clips it to its rounded corners (a 3px bar can't follow them). */
-.ac-composer__file:has(> .ac-composer__file-progress) {
+.ac-composer__file-meta--sending {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.ac-composer__file-bar {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--line2);
   overflow: hidden;
 }
-.ac-composer__file-progress {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: 3px;
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-.ac-composer__file-progress > span {
+.ac-composer__file-bar > span {
   display: block;
   height: 100%;
+  border-radius: inherit;
   background: var(--ink);
-  transition: width 0.2s ease-out;
 }
-.ac-composer__file--image .ac-composer__file-remove {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 20px;
-  height: 20px;
-  background: var(--glass-solid);
-  color: var(--ink);
-  box-shadow: var(--e1);
-}
+/* The ×'s plate stands 8 from the card's edge; its glyph's air is most of the gap to the words. */
 .ac-composer__file-remove {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  margin-inline-start: calc(-1 * var(--space-2));
 }
-.ac-composer__file-remove:hover {
-  background: var(--raised);
-}
-html:not([data-pointer]) .ac-composer__file-remove:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ac-formatbar__btn,
-  .ac-composer__file-progress > span {
-    transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  .ac-composer__file-still {
+    transition: opacity var(--dur-base) var(--out);
   }
+  .ac-composer__file-bar > span {
+    transition: width var(--dur-base) var(--out);
+  }
+}
+/*
+ * A document's paper (`ComposerFile`): a 36 by 46 sheet, its top corner folded, its face the page's white, its edge and
+ * fold in hairlines, its type's letters at its foot. A first page the app draws lies over the letters, clipped to the
+ * sheet, under the fold.
+ */
+.ac-filepaper {
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 46px;
+}
+.ac-filepaper > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ac-filepaper__face {
+  fill: var(--raised);
+}
+[data-theme="dark"] .ac-filepaper__face {
+  fill: var(--raised-2);
+}
+.ac-filepaper__edge {
+  fill: none;
+  stroke: var(--line2);
+  stroke-width: 1;
+}
+.ac-filepaper__fold {
+  fill: var(--sunken);
+  stroke: var(--line2);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+[data-theme="dark"] .ac-filepaper__fold {
+  fill: color-mix(in srgb, var(--ink) 18%, var(--raised-2));
+}
+.ac-filepaper__type {
+  position: absolute;
+  inset: auto 0 6px;
+  color: var(--ink2);
+  font-size: calc(var(--text-xs) * 0.8);
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+}
+.ac-filepaper__page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: path("M5 0H25L36 11V41a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5z");
+}
+/*
+ * A file's name (`ComposerFile`): it wraps between words, after a "_" or a "." too, a word longer than its line breaks
+ * anywhere, and its end (the last word with the extension, or a cut name's "…" and end) stays in one piece.
+ */
+.ac-filename {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ac-filename__end {
+  white-space: nowrap;
 }
 
 /* Emoji picker: glass popover, search, category tabs, grids */
@@ -13530,10 +13861,6 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     min-height: var(--composer-row);
     gap: var(--space-2);
   }
-  .ac-composer__file-remove {
-    width: 32px;
-    height: 32px;
-  }
   .ac-emoji__tab {
     height: 40px;
   }
@@ -14877,7 +15204,7 @@ html:not([data-pointer]) .ac-setrow--open:focus-visible {
 .ac-setrows {
   display: flex;
   flex-direction: column;
-  margin: calc(-1 * var(--card-pad));
+  margin: calc(-1 * var(--card-py, var(--card-pad))) calc(-1 * var(--card-pad));
 }
 .ac-card__head + .ac-setrows {
   margin-top: 0;
@@ -16646,11 +16973,21 @@ html:not([data-pointer]) .ac-resize:focus-visible::after {
   z-index: var(--z-raised);
   background: var(--screen-bg);
 }
+.ac-call-tile__video[data-hidden] {
+  visibility: hidden;
+}
 .ac-call-tile__backdrop > *,
 .ac-call-tile__video > * {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* An agent's camera (`AgentCamera`): pixel art scaled up crisp. */
+.ac-agent-camera {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
 }
 /* An agent's sky (`CallTileSky`): the box its canvas fills and measures. */
 .ac-call-sky {
@@ -16669,6 +17006,21 @@ html:not([data-pointer]) .ac-resize:focus-visible::after {
   height: 100%;
 }
 .ac-call-tile[data-state="joining"] .ac-call-tile__face {
+  opacity: 0.55;
+}
+/* This device lost the call: the tile dims under one mark in its middle (the loader while it reconnects). The foot's
+   name stays readable over the scrim. */
+.ac-call-tile__dropped {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--call-label);
+  color: var(--on-dark);
+}
+.ac-call-tile[data-dropped] .ac-call-tile__face {
   opacity: 0.55;
 }
 .ac-call-tile__foot {
@@ -16715,6 +17067,183 @@ html:not([data-pointer]) .ac-resize:focus-visible::after {
 html:not([data-pointer]) .ac-call-tile__muted:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+/* At work (thinking, a longer job): the agent's aura (`AgentAura`) along the tile's inner edge, wider than on a face and
+   moving in steps, as the pixel faces do. Its box sits the line's width in, so the line it draws outside reaches the
+   edge. */
+.ac-call-tile__aura {
+  --tile-aura: 4px;
+  position: absolute;
+  inset: var(--tile-aura);
+  z-index: var(--z-lifted);
+  border-radius: calc(var(--radius-section) - var(--tile-aura));
+  pointer-events: none;
+}
+/* On the agent's own sky its own tones barely show: a light line with a white light running round it, the tile's
+   labels' ink, reads on every agent's color in both themes. */
+.ac-call-tile__aura > .ac-aura,
+[data-theme="dark"] .ac-call-tile__aura > .ac-aura {
+  --aura-width: var(--tile-aura);
+  --aura-glow: var(--on-dark);
+  --aura-glow-alpha: 0.45;
+  --aura-sweep:
+    transparent 0deg, transparent 170deg, color-mix(in srgb, var(--on-dark) 60%, transparent) 290deg,
+    var(--on-dark) 360deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-call-tile__aura > .ac-aura,
+  [data-theme="dark"] .ac-call-tile__aura > .ac-aura {
+    --aura-glow-alpha: 0.85;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-call-tile__aura .ac-aura__light {
+    animation-timing-function: steps(40);
+  }
+}
+/* The top row: a raised hand at the start, the tile's ⋯ at the end. */
+.ac-call-tile__top {
+  position: absolute;
+  inset: var(--space-2) var(--space-2) auto;
+  z-index: var(--z-lifted);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-1);
+  pointer-events: none;
+}
+.ac-call-tile__top > * {
+  pointer-events: auto;
+}
+/* A raised hand's mark (`HandChip`), on a tile's corner and a roster's row: white in both themes, as a hand held up
+   reads on any camera or sky, the pixel hand in its owner's tones and its place in line. */
+.ac-hand-chip {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: calc(var(--space-1) * 1.5);
+  height: var(--space-6);
+  padding-inline: var(--space-2);
+  border-radius: 999px;
+  background: #fff;
+  color: #17181b;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--space-6);
+}
+.ac-hand-chip:not(:has(.ac-hand-chip__place)) {
+  padding-inline: var(--space-1);
+}
+/* On the capitals' middle, as `.ac-iconline` centres an icon on its line (half the chip's line without lh). */
+.ac-hand-chip__hand {
+  flex: none;
+  width: var(--space-4);
+  aspect-ratio: 12 / 11;
+  translate: 0 calc(12px - var(--cap-mid) - 50%);
+}
+.ac-hand-chip[data-size="sm"] .ac-hand-chip__hand {
+  translate: 0 calc(8px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .ac-hand-chip .ac-hand-chip__hand {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
+/* A roster row's: at its marks' 16 height. */
+.ac-hand-chip[data-size="sm"] {
+  height: var(--space-4);
+  padding-inline: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--space-4);
+}
+.ac-hand-chip[data-size="sm"] .ac-hand-chip__hand {
+  width: var(--space-3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-hand-chip {
+    animation: ac-hand-chip-in 0.25s ease-out;
+  }
+}
+@keyframes ac-hand-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+/* The camera-off tile's raised hand (`HandFace`): the camera's pixel hand slides out from behind the face, stops by
+   the top of its head and bobs a pixel now and then; it slides back behind it as it comes down. */
+.ac-hand-face {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 100%;
+  height: 100%;
+}
+.ac-hand-face > :not(.ac-hand-face__hand) {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+.ac-hand-face__hand {
+  position: absolute;
+  z-index: var(--z-under);
+  left: 91%;
+  top: -18%;
+  width: 54.5%;
+  opacity: 0;
+  translate: -75% 60%;
+  transition:
+    translate 0.4s cubic-bezier(0.3, 1.25, 0.5, 1),
+    opacity 0.2s ease-out;
+}
+.ac-hand-face[data-up] .ac-hand-face__hand {
+  opacity: 1;
+  translate: 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-hand-face[data-up] .ac-hand-face__hand {
+    animation: ac-hand-bob 1.4s steps(1) 0.5s infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-hand-face__hand {
+    transition: none;
+  }
+}
+@keyframes ac-hand-bob {
+  50% {
+    transform: translateY(-9%);
+  }
+}
+/* The ⋯ on its dark glass, seen on a pointer's hover or focus, always on a touch screen and while its menu is open. */
+/* Controls laid over the call's faces (a tile's ⋯, a small window's own buttons): the tiles' dark label plate, so they
+   read on any sky or camera. */
+.ac-call-tile__actions,
+.ac-call-plate {
+  border-radius: var(--control-r-sm);
+  background: var(--call-label);
+  color: var(--on-dark);
+  backdrop-filter: blur(8px);
+}
+.ac-call-tile__actions .ac-btn,
+.ac-call-plate .ac-btn {
+  color: inherit;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ac-call-tile__actions {
+    opacity: 0;
+    transition: opacity 0.15s ease-out;
+  }
+  .ac-call-tile:hover .ac-call-tile__actions,
+  .ac-call-tile__actions:focus-within,
+  .ac-call-tile__actions:has([data-state="open"]) {
+    opacity: 1;
+  }
+}
+.ac-call-tile__silenced {
+  display: inline-grid;
+  color: var(--on-dark-soft);
 }
 /* A narrow tile (the phone-sized grid, a mini window) keeps the name: the chip's words would cover the face. The
    joining face still shows it waiting. */
@@ -16785,6 +17314,10 @@ html:not([data-pointer]) .ac-call-tile__muted:focus-visible {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 14%, var(--raised));
 }
+.ac-call-controls .ac-btn[data-recording] {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--raised));
+}
 .ac-call-controls .ac-call-controls__leave:is(:not(:disabled), .ac-btn--loading) {
   color: var(--on-dark);
   background: var(--call-end);
@@ -16818,6 +17351,68 @@ html:not([data-pointer]) .ac-call-tile__muted:focus-visible {
 }
 .ac-call-controls .ac-call-controls__leave:not(:disabled):hover {
   background: var(--call-end-hover);
+}
+
+/* A call being recorded (RecordingMark): a red dot breathing every 2 s, the word, the time in a box that keeps its
+   width. On a call's stage it sits on a dark glass so it reads over any camera or sky. */
+.ac-rec-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--danger) 12%, var(--raised));
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ac-rec-mark--sm {
+  min-height: 0;
+  padding-inline: var(--space-2);
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+.ac-rec-mark--dot {
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+.ac-rec-mark__dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 var(--space-1) color-mix(in srgb, var(--danger) 22%, transparent);
+}
+.ac-rec-mark__time {
+  min-width: 4ch;
+  color: var(--ink-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-rec-mark {
+    animation: ac-rec-in var(--dur-base) ease-out both;
+  }
+  .ac-rec-mark__dot {
+    animation: ac-rec-breathe 2s ease-in-out infinite;
+  }
+}
+@keyframes ac-rec-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes ac-rec-breathe {
+  50% {
+    opacity: 0.45;
+    box-shadow: 0 0 0 calc(var(--space-1) / 2) color-mix(in srgb, var(--danger) 10%, transparent);
+  }
 }
 
 /*
@@ -16892,4 +17487,42 @@ html[data-snap] .ac-winbtns--on-dark .ac-winbtn--max {
 .ac-winbtns--on-dark .ac-winbtn:not(.ac-winbtn--close):active,
 html[data-snap="press"] .ac-winbtns--on-dark .ac-winbtn--max {
   background: var(--on-dark-plate-strong);
+}
+
+/* A picture picker's choice (PictureTile): the picture fills a rounded tile at the camera's shape; the chosen one in
+   an ink ring; the one being applied under the kit's loader. */
+.ac-picture-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--ink-muted);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  cursor: pointer;
+  transition: box-shadow var(--dur-fast) var(--out);
+}
+.ac-picture-tile[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--raised),
+    0 0 0 4px var(--ink);
+}
+.ac-picture-tile:disabled {
+  cursor: default;
+}
+html:not([data-pointer]) .ac-picture-tile:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 4px;
+}
+.ac-picture-tile__busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
 }

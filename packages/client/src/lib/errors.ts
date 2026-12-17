@@ -33,10 +33,24 @@ const KNOWN = {
   "call.unavailable": "errors.call.unavailable",
   "call.agent_not_here": "errors.call.agentNotHere",
   "call.agent_not_member": "errors.call.agentNotMember",
+  "call.agent_not_in_call": "errors.said.gone",
+  "call.remove_forbidden": "errors.call.removeForbidden",
+  "call.remove_self": "errors.call.removeSelf",
+  "call.mute_forbidden": "errors.call.muteForbidden",
+  "call.person_not_here": "errors.call.personNotHere",
+  "call.person_not_member": "errors.call.personNotMember",
+  "call.person_self": "errors.call.personSelf",
   "call.not_found": "errors.said.gone",
   "call.voice_not_found": "errors.said.gone",
   "call.no_recap": "errors.said.gone",
   "call.retry": "errors.said.changed",
+  "call.not_in": "errors.call.notIn",
+  // Recording a call: who may, and what the server or the workspace's storage can't take.
+  "recording.forbidden": "errors.call.recording.forbidden",
+  "recording.busy": "errors.call.recording.busy",
+  "recording.storage_unsupported": "errors.call.recording.storageUnsupported",
+  "recording.storage_full": "errors.call.recording.storageFull",
+  "recording.off": "errors.call.recording.off",
   // A plan's sign-in on a page opened from the outside chat, with no computer to sign in on.
   "view.no_computer": "aiAccounts.connect.noComputer",
   // Linking an outside chat surface (ADR 0187). The lines name no surface: the server's errors carry no name.
@@ -223,6 +237,8 @@ const KNOWN = {
   "agent_group.not_found": "errors.agentGroup.notFound",
   "agent_group.ambiguous": "errors.agentGroup.ambiguous",
   "agent_group.too_many": "errors.agentGroup.tooMany",
+  "agent_group.name_taken": "errors.agentGroup.nameTaken",
+  "agent_group.merge_self": "errors.agentGroup.mergeSelf",
   "thread.context_not_visible": "errors.thread.contextNotVisible",
   "thread.archived": "errors.thread.archived",
   "thread.has_replies": "errors.thread.hasReplies",
@@ -720,7 +736,7 @@ const KNOWN = {
   "url.https_required": "errors.said.checkAddress",
   "url.internal": "errors.said.privateNetwork",
   "url.invalid": "errors.said.checkAddress",
-  "url.not_found": "errors.said.checkAddress",
+  "url.not_found": "errors.said.hostNotFound",
   "database.too_long": "errors.said.tooLong",
   "right_hand_approvals.guidance": "errors.said.tooLong",
   "status.too_long": "errors.said.tooLong",
@@ -1020,12 +1036,56 @@ export const sendNeedsEdit = (failure: SendFailure | undefined) => failure?.code
 export const sendWaits = (error: unknown) => error instanceof TypeError || serverUnreachable(error);
 
 /**
- * A recording the server failed to take on its side (a 5xx, a timeout, too many at once): worth sending again by itself
- * in a moment. A limit or a refusal (`voice_limit`, `voice.plan`, a 4xx) isn't. The phone's upload reads statuses the
- * same way (`uploadVerdict` in apps/mobile/src/features/voice/logic.ts).
+ * A message, a recording or a file the server failed to take on its side (a 5xx of its own, a timeout, too many at
+ * once): worth sending again by itself in a moment, with the same `clientId`, which the server writes once. A limit or
+ * a refusal (`voice_limit`, `voice.plan`, a 4xx) isn't, nor the proxy's answer while the server restarts: that one
+ * waits for the connection (`sendWaits`). The phone's voice upload reads statuses the same way (`uploadVerdict` in
+ * apps/mobile/src/features/voice/logic.ts).
  */
-export const voiceSendRetries = (error: unknown) =>
-  error instanceof ApiError && (error.status === 408 || error.status >= 500 || error.code === "rate_limited");
+export const sendRetries = (error: unknown) =>
+  error instanceof ApiError &&
+  !serverUnreachable(error) &&
+  (error.status === 408 || error.status >= 500 || error.code === "rate_limited");
+
+/** Tries a send the server failed on its side gets by itself after the first (`withServerTries`). */
+export const SEND_SERVER_TRIES = 3;
+
+/** The wait before each of those tries: a moment, then longer, as the server may need a few seconds to come back. */
+const SEND_RETRY_MS = [1_000, 3_000, 8_000];
+
+/** The longest a send waits for its next try, whatever `Retry-After` asked: past it the person decides. */
+const SEND_RETRY_MAX_MS = 15_000;
+
+/** How long before try `attempt` (from 0) of a send the server failed: the wait it asked for (`Retry-After`), or ours. */
+export const sendRetryDelay = (attempt: number, error: unknown) =>
+  Math.min(
+    (error instanceof ApiError ? error.retryAfterMs : undefined) ??
+      SEND_RETRY_MS[Math.min(attempt, SEND_RETRY_MS.length - 1)] ??
+      SEND_RETRY_MAX_MS,
+    SEND_RETRY_MAX_MS,
+  );
+
+/** Between tries of a send: `attempt` from 0, and the failure that asked for it. */
+export type SendRetryWait = (attempt: number, error: unknown) => Promise<void>;
+
+const sendRetryWait: SendRetryWait = (attempt, error) =>
+  new Promise((done) => setTimeout(done, sendRetryDelay(attempt, error)));
+
+/**
+ * `send`, tried again by itself when the server failed on its side (`sendRetries`): up to `SEND_SERVER_TRIES` more
+ * times, each after `wait` (`sendRetryDelay` unless given). Anything else, and the last of those failures, is thrown as
+ * it came: no answer at all waits for the connection instead (`sendWaits`), a refusal is the person's to see.
+ */
+export async function withServerTries<T>(send: () => Promise<T>, wait: SendRetryWait = sendRetryWait): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await send();
+    } catch (error) {
+      if (attempt >= SEND_SERVER_TRIES || !sendRetries(error)) throw error;
+      await wait(attempt, error);
+    }
+  }
+}
 
 /**
  * `promise`, or a `NetworkError` once `ms` pass with no answer: a request a dead connection holds (after a sleep, a

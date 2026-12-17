@@ -699,6 +699,38 @@ describe("agent questions (ask_user)", () => {
     expect(message.textContent?.split(text).length).toBe(2);
   });
 
+  test("an open question shows the agent's why whole under it", async () => {
+    const state = seedState();
+    const why = "O aviso vai para o canal todo:\nBom dia, time! Hoje às 15h a gente revisa o roteiro da feira.";
+    const question = {
+      id: "q4",
+      agentId: ADA_ID,
+      channelId: ENG_ID,
+      threadId: null,
+      messageId: "msg-q4",
+      text: "Posso mandar este aviso no canal?",
+      choices: ["Pode mandar", "Não mande"],
+      status: "open",
+      answer: null,
+      answeredByUserId: null,
+    };
+    state.messages.push({
+      id: "msg-q4",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: question.text,
+      mentionedAgentIds: [],
+      agentRunId: "r-q4",
+      meta: { question, questionId: "q4", why },
+      createdAt: new Date().toISOString(),
+    });
+    await go(`c/${ENG_ID}`, state);
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    const line = card.querySelector(".rq__why--whole");
+    expect(line?.textContent).toContain("Hoje às 15h a gente revisa o roteiro da feira.");
+  });
+
   test("a question someone already answered (409) is explained on the card", async () => {
     const state = seedState();
     const question = {

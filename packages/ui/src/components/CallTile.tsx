@@ -3,10 +3,15 @@ import { workAuraColors } from "../agent/aura";
 import type { AgentColorName } from "../agent/engine.js";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
+import { AgentAura } from "./Aura";
+import { HandChip } from "./PixelHand";
 import { PixelSpinner } from "./PixelSpinner";
 
-/** What an agent in a call is doing, for its chip: people get none. */
-export type CallTileState = "listening" | "thinking" | "speaking" | "joining";
+/**
+ * What an agent in a call is doing, for its chip and its aura: people get none. `working`: a longer job it took on
+ * from the call is running.
+ */
+export type CallTileState = "listening" | "thinking" | "working" | "speaking" | "joining";
 
 export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
   /** The name at the tile's foot (the app adds "(you)" to its own). */
@@ -17,6 +22,8 @@ export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
   backdrop?: ReactNode;
   /** A camera or a shared screen (a `video` element): it covers the face and the backdrop. */
   video?: ReactNode;
+  /** The video is still opening (or can't show to this viewer): kept mounted out of sight, the face shown instead. */
+  videoHidden?: boolean;
   /** An agent's state, for its chip's mark and the joining look (the face waits, dimmed). */
   state?: CallTileState;
   /** The chip's words ("Ada will join in a moment"). */
@@ -27,6 +34,21 @@ export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
   color?: AgentColorName | string;
   /** Muted: the mark beside the name, with these words as its tip (why, when the voice time is used up). */
   muted?: string;
+  /**
+   * This device lost the call's connection: the tile dims under a mark with these words, the kit's loader while it
+   * reconnects (`trying`), the alert once it gave up.
+   */
+  dropped?: { words: string; trying: boolean };
+  /** Turned down on this device only ("Mute for me"): a speaker-off mark beside the name, these words its tip. */
+  silenced?: string;
+  /** A raised hand: the hand's mark at the tile's top, these words its name ("Hand raised, first"). */
+  hand?: string;
+  /** The raised hand's place in line, on its mark. */
+  handPlace?: number;
+  /** The hand's tones: an agent's own color; left out, a person's amber. */
+  handColor?: AgentColorName;
+  /** What sits in the tile's top corner: its ⋯ (shown on hover and focus, always on a touch screen). */
+  actions?: ReactNode;
 }
 
 /**
@@ -39,15 +61,23 @@ export function CallTile({
   face,
   backdrop,
   video,
+  videoHidden = false,
   state,
   chip,
   speaking,
   color,
   muted,
+  dropped,
+  silenced,
+  hand,
+  handPlace,
+  handColor,
+  actions,
   className,
   style,
   ...rest
 }: CallTileProps) {
+  const atWork = state === "thinking" || state === "working";
   const ring = {
     "--call-ring-l": workAuraColors(color).glow,
     "--call-ring-d": workAuraColors(color, true).mid,
@@ -57,14 +87,43 @@ export function CallTile({
       className={cx("ac-call-tile", className)}
       data-state={state}
       data-speaking={speaking ? "" : undefined}
-      data-video={video ? "" : undefined}
+      data-video={video && !videoHidden ? "" : undefined}
+      data-dropped={dropped ? "" : undefined}
       style={{ ...ring, ...style }}
       {...rest}
     >
       {backdrop && <div className="ac-call-tile__backdrop">{backdrop}</div>}
-      {video ? <div className="ac-call-tile__video">{video}</div> : <div className="ac-call-tile__face">{face}</div>}
+      {video && (
+        <div className="ac-call-tile__video" data-hidden={videoHidden ? "" : undefined}>
+          {video}
+        </div>
+      )}
+      {(!video || videoHidden) && <div className="ac-call-tile__face">{face}</div>}
+      {dropped && (
+        <span className="ac-call-tile__dropped" role="img" aria-label={dropped.words} title={dropped.words}>
+          {dropped.trying ? <PixelSpinner size={24} /> : <Icon name="alert" size={20} />}
+        </span>
+      )}
+      {/* At work, the agent's aura runs round the whole tile in its own tones: seen from across the room, not only the
+          chip's words by its name. With reduced motion only its line stays. */}
+      {atWork && (
+        <span className="ac-call-tile__aura">
+          <AgentAura color={color} />
+        </span>
+      )}
+      {(hand || actions) && (
+        <div className="ac-call-tile__top">
+          {hand ? <HandChip label={hand} place={handPlace} color={handColor} /> : <span />}
+          {actions && <span className="ac-call-tile__actions">{actions}</span>}
+        </div>
+      )}
       <div className="ac-call-tile__foot">
         <span className="ac-call-tile__name" title={name}>
+          {silenced && (
+            <span className="ac-call-tile__silenced" role="img" aria-label={silenced} title={silenced}>
+              <Icon name="mute" size={16} />
+            </span>
+          )}
           {muted && (
             // Focusable so its tip reaches the keyboard too: at the voice limit it carries the why.
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a mark whose tip says why it is there
@@ -76,7 +135,7 @@ export function CallTile({
         </span>
         {chip && (
           <span className="ac-call-tile__chip">
-            {state === "thinking" && <PixelSpinner size={14} />}
+            {atWork && <PixelSpinner size={14} />}
             {chip}
           </span>
         )}

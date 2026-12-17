@@ -1,5 +1,14 @@
-import { keys, RECENT_PREFETCH, useChannels, useMuteChannel, useRecents, useSidebarView } from "@agenteschat/client";
+import {
+  keys,
+  RECENT_PREFETCH,
+  useAgentGroups,
+  useChannels,
+  useMuteChannel,
+  useRecents,
+  useSidebarView,
+} from "@agenteschat/client";
 import { canTalk, listsAgent } from "@agenteschat/client/lib/audience";
+import { agentListOf } from "@agenteschat/client/lib/chat-look";
 import { waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
 import { isRightHand, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { WORKING_POLL_MS } from "@agenteschat/client/lib/working";
@@ -327,9 +336,13 @@ function Home() {
   const work = useWorkingNow();
   const waiting = useWaitingItems();
   const { collapsed, toggle } = useCollapsedSections();
-  // Setores' sections collapse on their own (keyed by sector), remembered apart from the home's.
+  // Seções' parts collapse on their own (keyed by section or sector), remembered apart from the home's.
   const sectorsFold = useCollapsedSections<string>(STORED.homeSectorsCollapsed, null);
   const ownSections = useSidebarView(orgId).sections;
+  // The agents apart, as the person lists them on the web too ("Agentes na lista", on every device): in Seções,
+  // Agentes and a part per sector of the workspace's, out of Mensagens diretas.
+  const agentsApart = agentListOf(org?.chatPrefs) === "sections";
+  const workspaceSectors = useAgentGroups(orgId).data;
   // The widgets' section is memoized: its toggle stays one function.
   const toggleWidgets = useCallback(() => toggle("widgets"), [toggle]);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
@@ -378,11 +391,13 @@ function Home() {
   const recent = pinsShown ? byActivity : favoritesFirst(byActivity, pins.favorites);
   const favorite = useMemo(() => new Set(pins.favorites), [pins.favorites]);
   const pinMark = (r: ConversationRow) => !pinsShown && favorite.has(favoriteKeyOf(r) ?? "");
-  // Seções: the same conversations in the person's own sections, then the channels in none, then the DMs.
-  const sectors = useMemo(
-    () => (view === "sectors" ? sectorSections(withoutQuietGeneral(pinned.rows, hideGeneral), ownSections ?? []) : []),
-    [view, pinned.rows, hideGeneral, ownSections],
-  );
+  // Seções: the same conversations in the person's own sections, then the channels in none, then the DMs (with the
+  // agents apart, Agentes and each sector's before the people's).
+  const sectors = useMemo(() => {
+    if (view !== "sectors") return [];
+    const apart = agentsApart ? (workspaceSectors ?? []) : null;
+    return sectorSections(withoutQuietGeneral(pinned.rows, hideGeneral), ownSections ?? [], apart);
+  }, [view, pinned.rows, hideGeneral, ownSections, agentsApart, workspaceSectors]);
   // In the split with nothing open yet, the most recent conversation opens beside the list (the right hand's after
   // every row of Recentes: it is never one of them).
   const first = opener ? firstChatOf(pinned.pin ? [...recent, pinned.pin] : recent) : null;
@@ -452,13 +467,14 @@ function Home() {
   );
   // Início's widgets take their header's title from the board they show: one stable function for the memoized part.
   const widgetsHold = useCallback((title: string) => holdFor("widgets", title), [holdFor]);
-  // A part of Seções: the section's name, or the channels in none, the direct messages.
-  const sectionTitle = (section: HomeSectorSection) =>
-    section.group
-      ? section.group.name
-      : section.kind === "dms"
-        ? t("mobile.chats.view.dms")
-        : t("mobile.chats.view.channels");
+  // A part of Seções: the section's or the sector's name, or the channels in none, the agents in none, the direct
+  // messages.
+  const sectionTitle = (section: HomeSectorSection) => {
+    if (section.group) return section.group.name;
+    if (section.kind === "dms") return t("mobile.chats.view.dms");
+    if (section.kind === "agents") return t("shell.agents");
+    return t("mobile.chats.view.channels");
+  };
   // The faces that move: the pinned ones at work first (the strip leads the list), then the first rows; none of a
   // closed section.
   let live = 0;

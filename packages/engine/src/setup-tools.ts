@@ -139,6 +139,8 @@ export const APP_PAGES = {
   approvals: "Approvals, waiting and decided",
   proposals: "The Agent improvements filter in the inbox (what changed, why and how to undo it)",
   routines: "Routines",
+  sectors:
+    "Team › Departments (setores): every department with its agents and channels; create, rename, merge or delete one",
   drive: "Drive (files)",
   wiki: "Wiki",
   issues: "Issues",
@@ -560,7 +562,7 @@ export function createSetupToolSource(deps: {
       },
     ]);
     return {
-      content: `Made at once, as they asked: ${agentNamed(agent)}.${made.ai === "none" ? " It has no AI to think with yet." : ""} ${inApp ? "Undo is under your reply. Say it is made, in one line." : undoOnSurface()}`,
+      content: `Made at once, as they asked: ${agentNamed(agent)}.${made.ai === "none" ? " It has no AI to think with yet." : ""} ${inApp ? "Its card shows it made. Say it is made, in one line." : undoOnSurface()}`,
       data: { agentProposal: { messageId }, agentId: agent.id },
     };
   };

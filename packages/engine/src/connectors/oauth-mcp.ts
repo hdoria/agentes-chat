@@ -307,6 +307,14 @@ export function oauthScope(meta: AuthServerMetadata, scopes: string[]): string |
  * S256 or the registration fails; `NotApproved` when it has OAuth but only
  * takes clients it approved and CIMD can't stand in. An admin's own client
  * (`provided_by_person`) is always the one, used or not.
+ *
+ * One in use that lists none of the returns this sign-in may come back to
+ * (`takesSignIn`: it was registered for another address of this server, whose
+ * `PUBLIC_URL` changed since) is never sent an address it wasn't registered
+ * with, which its server refuses on its own page: a client registered for the
+ * address now takes its place, and it stays, retired, for the accounts that
+ * renew with it. Should its server register nobody now, the sign-in goes on
+ * with it, as before.
  */
 export async function ensureOAuthClient(
   deps: McpOAuthDeps,
@@ -315,36 +323,85 @@ export async function ensureOAuthClient(
   meta: AuthServerMetadata,
   /**
    * `redirectUris`: the return addresses to register, `PUBLIC_URL`'s callback first (`oauthRedirectUris`). One a
-   * server refuses beside the first (an http loopback address, ADR 0265 §5) is left out of a second try. `relay`: the
-   * sign-in comes back through the desktop app (ADR 0299): no CIMD (its document lists no loopback address), and a
-   * server that refuses `PUBLIC_URL`'s callback is asked once more with the desktop app's addresses alone.
+   * server refuses beside the first (an http loopback address, ADR 0265 §5) is left out of a second try. `returns`:
+   * where this sign-in may come back to this server, `PUBLIC_URL`'s callback (the first of `redirectUris`) unless said.
+   * `relay`: the sign-in comes back through the desktop app (ADR 0299): no CIMD (its document lists no loopback
+   * address), and a server that refuses `PUBLIC_URL`'s callback is asked once more with the desktop app's addresses
+   * alone.
    */
-  input: { redirectUris: string[]; scope: string | null; preferCimd?: boolean; relay?: boolean },
+  input: { redirectUris: string[]; returns?: string[]; scope: string | null; preferCimd?: boolean; relay?: boolean },
 ): Promise<OAuthClientRow | NotApproved | null> {
   const [existing] = await deps.db
     .select()
     .from(oauthClients)
-    .where(and(eq(oauthClients.orgId, orgId), eq(oauthClients.issuer, issuer)));
+    .where(and(eq(oauthClients.orgId, orgId), eq(oauthClients.issuer, issuer), isNull(oauthClients.retiredAt)));
   if (existing?.providedByPerson) return existing;
-  if (existing) {
-    const [inUse] = await deps.db
-      .select({ id: connectorConnections.id })
-      .from(connectorConnections)
-      .where(and(eq(connectorConnections.oauthClientId, existing.id), isNull(connectorConnections.revokedAt)))
-      .limit(1);
-    if (inUse) return existing;
-  }
+  const inUse = existing ? await clientInUse(deps.db, existing.id) : false;
+  const returns = input.returns ?? input.redirectUris.slice(0, 1);
+  if (existing && inUse && takesSignIn(existing, returns, input.relay === true)) return existing;
+  const stale = existing && inUse ? existing : null;
+  const fresh = await registerClient(deps, orgId, issuer, meta, input, existing ?? null, stale).catch(
+    (error: unknown) => {
+      if (!stale) throw error;
+      deps.log?.warn("OAuth client not registered for this server's address: the one in use goes on", {
+        issuer,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    },
+  );
+  return stale && (!fresh || "notApproved" in fresh) ? stale : fresh;
+}
+
+/** An active connection signs in with the client (its refresh tokens are the client's own). */
+async function clientInUse(db: McpOAuthDeps["db"], id: string) {
+  const [used] = await db
+    .select({ id: connectorConnections.id })
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.oauthClientId, id), isNull(connectorConnections.revokedAt)))
+    .limit(1);
+  return Boolean(used);
+}
+
+/**
+ * Whether a client can take a sign-in that may come back at `returns`: it lists one of them, or it returns only
+ * through the desktop app, as its server left it (ADR 0299) or as the sign-in asks (`relay`). One from before its
+ * return addresses were kept (none listed) was registered with `PUBLIC_URL`'s callback as it was then: it can't say.
+ */
+function takesSignIn(client: OAuthClientRow, returns: string[], relay: boolean) {
+  const listed = client.redirectUris ?? [];
+  if (listed.length === 0) return false;
+  if (returns.some((uri) => listed.includes(uri))) return true;
+  const relays = listed.filter(isRelayRedirect);
+  return relays.length === listed.length || (relay && relays.length > 0);
+}
+
+/**
+ * A new client for `ensureOAuthClient`: DCR or CIMD, stored over `existing` while no account uses it, else beside
+ * `stale`, the one in use, which retires as it lands.
+ */
+async function registerClient(
+  deps: McpOAuthDeps,
+  orgId: string,
+  issuer: string,
+  meta: AuthServerMetadata,
+  input: { redirectUris: string[]; scope: string | null; preferCimd?: boolean; relay?: boolean },
+  existing: OAuthClientRow | null,
+  stale: OAuthClientRow | null,
+): Promise<OAuthClientRow | NotApproved | null> {
   const methods = meta.code_challenge_methods_supported;
   if (methods && !methods.includes("S256")) return null;
   const { scope } = input;
-  // A new client replaces the old one in place (same row id: old states and connections stay valid references).
+  // A new client replaces one no account uses in place (same row id: old states and connections stay valid
+  // references). Beside one in use, it gets a row of its own and the old one retires in the same transaction.
+  const replaced = stale ? null : existing;
   const store = async (client: {
     clientId: string;
     secret?: string;
     tokenAuthMethod: string;
     redirectUris: string[];
   }): Promise<OAuthClientRow | null> => {
-    const id = existing?.id ?? crypto.randomUUID();
+    const id = replaced?.id ?? crypto.randomUUID();
     const wrapper = deps.keyWrappers[0];
     if (!wrapper) throw new Error("no key wrapper");
     const sealed = client.secret ? await sealSecret(wrapper, client.secret, clientAad(orgId, id)) : null;
@@ -359,24 +416,34 @@ export async function ensureOAuthClient(
       tokenAuthMethod: client.tokenAuthMethod,
       redirectUris: client.redirectUris,
     };
-    if (existing) {
+    if (replaced) {
       const [updated] = await deps.db
         .update(oauthClients)
         .set(values)
-        .where(eq(oauthClients.id, existing.id))
+        .where(eq(oauthClients.id, replaced.id))
         .returning();
       return updated ?? null;
     }
-    const [row] = await deps.db
-      .insert(oauthClients)
-      .values({ id, orgId, issuer, ...values })
-      .onConflictDoNothing()
-      .returning();
+    const row = await deps.db.transaction(async (tx) => {
+      if (stale) {
+        await tx
+          .update(oauthClients)
+          .set({ retiredAt: deps.now?.() ?? new Date() })
+          .where(and(eq(oauthClients.id, stale.id), isNull(oauthClients.retiredAt)));
+      }
+      const [inserted] = await tx
+        .insert(oauthClients)
+        .values({ id, orgId, issuer, ...values })
+        .onConflictDoNothing()
+        .returning();
+      return inserted ?? null;
+    });
     if (row) return row;
+    // Another sign-in's client landed first: that one is the workspace's for this issuer now.
     const [raced] = await deps.db
       .select()
       .from(oauthClients)
-      .where(and(eq(oauthClients.orgId, orgId), eq(oauthClients.issuer, issuer)));
+      .where(and(eq(oauthClients.orgId, orgId), eq(oauthClients.issuer, issuer), isNull(oauthClients.retiredAt)));
     return raced ?? null;
   };
   // CIMD: a public client with PKCE whose only return is the https callback, the one its document lists.

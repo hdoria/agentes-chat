@@ -8,6 +8,7 @@ import {
   ForbiddenError,
   listAgentGroups,
   listChannels,
+  mergeAgentGroups,
   NotFoundError,
   placeChannel,
 } from "../src";
@@ -120,4 +121,16 @@ test("another org's sector is not found; a move tells the org to refetch", async
   f.pubsub.subscribe(orgTopic(f.org.id), (e) => seen.push(e));
   await placeChannel(f.db, f.owner.id, f.org.id, f.general.id, { groupId: mine.id }, { pubsub: f.pubsub });
   expect(seen).toEqual([{ type: "org.broadcast", orgId: f.org.id, event: { type: "channels.layout" } }]);
+});
+
+test("merging a sector appends its channels to the other one's, in their order", async () => {
+  const a = await createChannel(f.db, f.owner.id, f.org.id, { name: "a" });
+  const b = await createChannel(f.db, f.owner.id, f.org.id, { name: "b" });
+  const into = await sector("Financeiro", [f.general.id]);
+  const from = await sector("Financeiro Norte", [b.id, a.id]);
+  await mergeAgentGroups(deps(), f.owner.id, f.org.id, from.id, into.id);
+  expect(await sidebar()).toEqual([
+    [null, []],
+    ["Financeiro", ["general", "b", "a"]],
+  ]);
 });

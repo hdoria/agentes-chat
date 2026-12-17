@@ -124,7 +124,8 @@ export type ClaimedJob = OutboxJob & { long: boolean; background: boolean };
 /**
  * Kinds that can hold a slot for minutes, or that sweeps queue by the hundred with nobody waiting on them
  * (ADR 0053 §10). They share the long slots, so a quick job (a message's routing, its notifications, search
- * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too.
+ * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too. A call's
+ * recap is quick: one model call its people wait on as the call ends, never behind a busy workspace's agent runs.
  */
 export const LONG_JOB_KINDS = [
   "agent_run.execute",
@@ -152,8 +153,6 @@ export const LONG_JOB_KINDS = [
   "right_hand.instruction_conflicts",
   // Pictures for a canvas (ADR 0197): up to four provider calls of a minute or so each.
   "live.image",
-  // A call's recap (ADR 0298): one model call over the whole transcript.
-  "call.recap",
 ];
 
 const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
@@ -951,6 +950,9 @@ export const UNREPEATABLE_JOB_KINDS = [
   // Calls (ADR 0298): a recap is posted once per call, the sweep's keys name a minute.
   "call.recap",
   "call.sweep",
+  // A recording's start watch and length limit, once per recording.
+  "call.recording_watch",
+  "call.recording_limit",
 ];
 
 /** The run an `agent_run.execute` job's key names (`agent_run.execute:<run>…`); null for a key of another shape. */

@@ -49,7 +49,7 @@ export function normalizeAppearance(raw: unknown): AgentAppearance {
 }
 
 /**
- * An agent's picture (ADR 0313): a generated or uploaded image shown in place of its symbol, kept beside its look in
+ * An agent's picture (ADR 0314): a generated or uploaded image shown in place of its symbol, kept beside its look in
  * `appearance.picture` as the address of its large file, `/api/app/agent-pictures/{orgId}/{agentId}/{file}`. Its small
  * file is the same name with `.sm` before the extension.
  */

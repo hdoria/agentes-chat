@@ -23,7 +23,7 @@ export const AGENT_PICTURE_GENERATIONS_PER_HOUR = { limit: 30, windowMs: 3600_00
 const Look = z.object({ appearance: AgentAppearance.nullable() });
 
 /**
- * An agent's picture (ADR 0313): set from an upload or a generated picture, taken away, made from a description, and
+ * An agent's picture (ADR 0314): set from an upload or a generated picture, taken away, made from a description, and
  * its files for the workspace's members. Who may: the agent's owner or who manages it, as for its look.
  */
 export function agentPictureRoutes(deps: AppDeps) {
@@ -102,7 +102,7 @@ export function agentPictureRoutes(deps: AppDeps) {
       security,
       summary: "The image model the agent's picture would be made with now",
       description:
-        "Per provider its established model at a low, fixed price for one square picture (`AGENT_PICTURE_MODELS`, ADR 0313), else the workspace's first image model. Null: no key for an image AI, so no picture can be made.",
+        "Per provider its established model at a low, fixed price for one square picture (`AGENT_PICTURE_MODELS`, ADR 0314), else the workspace's first image model. Null: no key for an image AI, so no picture can be made.",
       request: { params: AgentParams },
       responses: {
         200: json(z.object({ model: z.object({ id: z.string(), label: z.string() }).nullable() })),

@@ -6,14 +6,21 @@ import { useNavigate } from "@tanstack/react-router";
 
 /**
  * Where someone lands once they joined a workspace (an invitation accepted, a request approved): their own onboarding
- * (`/welcome/$orgId`, ADR 0264, addendum of 2026-11-26) when they may create agents there and have none of their own
- * yet, else the workspace, as before. A read that fails lands in the workspace: joining never waits on it.
+ * (`/welcome/$orgId`, ADR 0264) when the workspace offers it, they may create agents and have none of their own
+ * yet, else the workspace. A failed read also lands in the workspace.
  */
 export async function joinedLanding(qc: QueryClient, api: ApiClient, orgId: string): Promise<"welcome" | "workspace"> {
   try {
     // `me` as the join left it (read again by the caller): the new membership with its permissions.
     const me = await qc.fetchQuery(meQuery(api));
     if (!me || !makesAgents(me.organizations.find((o) => o.id === orgId))) return "workspace";
+    const settings = await qc.fetchQuery({
+      queryKey: keys.settings(orgId),
+      queryFn: () => api.orgs.settings(orgId),
+      staleTime: 0,
+      retry: false,
+    });
+    if (settings.skipMemberAgentOnboarding) return "workspace";
     const agents = await qc.fetchQuery({
       queryKey: keys.agents(orgId),
       queryFn: () => api.agents.list(orgId),

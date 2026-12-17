@@ -283,6 +283,44 @@ describe("receipts under a reply (shownReceipts)", () => {
     expect(shownReceipts({ actions: [action("issue.created", "t2")], meta: handed })).toHaveLength(1);
     expect(shownReceipts({ actions: null, meta: null })).toEqual([]);
   });
+
+  test("never an agent or a team made with its card: the card says it was made", () => {
+    const made = (action: string) =>
+      ({ kind: "workspace.changed", target: { id: "a1" }, params: { action } }) as unknown as AgentAction;
+    const kept = shownReceipts({ actions: [made("create_agent"), made("create_team"), made("create_role")], meta: {} });
+    expect(kept.map((a) => a.params.action)).toEqual(["create_role"]);
+  });
+
+  test("never a file shared here whose card is on the reply: the card is the file", () => {
+    const shared = (id: string) =>
+      ({
+        kind: "workspace.changed",
+        target: { id },
+        params: { action: "drive_file", variant: "share", title: "Relatório" },
+      }) as unknown as AgentAction;
+    const meta = { artifacts: [{ id: "f1", version: 1 }] };
+    expect(shownReceipts({ actions: [shared("f1"), shared("f2")], meta }).map((a) => a.target.id)).toEqual(["f2"]);
+  });
+
+  test("a change a card on the reply says, in whatever state, never twice: only what no card shows keeps its receipt", () => {
+    const change = (proposalId: string) =>
+      ({ kind: "agent.settings_changed", target: { id: "a1" }, params: { proposalId } }) as unknown as AgentAction;
+    const kept = (meta: Record<string, unknown>) =>
+      shownReceipts({ actions: [change("p1"), change("p2")], meta }).map((a) => a.params.proposalId);
+    // The agent's bubble that asked for it (`meta.memoryUpdates`), made from its button.
+    expect(kept({ memoryUpdates: [{ action: "proposed", proposalId: "p1", proposalIds: ["p1"] }] })).toEqual(["p2"]);
+    // An older card of one change.
+    expect(kept({ proposalId: "p1" })).toEqual(["p2"]);
+    // The right hand's settings card, and a rule's choice.
+    expect(kept({ actionCard: { kind: "settings_proposal", forUserId: "u1", proposalIds: ["p1", "p2"] } })).toEqual([]);
+    const choices = [
+      { key: "all", accept: ["p2"], agentIds: ["a1"], label: "Todos", line: "Responder em português." },
+      { key: "just", accept: [], agentIds: ["a1"], label: "Só a Ada", line: "Responder em português." },
+    ];
+    expect(kept({ actionCard: { kind: "rule_choice", proposalIds: ["p2"], choices } })).toEqual(["p1"]);
+    // Nothing on the reply says them.
+    expect(kept({})).toEqual(["p1", "p2"]);
+  });
 });
 
 describe("a side of the line: each agent where its name goes, the language's list between", () => {

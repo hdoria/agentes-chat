@@ -69,7 +69,7 @@ export function validateAppearance(input: AppearanceInput): AgentAppearance {
 /**
  * Changes an agent's look (`appearance` on PATCH/POST …/agents). Its owner or who manages it (`ownsOrManagesAgent`,
  * ADR 0085 addendum of 2026-11-17); `checked`: the caller already decided that (`editAgent`, `createAgent`). Audited.
- * `null` goes back to the default look. A new look, or the default, drops the agent's picture (ADR 0313): who picks a
+ * `null` goes back to the default look. A new look, or the default, drops the agent's picture (ADR 0314): who picks a
  * symbol wants to see it; with `blobs` its files go too (else the next picture's save sweeps them).
  */
 export async function setAgentAppearance(

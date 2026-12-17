@@ -1,0 +1,83 @@
+import { afterEach, expect, mock, test } from "bun:test";
+import { SIGNAL_GRACE_MS } from "@agenteschat/client/lib/call-reconnect";
+import * as mediaLib from "livekit-client";
+
+/** The media library's room, as far as `connectRoom` reads it: events fired by the test. */
+class FakeRoom {
+  static last: FakeRoom | null = null;
+  readonly listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+  readonly localParticipant = { identity: "u:u-me", attributes: {}, isSpeaking: false };
+  readonly remoteParticipants = new Map();
+  constructor() {
+    FakeRoom.last = this;
+  }
+  on(event: string, fn: (...args: unknown[]) => void) {
+    this.listeners.set(event, [...(this.listeners.get(event) ?? []), fn]);
+    return this;
+  }
+  emit(event: string, ...args: unknown[]) {
+    for (const fn of this.listeners.get(event) ?? []) fn(...args);
+  }
+  async connect() {}
+  async disconnect() {}
+}
+
+mock.module("livekit-client", () => ({ ...mediaLib, Room: FakeRoom }));
+// Every export the app takes from it: bun's module mocks are shared by the test files a worker runs.
+mock.module("@livekit/react-native", () => ({
+  registerGlobals: () => {},
+  AudioSession: {
+    configureAudio: async () => {},
+    startAudioSession: async () => {},
+    stopAudioSession: async () => {},
+    setAppleAudioConfiguration: async () => {},
+    selectAudioOutput: async () => {},
+  },
+  AndroidAudioTypePresets: { communication: {} },
+  VideoView: () => null,
+}));
+mock.module("../src/features/calls/audio-route", () => ({
+  routeToSpeaker: async () => {},
+  startCallAudioSession: async () => {},
+  stopCallAudioSession: async () => {},
+}));
+const { connectRoom } = await import("../src/features/calls/room");
+
+const statuses: string[] = [];
+const handlers = {
+  onMembers: () => {},
+  onLocalSpeech: () => {},
+  onData: () => {},
+  onStatus: (s: string) => void statuses.push(s),
+  onMicOff: () => {},
+};
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+afterEach(() => {
+  statuses.length = 0;
+});
+
+test("the phone's call: its signal gone past the grace, media still up, shows Reconnecting; back, connected", async () => {
+  const control = await connectRoom("wss://media.example.com", "t", false, handlers);
+  const room = FakeRoom.last as FakeRoom;
+  expect(statuses).toEqual(["connected"]);
+  room.emit(mediaLib.RoomEvent.SignalReconnecting);
+  await wait(SIGNAL_GRACE_MS - 500);
+  expect(statuses).toEqual(["connected"]);
+  await wait(700);
+  expect(statuses).toEqual(["connected", "reconnecting"]);
+  room.emit(mediaLib.RoomEvent.Reconnected);
+  expect(statuses).toEqual(["connected", "reconnecting", "connected"]);
+  await control.disconnect();
+});
+
+test("the phone's call: a signal blip shorter than the grace shows nothing", async () => {
+  const control = await connectRoom("wss://media.example.com", "t", false, handlers);
+  const room = FakeRoom.last as FakeRoom;
+  room.emit(mediaLib.RoomEvent.SignalReconnecting);
+  await wait(100);
+  room.emit(mediaLib.RoomEvent.Reconnected);
+  await wait(SIGNAL_GRACE_MS);
+  expect(statuses).toEqual(["connected", "connected"]);
+  await control.disconnect();
+});

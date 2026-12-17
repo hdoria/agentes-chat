@@ -295,3 +295,7 @@ was now. What each level means, and who may change it (`changesWhenAsks`), are u
 4. **The saved choice stays in view.** A saved change, and its Undo, write the levels the server now holds into the
    agents' list (and the workspace's into its settings) before they are read again (`changeWhenAsksMutation`,
    `undoWhenAsksMutation` in the client), so a row showing the level never goes back to the old one in between.
+
+## Addendum 2026-12-15: sudo and system changes
+
+`sudo` and changes to the system on a connected computer follow the level too, where they used to be refused at every level but a person's approval of that one call: "Nunca perguntar" runs them, the other levels ask, and "Aprovar sempre" keeps them by `sudo` and the command's kind. What else the command policy refuses stays refused. See ADR 0053, addendum 2026-12-15.

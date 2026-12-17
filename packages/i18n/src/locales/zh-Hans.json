@@ -330,6 +330,11 @@
       "desc": "公开或私密。",
       "short": "创建频道"
     },
+    "record_calls": {
+      "title": "录制通话",
+      "desc": "开始和停止通话录制。通话中的每个人都会收到通知，视频会保存在对话中。",
+      "short": "录制通话"
+    },
     "mention_everyone": {
       "title": "提及所有人",
       "desc": "用 @所有人 通知频道里的所有人，包括成员和智能体。",
@@ -1812,6 +1817,7 @@
     "routine_paused": "一项例行工作已暂停",
     "browser_handoff": "有智能体需要你在浏览器中协助",
     "secret_request": "有智能体需要你提供一项机密信息",
+    "call_incoming": "来电",
     "waiting": "有事项在等你处理",
     "deviceInUse": "{{agent}} 正在使用 {{deviceName}}",
     "deviceInUseAny": "有智能体正在使用 {{deviceName}}",
@@ -2359,6 +2365,12 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "delete": "删除部门",
+    "manage": "管理部门",
+    "merge": "合并到其他部门",
+    "mergeTitle": "合并部门“{{name}}”",
+    "mergeInto": "合并到",
+    "mergeText": "其中的智能体和频道会移到所选部门，“{{name}}”随即删除。",
+    "mergeAction": "合并",
     "deleteTitle": "删除部门“{{name}}”？",
     "deleteText": "其中的智能体会移到“无部门”。",
     "deleteChannels": "其中的频道会回到“频道”。",
@@ -2753,6 +2765,7 @@
       "supervisorDone_other": "{{sector}} 的 {{count}} 个智能体现在向 {{name}} 汇报",
       "supervisorCleared_other": "{{sector}} 的 {{count}} 个智能体不再向主管汇报",
       "nobody": "无人",
+      "sameName": "另一个部门也叫这个名字。",
       "none": "无",
       "channels": "频道",
       "routines": "例行工作",
@@ -2885,6 +2898,8 @@
     "emoji": "表情",
     "uploading": "上传中…",
     "uploadFailed": "未上传",
+    "fileUploading": "上传中…",
+    "fileNotSent": "未发送",
     "removeFile": "移除 {{name}}",
     "dropFileTitle": "松开即可添加附件",
     "dropFileNote": "文件会留在此对话的草稿中，直到你发送。",
@@ -3409,6 +3424,7 @@
       "department": "更改部门 <b>{{name}}</b>",
       "department_create": "创建部门 <b>{{name}}</b>",
       "department_delete": "永久删除部门 <b>{{name}}</b>",
+      "department_merge": "将部门 <b>{{name}}</b> 合并到 <b>{{into}}</b>",
       "duplicate_channel": "复制 <b>#{{channel}}</b>，不含消息",
       "my_channel_join": "加入 <b>#{{channel}}</b>",
       "my_channel_leave": "退出 <b>#{{channel}}</b>",
@@ -4052,7 +4068,9 @@
     "never": {
       "title": "从不询问",
       "text": "从不询问，包括合并、部署和付款。例外：由例程的 Webhook 或集成应用启动的运行中，除非该 Webhook 来自我们自己的系统，否则不会在电脑上运行命令，也不会更改已连接的应用（例程自身的操作除外）。",
-      "when": "从不"
+      "when": "从不",
+      "short": "从不询问，包括合并、部署和付款。",
+      "exception": "例外：由例程的 Webhook 或集成应用启动的运行中，除非该 Webhook 来自我们自己的系统，否则不会在电脑上运行命令，也不会更改已连接的应用（例程自身的操作除外）。"
     },
     "change": "更改何时询问",
     "whenAsks": "行动前询问",
@@ -4420,6 +4438,7 @@
       "changed_department": "更改了部门 <b>{{name}}</b>",
       "changed_department_create": "创建了部门 <b>{{name}}</b>",
       "changed_department_delete": "删除了部门 <b>{{name}}</b>",
+      "changed_department_merge": "已将部门 <b>{{name}}</b> 合并到 <b>{{into}}</b>",
       "changed_duplicate_channel": "复制了 <b>#{{channel}}</b>",
       "changed_my_channel_join": "已把你加入 <b>#{{channel}}</b>",
       "changed_my_channel_leave": "已让你退出 <b>#{{channel}}</b>",
@@ -5569,7 +5588,18 @@
       "thisRoutine": "此例行工作",
       "noteRoutine": "从现在起，{{routine}}会自行执行{{actions}}，不限参数值。在此例行工作之外仍会询问。如需撤销：前往例行工作的设置。",
       "doneRoutine": "已批准。{{routine}}不会再询问此操作。",
-      "undoRoutine": "如需撤销，请前往例行工作的设置。"
+      "undoRoutine": "如需撤销，请前往例行工作的设置。",
+      "several_other": "批准这 {{count}} 项及以后的同类请求，任何值都适用。",
+      "off": {
+        "level": "{{name}} 设为“始终询问”。",
+        "mail": "邮件操作每次都需要你同意。",
+        "outside": "来自 Webhook 或集成应用：仅限这一次。",
+        "asked": "{{name}} 特意请求了这次同意。",
+        "once": "此请求仅限这一次。",
+        "cover": "你在代人审批，仅限这一次。",
+        "named": "只有 {{label}} 可以始终批准。",
+        "owner": "{{name}} 在提出请求后更换了负责人。"
+      }
     },
     "valueLine": "{{label}}：{{value}}",
     "email": {
@@ -5616,6 +5646,7 @@
     "group": "审批请求",
     "groupDone": "审批完成",
     "groupRefused": "请求已拒绝",
+    "runSeeAll_other": "查看全部 {{count}} 项请求",
     "groupExpired": "请求已过期",
     "groupCanceled": "请求已取消",
     "approvedBy": "由 {{name}} 批准 · {{when}}",
@@ -6287,6 +6318,122 @@
         "expressive": "生动"
       }
     },
+    "camera": {
+      "title": "摄像头",
+      "sub": "{{name}}在通话中出现在摄像头里的房间。",
+      "shareOffice": "与团队共用办公室",
+      "shareOfficeSub": "房间是办公室时，{{name}} 会和同样在办公室的队友坐在一起，在镜头里互相看得见。",
+      "kinds": {
+        "home": "家",
+        "offices": "办公室",
+        "studios": "工作室",
+        "cafes": "咖啡馆与书",
+        "moving": "在路上",
+        "outside": "户外",
+        "far": "远方",
+        "weather": "天气与时间",
+        "home-gear": "居家：屏幕与装备",
+        "home-bright": "居家：明亮简约",
+        "home-cosy": "居家：温馨",
+        "home-small": "居家：小空间",
+        "home-family": "居家：家人与宠物",
+        "home-craft": "居家：创作者与艺术家",
+        "home-world": "居家：世界各地"
+      },
+      "scenes": {
+        "office": "家庭办公室",
+        "bedroom": "夜晚卧室里的书桌",
+        "lounge": "休息室",
+        "minimal": "明亮的极简房间",
+        "attic": "雨中的阁楼",
+        "retro": "复古小屋",
+        "night-desk": "夜晚城景书桌",
+        "jungle": "满是植物的房间",
+        "gamer": "游戏玩家的卧室",
+        "sunrise": "日出时的卧室",
+        "kitchen": "厨房餐桌",
+        "balcony": "夜晚的阳台",
+        "garden": "花园办公室",
+        "office-rain": "下雨早晨的家庭办公室",
+        "open": "开放式办公室",
+        "cowork": "联合办公阁楼",
+        "tidy": "整洁的办公室",
+        "corner": "转角办公室",
+        "meeting": "会议室",
+        "support": "客服工位",
+        "servers": "服务器机房",
+        "studio": "工作室",
+        "design": "设计工作室",
+        "recording": "录音棚",
+        "painter": "画家的阁楼",
+        "garage": "车库工作间",
+        "lab": "实验室",
+        "greenhouse": "温室",
+        "cafe": "咖啡馆",
+        "terrace": "咖啡馆露台",
+        "diner": "夜晚的小餐馆",
+        "teahouse": "茶馆",
+        "library": "图书馆",
+        "bookshop": "书店",
+        "train": "火车车窗",
+        "subway": "地铁车厢",
+        "boat": "船舱",
+        "plane": "飞机靠窗座位",
+        "rooftop": "黄昏的屋顶",
+        "cabin": "雪中的小屋",
+        "mountain": "山间小屋",
+        "beach": "海滩小屋",
+        "treehouse": "树屋",
+        "desert": "黄昏的沙漠营地",
+        "ski": "滑雪小屋",
+        "lighthouse": "灯塔",
+        "observatory": "天文台",
+        "cockpit": "飞船驾驶舱",
+        "underwater": "海底基地",
+        "moon": "月球基地",
+        "garden-rain": "雨中的花园办公室",
+        "terrace-night": "夜晚的咖啡馆露台",
+        "library-night": "夜晚的图书馆",
+        "corner-night": "夜晚的转角办公室",
+        "train-night": "夜晚的火车",
+        "beach-dawn": "日出时的海滩小屋",
+        "h-rgb": "三屏 RGB 工作台",
+        "h-dark": "程序员的暗房间",
+        "h-trader": "黎明时的交易桌",
+        "h-lab": "空房间里的家庭实验室",
+        "h-stream": "主播角落",
+        "h-ultra": "超宽屏与分体键盘",
+        "h-scandi": "北欧风桦木书桌",
+        "h-stand": "窗边的站立办公桌",
+        "h-loft": "水泥风阁楼",
+        "h-white": "白桌上的笔记本电脑",
+        "h-sunlit": "带天窗的阳光阁楼",
+        "h-nook": "扶手椅阅读角",
+        "h-fire": "有壁炉的客厅",
+        "h-window": "雨中的窗边座位",
+        "h-vintage": "复古书房",
+        "h-cabin": "小屋书桌，窗外极光",
+        "h-student": "凌乱的学生书桌",
+        "h-studio": "小公寓的一角",
+        "h-cloffice": "衣柜里的书桌",
+        "h-stairs": "楼梯下的书桌",
+        "h-dorm": "有上下铺的宿舍",
+        "h-sofa": "沙发上的笔记本电脑",
+        "h-parent": "放着玩具的家长书桌",
+        "h-dog": "有狗窝的书桌",
+        "h-cat": "书桌上的猫",
+        "h-shed": "花园尽头的小屋",
+        "h-music": "音乐人的家庭录音室",
+        "h-artist": "艺术家的桌子",
+        "h-maker": "创客工作台",
+        "h-tatami": "榻榻米房间，矮桌",
+        "h-riad": "庭院旁的瓷砖房间",
+        "h-greek": "海边的白墙房间",
+        "h-veranda": "挂着吊床的露台",
+        "h-highrise": "夜晚的高层公寓",
+        "h-van": "房车里的书桌"
+      }
+    },
     "work": {
       "cell": {
         "label": "他的工作方式",
@@ -6306,10 +6453,8 @@
       "offline": "{{computer}} 已离线。恢复后 {{name}} 会再次回复。",
       "offline_female": "{{computer}} 已离线。恢复后 {{name}} 会再次回复。",
       "open": {
-        "brain": "更换思考方式",
         "computer": "更换他的工作位置",
-        "computer_female": "更换她的工作位置",
-        "browser": "更换浏览器设置"
+        "computer_female": "更换她的工作位置"
       },
       "saved": {
         "brain": "{{name}} 现在使用 {{brain}} 思考。",
@@ -6752,16 +6897,9 @@
       "does": "{{name}} 做什么",
       "does_female": "{{name}} 做什么",
       "readAll": "阅读全部",
-      "recent": "近期工作",
       "seeAll": "查看全部",
-      "uses": "可使用",
       "changeAccess": "更改权限",
-      "levelRead": "{{name}} · 只查看",
-      "levelWrite": "{{name}} · 查看和更改，敏感操作前会先询问",
-      "levelCustom": "{{name}} · 部分操作",
       "seeAccess": "查看权限",
-      "noConnectors": "未允许任何应用。",
-      "andMore": "以及另外 {{count}} 个",
       "who": "谁为他负责",
       "who_female": "谁为她负责",
       "ownerRole": "所有者 · 接收审批和预算提醒",
@@ -6773,7 +6911,22 @@
       "paused": "已暂停",
       "spentOf": "{{month}}已用 {{spent}}，共 {{limit}}",
       "percent": "智能体预算的 {{percent}}",
-      "percentDefault": "工作区默认预算的 {{percent}}"
+      "percentDefault": "工作区默认预算的 {{percent}}",
+      "appsNow": {
+        "read": "{{agent}} 现在在 {{name}} 中只能读取。",
+        "write": "{{agent}} 现在可以在 {{name}} 中读写。",
+        "none": "{{agent}} 不再使用 {{name}}。"
+      },
+      "addFromWorkspace": "此工作区中",
+      "opensStore": "打开应用商店",
+      "noAppsTitle": "{{name}} 还没有使用任何应用",
+      "noAppsText": "给他一个应用，他就会在里面替你工作。",
+      "noAppsText_female": "给她一个应用，她就会在里面替你工作。",
+      "builtinCount_zero": "全部 {{total}} 项已关闭",
+      "builtinCount_other": "{{total}} 项中 {{count}} 项已开启",
+      "builtinChange": "更改",
+      "builtinSaved": "已保存 {{name}} 的内置工具。",
+      "openInInstructions": "在“指令”中打开"
     },
     "instructions": {
       "showDiff": "查看改动",
@@ -8674,6 +8827,14 @@
     "clarity_insights_read": {
       "label": "读取仪表板",
       "description": "按浏览器、设备、国家/地区、来源、营销活动或页面，读取项目最近 1 到 3 天的数据。Clarity 每个项目每天最多允许读取 10 次。"
+    },
+    "azure_devops_work_read": {
+      "label": "读取工作项",
+      "description": "列出项目和冲刺，用 WIQL 查找工作项，并读取单个工作项及其描述、链接和评论。"
+    },
+    "azure_devops_work_write": {
+      "label": "创建和更新工作项",
+      "description": "创建工作项，更改其状态、字段、负责人和冲刺，并添加评论。每次操作前都需要你的审批。"
     },
     "telegram_messages_write": {
       "label": "发送消息",
@@ -10845,8 +11006,10 @@
     "proposes": "<0>{{name}}</0> 建议了一个时间",
     "proposalDetail": "{{when}} · {{people}}",
     "confirm": "确认并邀请",
+    "confirmAlone": "确认",
     "otherTime": "换个时间",
     "confirmed": "日程已创建，邀请已发送。",
+    "confirmedAlone": "日程已创建。",
     "proposalDismissed": "已放弃提议",
     "proposalWaits": "{{name}} 确认此日程。",
     "organizer": "{{name}} 发起",
@@ -12711,6 +12874,25 @@
     "graph": "关系图",
     "graphLabel_other": "包含 {{count}} 个页面的关系图",
     "graphFilter": "筛选关系图",
+    "scene": {
+      "views": "地图视图",
+      "brain": "大脑",
+      "town": "城镇",
+      "lines": "线路",
+      "shelves": "书架",
+      "graph": "关系图",
+      "other": "其他",
+      "label_other": "包含 {{count}} 个页面的{{view}}",
+      "live": "实时",
+      "read": "{{agent}} 阅读了 {{page}}",
+      "edited": "{{agent}} 编辑了 {{page}}",
+      "pause": "暂停动画",
+      "play": "继续动画",
+      "linked_other": "{{count}} 个关联页面",
+      "open": "打开页面",
+      "capped": "显示 {{total}} 个页面中关联最多的 {{shown}} 个",
+      "unavailable": "此视图需要更新的服务器，正在显示关系图。"
+    },
     "allPages": "全部",
     "search": "搜索页面",
     "noMatch": "没有这个名称的页面。",
@@ -14206,7 +14388,6 @@
     },
     "label": "哪些仓库",
     "all": "所有仓库",
-    "allLower": "所有仓库",
     "none": "没有仓库",
     "noneChosen": "未选择仓库。",
     "count_other": "{{count}} 个仓库",
@@ -14604,6 +14785,11 @@
         "1": "查看最近 3 天的流量和参与度",
         "2": "发现愤怒点击、无效点击和错误"
       },
+      "azure_devops": {
+        "1": "读取工作项、冲刺和评论",
+        "2": "创建和更新工作项",
+        "ask": "Azure DevOps 中的每项更改都需要你的审批"
+      },
       "meta_ads": {
         "1": "查看广告系列和效果",
         "2": "创建和调整广告系列",
@@ -14995,6 +15181,7 @@
       "amplitude": "图表、仪表盘和实验。",
       "himetrica": "访客、漏斗、收入和搜索流量。",
       "clarity": "Clarity 项目最近 3 天的流量、参与度和挫败信号。",
+      "azure_devops": "Azure DevOps 组织 Boards 中的工作项、冲刺和评论。",
       "meta_ads": "Facebook 和 Instagram 广告系列及效果。",
       "tiktok_ads": "TikTok 广告系列、广告组、广告及效果。",
       "klaviyo": "营销活动、流程、列表和用户档案。",
@@ -15912,6 +16099,12 @@
       "send_feedback": "发送反馈",
       "offer_feedback": "提议报告问题",
       "live_insights": "读取 Clarity 仪表板",
+      "list_iterations": "列出冲刺",
+      "query_work_items": "查找工作项",
+      "get_work_item": "查看工作项",
+      "create_work_item": "创建工作项",
+      "update_work_item": "更新工作项",
+      "comment_work_item": "评论工作项",
       "list_chats": "列出聊天",
       "read_messages": "读取消息",
       "get_chat": "查看聊天",
@@ -16015,10 +16208,6 @@
       "preset_ask": "它可能消耗额度、联系他人或更改任何内容"
     },
     "asks_other": "{{count}} 个操作会先请你审批",
-    "see": "查看",
-    "seeAsks": "查看需要审批的操作",
-    "agentTitle": "{{name}} 可以使用的内容",
-    "agentSub": "按应用和主题分类。默认情况下，敏感操作需要审批。",
     "instructions": {
       "title": "服务器指令",
       "hint": "使用这些工具的智能体会在自己的指令之后收到这段文字。",
@@ -16269,11 +16458,19 @@
         "gitlab": "仅用于贵公司自行托管的 GitLab。留空则为 gitlab.com。",
         "git": "git 服务器的位置，例如 https://git.company.com。"
       },
+      "addressInvalid": "请使用 https:// 地址或主机名。",
       "tokenHelp": {
         "gitlab": "具有 api 和 write_repository 权限范围的 GitLab 访问令牌（个人、群组或项目）。它保存在服务器上：智能体的电脑永远拿不到它。",
         "bitbucket": "具有仓库写入和拉取请求写入权限的工作区或仓库访问令牌。使用你自己的 API 令牌时，请输入你的 Atlassian 邮箱、冒号和令牌：you@company.com:TOKEN。",
         "git": "服务器作为 git 密码接受的令牌。如果需要用户名，请输入 username:token。"
       }
+    },
+    "azureDevops": {
+      "token": "个人访问令牌",
+      "organization": "组织",
+      "organizationHelp": "组织名称，或你打开它时的地址，例如 https://dev.azure.com/your-organization。",
+      "organizationInvalid": "请输入组织名称或其 dev.azure.com 地址。",
+      "steps": "在 Azure DevOps 中打开 User settings › Personal access tokens，选择 New Token。选择此组织、到期日期和 Work Items 权限范围（只读选 Read，需要创建和更改则选 Read & write）。复制令牌并粘贴到这里：智能体将以创建该令牌的人的身份操作。"
     },
     "clarity": {
       "token": "API 令牌",
@@ -16900,7 +17097,21 @@
       "ended": "此通话已结束。开始新的通话即可再次交谈。",
       "unavailable": "此工作区目前未开启通话。请重新加载以查看当前状态。",
       "agentNotHere": "只有此对话自己的智能体能加入它的通话。请在其他智能体各自的对话中呼叫它们。",
-      "agentNotMember": "{{agentName}} 不在此频道中，只有其所有者或管理员可以添加它。请先让其中一位添加它。"
+      "agentNotMember": "{{agentName}} 不在此频道中，只有其所有者或管理员可以添加它。请先让其中一位添加它。",
+      "removeForbidden": "只有所有者和管理员可以把人移出通话。",
+      "removeSelf": "要自己离开通话，请点按“离开”。",
+      "muteForbidden": "只有所有者和管理员可以关闭别人的麦克风。",
+      "personNotHere": "只有这个对话里的人能加入它的通话。其他人请从你们共同所在的频道呼叫。",
+      "personNotMember": "{{personName}} 不在这个频道里，只有频道创建者或管理员能添加成员。请让他们先添加 {{personName}}。",
+      "personSelf": "你已经在这个通话中了。",
+      "notIn": "请先加入通话再录制。",
+      "recording": {
+        "forbidden": "你的角色不能录制通话。管理员可以在角色中允许。",
+        "busy": "现在无法开始录制：正在录制的通话太多。请几分钟后再试。",
+        "storageUnsupported": "录制需要支持直接上传的文件存储。管理员可以在设置的存储中更改。",
+        "storageFull": "这个工作区的文件已没有空间保存录制。请在 Drive 中腾出空间。",
+        "off": "此处未开启通话录制。"
+      }
     },
     "surface": {
       "off": "聊天应用关联已关闭。刷新页面即可查看当前设置。",
@@ -16951,7 +17162,8 @@
       "tooMany": "超出了这里的容量。请移除一些后重试。",
       "fillIn": "请补全缺少的内容后重试。",
       "checkAddress": "请检查地址后重试。",
-      "privateNetwork": "此地址位于私有网络。请使用公网地址，或在自托管服务器上通过 `OUTBOUND_ALLOW_CIDRS` 允许它。",
+      "privateNetwork": "此地址位于私有网络。请使用公网地址，或在自托管服务器上通过 `OUTBOUND_ALLOW_HOSTS` 允许该主机，或通过 `OUTBOUND_ALLOW_CIDRS` 允许其网段。",
+      "hostNotFound": "运行 agentes.chat 的服务器无法解析此主机。请检查地址。如果它在私有网络上，这台服务器必须能解析它，并且需要通过 `OUTBOUND_ALLOW_HOSTS` 允许该主机或通过 `OUTBOUND_ALLOW_CIDRS` 允许其网段。",
       "httpNotListed": "请使用 https:// 地址。自托管服务器只会通过 http:// 访问其管理员在 `OUTBOUND_ALLOW_HOSTS` 或 `OUTBOUND_ALLOW_CIDRS` 中列出的私有主机。",
       "tooLong": "内容太长。请缩短后重试。",
       "updateComputerApp": "电脑上的应用版本太旧。请更新后重试。",
@@ -17375,6 +17587,8 @@
     "agentGroup": {
       "notFound": "这个部门已不存在。",
       "tooMany": "这个工作区已有 {{max}} 个部门。请先删除一个。",
+      "nameTaken": "已有名为“{{name}}”的部门。",
+      "mergeSelf": "请选择另一个部门来合并。",
       "ambiguous": "有两个部门都叫 {{name}}。请重命名其中一个，然后重试。"
     },
     "rightHand": {
@@ -19394,6 +19608,8 @@
     "contextHelpPersonal": "就像向每天都会帮助你的人介绍自己一样来写。",
     "timezone": "时区",
     "timezoneHelp": "例行工作和摘要使用此时区。",
+    "skipMemberAgentOnboarding": "跳过新成员的首个智能体设置",
+    "skipMemberAgentOnboardingHelp": "新成员会直接进入工作区。如果其角色允许，之后仍可创建智能体。",
     "actionCheck": "智能体会检查团队已经做过的事",
     "actionCheckPersonal": "智能体会检查已经做过的事",
     "actionCheckHelp": "在发送邮件、消息或 Pull Request 之前，智能体会检查过去 30 天内团队中是否已有人对同一个人或同一个地方做过同样的事，避免重复。",
@@ -19595,6 +19811,17 @@
     },
     "details": "查看详情",
     "limits": "当前限额",
+    "bar": {
+      "label": "{{name}} 的限额",
+      "left": "剩余 {{percent}}",
+      "budget": "预算",
+      "renews": "{{time}}后重置",
+      "minutes": "{{m}} 分钟",
+      "hours": "{{h}} 小时",
+      "hoursMinutes": "{{h}} 小时 {{m}} 分钟",
+      "days": "{{d}} 天",
+      "daysHours": "{{d}} 天 {{h}} 小时"
+    },
     "removedNote": "这个账号已不在任何电脑上。它的用量仍计入这里。",
     "oldNote": "这是开始记录账号之前的用量，所以不知道走的是哪个账号。",
     "apiNone": "目前没有智能体通过 API 思考。",
@@ -20257,6 +20484,7 @@
       "talk": "和 {{name}} 对话",
       "talk_female": "和 {{name}} 对话",
       "missing": "这段对话已不在这里。",
+      "missingWhy": "它已被删除，或者你已无法查看它被提出的地方。",
       "helping": "正在协助 {{name}}",
       "helping_female": "正在协助 {{name}}",
       "see": "查看对话",
@@ -20493,6 +20721,7 @@
         "sendingDm": "发送了一条私信",
         "settingStatus": "更新了自己的状态",
         "settingReplyStyle": "调整了回复方式",
+        "settingVoice": "换了声音",
         "settingCommitLine": "调整了提交中的智能体署名行",
         "sendingFeedback": "请求发送反馈",
         "offeringFeedback": "提出报告一个问题",
@@ -20621,6 +20850,7 @@
       "sendingDm": "发送私信",
       "settingStatus": "更新自己的状态",
       "settingReplyStyle": "调整回复方式",
+      "settingVoice": "正在换声音",
       "settingCommitLine": "调整提交中的智能体署名行",
       "sendingFeedback": "准备反馈",
       "offeringFeedback": "准备报告",
@@ -20688,6 +20918,7 @@
       "no_reply_cap": "你今天在 #{{channel}} 发的消息没有得到回复。该频道已达到每小时未点名回复的上限。提及 {{agent}} 即可获得回复。",
       "no_reply_not_needed": "你今天在 #{{channel}} 发的消息没有得到回复。这些消息看起来不需要智能体，所以 {{agent}} 没有回复。提及 {{agent}} 即可获得回复。",
       "call_recap": "通话回顾：{{name}}",
+      "call_recording": "通话录制：{{name}}",
       "call_voice_capped": "本月的语音时间已用完。此通话中的智能体会继续倾听、记录，并在这里的聊天中回复。语音将于 {{date}} 恢复。",
       "lodi_slowed": "我注意到每日摘要对你没什么帮助，所以我会少发一些。有需要你处理的事时，我仍会当天告诉你。",
       "weekly_check_stopped": "我停用了你的每周检查例行任务。我每周五发给你的每周卡片已经涵盖了它，数字直接取自记录。想恢复这个例行任务时请告诉我。",
@@ -20785,7 +21016,7 @@
       "no_ai_cli_failed": "我现在无法回答：我的套餐的 AI 因出错而停止。",
       "no_ai_cli_failedWhy": "我现在无法回答：我的套餐的 AI 因出错而停止（{{why}}）。",
       "no_ai_plan_limit": "我现在无法回答：我用来思考的套餐已达到上限。",
-      "no_ai_plan_not_shared": "我无法通过工作区的套餐回复你：它只回复其所有者。连接你自己的套餐后我就能回复。",
+      "no_ai_plan_not_shared": "我使用的是 {{owner}} 的套餐，它只回复 {{owner}}。{{owner}} 或管理员可以在我的页面上打开“回复其他成员”，或者连接你自己的套餐，我就会回复。",
       "no_ai_plans_not_yours": "这里的 {{plan}} 只属于 {{owner}}。连接你自己的，我就会回复。",
       "no_ai_plan_unattended": "我没有回复：这个请求不是由人发出的，而工作区的套餐只回复其所有者。",
       "no_ai_runner_outdated": "我现在无法回复：我的套餐所在电脑上的程序需要更新。",
@@ -21925,6 +22156,8 @@
     "opening": "正在打开…",
     "failed": "暂时无法打开，请稍后再试。",
     "adminsOnly": "只有工作区的所有者和管理员可以管理 agentes.chat 套餐。",
+    "platformAiRefused": "AI 的小决策正在失败：此工作区已用完本月的平台 AI，你的 AI 密钥拒绝了 {{name}}。请在套餐和账单中提高平台 AI，或在密钥上允许 {{name}}。",
+    "platformAiRefusedPhone": "AI 的小决策正在失败：此工作区已用完本月的平台 AI，你的 AI 密钥拒绝了 {{name}}。请在密钥上允许 {{name}}。",
     "seeOptions": "查看选项",
     "plan": "套餐",
     "planMonth": "{{plan}}，按月付费",
@@ -23199,6 +23432,9 @@
     "showApps": "查看全部 {{total}} 个应用",
     "fewer": "收起",
     "unavailable": "不可用",
+    "pluginAsk": "由管理员安装",
+    "installPlugin": "安装",
+    "pluginsRunCode": "安装插件会为其智能体开启“运行代码”。",
     "title": "智能体包",
     "install": "安装此包",
     "review": "查看内容",
@@ -25609,6 +25845,29 @@
     }
   },
   "call": {
+    "background": {
+      "button": "背景",
+      "title": "背景",
+      "cameraOff": "摄像头开启时显示。",
+      "failed": "此浏览器无法更换背景，摄像头将保持原样。最新版浏览器可以。",
+      "choice": {
+        "off": "无",
+        "blur-light": "轻度模糊",
+        "blur-strong": "重度模糊",
+        "sky": "白天的天空",
+        "night": "夜空",
+        "dusk": "黄昏",
+        "meadow": "草地",
+        "agents": "智能体",
+        "agents-night": "夜晚的智能体"
+      }
+    },
+    "work": {
+      "label": "{{name}} 正在编辑 {{title}}",
+      "open": "打开文件",
+      "follow": "跟随 {{name}}",
+      "people": "通话中的人"
+    },
     "callName": "呼叫 {{name}}",
     "start": "发起通话",
     "join": "加入",
@@ -25618,8 +25877,16 @@
     "mute": "静音",
     "cameraOff": "关闭摄像头",
     "shareOn": "共享屏幕",
-    "invite": "邀请智能体",
-    "inviteNone": "你能呼叫的智能体都已在这里。",
+    "shareWithAgents": "共享屏幕，通话中的智能体也能看到",
+    "invite": "邀请",
+    "inviteTitle": "邀请加入通话",
+    "inviteNone": "你能呼叫的人都已经在这里了。",
+    "inviteSearch": "搜索成员和智能体",
+    "inviteEmpty": "没有与“{{q}}”匹配的人",
+    "invitePeople": "成员",
+    "inviteAgents": "智能体",
+    "inviteJoins": "还不在这个频道",
+    "ringing": "正在呼叫",
     "inProgress": "通话进行中",
     "nobody": "通话中没有人",
     "withName": "与 {{name}} 通话",
@@ -25628,13 +25895,59 @@
     "stage": "通话",
     "connecting": "正在连接",
     "reconnecting": "正在重新连接",
+    "drop": {
+      "title": "正在重新连接…",
+      "body": "你会回到刚才的位置。",
+      "lost": "无法重新连接",
+      "lostBody": "连接在 2 分钟内没有恢复。"
+    },
     "chip": {
-      "thinking": "在思考"
+      "thinking": "在思考",
+      "working": "工作中"
+    },
+    "page": {
+      "people": "成员",
+      "chat": "聊天",
+      "beside": "通话旁",
+      "fullScreen": "全屏",
+      "inCall": "通话中",
+      "hands": "举手",
+      "agent": "智能体",
+      "more_other": "通话中还有 {{count}} 人"
+    },
+    "raiseHand": "举手",
+    "popOut": "在窗口中打开",
+    "backToApp": "返回应用",
+    "captionPending": "正在记录你说的话",
+    "quiet": "已停止发言。{{name}} 仍在听，并会在聊天中回答。",
+    "tile": {
+      "actions": "{{name}} 的操作",
+      "handRaised": "{{name}} 举手了",
+      "handPlace": "{{name}} 举手了，排第 {{place}} 位",
+      "lowerHand": "放下手",
+      "stopSpeaking": "让其停止发言",
+      "letSpeak": "允许再次发言",
+      "muteForMe": "为我静音",
+      "unmuteForMe": "为我取消静音",
+      "muteForAll": "为所有人静音",
+      "mutedForYou": "已为你静音",
+      "remove": "移出通话"
     },
     "joiningSoon": "{{name}} 马上加入",
     "capped": "本月的语音时长已用完。{{name}} 会继续听、做笔记，并在聊天中回复。语音将于 {{date}} 恢复。",
     "micOff": "麦克风已关闭",
     "sharing": "{{name}} 正在共享屏幕",
+    "cameraOffFor": "关闭{{name}}的摄像头",
+    "cameraOnFor": "打开{{name}}的摄像头",
+    "cameraOf": "{{name}}的摄像头：{{scene}}",
+    "roster": {
+      "hand": "已举手",
+      "handPlace": "已举手，排第 {{place}} 位",
+      "screen": "正在共享屏幕",
+      "camera": "摄像头已开",
+      "silenced": "已为你静音",
+      "quiet": "已被停止发言"
+    },
     "captions": "字幕",
     "ring": {
       "title": "{{name}} 来电",
@@ -25652,7 +25965,10 @@
       "idle": "安静 5 分钟后，通话已结束。",
       "ended": "通话已结束。",
       "left": "你已离开通话。",
-      "again": "再次呼叫"
+      "moved": "你已在另一台设备上加入此通话。",
+      "removed": "你已被移出通话。",
+      "again": "再次呼叫",
+      "joinHere": "在此加入"
     },
     "problem": {
       "micBlocked": "此网站的麦克风已被阻止。请在浏览器的网站设置中允许，然后重试。",
@@ -25677,7 +25993,47 @@
       "gentle": "温和",
       "bold": "有力"
     },
-    "voiceNumbered": "{{word}} {{n}}"
+    "voiceNumbered": "{{word}} {{n}}",
+    "spoken": {
+      "question": "{{question}} 你可以在聊天里回答。",
+      "approval": "继续之前，我需要你在聊天里批准。",
+      "input": "继续之前，我需要你在聊天里提供一些东西。",
+      "failed": "我没能完成这件事。请稍后再让我试一次。"
+    },
+    "record": "录制",
+    "stopRecording": "停止录制",
+    "recording": "正在录制",
+    "recordConfirm": {
+      "title": "录制这次通话？",
+      "body": "通话中的每个人都会收到通知，并看到正在录制。视频会保存在这个对话中。",
+      "record": "录制"
+    },
+    "recordToast": {
+      "youStarted": "你开始了录制",
+      "started": "{{name}} 开始了录制",
+      "youStopped": "你停止了录制",
+      "stopped": "{{name}} 停止了录制",
+      "callEnded": "录制已停止：通话已结束",
+      "maxLength": "录制在 3 小时上限时停止",
+      "noStart": "录制没有开始。请一分钟后再试。",
+      "recorder": "录制已停止：录制时出了问题。按录制可以重新开始。",
+      "disk": "录制已停止：录制服务器空间不足。请几分钟后再试。",
+      "ongoing": "这次通话正在录制"
+    }
+  },
+  "callRecording": {
+    "title": "通话录制",
+    "titleOf": "{{title}} 的录制",
+    "saving": "正在保存录制",
+    "download": "下载",
+    "open": "打开",
+    "failed": {
+      "recorder": "视频保存之前录制就停止了。",
+      "upload": "视频无法上传到这个工作区的文件。",
+      "disk": "视频保存之前录制服务器空间不足。",
+      "storage": "这个工作区的文件存储拒绝了这个视频。",
+      "other": "视频无法保存。"
+    }
   },
   "callRecap": {
     "title": "{{title}} 已结束",
@@ -25693,6 +26049,16 @@
     "recap": "总结",
     "transcript": "文字记录",
     "noTranscript": "此通话没有文字记录。",
-    "due": "截止 {{date}}"
+    "due": "截止 {{date}}",
+    "writing": "正在撰写总结",
+    "failed": "无法撰写总结",
+    "readTranscript": "阅读文字记录",
+    "downloadText": "下载文本",
+    "downloadCsv": "下载 CSV",
+    "csvTime": "时间",
+    "csvSpeaker": "发言人",
+    "csvText": "内容",
+    "recorded": "已录制",
+    "watch": "观看"
   }
 }

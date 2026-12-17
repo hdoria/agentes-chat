@@ -7,13 +7,22 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { headingId, Markdown, type WikiLinkRenderer } from "@/lib/markdown";
 
-/** The first lines of a page, for the hover card. */
-export const previewOf = (body: string, lines = 4) =>
-  body
-    .split("\n")
-    .filter((l) => l.trim() && !/^#\s/.test(l))
-    .slice(0, lines)
-    .join("\n");
+/**
+ * The first lines of a page, for the hover card: enough to read what it is, the rest is a press on the link away.
+ * Whole lines up to a length too, so a page of long paragraphs is a peek and not a window-tall card; a first line
+ * longer than that alone is cut at a word.
+ */
+export const previewOf = (body: string, lines = 8, chars = 360) => {
+  const kept: string[] = [];
+  let used = 0;
+  for (const l of body.split("\n")) {
+    if (!l.trim() || /^#\s/.test(l)) continue;
+    if (kept.length === lines || (kept.length && used + l.length > chars)) break;
+    kept.push(l.length > chars ? `${l.slice(0, chars).replace(/\s+\S*$/, "")}…` : l);
+    used += l.length;
+  }
+  return kept.join("\n");
+};
 
 function PreviewCard({ slug }: { slug: string }) {
   const { t } = useTranslation();

@@ -45,6 +45,7 @@ const COVERED: Record<string, string> = {
   "POST /agent-groups": "agent_lifecycle.department_create",
   "DELETE /agent-groups/:groupId": "agent_lifecycle.department_delete",
   "PATCH /agent-groups/:groupId": "agent_lifecycle.department_rename",
+  "POST /agent-groups/:groupId/merge": "agent_lifecycle.department_merge",
   "DELETE /context-items/:itemId": "agent_lifecycle.memory_delete",
   "PATCH /context-items/:itemId": "agent_lifecycle.memory_edit",
   "PATCH /memories/:memoryId": "agent_lifecycle.memory_edit",
@@ -389,7 +390,7 @@ const ANALYTICS = "the person's consent to the app's own analytics, given in the
 const APPS_AND_TOKENS = "an app could mint itself more access or outlive its revocation";
 const AT_THE_DEVICE = "needs the person at the screen or the device";
 const AGENT_PICTURE =
-  "an agent's picture is chosen by a person looking at it in the agent's popover (ADR 0313): an upload, or a picture made there and kept";
+  "an agent's picture is chosen by a person looking at it in the agent's popover (ADR 0314): an upload, or a picture made there and kept";
 const BILLING = "payment and plan changes stay on the billing pages; workspace_admin billing_link opens them";
 const EDITOR_HELP =
   "the editor's own help while typing: agentes.chat's model drafts, or links are checked as they are typed; an app writes the text itself and saves it with the same tools";
@@ -711,11 +712,19 @@ const APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/voice": GAP_STEP,
   "POST /channels/:channelId/call": AT_THE_DEVICE,
   "POST /calls/:callId/token": AT_THE_DEVICE,
+  "POST /calls/:callId/media/steps": AT_THE_DEVICE,
   "POST /calls/:callId/leave": AT_THE_DEVICE,
   "POST /calls/:callId/decline": AT_THE_DEVICE,
   "POST /calls/:callId/activity": AT_THE_DEVICE,
+  "POST /calls/:callId/media": AT_THE_DEVICE,
   "POST /calls/:callId/agents": AT_THE_DEVICE,
+  "POST /calls/:callId/people": AT_THE_DEVICE,
   "DELETE /calls/:callId/agents/:agentId": AT_THE_DEVICE,
+  "POST /calls/:callId/agents/:agentId/quiet": AT_THE_DEVICE,
+  "DELETE /calls/:callId/people/:userId": AT_THE_DEVICE,
+  "POST /calls/:callId/people/:userId/mute": AT_THE_DEVICE,
+  "POST /calls/:callId/recordings": AT_THE_DEVICE,
+  "DELETE /calls/:callId/recordings/:recordingId": AT_THE_DEVICE,
   "POST /calls/:callId/recap/tasks": GAP_STEP,
   "PUT /first-delivery": GAP_STEP,
   "POST /plugins/:pluginId/restart": GAP_STEP,

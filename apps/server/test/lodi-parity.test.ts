@@ -29,7 +29,7 @@ const CARD_TAP = "the person's own tap on a card, question or proposal Lodi or a
 const PUBLIC_LINK = "the person changes or revokes an existing public URL in Share (ADR 0300)";
 const PLUMBING = "the app's own plumbing: telemetry, vitals, previews, problem reports, parsing helpers";
 const UPLOAD = "takes a file the person uploads from their device";
-const AGENT_PICTURE = "an agent's picture is chosen by a person looking at it in its popover (ADR 0313)";
+const AGENT_PICTURE = "an agent's picture is chosen by a person looking at it in its popover (ADR 0314)";
 const INSTALL = "install-level settings of the server (self-hosted), not a workspace's";
 const OWN_WORDS = "the person's own words in the chat: Lodi speaks as itself, never as the person";
 
@@ -197,11 +197,19 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/voice": AT_THE_SCREEN,
   "POST /channels/:channelId/call": AT_THE_SCREEN,
   "POST /calls/:callId/token": AT_THE_SCREEN,
+  "POST /calls/:callId/media/steps": AT_THE_SCREEN,
   "POST /calls/:callId/leave": AT_THE_SCREEN,
   "POST /calls/:callId/decline": AT_THE_SCREEN,
   "POST /calls/:callId/activity": AT_THE_SCREEN,
+  "POST /calls/:callId/media": AT_THE_SCREEN,
   "POST /calls/:callId/agents": AT_THE_SCREEN,
+  "POST /calls/:callId/people": AT_THE_SCREEN,
   "DELETE /calls/:callId/agents/:agentId": AT_THE_SCREEN,
+  "POST /calls/:callId/agents/:agentId/quiet": AT_THE_SCREEN,
+  "DELETE /calls/:callId/people/:userId": AT_THE_SCREEN,
+  "POST /calls/:callId/people/:userId/mute": AT_THE_SCREEN,
+  "POST /calls/:callId/recordings": AT_THE_SCREEN,
+  "DELETE /calls/:callId/recordings/:recordingId": AT_THE_SCREEN,
   "POST /calls/:callId/recap/tasks": CARD_TAP,
   "PUT /artifacts/:artifactId/wave": AT_THE_SCREEN,
   "POST /blocks/:artifactId/draw": AT_THE_SCREEN,
@@ -584,6 +592,7 @@ const LODI: Record<string, string> = {
   "POST /agent-groups": `${ACTION}department`,
   "PATCH /agent-groups/:groupId": `${ACTION}department`,
   "DELETE /agent-groups/:groupId": `${ACTION}department`,
+  "POST /agent-groups/:groupId/merge": `${ACTION}department`,
   // Channels and threads
   "POST /channels": "create_channel",
   "PATCH /channels/:channelId": `${ACTION}update_channel`,

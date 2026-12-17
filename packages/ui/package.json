@@ -20,6 +20,10 @@
     "./agent/aura": "./src/agent/aura.ts",
     "./agent/group": "./src/agent/group.ts",
     "./agent/stickers": "./src/agent/stickers.ts",
+    "./camera/catalog": "./src/camera/catalog.ts",
+    "./camera/scenes": "./src/camera/scenes.ts",
+    "./camera/hand": "./src/camera/hand.ts",
+    "./camera/office": "./src/camera/office.ts",
     "./computer/portrait": {
       "types": "./src/computer/portrait.d.ts",
       "default": "./src/computer/portrait.js"
@@ -40,6 +44,7 @@
     "./sky/accent": "./src/sky/accent.ts",
     "./sky/avatar": "./src/sky/avatar.ts",
     "./sky/wallpaper": "./src/sky/wallpaper.ts",
+    "./sky/call-art": "./src/sky/call-art.ts",
     "./sky/workspace": "./src/sky/workspace.ts",
     "./sky/team": "./src/sky/team.ts",
     "./agent-talk": "./src/agent-talk.ts",
@@ -47,6 +52,8 @@
     "./channel-refs": "./src/channel-refs.ts",
     "./chart-block": "./src/chart-block.ts",
     "./diff": "./src/diff.ts",
+    "./emoji-data": "./src/emoji-data.ts",
+    "./file-name": "./src/file-name.ts",
     "./format": "./src/format.ts",
     "./markdown": "./src/markdown.ts",
     "./media-grid": "./src/media-grid.ts",

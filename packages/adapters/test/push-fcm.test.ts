@@ -73,6 +73,10 @@ describe("fcmMessage", () => {
     expect(fcmMessage(msg("tok-1", "high")).message.android.priority).toBe("HIGH");
   });
 
+  test("a call that rings goes on the app's calls channel", () => {
+    expect(fcmMessage({ ...msg("tok-1", "high"), ring: true }).message.data.channelId).toBe("calls");
+  });
+
   test("a push from someone carries them as JSON in `from`, for the app to present as their conversation", () => {
     const from = { id: "user-1", kind: "person" as const, name: "Ada", photo: "https://photos.example.com/ada.jpg" };
     const { data } = fcmMessage({ ...msg("tok-1"), from }).message;

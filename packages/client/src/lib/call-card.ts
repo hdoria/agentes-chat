@@ -4,8 +4,14 @@ import type {
   CallRecapCard,
   CallRecapItem,
   CallRecapOwner,
+  CallRecapState,
+  CallRecordingCard,
+  CallRecordingFailure,
   CallTranscriptItem,
 } from "../calls/types";
+import { toCsv } from "./artifacts";
+import { taskClock } from "./task-manager";
+import { slugify } from "./text";
 
 /**
  * A call's recap card from its message's `meta.callRecap` (ADR 0297), checked field by field: a card from a newer
@@ -67,8 +73,73 @@ export function callRecapOf(meta: unknown): CallRecapCard | null {
       return [{ title: str(s.title) ?? "", text, atMs: typeof s.atMs === "number" ? s.atMs : null }];
     }),
     words: typeof c.words === "number" ? c.words : 0,
-    state: c.state === "tasks_made" ? "tasks_made" : "posted",
+    state: RECAP_STATES.find((st) => st === c.state) ?? "posted",
+    recordings: list(c.recordings).flatMap((r) => {
+      if (!isObj(r)) return [];
+      const recordingId = str(r.recordingId);
+      const messageId = str(r.messageId);
+      if (!recordingId || !messageId) return [];
+      return [{ recordingId, messageId, artifactId: str(r.artifactId), durationMs: num(r.durationMs) }];
+    }),
   };
+}
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const RECORDING_CARD_STATES: readonly CallRecordingCard["state"][] = ["processing", "ready", "failed"];
+const RECORDING_FAILURES: readonly CallRecordingFailure[] = ["recorder", "upload", "disk", "storage"];
+
+/** A recording card from its message's `meta.callRecording`, checked like the recap (null when broken). */
+export function callRecordingOf(meta: unknown): CallRecordingCard | null {
+  if (!isObj(meta) || !isObj(meta.callRecording)) return null;
+  const c = meta.callRecording;
+  const recordingId = str(c.recordingId);
+  const callId = str(c.callId);
+  const startedAt = str(c.startedAt);
+  const endedAt = str(c.endedAt);
+  if (!recordingId || !callId || !startedAt || !endedAt) return null;
+  const by = isObj(c.by) && c.by.kind === "person" && str(c.by.id) ? c.by : null;
+  const artifactId = str(c.artifactId);
+  const stated = RECORDING_CARD_STATES.find((st) => st === c.state) ?? "processing";
+  return {
+    v: 1,
+    recordingId,
+    callId,
+    title: str(c.title) ?? "",
+    by: by ? { kind: "person", id: str(by.id) ?? "", name: str(by.name) ?? "" } : null,
+    startedAt,
+    endedAt,
+    durationMs: num(c.durationMs),
+    // Ready with no file to play is no card to play: it reads as failed rather than an empty player.
+    state: stated === "ready" && !artifactId ? "failed" : stated,
+    artifactId,
+    size: num(c.size),
+    width: num(c.width),
+    height: num(c.height),
+    reason: RECORDING_FAILURES.find((r) => r === c.reason) ?? null,
+  };
+}
+
+/** Past this after it stopped, a recording still saving lost its upload: it reads as failed, never a loader forever. */
+export const RECORDING_SAVING_MAX_MS = 2 * 3600_000;
+
+export function recordingStateOf(card: CallRecordingCard, now = Date.now()): CallRecordingCard["state"] {
+  return card.state === "processing" && now - Date.parse(card.endedAt) > RECORDING_SAVING_MAX_MS
+    ? "failed"
+    : card.state;
+}
+
+/** How long a recording ran (ms): what the recorder measured, else its start to its stop. */
+export const recordingDurationOf = (card: Pick<CallRecordingCard, "durationMs" | "startedAt" | "endedAt">) =>
+  card.durationMs ?? Math.max(0, Date.parse(card.endedAt) - Date.parse(card.startedAt) || 0);
+
+const RECAP_STATES: readonly CallRecapState[] = ["writing", "posted", "tasks_made", "failed"];
+
+/** Past this after its call ended, a card still writing lost its job (its worker stopped): it reads as failed. */
+export const RECAP_WRITING_MAX_MS = 10 * 60_000;
+
+/** A card's state as it shows: one still writing long after its call is failed, never a loader forever. */
+export function recapStateOf(card: CallRecapCard, now = Date.now()): CallRecapState {
+  return card.state === "writing" && now - Date.parse(card.endedAt) > RECAP_WRITING_MAX_MS ? "failed" : card.state;
 }
 
 /** Whether "Make tasks" can still be pressed: once, and only with items to make. */
@@ -97,9 +168,54 @@ export function transcriptTurns(items: readonly CallTranscriptItem[]): CallTrans
   return out;
 }
 
+/** A cell a spreadsheet would run as a formula (=, +, -, @) reads as the words it is. */
+const plainCell = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+
+/** A transcript's turn as both apps hold it. */
+type Turn = Pick<CallTranscriptItem, "speaker" | "startMs" | "text">;
+
+/**
+ * A call's transcript to keep (the recap's Transcript tab, "Download text"): its title, then one line a turn,
+ * "[1:05] Ada: words". `nameOf`: a speaker identity's name.
+ */
+export function transcriptText(title: string, turns: readonly Turn[], nameOf: (speaker: string) => string) {
+  const lines = turns.map((t) => `[${taskClock(t.startMs)}] ${nameOf(t.speaker) || "?"}: ${t.text}`);
+  return [title, "", ...lines, ""].join("\n");
+}
+
+/** The same as a CSV: time, speaker and words, a header row in the reader's words first. */
+export function transcriptCsv(
+  header: [time: string, speaker: string, words: string],
+  turns: readonly Turn[],
+  nameOf: (speaker: string) => string,
+) {
+  return toCsv(
+    header,
+    turns.map((t) => [taskClock(t.startMs), plainCell(nameOf(t.speaker)), plainCell(t.text)]),
+  );
+}
+
+/** A file name for a call's transcript: its title made safe, and the day it started ("standup-2026-12-15.csv"). */
+export function transcriptFileName(title: string, startedAt: string, ext: "txt" | "csv") {
+  const base = slugify(title).slice(0, 48) || "call";
+  return `${base}-${startedAt.slice(0, 10)}.${ext}`;
+}
+
 /** When a workspace's voice time comes back after the monthly cap: the first of next month, UTC. */
 export function voiceBackDate(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+}
+
+/**
+ * The listed voice an agent's `voiceId` stands under: itself, or the entry whose `also` names it (the voice service may
+ * give several voices one sound and list only the first). An id the list doesn't know comes back as it is.
+ */
+export function listedVoiceId(
+  voices: readonly { id: string; also?: readonly string[] }[],
+  voiceId: string | null | undefined,
+): string | null {
+  if (!voiceId) return null;
+  return voices.find((v) => v.id === voiceId || v.also?.includes(voiceId))?.id ?? voiceId;
 }
 
 /** Each voice's word and, when two share a word, its number ("Warm 2"); unknown words read as the first word. */
@@ -133,4 +249,12 @@ export function inCallWords(
 ): string {
   if (here && where.channelId === here) return t("presence.inThisCall");
   return where.channelId && channelName ? t("presence.inCallAt", { channel: channelName }) : t("presence.inCall");
+}
+
+/** A recording's file name, from when it began in UTC (`recording-2026-12-15-1004.mp4`), as the server names it. */
+export function recordingFileName(startedAt: string): string {
+  const d = new Date(startedAt);
+  if (Number.isNaN(d.getTime())) return "recording.mp4";
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `recording-${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}-${two(d.getUTCHours())}${two(d.getUTCMinutes())}.mp4`;
 }

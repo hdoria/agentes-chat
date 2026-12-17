@@ -3,9 +3,10 @@ import { enqueueMemberContacts } from "./account-contacts";
 import { caches } from "./cache";
 import { ConflictError } from "./errors";
 import { formatBytes } from "./format";
-import type { Judge } from "./judge";
+import { type Judge, judgeCallOf } from "./judge";
 import { recordOperatorEvent } from "./operator-events";
 import { can, lockOrgMembers, requirePermission } from "./organizations";
+import { PLATFORM_CAP, PlatformCapRefusedError } from "./platform-cap";
 import { RouterSkip, type RouterStrategy } from "./router";
 import { storedBytes, usesOwnBucket } from "./storage";
 import { monthStartUtc } from "./usage";
@@ -295,8 +296,7 @@ export const platformSpendThisMonth = async (db: Executor, orgId: string, now = 
 
 const cents = (nanoUsd: number) => Math.round(nanoUsd / 1e7) / 100;
 
-/** A routing decision's error past the workspace's platform AI for the month: only @mentions start agents there. */
-export const PLATFORM_CAP = "platform_cap" as const;
+export { isPlatformCapError, PLATFORM_CAP, PlatformCapRefusedError, platformCapWords } from "./platform-cap";
 
 /**
  * Whether the workspace used up its platform AI for this UTC month (`platformUsdPerMonth`), cached a minute per
@@ -351,6 +351,72 @@ export function platformCapJudge(db: Database, jev: Judge): Judge {
     async ask(request) {
       if (await platformCapReached(db, request.orgId)) throw new Error(PLATFORM_CAP);
       return jev.ask(request);
+    },
+  };
+}
+
+/** What the provider said, short enough for one line. */
+const providerReason = (error: unknown) => {
+  const e = error as { said?: unknown; message?: unknown } | null;
+  const said = typeof e?.said === "string" && e.said.trim() ? e.said : typeof e?.message === "string" ? e.message : "";
+  return said.replace(/\s+/g, " ").trim().slice(0, 300) || "no reason given";
+};
+
+/**
+ * A refusal by the workspace's own key, not a slip: the provider answered with an error it won't take back on a retry
+ * (a 4xx: a model blocked by a guardrail, not found, no access). A timeout, overload or rate limit stays the failure
+ * it was, and so does a refusal on the server's own key (`platformKey`: the small model on the platform's key, when
+ * the workspace has none that serves): that one is ours to fix, and nobody in the workspace can.
+ */
+const refusedByOwnKey = (error: unknown) => {
+  const e = error as { retryable?: unknown; status?: unknown; platformKey?: unknown } | null;
+  return (
+    e?.retryable === false &&
+    e.platformKey === false &&
+    typeof e.status === "number" &&
+    e.status >= 400 &&
+    e.status < 500
+  );
+};
+
+/** Each workspace's last refusal of its small model past the cap, in this process: its month, model and reason. */
+const lastRefusal = new Map<string, { month: string; model: string; reason: string }>();
+
+/**
+ * `judge` (Jev with the workspace's small model as its fallback, `withJudgeFallback`) for a workspace past its platform
+ * AI for the month: when the small model's call is refused by the workspace's own key, the error is the cap
+ * (`PlatformCapRefusedError`), so a turn end takes the cap's path once per run and a screen check says why, and
+ * `refused` is told (the admins' notice, once a month). Refused on the server's own key, nothing changes and nobody
+ * in the workspace is told (`refusedByOwnKey`).
+ */
+export function platformCapFallback(
+  db: Database,
+  judge: Judge,
+  refused?: (orgId: string, model: string, reason: string) => Promise<void>,
+): Judge {
+  return {
+    get name() {
+      return judge.name;
+    },
+    async ask(request) {
+      try {
+        return await judge.ask(request);
+      } catch (error) {
+        const month = monthStartUtc(new Date()).toISOString().slice(0, 7);
+        // Jev refused and the small model wasn't asked (a calibrated request, an image): the key's refusal this
+        // month, when there was one, is why nothing else answered.
+        if (error instanceof Error && error.message === PLATFORM_CAP) {
+          const last = lastRefusal.get(request.orgId);
+          throw last?.month === month ? new PlatformCapRefusedError(last.model, last.reason) : error;
+        }
+        const model = judgeCallOf(error).judge_model;
+        if (!model || !refusedByOwnKey(error) || !(await platformCapReached(db, request.orgId).catch(() => false)))
+          throw error;
+        const reason = providerReason(error);
+        lastRefusal.set(request.orgId, { month, model, reason });
+        await refused?.(request.orgId, model, reason).catch(() => {});
+        throw new PlatformCapRefusedError(model, reason);
+      }
     },
   };
 }

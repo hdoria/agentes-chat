@@ -317,6 +317,10 @@ describe("the agents' pages on the phone's standards", () => {
     // The setor's "…" in Agentes is the app's action list, as every "…".
     expect(sector).toContain("chooseAction(");
     expect(sector).not.toContain("<ActionList");
+    // Juntar com outro, as on the web: the target on the pick screen, the system's alert, then the server's merge.
+    expect(sector).toContain('label={t("agentGroups.merge")}');
+    expect(sector).toContain('router.push("/option-pick")');
+    expect(sector).toContain('{ type: "merge", groupId: group.id, into }');
     // Criar agente's "Quem pensa" is the one AI choice, whose fields open in place.
     expect(src("agents/NewAgentScreen.tsx")).toContain("<AiChoiceFields");
   });

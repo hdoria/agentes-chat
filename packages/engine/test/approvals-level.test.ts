@@ -698,7 +698,10 @@ describe("always", () => {
     const scope = { cwd: "/work", folders: ["/work"] };
     const prompt = (command: string, asksFirst: boolean) =>
       JSON.parse(
-        runPermissionPrompt({ tool_name: "Bash", input: { command }, scope }, { canRun: true, asksFirst }),
+        runPermissionPrompt(
+          { tool_name: "Bash", input: { command }, scope },
+          { canRun: true, level: asksFirst ? "always" : "risky" },
+        ),
       ) as { behavior: string; message?: string; code?: string };
     expect(prompt("ls -la", true).behavior).toBe("allow");
     expect(prompt("touch notes.txt", false).behavior).toBe("allow");
@@ -708,7 +711,7 @@ describe("always", () => {
     const edit = JSON.parse(
       runPermissionPrompt(
         { tool_name: "Edit", input: { file_path: "/work/notes.txt", old_string: "a", new_string: "b" }, scope },
-        { canRun: true, asksFirst: true },
+        { canRun: true, level: "always" },
       ),
     ) as { behavior: string; message?: string; code?: string };
     expect(edit).toMatchObject({ behavior: "deny", code: "asks" });
@@ -716,7 +719,10 @@ describe("always", () => {
     // Claude Code's PowerShell tool runs commands: judged as a `powershell -Command` body, asked the same way.
     const ps = (command: string, asksFirst: boolean) =>
       JSON.parse(
-        runPermissionPrompt({ tool_name: "PowerShell", input: { command }, scope }, { canRun: true, asksFirst }),
+        runPermissionPrompt(
+          { tool_name: "PowerShell", input: { command }, scope },
+          { canRun: true, level: asksFirst ? "always" : "risky" },
+        ),
       ) as { behavior: string; message?: string; code?: string };
     expect(ps("New-Item notes.txt", false).behavior).toBe("allow");
     expect(ps("Set-MpPreference -DisableRealtimeMonitoring 1", false)).toMatchObject({
@@ -724,6 +730,42 @@ describe("always", () => {
       code: "system",
     });
     expect(ps("New-Item notes.txt", true).message).toContain("run the same command with run_code");
+  });
+
+  test("the computer's own shell: sudo and system changes follow the level, obvious harm stays refused", () => {
+    const scope = { cwd: "/home/ada/work", folders: ["/home/ada/work"], home: "/home/ada" };
+    const prompt = (command: string, level: ApprovalsLevel) =>
+      JSON.parse(runPermissionPrompt({ tool_name: "Bash", input: { command }, scope }, { canRun: true, level })) as {
+        behavior: string;
+        message?: string;
+        code?: string;
+      };
+    for (const command of [
+      "sudo apt-get install -y jq",
+      "sudo systemctl restart nginx",
+      "echo hi | sudo tee /etc/motd",
+    ]) {
+      expect(prompt(command, "never").behavior).toBe("allow");
+      for (const level of ["risky", "always"] as const) {
+        const asked = prompt(command, level);
+        expect(asked).toMatchObject({ behavior: "deny", code: "asks" });
+        expect(asked.message).toContain("run the same command with run_code");
+      }
+    }
+    for (const level of ["never", "risky", "always"] as const) {
+      expect(prompt("sudo rm -rf /", level)).toMatchObject({ behavior: "deny", code: "destroy" });
+      expect(prompt("sudo -i", level)).toMatchObject({ behavior: "deny", code: "privilege" });
+      expect(prompt("sudo reboot", level)).toMatchObject({ behavior: "deny", code: "system" });
+      expect(prompt("sudo cat /etc/shadow", level)).toMatchObject({ behavior: "deny", code: "secret" });
+    }
+    // The agent's own limits come first: commands off stay off at "never".
+    const off = JSON.parse(
+      runPermissionPrompt(
+        { tool_name: "Bash", input: { command: "sudo apt-get install -y jq" }, scope },
+        { canRun: false, level: "never" },
+      ),
+    ) as { behavior: string; code?: string };
+    expect(off).toMatchObject({ behavior: "deny", code: "off" });
   });
 
   test("a Windows computer's folders reach the rules: its own folder's files are its work, the rest is judged", () => {

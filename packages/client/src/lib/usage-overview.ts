@@ -1,4 +1,13 @@
-import { type PlanLevel, planLine, planWindows } from "@agenteschat/ui/plan-state";
+import {
+  limitWindow,
+  modelQuota,
+  type PlanLevel,
+  planLevel,
+  planLine,
+  planState,
+  planWindows,
+  windowReadAt,
+} from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
 import type {
   PlanAccountInfo,
@@ -858,6 +867,136 @@ export function sourceState(
   if (shown) return { text: [shown.line, shown.alert, shown.age].filter(Boolean).join(" · "), level: shown.level };
   const why = notSharedText(t, s.account) ?? (s.agents.length > 0 ? t("usageViews.noWindows") : null);
   return why ? { text: why, level: "ok" } : null;
+}
+
+// ── The limit bars of the list by account ──────────────────────────────────────
+
+/** A plan's windows as its bars lay them: the shortest first, a model's own after the plan's. */
+const BAR_ORDER = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "monthly", "other"];
+
+/** How long a window lasts, to place how much of it is still to come: a month from the same day of the one before. */
+function windowSpan(w: { kind: string; label?: string }, resets: number) {
+  if (w.kind === "monthly") {
+    const end = new Date(resets);
+    return (
+      resets -
+      new Date(end.getFullYear(), end.getMonth() - 1, end.getDate(), end.getHours(), end.getMinutes()).getTime()
+    );
+  }
+  if (w.kind === "five_hour" || modelQuota(w)?.kind === "five_hour") return 5 * HOUR;
+  return 7 * DAY;
+}
+
+/** "1 d 4 h", "2 h 40 min", "35 min": how long until a window renews, as the tag at the end of its bar says it. */
+export function renewsIn(t: TFunction, ms: number) {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return t("usageOverview.bar.minutes", { m: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const m = minutes % 60;
+    return m > 0 ? t("usageOverview.bar.hoursMinutes", { h: hours, m }) : t("usageOverview.bar.hours", { h: hours });
+  }
+  const days = Math.floor(hours / 24);
+  const h = hours % 24;
+  return h > 0 ? t("usageOverview.bar.daysHours", { d: days, h }) : t("usageOverview.bar.days", { d: days });
+}
+
+/** What a bar's segment says and draws: how much is left, where the time left stands and when it renews. */
+export interface LimitBarSegment {
+  key: string;
+  name: string;
+  amount: string;
+  left: number | null;
+  pace: number | null;
+  renews: string | null;
+  label: string;
+  level: PlanLevel;
+}
+
+function segmentOf(
+  t: TFunction,
+  locale: string,
+  s: { key: string; name: string; used: number; ends: number | null; span: number | null },
+  now: number,
+): LimitBarSegment {
+  const left = Math.max(0, 100 - s.used);
+  const amount = t("usageOverview.bar.left", { percent: formatPercent(locale, left < 1 ? left : Math.round(left)) });
+  const renews = s.ends !== null ? renewsIn(t, s.ends - now) : null;
+  return {
+    key: s.key,
+    name: s.name,
+    amount,
+    left,
+    pace: s.ends !== null && s.span ? Math.max(0, Math.min(100, ((s.ends - now) / s.span) * 100)) : null,
+    renews,
+    label: [`${s.name}: ${amount}`, renews ? t("usageOverview.bar.renews", { time: renews }) : null]
+      .filter(Boolean)
+      .join(", "),
+    level: planLevel(s.used),
+  };
+}
+
+/**
+ * A source's bars in the list by account: a plan's windows (its paid extra usage is no limit), the shortest first, or
+ * the API's month against its agents' budgets. Each says what is left of it, where the time left until it renews
+ * stands, and when that is; a window read too long ago says only when it was read. Empty: nothing known to draw.
+ */
+export function limitSegments(
+  t: TFunction,
+  locale: string,
+  s: Pick<UsageOverviewSource, "type" | "account" | "usage" | "budget">,
+  now = new Date(),
+): LimitBarSegment[] {
+  const at = now.getTime();
+  if (s.type === "api") {
+    if (!s.budget) return [];
+    // The API's budget months are UTC's (`budgetPeriodOf`).
+    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+    const name = t("usageOverview.bar.budget");
+    return [segmentOf(t, locale, { key: "api", name, used: s.budget.percent, ends: end, span: end - start }, at)];
+  }
+  const usage = s.account ? s.usage : null;
+  if (!usage) return [];
+  const text = planMeterText(t, locale, now);
+  return planWindows(usage, at)
+    .filter(limitWindow)
+    .sort(
+      (a, b) => BAR_ORDER.indexOf(a.kind) - BAR_ORDER.indexOf(b.kind) || (a.label ?? "").localeCompare(b.label ?? ""),
+    )
+    .map((w): LimitBarSegment => {
+      const quota = modelQuota(w);
+      const name = quota ? `${quota.group} · ${text.window({ kind: quota.kind })}` : text.window(w);
+      const key = `${w.kind}:${w.label ?? ""}`;
+      if (w.stale) {
+        const amount = text.ago(windowReadAt(usage, w) ?? usage.at);
+        return { key, name, amount, left: null, pace: null, renews: null, label: `${name}: ${amount}`, level: "ok" };
+      }
+      const resets = w.resetsAt ? Date.parse(w.resetsAt) : Number.NaN;
+      const ends = resets > at ? resets : null;
+      return segmentOf(t, locale, { key, name, used: w.used, ends, span: ends ? windowSpan(w, ends) : null }, at);
+    });
+}
+
+/**
+ * Where a source stands now beside its bars, only what they can't say: a plan's alert ("Quase no limite", "No limite
+ * até 19:59") and how old its numbers are; the API's month in money and at this pace; why an account shows none.
+ */
+export function limitState(
+  t: TFunction,
+  locale: string,
+  s: Pick<UsageOverviewSource, "type" | "account" | "usage" | "budget" | "agents">,
+  now = new Date(),
+): { text: string; level: PlanLevel } | null {
+  const usage = s.type === "plan" && s.account ? s.usage : null;
+  const text = planMeterText(t, locale, now);
+  const shown = usage ? planLine(usage, text, now.getTime()) : null;
+  if (!usage || !shown) return sourceState(t, locale, s, now);
+  const { state, until, paid } = planState(usage, now.getTime());
+  const alert =
+    state === "limited" ? text.limited(until) : paid ? text.paid(paid) : state === "almost" ? text.almost : null;
+  const words = [alert, shown.age].filter(Boolean).join(" · ");
+  return words ? { text: words, level: shown.level } : null;
 }
 
 /**

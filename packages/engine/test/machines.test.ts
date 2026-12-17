@@ -1366,6 +1366,42 @@ describe("hub", () => {
     await expect(hubB.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
   });
 
+  test("a caller whose read of its machine_rpc row fails (the database restarting) reads again, never fails the call", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    // Its first reads of the row fail as a restarting database's do; everything else reads as usual.
+    let failing = 2;
+    const db = new Proxy(f.db, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (prop !== "select") return typeof value === "function" ? value.bind(target) : value;
+        return (...args: unknown[]) => {
+          const query = value.apply(target, args);
+          return new Proxy(query, {
+            get(q, p) {
+              const from = Reflect.get(q, p, q);
+              if (p !== "from") return typeof from === "function" ? from.bind(q) : from;
+              return (table: unknown) =>
+                table === schema.machineRpc && failing-- > 0
+                  ? { where: () => Promise.reject(new Error("read ECONNRESET")) }
+                  : from.call(q, table);
+            },
+          });
+        };
+      },
+    });
+    const hubB = createMachineHub({ db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+    runner.files.set("notes.txt", new TextEncoder().encode("hi"));
+
+    const read = await hubB.call(paired.machineId, { op: "read", path: "notes.txt", maxBytes: 100 });
+    expect(Buffer.from(read.base64 ?? "", "base64").toString()).toBe("hi");
+    expect(failing).toBeLessThan(0);
+  });
+
   test("a picture of a screen sent through machine_rpc is read once and not kept there", async () => {
     f = await setup({ machines: true });
     const hubA = f.machineHub as MachineHub;

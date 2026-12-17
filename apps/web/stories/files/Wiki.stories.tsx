@@ -1,7 +1,9 @@
+import type { ApiClient } from "@agenteschat/client";
 import { wikiSlug } from "@agenteschat/client/lib/wiki";
+import type { WikiView } from "@agenteschat/client/lib/wiki-scene";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { ORG_ID } from "../../test/fake-api";
+import { ADA_ID, ATLAS_ID, type FakeState, ORG_ID } from "../../test/fake-api";
 import { dialogOpen, press } from "../plays";
 import { filesScreen as screen } from "./page";
 
@@ -15,6 +17,7 @@ const meta = {
         "components/wiki/WikiReader.tsx",
         "components/wiki/WikiImport.tsx",
         "components/WikiGraph.tsx",
+        "components/wiki/WikiScene.tsx",
         "components/WikiEditor.tsx",
         "components/wiki/WikiAsk.tsx",
         "components/wiki/WikiBulk.tsx",
@@ -100,8 +103,15 @@ export const FolderPicker: StoryObj = editing(async () => {
 /** A link to a page nobody wrote yet. */
 export const MissingPage: StoryObj = screen(`${wiki}/not-written-yet`, {});
 
+/** The map drawn as `view`, as the person last chose it. */
+const viewing = (view: WikiView) => (state: FakeState) => {
+  for (const org of state.me?.organizations ?? []) org.chatPrefs = { ...org.chatPrefs, wikiView: view };
+  return state;
+};
+
 /** The graph of linked pages. */
 export const Graph: StoryObj = screen(wiki, {
+  state: viewing("graph"),
   play: async () => {
     await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: /Graph with/ }, { timeout: 5000 });
@@ -152,41 +162,81 @@ const TOPICS = [
 ];
 const FOLDERS = ["Company", "Engineering", "Finance", "Marketing", "Product", "Support"];
 
+/** 40 pages in six folders, a few linked groups, many pages with no link, long titles; Ada edited one, Atlas read two. */
+const manyPages = (api: ApiClient) => {
+  const at = (minutes: number) => new Date(Date.parse("2026-12-15T12:00:00.000Z") - minutes * 60_000).toISOString();
+  const nodes = TOPICS.map((title, i) => ({
+    slug: wikiSlug(title),
+    title,
+    folder: FOLDERS[i % FOLDERS.length] ?? "",
+    tags: [],
+    updatedAt: at(60 + i * 30),
+    editorAgentId: i === 3 ? ADA_ID : null,
+  }));
+  const link = (a: number, b: number) => ({ from: nodes[a]?.slug ?? "", to: nodes[b]?.slug ?? "" });
+  api.wiki.graph = async () => ({
+    nodes,
+    reads: [
+      { agentId: ATLAS_ID, slug: nodes[0]?.slug ?? "", at: at(2) },
+      { agentId: ATLAS_ID, slug: nodes[12]?.slug ?? "", at: at(40) },
+    ],
+    edges: [
+      ...[1, 2, 3, 21, 22, 30].map((i) => link(0, i)),
+      link(1, 7),
+      link(3, 4),
+      link(4, 5),
+      link(5, 6),
+      link(10, 11),
+      link(14, 15),
+      link(26, 27),
+      link(27, 28),
+      link(28, 29),
+      link(36, 12),
+    ],
+  });
+};
+
 /** A workspace's graph of 40 pages: a few linked groups, many pages with no link, long titles. */
 export const GraphMany: StoryObj = screen(wiki, {
-  prepare: (api) => {
-    const nodes = TOPICS.map((title, i) => ({
-      slug: wikiSlug(title),
-      title,
-      folder: FOLDERS[i % FOLDERS.length] ?? "",
-      tags: [],
-    }));
-    const link = (a: number, b: number) => ({ from: nodes[a]?.slug ?? "", to: nodes[b]?.slug ?? "" });
-    api.wiki.graph = async () => ({
-      nodes,
-      edges: [
-        ...[1, 2, 3, 21, 22, 30].map((i) => link(0, i)),
-        link(1, 7),
-        link(3, 4),
-        link(4, 5),
-        link(5, 6),
-        link(10, 11),
-        link(14, 15),
-        link(26, 27),
-        link(27, 28),
-        link(28, 29),
-        link(36, 12),
-      ],
-    });
-  },
+  state: viewing("graph"),
+  prepare: manyPages,
   play: async () => {
     await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: "Graph with 40 pages" }, { timeout: 5000 });
   },
 });
 
+/** The same wiki in each of the map's other views: folders in their colours, the agents at the pages they used. */
+const mapView = (view: Exclude<WikiView, "graph">, name: string): StoryObj =>
+  screen(wiki, {
+    state: viewing(view),
+    prepare: manyPages,
+    play: async () => {
+      await press(/^(Graph|See the graph)/);
+      await page().findByRole("img", { name: `${name} with 40 pages` }, { timeout: 5000 });
+    },
+  });
+/** The default view: the wiki as a brain. */
+export const MapBrain = mapView("brain", "Brain");
+export const MapTown = mapView("town", "Town");
+export const MapLines = mapView("lines", "Lines");
+export const MapShelves = mapView("shelves", "Shelves");
+
+/** A page picked from the live feed: its panel, with the pages it links to and the way to open it. */
+export const MapPagePanel: StoryObj = screen(wiki, {
+  state: viewing("town"),
+  prepare: manyPages,
+  play: async () => {
+    await press(/^(Graph|See the graph)/);
+    await page().findByRole("img", { name: "Town with 40 pages" }, { timeout: 5000 });
+    await press(/Atlas read Product overview/);
+    await page().findByRole("button", { name: "Open page" }, { timeout: 5000 });
+  },
+});
+
 /** A wiki of one page: its dot in the middle, its name under it. */
 export const GraphOne: StoryObj = screen(wiki, {
+  state: viewing("graph"),
   prepare: (api) => {
     api.wiki.graph = async () => ({
       nodes: [{ slug: "product-overview", title: "Product overview", folder: "", tags: [] }],
@@ -238,6 +288,8 @@ export const Trash: StoryObj = screen(wiki, {
     await api.wiki.remove(ORG_ID, old.slug);
   },
   play: async () => {
+    // On a phone the trash is in the pages drawer, out of reach while it is closed.
+    await openPagesDrawer();
     await press(/Trash/);
     await expect((await page().findAllByText(/Trash/, {}, { timeout: 5000 }))[0]).toBeVisible();
   },

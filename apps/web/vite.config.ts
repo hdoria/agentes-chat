@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -11,7 +14,19 @@ const standalone = {
   publicDrive: page("./public-drive.html"),
   screen: page("./screen.html"),
   terminal: page("./terminal.html"),
+  wikiMap: page("./wiki-map.html"),
 };
+
+/**
+ * The camera background's segmentation runtime (src/calls/backgrounds.ts): its loader and WebAssembly under fixed
+ * names in one folder, as the runtime asks for them, served by this server instead of a third party's CDN. Only the
+ * SIMD build: a browser without WebAssembly SIMD gets no backgrounds.
+ */
+const SEGMENTER_FILES = ["vision_wasm_internal.js", "vision_wasm_internal.wasm"];
+const segmenterPackage = dirname(createRequire(import.meta.url).resolve("#segmenter-runtime"));
+const segmenterRuntime = () => join(segmenterPackage, "wasm");
+/** Versioned: everything under /assets is cached for good. */
+const SEGMENTER_DIR = `assets/segmenter-${JSON.parse(readFileSync(join(segmenterPackage, "package.json"), "utf8")).version}`;
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
 // including the WebSocket at /api/ws, to the server (port 3000). In
@@ -27,6 +42,25 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     preloadLocale(),
+    {
+      name: "agentes-segmenter",
+      configureServer(server) {
+        server.middlewares.use(`/${SEGMENTER_DIR}/`, (req, res, next) => {
+          const name = req.url?.split("?")[0]?.replace(/^\//, "") ?? "";
+          if (!SEGMENTER_FILES.includes(name)) return next();
+          res.setHeader("content-type", name.endsWith(".wasm") ? "application/wasm" : "text/javascript");
+          res.end(readFileSync(join(segmenterRuntime(), name)));
+        });
+      },
+      generateBundle() {
+        for (const name of SEGMENTER_FILES)
+          this.emitFile({
+            type: "asset",
+            fileName: `${SEGMENTER_DIR}/${name}`,
+            source: readFileSync(join(segmenterRuntime(), name)),
+          });
+      },
+    },
     // When this build was made, on its pages: a later build's `agentes-oldest-good` (index.html) is compared with it.
     {
       name: "agentes-build",
@@ -35,6 +69,7 @@ export default defineConfig({
       ],
     },
   ],
+  define: { __SEGMENTER_DIR__: JSON.stringify(`/${SEGMENTER_DIR}`) },
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
@@ -46,6 +81,7 @@ export default defineConfig({
   },
   // `screen.html`: the agent's screen for the phone app (ADR 0098), a small page of its own, not the web app.
   // `terminal.html`: a code session's terminal for the phone app (ADR 0215), the same way.
+  // `wiki-map.html`: the wiki's map views for the phone app, drawn from the scene the app sends it.
   build: {
     outDir: "dist",
     sourcemap: true,

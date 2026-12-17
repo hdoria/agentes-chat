@@ -9,7 +9,7 @@ import { setVoiceSpeed, useVoiceSpeed } from "@/lib/voice-speed";
 
 /**
  * A voice message (ADR 0100): the recording's player, with its words alone (the text typed beside it shows above it,
- * as the message's text), whole under the wave. One still on its way plays from this device. An expired one says so,
+ * as the message's text), under the wave, folded to its first lines. One still on its way plays from this device. An expired one says so,
  * by its date or by the server's 410. `bubble`: it stands in its message's bubble, which is its card.
  */
 export function ChatVoice({ message, voice, bubble }: { message: Message; voice: MessageVoice; bubble?: boolean }) {
@@ -62,5 +62,7 @@ export function useVoiceLabels(): VoicePlayerLabels {
     expired: t("voice.expired"),
     cantPlay: t("voice.cantPlay"),
     retry: t("common.retry"),
+    more: t("channel.long.more"),
+    less: t("folded.less"),
   };
 }

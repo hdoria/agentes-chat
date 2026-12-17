@@ -474,13 +474,66 @@ html:not([data-pointer]) .rq__more:focus-visible {
   border-radius: var(--radius-md);
   background: var(--sunken);
 }
+/* A decided run's requests, listed in its well: each one's why, "Detalhes" at its first line's end, hairlines between. */
+.rq__runs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* "Detalhes" beside the why while the why keeps 10em; narrower, it goes under the why instead of squeezing it. */
+.rq__run {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) 0;
+}
+.rq__run + .rq__run {
+  border-top: 1px solid var(--line);
+}
+/* Two lines while folded, like a decided card's why; opened, the whole why (its details don't repeat it). */
+.rq__run-why {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-y: clip;
+  font-size: var(--text-md);
+  line-height: 20px;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+  flex: 1 1 10em;
+  min-width: 0;
+}
+.rq__run[data-open] > .rq__run-why {
+  display: block;
+}
+.rq__run > .rq__more {
+  height: 20px;
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+.rq__run > .rq__details {
+  flex-basis: 100%;
+}
 /* Opening an approval reveals the full reason in place. */
 .rq[data-ask-kind="approval"][data-open] > .rq__why {
   display: block;
   color: var(--ink2);
 }
-.rq__item > .rq__details {
-  margin: 10px calc(-1 * var(--rq-x)) 0;
+/* On one of several requests: the same well, 8 from the card's sides. Its width says so too: in the item's wrapping row
+   (`.ac-actline`, which caps a part at 100%) negative margins only shifted it, flush with the card's start and short of
+   its end. */
+.rq .rq__item > .rq__details {
+  flex: none;
+  width: calc(100% + 2 * (var(--rq-x) - var(--space-2)));
+  max-width: none;
+  margin: var(--space-2h) calc(var(--space-2) - var(--rq-x)) 0;
+}
+/* A question's why has no details to open: the whole of it, its lines kept. */
+.rq__why--whole {
+  display: block;
+  white-space: pre-line;
 }
 /*
  * What will happen, drawn as an attachment's cover: edge to edge between hairlines, its start fading at the foot (an

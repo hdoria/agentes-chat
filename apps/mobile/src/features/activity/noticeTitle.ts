@@ -69,12 +69,15 @@ export function useNoticeTitle(n: AppNotification) {
       ? t("chat.body.usage_paused_budget", { agent: NAMES, percent: n.latest.percent ?? 0 })
       : n.kind === "new_sign_in"
         ? newSignInLine(t, n)
-        : n.kind === "talk_request"
-          ? t("talkAsk.requestTitle", {
-              person: NAMES,
-              name: (n.source.agentId && dir.nameOf({ type: "agent", id: n.source.agentId })) || n.source.label || "",
-            })
-          : null);
+        : n.kind === "platform_ai_refused"
+          ? // No purchase and no way to one on the phone (App Store 3.1.1): only the key's way out.
+            t("billing.platformAiRefusedPhone", { name: n.source.label ?? "" })
+          : n.kind === "talk_request"
+            ? t("talkAsk.requestTitle", {
+                person: NAMES,
+                name: (n.source.agentId && dir.nameOf({ type: "agent", id: n.source.agentId })) || n.source.label || "",
+              })
+            : null);
   // A widget's alert or failure, an agent asking to publish a dashboard (ADR 0135): the dashboards' own words.
   const template = held
     ? t("standing.notification.agentHold", { name: NAMES })

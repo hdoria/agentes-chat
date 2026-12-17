@@ -73,7 +73,17 @@ describe("the conversation screen hands its place over (ADR 0212)", () => {
       /if \(quietSeek\.current === seek\) \{\s*quietSeek\.current = null;\s*void listRef\.current\?\.scrollToIndex\(\{ index, animated: false, \.\.\.aimAt\(index, 0, "start"\) \}\);\s*return;/,
     );
     expect(actions).toMatch(
-      /setSeek\(null\);\s*if \(quietSeek\.current === seek\) \{\s*quietSeek\.current = null;\s*return;\s*\}/,
+      /setSeek\(null\);\s*if \(quietSeek\.current === seek\) \{\s*quietSeek\.current = null;[^}]*toEnd\(\);\s*return;\s*\}/,
+    );
+  });
+
+  test("the landing on an unread thread's root is quiet: a root the conversation never draws says nothing", () => {
+    const actions = chatScreenPiece("useConversationActions.tsx");
+    expect(actions).toMatch(
+      /const seekQuietly = useCallback\(\(messageId: string\) => \{\s*quietSeek\.current = messageId;/,
+    );
+    expect(chatScreenPiece("ChatList.tsx")).toMatch(
+      /unreadThreadRootId\([\s\S]*?if \(!root\) return;[\s\S]*?seekQuietly\(root\);/,
     );
   });
 

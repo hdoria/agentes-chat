@@ -14,6 +14,8 @@ import {
   costLine,
   dayAxis,
   limitFrom,
+  limitSegments,
+  limitState,
   niceStep,
   OTHER_MODELS,
   type OverviewDay,
@@ -47,10 +49,11 @@ import {
   type ChartTipAt,
   Dialog,
   DialogSearchList,
+  FillBar,
   GroupHeading,
   Icon,
+  LimitBar,
   lineAreaClip,
-  Meter,
   PlanMeter,
   ProviderLogo,
   paintLineArea,
@@ -760,7 +763,9 @@ function AccountRow({
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const state = sourceState(t, locale, s);
+  // Its limits as bars, what they can't say in words beside them; with none known, where it stands in words.
+  const segments = limitSegments(t, locale, s);
+  const state = segments.length > 0 ? limitState(t, locale, s) : sourceState(t, locale, s);
   const sub = sourceSubline(t, s);
   const line = tone ? sourceLine(t, locale, s, total) : null;
   return (
@@ -782,16 +787,12 @@ function AccountRow({
       }
       value={tone ? <b className="tabular">{formatTokensShort(t, locale, s.tokens)}</b> : undefined}
       under={
-        tone && line ? (
+        segments.length > 0 || line ? (
           <span className="uso-acc__use">
-            <Meter
-              size="sm"
-              value={s.tokens}
-              max={Math.max(total, s.tokens)}
-              label={`${s.name}: ${line}`}
-              segments={[{ key: s.key, value: s.tokens, light: tone, deep: tone }]}
-            />
-            <small className="tabular">{line}</small>
+            {segments.length > 0 && (
+              <LimitBar segments={segments} tone={tone} label={t("usageOverview.bar.label", { name: s.name })} />
+            )}
+            {line && <small className="tabular">{line}</small>}
           </span>
         ) : undefined
       }
@@ -904,30 +905,27 @@ function PartRows({
             data-dim={(focus != null && focus !== key) || undefined}
             onPointerEnter={onFocus && (() => onFocus(key))}
           >
-            <span className="uso-parts__lead">
-              {model ? (
-                <>
-                  {tone && <i style={{ background: tone }} />}
-                  {part.provider && <ProviderLogo id={part.provider} size="xs" />}
-                </>
-              ) : (
-                <AgentAvatar agentId={key} size="xs" name={part.name} />
-              )}
-            </span>
-            <span className="uso-parts__head">
+            <FillBar
+              value={part.tokens}
+              max={total}
+              label={`${part.name}: ${line}`}
+              {...(light && deep ? { tone: { light, deep } } : {})}
+              end={formatTokensShort(t, i18n.language, part.tokens)}
+            >
+              <span className="uso-parts__lead">
+                {model ? (
+                  <>
+                    {tone && <i style={{ background: tone }} />}
+                    {part.provider && <ProviderLogo id={part.provider} size="xs" />}
+                  </>
+                ) : (
+                  <AgentAvatar agentId={key} size="xs" name={part.name} />
+                )}
+              </span>
               <span className="uso-parts__name" data-raw={!/\s/.test(part.name) || undefined}>
                 {part.name}
               </span>
-              <b className="tabular">{formatTokensShort(t, i18n.language, part.tokens)}</b>
-            </span>
-            <span className="uso-parts__meter">
-              <Meter
-                value={part.tokens}
-                max={total}
-                label={`${part.name}: ${line}`}
-                {...(light && deep ? { segments: [{ key, value: part.tokens, light, deep }] } : {})}
-              />
-            </span>
+            </FillBar>
             <small className="tabular">{line}</small>
           </li>
         );

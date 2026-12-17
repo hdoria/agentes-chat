@@ -15,6 +15,8 @@ import {
   landedElsewhere,
   locateOnImage,
   observeSnapshot,
+  PLATFORM_CAP,
+  PlatformCapRefusedError,
   pageKey,
   resolveTarget,
   runPlan,
@@ -500,6 +502,50 @@ const PAGES = {
 };
 
 describe("plans", () => {
+  test("past the platform AI with the workspace's key refusing the small model, a check and a match by words say so", async () => {
+    const refused = new PlatformCapRefusedError("claude-haiku-5-5", "Model blocked by guardrail");
+    const capped: Judge = { name: "jev", ask: () => Promise.reject(refused) };
+    // A check after a click: the agent reads why, never the provider's raw error.
+    const checked = await runPlan({ judge: capped, ...ids, surface: fakeSurface(PAGES, "login"), scope: "a" }, [
+      { do: "click", target: "Sign in", expect: "the dashboard shows" },
+    ]);
+    const said = formatPlanReport(checked).summary;
+    expect(said).toContain("used up its platform AI for the month");
+    expect(said).toContain(
+      "refused the small model that decides in its place (claude-haiku-5-5): Model blocked by guardrail",
+    );
+    expect(said).toContain("Tell the person");
+    // A match by words: the same, beside what works without a judge.
+    const matched = await runPlan({ judge: capped, ...ids, surface: fakeSurface(PAGES, "login"), scope: "a" }, [
+      { do: "click", target: "the sign in control" },
+    ]);
+    expect(formatPlanReport(matched).summary).toContain(
+      `couldn't match "the sign in control" to an element by its words here (${refused.message}): give its number`,
+    );
+    // Jev refused with no key refusal behind it: the cap in words, never the bare code.
+    const jevOnly: Judge = { name: "jev", ask: () => Promise.reject(new Error(PLATFORM_CAP)) };
+    const r = await resolveTarget({
+      judge: jevOnly,
+      ...ids,
+      observation: login(),
+      scope: "a",
+      target: "the sign in control",
+      use: "click",
+    });
+    expect(r).toMatchObject({
+      found: false,
+      reason: "unjudged",
+      why: expect.stringContaining("platform AI for the month"),
+    });
+    // And a check it refused says the same.
+    const unchecked = await runPlan({ judge: jevOnly, ...ids, surface: fakeSurface(PAGES, "login"), scope: "a" }, [
+      { do: "click", target: "Sign in", expect: "the dashboard shows" },
+    ]);
+    const why = formatPlanReport(unchecked).summary;
+    expect(why).toContain("used up its platform AI for the month");
+    expect(why).not.toContain(PLATFORM_CAP);
+  });
+
   test("a sign-in across two pages in one call; each target found on the page as it is then", async () => {
     const judge = createFakeJudge((kind, _id, state) => {
       if (kind !== "screen_check") return undefined;

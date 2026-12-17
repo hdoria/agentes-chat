@@ -145,8 +145,16 @@
   flex: none;
   margin-top: -44px;
   padding: 6px;
-  border-radius: 22px;
+  /* Concentric with the face inside it: its 30% of 88 (`GroupCover`'s size) plus the ring's 6. */
+  border-radius: 32px;
   background: var(--pane);
+}
+/* The ring holds the face centred: the lift that keeps the "+N" badge off a row's line has no row here. */
+.group-cover__face > .group-face {
+  top: 0;
+}
+.group-cover__face .group-face__picture {
+  transform: none;
 }
 .group-cover__ident {
   min-width: 0;

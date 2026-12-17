@@ -375,6 +375,25 @@ describe("dragging in the sidebar", () => {
     await act(async () => fireEvent.dragEnd(grip, { dataTransfer }));
   });
 
+  test("the agents' ghost is never the header of a sector listed inside them", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) {
+      org.mode = "personal";
+      org.chatPrefs = { agentList: "sections" };
+    }
+    state.agentGroups = [{ id: "g-1", name: "Produto", agentIds: [ADA_ID] }];
+    await go(`c/${ENG_ID}`, state);
+    const images: Element[] = [];
+    const dataTransfer = { setData: () => {}, setDragImage: (el: Element) => void images.push(el) };
+    const block = nav().querySelector('[data-section="agents"]') as HTMLElement;
+    expect(block.querySelector('[data-section="sector"]')).not.toBeNull();
+    const grip = block.querySelector(":scope > .sidebar__grip") as HTMLElement;
+    await act(async () => fireEvent.dragStart(grip, { dataTransfer }));
+    expect(images.some((el) => el.textContent?.includes("Produto"))).toBe(false);
+    await act(async () => fireEvent.dragEnd(grip, { dataTransfer }));
+  });
+
   test("one mark where a drag lands, the same for sections, channels, categories and agents", () => {
     const css = readFileSync(new URL("../src/layout.css", import.meta.url), "utf8");
     const rule = (selector: string) => {

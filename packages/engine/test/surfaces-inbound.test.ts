@@ -7,9 +7,11 @@ import {
 } from "@agenteschat/adapters";
 import { and, eq, isNull, schema } from "@agenteschat/db";
 import {
+  attachedLine,
   claimLink,
   confirmLink,
   createOrganization,
+  fileBytesOf,
   listSurfaceDeliveries,
   lodiFor,
   mintLinkCode,
@@ -225,6 +227,13 @@ test("a voice note within the rules is queued, then posted by its job with the s
   const m = await messageOf(sent?.messageId ?? null);
   expect(m.body).toBe("Ada, puxa as vendas");
   expect(m.meta.voice).toBeDefined();
+  // The voice itself reaches the agent by the same reference as an app's voice message.
+  const clipId = (m.meta.voice as { clipId: string }).clipId;
+  expect(attachedLine(m)).toContain(`voice clip ${clipId}`);
+  const agent = { type: "agent" as const, agentId: f.agent.id, channelId: m.channelId };
+  const file = await fileBytesOf(f.artifactDeps, agent, f.org.id, clipId);
+  expect(file.name).toMatch(/^voice-message-.+\.ogg$/);
+  expect(file.bytes).toEqual(bytes(4000));
   expect(m.meta.via).toMatchObject({ kind: "surface" });
   expect(m.origin).toBe("surface");
   expect(ownTyped(m)).toBe(true);

@@ -66,6 +66,9 @@ const resolveBase = (context, moduleName, platform) => {
   if (moduleName === "lib0/webcrypto") {
     return { type: "sourceFile", filePath: path.join(projectRoot, "src/lib/webcrypto.ts") };
   }
+  // The web app's camera backgrounds, named by its package.json `imports` (which Metro doesn't read): reached only when
+  // the picture builds bundle the web's fakes, and never run on the phone.
+  if (moduleName === "#segmenter" || moduleName === "#segmenter-runtime") return { type: "empty" };
   const singleton = SINGLETONS.some((name) => moduleName === name || moduleName.startsWith(`${name}/`));
   if (singleton && context.originModulePath !== fromApp) {
     return context.resolveRequest({ ...context, originModulePath: fromApp }, moduleName, platform);

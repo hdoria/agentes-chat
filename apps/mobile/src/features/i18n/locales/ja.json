@@ -435,6 +435,13 @@
     "uploadFailed": "ファイルを送信できませんでした。",
     "doubleTapHint": "ダブルタップ = 👍",
     "react": "リアクション",
+    "hold": {
+      "more": "その他",
+      "moreReactions": "ほかのリアクション",
+      "seePhotos_other": "{{count}}枚の写真を見る",
+      "seeVideos_other": "{{count}}本の動画を見る",
+      "seeAll_other": "{{count}}件すべて見る"
+    },
     "attach": {
       "remove": "{{name}}を外す",
       "waiting": "{{name}}、送信待ち",
@@ -1176,6 +1183,7 @@
     "sendCopy": "コピーを送信",
     "savePhotos": "写真に保存",
     "drive": "Driveで表示",
+    "showInChat": "会話で表示",
     "saved": "写真に保存しました",
     "photosDenied": "写真へのアクセスがありません",
     "photosDeniedSub": "画像を保存するには、設定で許可してください。",
@@ -1189,6 +1197,15 @@
     "next": "次の画像",
     "noPreviewTitle": "プレビューなし",
     "noPreview": "このファイルはアプリでは開けません。別のアプリに送って開いてください。",
+    "album": {
+      "photos_other": "写真{{count}}枚",
+      "videos_other": "動画{{count}}本",
+      "both": "{{photos}}、{{videos}}",
+      "videoOf": "動画 {{index}}/{{count}}",
+      "saveAll_other": "{{count}}件を写真に保存",
+      "saving": "写真に保存しています…",
+      "savedAll_other": "{{count}}件を写真に保存しました"
+    },
     "video": {
       "play": "再生",
       "pause": "一時停止",
@@ -3199,15 +3216,18 @@
     "leave": "退出",
     "captionsOn": "字幕を表示",
     "captionsOff": "字幕を隠す",
-    "inviteAgent": "エージェントを招待",
-    "inviteTitle": "通話にエージェントを招待",
+    "inviteAgent": "招待",
+    "inviteTitle": "通話に招待",
     "you": "あなた",
     "speaking": "{{name}}が話しています",
     "chip": {
       "thinking": "考えています",
+      "working": "作業中",
       "ringing": "呼び出し中",
-      "joining": "{{name}}はまもなく参加します"
+      "joining": "{{name}}はまもなく参加します",
+      "sharing": "画面を共有中"
     },
+    "watchScreen": "{{name}}の画面を見る",
     "connecting": "接続中",
     "reconnecting": "再接続中",
     "micBlocked": "マイクがブロックされているため、誰にも聞こえていません。設定で許可してください。",
@@ -3224,9 +3244,13 @@
     "decline": "拒否",
     "answer": "応答",
     "endedTitle": "通話が終了しました",
+    "endedRemoved": "通話から外されました。",
     "endedIdle": "しばらく静かだったため通話が終了しました。",
     "endedLength": "通話時間は{{time}}でした。",
     "endedOther": "全員が通話から退出しました。",
+    "movedTitle": "別のデバイスで参加中",
+    "movedText": "別のデバイスからこの通話に参加しました。",
+    "joinHere": "ここで参加",
     "failedTitle": "通話につながりませんでした",
     "failedText": "接続を確認してから、もう一度かけてください。",
     "close": "閉じる",
@@ -3249,8 +3273,44 @@
       "open": "まとめを開く",
       "tabRecap": "まとめ",
       "tabTranscript": "文字起こし",
+      "shareText": "テキストで共有",
+      "shareCsv": "CSV で共有",
       "noTranscript": "この通話には文字起こしがありません",
-      "missing": "チャットのメッセージからまとめを開いてください"
+      "missing": "チャットのメッセージからまとめを開いてください",
+      "writing": "まとめを書いています",
+      "failed": "まとめを書けませんでした",
+      "readTranscript": "文字起こしを読む"
+    },
+    "recording": {
+      "record": "録画",
+      "stop": "録画を停止",
+      "starting": "録画を開始しています",
+      "mark": "録画中",
+      "markSaid": "録画中、{{time}}",
+      "confirmTitle": "この通話を録画しますか？",
+      "confirmText": "通話中の全員に通知され、録画中であることが表示されます。動画はこの会話に保存されます。",
+      "toast": {
+        "youStarted": "録画を開始しました",
+        "started": "{{name}}さんが録画を開始しました",
+        "youStopped": "録画を停止しました",
+        "stopped": "{{name}}さんが録画を停止しました",
+        "stoppedOther": "録画が停止しました",
+        "callEnded": "録画が停止しました: 通話が終了しました",
+        "limit": "3時間の上限で録画が停止しました",
+        "noStart": "録画を開始できませんでした。1分後にもう一度お試しください。",
+        "recorder": "録画が停止しました: 録画機能が失敗しました。続けて録画するには、もう一度開始してください。",
+        "disk": "録画が停止しました: 録画サーバーの空き容量がなくなりました。後でもう一度お試しください。",
+        "beingRecorded": "この通話は録画されています"
+      },
+      "cardTitle": "通話の録画",
+      "saving": "録画を保存しています",
+      "download": "ダウンロード",
+      "failed": {
+        "recorder": "録画機能が停止したため、この通話の動画はありません。",
+        "upload": "動画をDriveに保存できませんでした。",
+        "disk": "録画サーバーの空き容量がなくなったため、この通話の動画はありません。",
+        "storage": "ワークスペースのファイルストレージが動画を受け付けませんでした。管理者が 設定 › ストレージ で確認できます。"
+      }
     },
     "voice": {
       "title": "声と通話",

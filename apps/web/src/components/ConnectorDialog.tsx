@@ -91,7 +91,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { FoldedBody } from "@/chat/FoldedBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { BrandArt } from "@/components/BrandArt";
+import { brandCover } from "@/components/BrandArt";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { FlowTitle } from "@/components/FlowTitle";
@@ -306,7 +306,7 @@ export function ConnectorDialog({
       }
       closeLabel={t("common.close")}
       className={main ? "store-dialog conn-dialog" : "store-dialog conn-dialog conn-dialog--page"}
-      cover={<BrandArt look={connectionLook(item)} template="pattern" surface="--surface-raised" />}
+      cover={brandCover(connectionLook(item))}
     >
       {page === "who" ? (
         <WhoPage item={item} />
@@ -860,7 +860,7 @@ export function ConnectedWho({
       subtitle={t("connectors.who")}
       closeLabel={t("common.close")}
       className="store-dialog conn-pick conn-connected"
-      cover={<BrandArt look={connectionLook(item)} template="pattern" surface="--surface-raised" />}
+      cover={brandCover(connectionLook(item))}
     >
       {ready ? (
         <WhoChecks who={who} />

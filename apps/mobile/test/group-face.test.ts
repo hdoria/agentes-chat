@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { groupCell } from "@agenteschat/ui/agent/group";
 import { moreBadge, portraitBox, portraitMembers } from "../src/features/shared/group-face";
+import { countStyle } from "../src/ui/type-scale";
 
 test("the count straddles the bottom edge, centred below the two lower faces", () => {
   for (const side of [24, 28, 32, 36, 40, 44, 48, 88]) {
@@ -13,6 +14,9 @@ test("the count straddles the bottom edge, centred below the two lower faces", (
       expect(badge.top + badge.height).toBeGreaterThan(side);
       expect(badge.top + badge.height).toBeLessThanOrEqual(side + 8);
       expect(badge.font).toBeLessThan(badge.height);
+      // The count's line, plus the pixel iOS adds when it measures text at 3x, stays shorter than its pill: a line as
+      // tall as the pill was measured to the pill's height exactly, and iOS drew its figures at 4 pt.
+      expect(countStyle(badge.font).lineHeight + 1 / 3).toBeLessThan(badge.height);
     }
   }
 });

@@ -179,6 +179,33 @@ export function useApproveNow(a: Approval, onApproved?: () => void) {
 }
 
 /**
+ * "Aprovar sempre: <request>" on the ⋯ of a card of several (ADR 0273, addendum of 2026-12-16), as the web's: approves
+ * that request for good, then `also`, the card's others of its kind (`approveAlwaysKinds`), and says where to undo it.
+ * The card's other kinds keep waiting. `onApproved` with every id it approved, for the card's place.
+ */
+export function useApproveAlwaysWith(onApproved?: (ids: string[]) => void) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const dir = useDirectory();
+  const toast = useToast();
+  const decide = useDecideApproval(orgId);
+  const others = useDecideApprovals(orgId);
+  const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
+  const run = (a: Approval, also: string[]) => {
+    const name = dir.agentById.get(a.agentId)?.name ?? "";
+    // Not `mutate`'s own onSuccess: the decided event can take the card's foot away before the reply, and that
+    // callback would then never send `also`.
+    decide.mutateAsync({ id: a.id, decision: "approve", always: true }).then(() => {
+      successHaptic();
+      if (also.length > 0) others.mutate({ ids: also, decision: "approve" }, { onError: failed });
+      onApproved?.([a.id, ...also]);
+      toast({ ...approveAlwaysToast(t, name, alwaysRoutineName(t, a)), agentId: a.agentId });
+    }, failed);
+  };
+  return { run, pending: decide.isPending || others.isPending };
+}
+
+/**
  * "Recusar" from a card or the request's sheet: the system's alert asks once, with the reason as an optional
  * field and Recusar in red; Cancelar leaves everything as it was (no mode of the sheet). Where the platform's
  * alerts take no text (Android), the request's sheet opens on its refusing step instead. A firm tap when it goes

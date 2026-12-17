@@ -515,6 +515,8 @@ const PAUSE_SOURCES = ["plan", "budget"] as const;
 const USAGE_WAIT = sql`(${KIND} = 'error' and ${DATA}->>'reason' = 'usage_wait')`;
 /** An error step of a turn whose CLI the computer stopped for its silence (`brain_stalled`). */
 const STALLED = sql`(${KIND} = 'error' and ${DATA}->>'reason' = 'brain_stalled')`;
+/** An error step of a call the brain's CLI refused on its own before it ran (`brain_refused`). */
+const REFUSED = sql`(${KIND} = 'error' and ${DATA}->>'reason' = 'brain_refused')`;
 
 // Each fact is read only from the kind of step that writes it: on another kind the same name may hold text.
 const stepColumns = {
@@ -522,9 +524,9 @@ const stepColumns = {
   kind: KIND,
   at: agentRunSteps.createdAt,
   toolUseId: sql<string | null>`case when ${KIND} in ('tool_call', 'tool_result') then ${DATA}->>'toolUseId' end`,
-  // And the CLI's own tool a stalled turn hung in.
+  // And the CLI's own tool a stalled turn hung in, or the one it refused.
   tool: sql<string | null>`case when ${KIND} in ('tool_call', 'tool_result') then ${DATA}->>'name'
-    when ${STALLED} then ${DATA}->>'tool' end`,
+    when ${STALLED} or ${REFUSED} then ${DATA}->>'tool' end`,
   // Only the call's step holds the mark: a result reads it from the call it answers.
   builtIn: sql<boolean | null>`case when ${KIND} = 'tool_call' then ${builtInSql(sql`${DATA}`)}
     when ${KIND} = 'tool_result' then coalesce((select ${builtInSql(sql`c.data`)} from ${agentRunSteps} c
@@ -989,12 +991,13 @@ const routingColumns = {
   selectedAgentIds: routingDecisions.selectedAgentIds,
   reason: routingDecisions.reason,
   error: routingDecisions.error,
+  dropped: routingDecisions.dropped,
 };
 
 const selectRouting = (db: Database) => db.select(routingColumns).from(routingDecisions);
 type RoutingRow = Awaited<ReturnType<typeof selectRouting>>[number];
 
-function routingOf({ reason, error, candidates, strategy, ...decision }: RoutingRow) {
+function routingOf({ reason, error, candidates, strategy, dropped, ...decision }: RoutingRow) {
   return {
     ...decision,
     strategy: cutText(strategy, 100),
@@ -1002,6 +1005,7 @@ function routingOf({ reason, error, candidates, strategy, ...decision }: Routing
       uuidOf(c?.agentId) && typeof c.score === "number" ? [{ agentId: c.agentId, score: c.score }] : [],
     ),
     reasonCodes: routingMarkers(reason),
+    dropped: dropped ?? [],
     error: errorText(error, OPERATOR_JOB_ERROR_MAX),
   };
 }

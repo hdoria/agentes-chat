@@ -6,22 +6,27 @@ import {
   type AgentRun,
   addChannelMember,
   askAgentToImplement,
+  type Brain,
   continueRun,
   createAgent,
   createIssue,
+  createJobHandlers,
   drainOutbox,
   endWork,
   expireConsultations,
   handedConversation,
   insertMessage,
   listDms,
+  type MachineStatus,
   onConsultedRunFinished,
   openDm,
+  openTaskConversation,
   postPersonMessage,
   type ToolContext,
 } from "../src";
-import { isQuietNotice } from "../src/notices";
+import { isQuietNotice, noticeText } from "../src/notices";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine, RUNNER } from "./machine-fixtures";
 
 /**
  * Work one agent hands another for a person happens in the two agents' DM, which no person reads. The DM of the agent
@@ -385,6 +390,29 @@ describe("where the trace goes, and what it carries", () => {
     expect(await traces()).toEqual([]);
   });
 
+  test("handed off from a task's conversation the person wrote in: its trace opens the exchange", async () => {
+    f = await setup({ askAgent: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const a = await ada();
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: a.id });
+    const made = await createIssue(deps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Relatório de vendas",
+      audience: { mode: "people", userIds: [f.owner.id] },
+    });
+    const task = await openTaskConversation(f.db, { type: "person", userId: f.owner.id }, f.org.id, made.id);
+    const dev = await devRun(task.channelId, "@dev pede pra Ada o relatório de vendas de outubro");
+    await tell(dev, "@ada", "Faz o relatório de vendas de outubro.");
+    const [row] = await traces();
+    expect(row?.message.channelId).toBe(dm.id);
+    const id = row?.refs.consultationId ?? "";
+    const opened = await handedConversation(f.db, f.org.id, dm.id, id, f.owner.id);
+    expect(opened?.consultation).toMatchObject({ id, consultedAgentId: a.id });
+    expect(opened?.messages.map((m) => m.body)).toContain("Faz o relatório de vendas de outubro.");
+    // Someone the task isn't shared with.
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    expect(await handedConversation(f.db, f.org.id, dm.id, id, bia.id)).toBeNull();
+  });
+
   test("a note relaying what its run read outside: its trace is marked", async () => {
     f = await setup({ askAgent: true });
     const a = await ada();
@@ -424,5 +452,66 @@ describe("where the trace goes, and what it carries", () => {
     const rows = await traces();
     expect(rows).toHaveLength(2);
     expect(rows.find((r) => r.refs.askerRunId === fromDm.id)?.refs.askedIn).toBeUndefined();
+  });
+
+  test("the agent that got it reads the whole job in that DM, as its own work, while the row shows a cut line", async () => {
+    f = await setup({ askAgent: true });
+    const a = await ada();
+    await openDm(f.db, f.owner.id, f.org.id, { agentId: a.id });
+    const dev = await devRun(f.general.id, "@dev pede pra Ada o relatório de vendas de outubro");
+    const job = `Faz o relatório de vendas de outubro. ${"Uma linha por loja, com o total do mês. ".repeat(12)}Formato de tabela.`;
+    await tell(dev, "@ada", job);
+    const meta = (await traces())[0]?.message.meta;
+    expect((meta?.notice as { text?: string } | undefined)?.text).not.toContain("Formato de tabela");
+    const read = noticeText(meta) ?? "";
+    expect(read).toContain("Formato de tabela.");
+    expect(read).toContain("it is yours to do");
+    expect(read).toContain(`don't ask @${f.agent.handle} for its status`);
+    // Done, it isn't told to do it again.
+    const notice = meta?.notice as { refs: Record<string, unknown> };
+    const done = noticeText({ ...meta, notice: { ...notice, refs: { ...notice.refs, status: "answered" } } }) ?? "";
+    expect(done).toContain("Formato de tabela.");
+    expect(done).not.toContain("it is yours to do");
+  });
+});
+
+describe("cut off mid-turn", () => {
+  test("work its computer brain stopped before finishing is not done: the hand-off couldn't finish", async () => {
+    const { ada, run } = await handedToAda();
+    const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "MacBook",
+      ...RUNNER,
+      exec: true,
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ machineId: paired.machineId, brain: "claude_code" })
+      .where(eq(schema.agents.id, ada.id));
+    const brain: Brain = {
+      kind: "claude_code",
+      async *run() {
+        yield { type: "text_delta", text: "Vou montar o relatório." };
+        yield { type: "tool_call", id: "b-1", name: "Bash", input: { command: "ls" }, executed: { content: "ok" } };
+        // The server restarting under it: its bridge query fails.
+        yield { type: "error", code: "runner_failed", message: "Failed query: select status", retryable: true };
+      },
+    };
+    const status = async (id: string): Promise<MachineStatus> => ({
+      id,
+      orgId: f.org.id,
+      name: "MacBook",
+      online: true,
+      execAllowed: true,
+      os: "linux",
+      protocol: RUNNER.protocol,
+      executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
+    });
+    const handlers = createJobHandlers({ ...f.jobDeps, brains: { claude_code: () => brain }, machines: { status } });
+    await drainOutbox(f.db, handlers);
+
+    expect((await runOf(run.id)).status).toBe("failed");
+    const [c] = await f.db.select().from(schema.agentConsultations);
+    expect(c?.status).not.toBe("answered");
+    expect((await trace()).status).toBe("failed");
   });
 });

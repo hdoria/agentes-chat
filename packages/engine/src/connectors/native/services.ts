@@ -1,3 +1,4 @@
+import { azureDevOps } from "./azure-devops";
 import { clarity } from "./clarity";
 import { metaAds } from "./meta-ads";
 import { telegram } from "./telegram";
@@ -14,4 +15,5 @@ export const NATIVE_SERVICES: Record<string, NativeService> = {
   "meta-ads": metaAds,
   tiktok,
   clarity,
+  "azure-devops": azureDevOps,
 };

@@ -1,6 +1,6 @@
 import type { AgentSignedOut } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, LODI_ID, withRightHand } from "../../test/fake-api";
 import { ADA_ID, ORG_ID, screen } from "../app";
 import { onPage } from "../plays";
@@ -14,7 +14,6 @@ const meta = {
         "pages/AgentPage.tsx",
         "pages/agent/Hero.tsx",
         "pages/agent/OverviewTab.tsx",
-        "pages/agent/Ficha.tsx",
         "pages/agent/InstructionsTab.tsx",
         "pages/agent/AccessTab.tsx",
         "pages/agent/SkillsTab.tsx",
@@ -93,9 +92,40 @@ export const Files: StoryObj = screen(page("?tab=files"));
 export const Usage: StoryObj = screen(page("?tab=usage"));
 /**
  * The chosen tab from More, at the bar's end: whole on the narrowest phone and in German, the tabs that don't fit in
- * More. The sections' strip under it fades where it goes on.
+ * More. Settings switches between a side list and a compact section menu.
  */
 export const Settings: StoryObj = { ...screen(page("?tab=settings")), tags: ["long-text", "narrow"] };
+/** From a direct link, jump to the last section with the keyboard and reopen the picker there. */
+export const SettingsSections: StoryObj = {
+  ...screen(page("?tab=settings&sec=budget"), {
+    play: async () => {
+      const nav = await onPage(".agp-subnav");
+      const picker = within(nav).queryByRole("button", { name: "Settings sections" });
+      if (!picker) {
+        await expect(within(nav).getByRole("button", { name: "Budget" })).toHaveAttribute("aria-current", "true");
+        await userEvent.click(within(nav).getByRole("button", { name: "Archive or delete" }));
+        return;
+      }
+      await userEvent.click(picker);
+      const menu = await body().findByRole("menu");
+      await expect(within(menu).getByRole("menuitemradio", { name: "Budget" })).toBeChecked();
+      await userEvent.keyboard("{ArrowDown}{End}{Enter}");
+      const destination = await onPage("#agp-sec-danger");
+      await waitFor(
+        async () => {
+          await expect(destination).toHaveFocus();
+          await expect(destination.getBoundingClientRect().top).toBeLessThan(window.innerHeight);
+        },
+        { timeout: 5000 },
+      );
+      await userEvent.click(picker);
+      const reopened = await body().findByRole("menu");
+      await expect(within(reopened).getByRole("menuitemradio", { name: "Archive or delete" })).toBeChecked();
+    },
+  }),
+  tags: ["narrow", "mid-width"],
+};
+
 /** In a headset, on a light color: its look tile is its own gradient in either theme, the band reads on it. */
 export const SettingsHeadset: StoryObj = screen(page("?tab=settings"), {
   state: (state) => {
@@ -270,7 +300,7 @@ export const ArchiveDialog: StoryObj = screen(page(), {
   },
 });
 
-/** The Overview's rows and the "How she works" card's changes, each opening its own dialog. */
+/** The Overview's rows that open their own dialog: who she works with, and where she works. */
 const dialog = (name: RegExp) =>
   screen(page(), {
     play: async () => {
@@ -284,4 +314,4 @@ export const WhoCanTalkDialog: StoryObj = dialog(/^Who can talk/);
 export const WhoCanEditDialog: StoryObj = dialog(/^Who can edit/);
 export const ChannelsDialog: StoryObj = dialog(/^Channels/);
 export const RoutinesDialog: StoryObj = dialog(/^Routines/);
-export const ChangeWhereItWorks: StoryObj = dialog(/^Change where (he|she) works/);
+export const ChangeWhereItWorks: StoryObj = dialog(/^Works on/);

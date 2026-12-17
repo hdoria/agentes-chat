@@ -1,5 +1,5 @@
 import type { AgentAction, Message } from "@agenteschat/client";
-import { ApiError, useApi } from "@agenteschat/client";
+import { ApiError, useApi, useCardProposalRows } from "@agenteschat/client";
 import {
   actionErrorKey,
   hookToCopy,
@@ -14,6 +14,7 @@ import { managesRoutinesOf } from "@agenteschat/client/lib/audience";
 import { relativeTime, toYmd } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
+import { receiptProposalId } from "@agenteschat/client/lib/shown-receipts";
 import { cx, HOVERLESS, Icon, type IconName, Popover, useMatchMedia } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -27,7 +28,7 @@ import { copyText } from "@/lib/context-menu";
 import { inPlaceClick } from "@/lib/navigate";
 import { fromApiRule, ruleSentence } from "@/lib/recurrence";
 import { useToast } from "@/lib/toast";
-import { ReceiptChange } from "./ChangeLine";
+import { ChangeInChat } from "./ChangeLine";
 import { DetailsLink } from "./details-link";
 import { useOrg } from "./org-context";
 import "./agent-actions.css";
@@ -70,8 +71,31 @@ function errorMessage(t: TFunction, error: unknown) {
   return error instanceof ApiError ? t(actionErrorKey(error.code), { defaultValue: generic }) : generic;
 }
 
-/** All the visible changes in a reply share one card (ADR 0037). A single change needs no heading. */
+/**
+ * All the visible changes in a reply share one card (ADR 0037). A single change needs no heading. A change of an
+ * agent's setup the person may read (`agent.settings_changed`, its proposal behind it) is the agent's change bubble
+ * instead, the one way it reads wherever it shows (ADR 0092, amendment of 2026-12-08): made at once or by its review,
+ * from a card or from this receipt. Who may not read that change keeps its row, its sentence alone.
+ */
 export function AgentActionReceipts({ message, list }: { message: Message; list: AgentAction[] }) {
+  const { org } = useOrg();
+  const ids = list.flatMap((a) => receiptProposalId(a) ?? []);
+  const { rows: changes, settled } = useCardProposalRows(org.id, ids);
+  const drawn = new Set(changes.map((p) => p.id));
+  // Neither, until the server answers whose change it is: a row turning into a bubble would move the conversation.
+  const receipts = list.filter((a) => {
+    const id = receiptProposalId(a);
+    return !id || (settled && !drawn.has(id));
+  });
+  return (
+    <>
+      {receipts.length > 0 && <ReceiptsCard message={message} list={receipts} />}
+      {changes.length > 0 && <ChangeInChat rows={changes} />}
+    </>
+  );
+}
+
+function ReceiptsCard({ message, list }: { message: Message; list: AgentAction[] }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -222,7 +246,6 @@ function Receipt({
           </span>
         ))}
         {!row.refs && <CopyHookButton action={a} />}
-        {!row.refs && <ReceiptChange action={a} />}
       </span>
     </div>
   );

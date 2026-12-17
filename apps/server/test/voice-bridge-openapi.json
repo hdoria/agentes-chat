@@ -75,7 +75,7 @@
         "required": ["events"]
       },
       "VoiceEvent": {
-        "oneOf": [
+        "anyOf": [
           {
             "type": "object",
             "properties": {
@@ -250,8 +250,444 @@
               }
             },
             "required": ["id", "type", "callId"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The usage row's own id: the same event twice writes one row."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["speech"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "agentId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "provider": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,40}$"
+              },
+              "model": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,80}$"
+              },
+              "characters": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000
+              },
+              "costNanoUsd": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000
+              }
+            },
+            "required": ["id", "type", "callId", "agentId", "provider", "model", "characters", "costNanoUsd"],
+            "description": "What an agent's speech cost on a hosted voice: characters spoken at the service's price, recorded as a voice usage row."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": ["media"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "identity": {
+                "type": "string",
+                "pattern": "^[ua]:[A-Za-z0-9_-]{1,64}$",
+                "description": "`u:<userId>` for a person, `a:<agentId>` for an agent."
+              },
+              "micOn": {
+                "type": ["boolean", "null"]
+              },
+              "cameraOn": {
+                "type": ["boolean", "null"]
+              },
+              "screenOn": {
+                "type": ["boolean", "null"]
+              }
+            },
+            "required": ["id", "type", "callId", "identity", "micOn", "cameraOn", "screenOn"],
+            "description": "What someone's microphone, camera and shared screen do now (an agent's, from its seat)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": ["media"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "list": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[ua]:[A-Za-z0-9_-]{1,64}$",
+                      "description": "`u:<userId>` for a person, `a:<agentId>` for an agent."
+                    },
+                    "maxItems": 100
+                  },
+                  "tracks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "identity": {
+                          "type": "string",
+                          "pattern": "^[ua]:[A-Za-z0-9_-]{1,64}$",
+                          "description": "`u:<userId>` for a person, `a:<agentId>` for an agent."
+                        },
+                        "name": {
+                          "type": "string",
+                          "enum": ["mic", "camera", "screen"]
+                        },
+                        "gen": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "muted": {
+                          "type": "boolean"
+                        },
+                        "layers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": ["f", "h", "q"]
+                          },
+                          "maxItems": 3
+                        }
+                      },
+                      "required": ["identity", "name", "gen", "muted", "layers"]
+                    },
+                    "maxItems": 300
+                  },
+                  "marks": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/CallMarks"
+                    }
+                  }
+                },
+                "required": ["version", "members", "tracks"]
+              }
+            },
+            "required": ["id", "type", "callId", "list"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": ["recording"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "recordingId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "state": {
+                "type": "string",
+                "enum": ["recording", "stopped", "uploaded", "failed"]
+              },
+              "at": {
+                "type": ["string", "null"],
+                "maxLength": 40,
+                "description": "`recording`: when filming began; `stopped`: when it ended."
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5000000000
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192
+              },
+              "contentType": {
+                "type": "string",
+                "enum": ["video/mp4"]
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["no_start", "recorder", "upload", "disk", "ended", "max_length"]
+              }
+            },
+            "required": ["id", "type", "callId", "recordingId", "state"],
+            "description": "A recording the service films: `recording` once filming began, `stopped` when filming ended by itself (the view saw the call end, the length limit, or the recorder broke; the file still uploads), `uploaded` once the video is in the bucket (`POST /recordings/{id}/upload`), `failed` with why. A state never goes back."
           }
         ]
+      },
+      "CallMarks": {
+        "type": "object",
+        "properties": {
+          "hand": {
+            "type": ["number", "null"],
+            "description": "When the hand went up (ms), null while down."
+          },
+          "quiet": {
+            "type": "boolean",
+            "description": "An agent stopped from speaking."
+          },
+          "screen": {
+            "type": "boolean",
+            "description": "An agent showing its computer's screen."
+          },
+          "camera": {
+            "type": "boolean",
+            "description": "An agent's camera: on unless turned off."
+          },
+          "scene": {
+            "type": ["string", "null"],
+            "maxLength": 64,
+            "description": "The room an agent's camera moved to."
+          }
+        }
+      },
+      "VoiceRoom": {
+        "type": "object",
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "pattern": "^a:[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["face"]
+                    },
+                    "face": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "string",
+                              "enum": ["gaze"]
+                            },
+                            "to": {
+                              "type": ["string", "null"],
+                              "maxLength": 70
+                            }
+                          },
+                          "required": ["k", "to"]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "string",
+                              "enum": ["nod"]
+                            },
+                            "amp": {
+                              "type": "number",
+                              "minimum": -1,
+                              "maximum": 1
+                            }
+                          },
+                          "required": ["k", "amp"]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "string",
+                              "enum": ["speak"]
+                            },
+                            "p": {
+                              "type": "string",
+                              "enum": ["pre", "start", "end"]
+                            }
+                          },
+                          "required": ["k", "p"]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "string",
+                              "enum": ["expr"]
+                            },
+                            "e": {
+                              "type": "string",
+                              "enum": ["happy"]
+                            },
+                            "ms": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 60000
+                            }
+                          },
+                          "required": ["k", "e", "ms"]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "string",
+                              "enum": ["react"]
+                            },
+                            "r": {
+                              "type": "string",
+                              "pattern": "^[a-z0-9_-]{1,32}$"
+                            }
+                          },
+                          "required": ["k", "r"]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "string",
+                              "enum": ["walk"]
+                            },
+                            "to": {
+                              "type": ["string", "null"],
+                              "pattern": "^a:[A-Za-z0-9_-]{1,64}$"
+                            },
+                            "at": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": ["k", "to", "at"],
+                          "description": "It walks over to another agent's desk in their shared office from `at` (ms since the epoch), or, `to` null, starts back to its own."
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["from", "kind", "face"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "pattern": "^a:[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["caption"]
+                    },
+                    "caption": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "speaker": {
+                          "type": "string",
+                          "pattern": "^[ua]:[A-Za-z0-9_-]{1,64}$",
+                          "description": "`u:<userId>` for a person, `a:<agentId>` for an agent."
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "final": {
+                          "type": "boolean"
+                        },
+                        "lang": {
+                          "type": ["string", "null"],
+                          "maxLength": 16
+                        }
+                      },
+                      "required": ["id", "speaker", "text", "final", "lang"]
+                    }
+                  },
+                  "required": ["from", "kind", "caption"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "pattern": "^a:[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["activity"]
+                    },
+                    "activity": {
+                      "type": "string",
+                      "enum": ["listening", "addressed", "thinking", "working", "speaking"]
+                    }
+                  },
+                  "required": ["from", "kind", "activity"]
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 50
+          }
+        },
+        "required": ["callId", "events"]
       },
       "VoiceContext": {
         "type": "object",
@@ -274,9 +710,13 @@
               "title": {
                 "type": "string",
                 "maxLength": 200
+              },
+              "recording": {
+                "type": "boolean",
+                "description": "The call is being filmed now; everyone in it was told."
               }
             },
-            "required": ["orgId", "channelId", "kind", "title"]
+            "required": ["orgId", "channelId", "kind", "title", "recording"]
           },
           "agent": {
             "type": "object",
@@ -292,9 +732,32 @@
               "persona": {
                 "type": "string",
                 "maxLength": 20000
+              },
+              "computer": {
+                "type": "boolean",
+                "description": "It has a computer whose screen it may show in the call."
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "scene": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "line": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": ["scene", "name", "line"],
+                "description": "The room its camera shows in the call: its id, name and one line of what it shows."
               }
             },
-            "required": ["name", "role", "persona"]
+            "required": ["name", "role", "persona", "computer"]
           },
           "org": {
             "type": "object",
@@ -309,6 +772,29 @@
               }
             },
             "required": ["name", "context"]
+          },
+          "cameraRooms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "line": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              },
+              "required": ["id", "name", "line"]
+            },
+            "maxItems": 200,
+            "description": "Every room an agent's camera can show, for it to move to one when asked in the call."
           },
           "roster": {
             "type": "array",
@@ -330,6 +816,14 @@
                 }
               },
               "required": ["identity", "name", "kind"]
+            },
+            "maxItems": 200
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
             },
             "maxItems": 200
           },
@@ -357,7 +851,7 @@
             "maxItems": 20
           }
         },
-        "required": ["call", "agent", "org", "roster", "recentChat"]
+        "required": ["call", "agent", "org", "roster", "names", "recentChat"]
       },
       "VoiceReply": {
         "type": "object",
@@ -402,9 +896,128 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 300
+          },
+          "screen": {
+            "$ref": "#/components/schemas/VoiceScreen"
           }
         },
         "required": ["callId", "agentId", "system", "messages", "maxTokens"]
+      },
+      "VoiceScreen": {
+        "type": "object",
+        "properties": {
+          "speaker": {
+            "type": "string",
+            "pattern": "^u:[A-Za-z0-9_-]{1,64}$"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": ["image/png", "image/jpeg"]
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 2800000
+          }
+        },
+        "required": ["speaker", "mediaType", "data"],
+        "description": "The latest picture of the screen a person (`speaker`) shares in the call, base64. A spoken answer sees it and keeps nothing; handed-over work keeps it as a file only when it is the speaker's own."
+      },
+      "VoiceWhoAnswer": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The agents that answer, in order; empty: nobody."
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["answer", "reason"]
+      },
+      "VoiceWho": {
+        "type": "object",
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent the service expects to answer: the usage row's agent."
+          },
+          "speaker": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "turn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              },
+              "required": ["from", "text"]
+            },
+            "maxItems": 8,
+            "description": "What was said before the turn, oldest first."
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "role": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": ["agentId", "name", "role"]
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "The agents in the call, in the order they joined."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "maxItems": 50
+          },
+          "possiblySaid": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The agent whose name was heard in the turn, misheard or not: a hint for the judge."
+          }
+        },
+        "required": ["callId", "agentId", "speaker", "turn", "recent", "agents", "people"]
       },
       "VoicePosted": {
         "type": "object",
@@ -434,7 +1047,16 @@
           "text": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 4000,
+            "description": "What the person said."
+          },
+          "task": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "What the voice took it to mean, in one sentence."
+          },
+          "screen": {
+            "$ref": "#/components/schemas/VoiceScreen"
           }
         },
         "required": ["callId", "agentId", "speaker", "text"]
@@ -457,6 +1079,46 @@
           }
         },
         "required": ["callId", "agentId", "text"]
+      },
+      "VoiceRecordingUploadUrl": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "method": {
+            "type": "string",
+            "enum": ["PUT"]
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Send these headers as they are."
+          },
+          "expiresAt": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": ["url", "method", "headers", "expiresAt"]
+      },
+      "VoiceRecordingUpload": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000000000
+          },
+          "contentType": {
+            "type": "string",
+            "enum": ["video/mp4"]
+          }
+        },
+        "required": ["size", "contentType"]
       }
     },
     "parameters": {}
@@ -529,7 +1191,86 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/room": {
+      "post": {
+        "tags": ["Voice"],
+        "summary": "What the agents in a call show live: faces, captions, what they are doing",
+        "description": "Passed on to each person in the call (`call.room` on their own topic), never stored. Events from anyone but an agent in the call are dropped; an ended call drops them all.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceRoom"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bridge token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`call.agent_not_in`, `call.speaker`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such call (`call.not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -617,7 +1358,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -696,7 +1437,86 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/who": {
+      "post": {
+        "tags": ["Voice"],
+        "summary": "Which agents answer a person's turn, in order",
+        "description": "The model `VOICE_WHO_MODEL` names reads the turn, what was said before it and who is in the call. Recorded as router usage. Answers 409 (`call.who_failed`) when it can't answer in time: nobody answers that turn.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceWho"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceWhoAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bridge token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`call.agent_not_in`, `call.speaker`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such call (`call.not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -711,7 +1531,7 @@
     "/handoff": {
       "post": {
         "tags": ["Voice"],
-        "summary": "Real work asked for out loud: posted as the person who said it, naming the agent",
+        "summary": "Real work asked for out loud: the agent's own run in the call's conversation, for the person who said it, its answer spoken when it ends",
         "requestBody": {
           "required": true,
           "content": {
@@ -774,7 +1594,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -852,7 +1672,97 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recordings/{recordingId}/upload": {
+      "post": {
+        "tags": ["Voice"],
+        "summary": "Where to put a recording's video: one presigned PUT straight to the workspace's bucket",
+        "description": "Valid for an hour; asking again signs the same key. 409 `recording.not_uploading` once the recording is ready or failed, `storage.full` when the workspace has no room for it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "recordingId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceRecordingUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceRecordingUploadUrl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bridge token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`call.agent_not_in`, `call.speaker`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such call (`call.not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
             "content": {
               "application/json": {
                 "schema": {

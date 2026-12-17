@@ -39,10 +39,13 @@ describe("a voice message's play button", () => {
     expect(voice).toContain("hitSlop={(TOUCH - PLAY) / 2}");
     expect(voice).toContain("color={canPlay ? (own?.fill ?? c.bg) : c.muted}");
     expect(voice).toContain("play: { width: PLAY, height: PLAY, borderRadius: PLAY / 2 },");
-    // Its words whole under the wave, on the card's words' edge; in a bubble, the player 8 from the bubble's sides.
+    // Its words under the wave, on the card's words' edge, three lines until "Ver mais"; in a bubble, the player 8 from
+    // the bubble's sides.
     expect(voice).toContain("words: { paddingLeft: SPACE[1] },");
     expect(voice).toContain("barePlayer: { marginHorizontal: -(BUBBLE_X - SPACE[2]) },");
-    expect(voice).not.toContain("numberOfLines={open ? undefined : 1}");
+    expect(voice).toContain("const WORDS_FOLD = 3;");
+    expect(voice).toContain("numberOfLines={open ? undefined : WORDS_FOLD}");
+    expect(voice).toContain("{words && lines > WORDS_FOLD ? (");
   });
 });
 

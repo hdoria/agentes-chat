@@ -1,6 +1,7 @@
 import { offsetMinutes } from "@agenteschat/ui/timezones";
+import type { TFunction } from "i18next";
 import type { Actor, CalendarEvent, CalendarProposal, CalendarRange, RoutineTarget } from "../api/types";
-import { formatTime, toYmd, uses12h } from "./format";
+import { formatTime, joinNames, toYmd, uses12h } from "./format";
 import { can } from "./permissions";
 import { timezoneName } from "./routines";
 
@@ -16,6 +17,36 @@ export const shortDay = (locale: string, d: Date) =>
 /** "ter, 20 out, 15:00–15:30": an event's or a proposal's day and times. */
 export const slotText = (locale: string, start: string, end: string) =>
   `${shortDay(locale, new Date(start))}, ${formatTime(locale, start)}–${formatTime(locale, end)}`;
+
+type ProposalParts = Pick<CalendarProposal, "start" | "end" | "participants">;
+
+/** "ter, 20 out, 15:00–15:30 · Ana e Bruno": when an agent's event proposal is and who goes, its time alone with nobody. */
+export function proposalDetail(t: TFunction, locale: string, p: ProposalParts, nameOf: (a: Actor) => string) {
+  const when = slotText(locale, p.start, p.end);
+  if (p.participants.length === 0) return when;
+  return t("calendar.proposalDetail", { when, people: joinNames(p.participants.map(nameOf), t) });
+}
+
+/**
+ * Whether confirming a proposal as `userId` invites anyone: someone it names other than the one who confirms, who makes
+ * the event and is never invited to it (`createCalendarEvent`). Nobody, and confirming only puts it on their calendar.
+ */
+const invitesOthers = (p: Pick<ProposalParts, "participants">, userId: string | null | undefined) =>
+  p.participants.some((a) => !(a.type === "person" && a.id === userId));
+
+/** A proposal's main button for `userId`: "Confirmar e convidar" only when it invites someone, else "Confirmar". */
+export const proposalConfirmText = (
+  t: TFunction,
+  p: Pick<ProposalParts, "participants">,
+  userId: string | null | undefined,
+) => (invitesOthers(p, userId) ? t("calendar.confirm") : t("calendar.confirmAlone"));
+
+/** What `userId` confirming it did: "Evento criado e convites enviados." only when someone was invited. */
+export const proposalConfirmedText = (
+  t: TFunction,
+  p: Pick<ProposalParts, "participants">,
+  userId: string | null | undefined,
+) => (invitesOthers(p, userId) ? t("calendar.confirmed") : t("calendar.confirmedAlone"));
 
 export type RsvpStatus = CalendarEvent["rsvp"][number]["status"];
 

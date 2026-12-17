@@ -1,57 +1,249 @@
 import { useDms } from "@agenteschat/client";
+import {
+  clampMini,
+  type MiniBox,
+  miniGrip,
+  miniStart,
+  miniTileCount,
+  resizeMini,
+  snapMini,
+} from "@agenteschat/client/lib/call-mini";
+import { speakerOrder } from "@agenteschat/client/lib/call-room";
 import { agentGradient, Button, Dialog, DialogBody, DialogFooter } from "@agenteschat/ui";
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
-import { useCallState, useCalls } from "./CallProvider";
-import { CallControls } from "./CallStage";
+import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { useCallShown, useCallState, useCalls } from "./CallProvider";
+import { CallClock, CallControls, CallDrop } from "./CallStage";
 import { CallTile, useCallName } from "./CallTile";
-import { CallClock } from "./ConversationCall";
-import { useConversationName, useIsDm, useOpenConversation } from "./conversation";
+import { useConversationName, useIsDm, useOpenCall } from "./conversation";
+import { usePopOut } from "./pop-out";
+import { RecordingBadge } from "./recording";
 
-/** The call in a small window while the person reads elsewhere: the other side's face, mute, back, leave. */
+/** The call's faces in a small window: whoever speaks first, then who spoke last, as many as its size holds. */
+function MiniTiles({ size, plain = false }: { size: { w: number; h: number }; plain?: boolean }) {
+  const members = useCallState((s) => s.members);
+  const spokeAt = useCallState((s) => s.spokeAt);
+  const meId = useOrg().me.user.id;
+  const me = `u:${meId}`;
+  const { columns, count } = miniTileCount(size);
+  const shown = speakerOrder(members, spokeAt, me).slice(0, count);
+  if (shown.length === 0) return null;
+  return (
+    <div
+      className="call-mini__tiles"
+      data-call-tiles
+      style={{ "--mini-cols": Math.min(columns, shown.length) } as CSSProperties}
+    >
+      {shown.map((m) => (
+        <CallTile key={m.identity} member={m} me={m.identity === me} plain={plain} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The small window's bar: where the call is and how long on two short lines at its start, the mic, the camera and the
+ * hand as one group in its middle, Leave at its end, every control the same size.
+ */
+function MiniBar() {
+  const { t } = useTranslation();
+  const s = useCallState((x) => x);
+  const place = useConversationName()(s.channelId);
+  return (
+    <CallControls
+      compact
+      start={
+        <span className="call-mini__who">
+          <b>{place}</b>
+          <span className="call-mini__time">
+            {s.status === "connected" ? (
+              <CallClock since={s.startedAt} />
+            ) : s.status === "reconnecting" || s.status === "lost" ? (
+              <CallDrop inline />
+            ) : (
+              <span className="call-clock">{t("call.connecting")}</span>
+            )}
+            <RecordingBadge channelId={s.channelId} size="sm" />
+          </span>
+        </span>
+      }
+    />
+  );
+}
+
+/** The window's own ways out, quiet in its top corner over the faces: pop it out, back to the call. */
+function MiniCorner({ onPopOut, back }: { onPopOut?: () => void; back: { label: string; run: () => void } }) {
+  const { t } = useTranslation();
+  return (
+    <div className="call-mini__corner ac-call-plate">
+      {onPopOut && (
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon="external"
+          aria-label={t("call.popOut")}
+          title={t("call.popOut")}
+          onClick={onPopOut}
+        />
+      )}
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        icon="expand"
+        aria-label={back.label}
+        title={back.label}
+        onClick={back.run}
+      />
+    </div>
+  );
+}
+
+/** Back to the call's own page. */
+function useBackToCall() {
+  const { t } = useTranslation();
+  const channelId = useCallState((s) => s.channelId);
+  const openCall = useOpenCall();
+  return { label: t("call.back"), run: () => channelId && openCall(channelId) };
+}
+
+const view = () => ({ width: window.innerWidth, height: window.innerHeight });
+
+function savedBox(): MiniBox {
+  try {
+    const raw = JSON.parse(storage.get(STORAGE_KEYS.callMini) ?? "null") as Partial<MiniBox> | null;
+    if (raw && [raw.x, raw.y, raw.w, raw.h].every((n) => typeof n === "number" && Number.isFinite(n)))
+      return clampMini(raw as MiniBox, view());
+  } catch {}
+  return miniStart(view());
+}
+
+/**
+ * The call over the pages while the person reads elsewhere: dragged anywhere by its body and, let go, pulled to the
+ * nearer side (into a corner near the top or the bottom); resized from the corner facing the page's middle, showing
+ * more faces as it grows. Where it was left is kept for the next call.
+ */
+function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
+  const { t } = useTranslation();
+  const back = useBackToCall();
+  const place = useConversationName()(useCallState((s) => s.channelId));
+  const [box, setBox] = useState(savedBox);
+  const [moving, setMoving] = useState(false);
+  const gesture = useRef<{ kind: "move" | "size"; x: number; y: number; from: MiniBox } | null>(null);
+  useEffect(() => {
+    const fit = () => setBox((b) => snapMini(b, view()));
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  const begin = (kind: "move" | "size") => (e: ReactPointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    if (kind === "move" && e.target instanceof Element && e.target.closest("button, a, input, [role='menu']")) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    gesture.current = { kind, x: e.clientX, y: e.clientY, from: box };
+    setMoving(true);
+  };
+  const move = (e: ReactPointerEvent<HTMLElement>) => {
+    const g = gesture.current;
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    setBox(
+      g.kind === "move"
+        ? clampMini({ ...g.from, x: g.from.x + dx, y: g.from.y + dy }, view())
+        : resizeMini(g.from, dx, dy, view()),
+    );
+  };
+  const end = () => {
+    if (!gesture.current) return;
+    gesture.current = null;
+    setMoving(false);
+    setBox((b) => {
+      const next = snapMini(b, view());
+      storage.set(STORAGE_KEYS.callMini, JSON.stringify(next));
+      return next;
+    });
+  };
+  const grip = miniGrip(box, view());
+  return (
+    <aside
+      className="call-mini"
+      aria-label={t("call.withName", { name: place })}
+      data-moving={moving || undefined}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+      onPointerDown={begin("move")}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+    >
+      <MiniTiles size={box} plain />
+      <MiniCorner onPopOut={onPopOut} back={back} />
+      <MiniBar />
+      <span
+        className="call-mini__grip"
+        data-left={grip.left || undefined}
+        data-top={grip.top || undefined}
+        aria-hidden="true"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          begin("size")(e);
+        }}
+      />
+    </aside>
+  );
+}
+
+/** The call alone in a window of its own (the browser's call window): its faces and its bar fill it. */
+function PoppedOut({ win }: { win: Window }) {
+  const back = useBackToCall();
+  const [size, setSize] = useState({ w: win.innerWidth, h: win.innerHeight });
+  useEffect(() => {
+    const fit = () => setSize({ w: win.innerWidth, h: win.innerHeight });
+    win.addEventListener("resize", fit);
+    return () => win.removeEventListener("resize", fit);
+  }, [win]);
+  return createPortal(
+    <div className="call-mini call-mini--window">
+      <MiniTiles size={size} plain />
+      <MiniCorner back={back} />
+      <MiniBar />
+    </div>,
+    win.document.body,
+  );
+}
+
+/**
+ * The call while the person is away from it: in a window of its own once popped out (or by itself when they switch
+ * tabs, where the browser offers it), the desktop app's window floating small and on top, or a small window over the
+ * pages away from its conversation.
+ */
 function MiniCall() {
   const { t } = useTranslation();
   const calls = useCalls();
   const s = useCallState((x) => x);
-  const open = useOpenConversation();
-  const place = useConversationName()(s.channelId);
-  if (!calls || !s.callId || !s.channelId || calls.shown.includes(s.channelId)) return null;
-  const me = s.members.find((m) => m.kind === "person") ?? null;
-  const other = s.members.find((m) => m.kind === "agent") ?? s.members.find((m) => m !== me) ?? me;
-  return (
-    <aside className="call-mini" aria-label={t("call.withName", { name: place })}>
-      {other && (
-        <div data-call-tiles>
-          <CallTile member={other} />
-        </div>
-      )}
-      <CallControls
-        compact
-        start={
-          <span className="call-mini__who">
-            <b>{place}</b>
-            <CallClock since={s.startedAt} />
-          </span>
-        }
-        end={
-          <Button
-            size="sm"
-            variant="ghost"
-            iconOnly
-            icon={"expand"}
-            aria-label={t("call.back")}
-            title={t("call.back")}
-            onClick={() => s.channelId && open(s.channelId)}
-          />
-        }
-      />
-    </aside>
-  );
+  const inCall = Boolean(calls && s.callId && s.channelId);
+  const pop = usePopOut(inCall);
+  const shownHere = useCallShown(s.channelId);
+  if (!calls || !inCall) return null;
+  if (pop.win) return <PoppedOut win={pop.win} />;
+  if (pop.floating) {
+    return (
+      <div className="call-mini call-mini--window call-mini--float">
+        <MiniTiles size={{ w: window.innerWidth, h: window.innerHeight }} plain />
+        <MiniCorner back={{ label: t("call.backToApp"), run: pop.close }} />
+        <MiniBar />
+      </div>
+    );
+  }
+  if (shownHere) return null;
+  return <FloatingMini onPopOut={pop.kind ? () => void pop.open().catch(() => {}) : undefined} />;
 }
 
 /**
@@ -63,7 +255,7 @@ function RingDialog() {
   const calls = useCalls();
   const name = useCallName();
   const place = useConversationName();
-  const open = useOpenConversation();
+  const openCall = useOpenCall();
   const isDmOf = useIsDm();
   const { org } = useOrg();
   const dms = useDms(org.id);
@@ -75,23 +267,14 @@ function RingDialog() {
   useEffect(() => {
     if (ring && !known) void refetchDms();
   }, [ring, known, refetchDms]);
-  const navigate = useNavigate();
   if (!calls || !ring) return null;
   const who = name(ring.from.kind, ring.from.id);
-  const isDm = isDmOf(ring.channelId) || !known;
+  // A channel's ring says so (someone invited me to its call); one from a server from before is a DM's.
+  const isDm = ring.kind ? ring.kind === "dm" : isDmOf(ring.channelId) || !known;
   const title = t("call.ring.title", { name: who });
-  const where = isDm ? t("call.ring.dm") : t("call.ring.place", { place: place(ring.channelId) });
+  const where = isDm || !known ? t("call.ring.dm") : t("call.ring.place", { place: place(ring.channelId) });
   const agent = ring.from.kind === "agent";
   const [top, bottom] = agentGradient(lookOf(agent ? dir.anyAgent(ring.from.id) : undefined)?.color ?? "sky");
-  // A ring is a DM's call: its DM opens by who calls, even one with no message yet, which no list has.
-  const openRing = () =>
-    known
-      ? open(ring.channelId)
-      : void navigate(
-          ring.from.kind === "agent"
-            ? { to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: ring.from.id } }
-            : { to: "/org/$orgId/dm/person/$userId", params: { orgId: org.id, userId: ring.from.id } },
-        );
   return (
     <Dialog open onOpenChange={(o) => !o && calls.decline()} title={title} size="sm" bare>
       <div className="call-ring">
@@ -120,7 +303,7 @@ function RingDialog() {
           variant="primary"
           icon="call"
           onClick={() => {
-            openRing();
+            openCall(ring.channelId);
             void calls.answer();
           }}
         >

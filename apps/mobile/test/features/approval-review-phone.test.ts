@@ -19,8 +19,8 @@ const between = (source: string, from: string, to: string) => {
 const fn = (source: string, name: string) => {
   const start = source.indexOf(`function ${name}(`);
   expect({ name, found: start >= 0 }).toEqual({ name, found: true });
-  const end = source.indexOf("\nfunction ", start + 1);
-  return source.slice(start, end < 0 ? undefined : end);
+  const end = source.slice(start + 1).search(/\n(?:export )?function /);
+  return source.slice(start, end < 0 ? undefined : start + 1 + end);
 };
 
 describe("the phone's request, read in the order it is decided (ADR 0273)", () => {

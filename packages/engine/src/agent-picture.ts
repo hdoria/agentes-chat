@@ -18,7 +18,7 @@ import { getMembership, requirePermission } from "./organizations";
 const { agents } = schema;
 
 /**
- * An agent's picture (ADR 0313): what is sent (an upload, or a generated picture the person chose), checked by its
+ * An agent's picture (ADR 0314): what is sent (an upload, or a generated picture the person chose), checked by its
  * bytes. JPEG or PNG up to 2 MB and 4096 pixels a side; the apps send a square of 512 they drew themselves.
  */
 export const AGENT_PICTURE_LIMITS = { maxBytes: 2 * 1024 * 1024, maxSide: 4096, descriptionChars: 600 };
@@ -129,7 +129,7 @@ async function saveLook(
 }
 
 /**
- * Sets an agent's picture (`PUT …/agents/{agentId}/picture`, ADR 0313): an upload or a generated picture the person
+ * Sets an agent's picture (`PUT …/agents/{agentId}/picture`, ADR 0314): an upload or a generated picture the person
  * chose, checked by `readAgentPicture`, drawn again by `drawAgentPicture` and stored in the platform bucket, served to
  * the workspace's members by `GET /api/app/agent-pictures/{orgId}/{agentId}/{file}`. Its address goes into the agent's
  * look (`appearance.picture`), which every app already reads, beside the symbol's color, eyes and accessory, which stay
@@ -223,7 +223,7 @@ export function agentPicturePrompt(description: string) {
 }
 
 /**
- * The image models an agent's picture is made with, in the order one is picked (ADR 0313): for each provider that
+ * The image models an agent's picture is made with, in the order one is picked (ADR 0314): for each provider that
  * makes pictures, its established model with a low, fixed price for one square picture of about a thousand pixels
  * (Gemini's Nano Banana 2.1 at $0.034, OpenAI's GPT Image 1 Mini at $0.064 at worst, Gemini 2.5 Flash Image through
  * OpenRouter at $0.06 at worst). A workspace with none of them makes it with its first image model (its own endpoint's).
@@ -260,7 +260,7 @@ export async function agentPictureModelFor(
 }
 
 /**
- * Makes a picture for an agent from a person's description (`POST …/agents/{agentId}/picture/generate`, ADR 0313),
+ * Makes a picture for an agent from a person's description (`POST …/agents/{agentId}/picture/generate`, ADR 0314),
  * shown to them before anything is saved: the model of `agentPictureModel` through the Model Gateway, which checks the
  * workspace's standing, the agent's budget and the person's own limit before the call and records its cost against
  * the agent and the person, as every picture. Drawn at the large avatar size. Its owner or who manages it. With no

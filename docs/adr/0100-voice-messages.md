@@ -1,7 +1,7 @@
 # 0100. Voice messages
 
 - Status: Accepted. Amended 2026-12-14: its words whole under the wave, and in a bubble the bubble is its card
-  (addendum).
+  (addendum). Amended 2026-12-15: the words fold to three lines (addendum).
 - Date: 2026-10-31
 - Code: `packages/adapters/src/speech.ts`, `packages/engine/src/speech-settings.ts`, `packages/engine/src/voice.ts`, `packages/db/src/schema/voice.ts`, `apps/server/src/routes/app/voice.ts`, `deploy/speech/server.py`
 
@@ -210,3 +210,44 @@ Code: ui `components/VoicePlayer.tsx` (`bubble`), `styles/components.css` (`.ac-
 `chat/ChatVoice.tsx`; phone `apps/mobile/src/features/voice/VoiceMessage.tsx` (`bare`, `under`, `own`) and
 `features/chat/MessageRow.tsx`; tests `packages/ui/test/voice.test.tsx`, `apps/web/test/voice-with-text.test.tsx`,
 `apps/mobile/test/features/voice.test.ts`.
+
+## Addendum (2026-12-15): the words fold to three lines
+
+Shown whole, a long take's words filled the conversation. They keep the message's size, line and ink, but show three
+lines, then "Ver mais" under them on the words' edge (the chat's own "Ver mais" for a long message), which opens the
+rest in place, and "Mostrar menos" folds it again. Words that fit in three lines at the current width show whole, with
+nothing to open.
+
+Code: ui `components/VoicePlayer.tsx` (`.ac-voice__words`, `.ac-voice__more`); phone
+`apps/mobile/src/features/voice/VoiceMessage.tsx` (`WORDS_FOLD`); tests `packages/ui/test/voice.test.tsx`,
+`apps/mobile/test/features/plus-voice-work.test.ts`.
+
+## Addendum (2026-12-15): agents use the recording itself, by reference
+
+**The problem.** An agent read a voice message as its words alone. Asked to do something with the voice itself (a
+video in the person's own voice, the recording sent somewhere, cut, or heard again in another language), it had
+nothing to hand a tool, and had to ask for the audio again as an attached file.
+
+**The decision.** The recording is not copied anywhere when the message is posted. Under a voice message the agent
+reads its voice clip id (`recordingLine` in `context.ts`), and every tool that takes a file id resolves a clip id to
+the recording on demand, through one function, `voiceRecording` in `voice.ts`:
+
+- **Where.** The Drive's file resolvers fall back to it for an agent: `fileBytesOf` (connectors, MCP and Composio
+  uploads, `send_file_to_url`, skills), `storedFileOfArtifact` (`review_media`, sending to a phone), and
+  `storedFileById` (a signed link a vendor fetches, made after the agent's own check). `import_file` takes a clip id
+  too, under the recording's name, `voice-message-<UTC date and time>.<ext>`.
+- **Who.** An agent reaches a clip where its run reads the conversation: the run's own conversation, or a public
+  channel the agent is in. Bringing it elsewhere (`share_artifact`, a message's `artifact_ids`) also takes a
+  conversation the agent shares with the person behind the run, as a file does. A clip in a confidential thread
+  (ADR 0190) is used only from a run of that same thread that thinks through the Model Gateway: a program on a
+  computer reads that thread's words as the stub, so it gets no audio of them either. A person's own paths never
+  take a clip id. The context line names the tools that take it (`import_file`, `review_media`, `send_file_to_url`,
+  an app's file upload); `read_artifact` does not.
+- **How long.** The clip's own retention: once past `meta.voice.expiresAt` (`VOICE_RETENTION_DAYS`), or once its
+  recording left storage (the daily sweep, a confidential thread's prune, a deleted channel), the reference answers
+  plainly that only the words remain, and the context line says the recording is no longer kept.
+- **Keeping it.** Nothing goes to the Drive on its own. When someone wants the recording kept ("salva esse áudio"), or
+  sent with a message elsewhere, `shareArtifact` makes it one normal file of the run's conversation, as it copies a
+  file from another conversation. From then on that file follows the Drive's rules.
+
+**What it costs.** Nothing at post time. A tool that uses a clip reads it from storage when called.

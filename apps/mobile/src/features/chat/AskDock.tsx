@@ -1,5 +1,6 @@
 import { browserHandoffOf, type Message } from "@agenteschat/client";
-import { agentProposalOf } from "@agenteschat/client/lib/action-cards";
+import { actionCardOf, agentProposalOf } from "@agenteschat/client/lib/action-cards";
+import { messageProposalCards } from "@agenteschat/client/lib/proposals";
 import { useMemo } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
@@ -9,8 +10,10 @@ import { composerSurface, type FieldEdges } from "@/ui/field-surface";
 import type { AppColors } from "@/ui/palette";
 import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
+import { InstructionProposals } from "../agents/InstructionProposalCard";
 import { ProposalCard } from "../agents/ProposalCard";
 import { HandoffCard } from "../browser/HandoffCard";
+import { SettingsProposals } from "../right-hand/SettingsCard";
 import { AskDockControls, InDockContext, useDockState } from "./ask-dock-parts";
 import { secretRequestOf } from "./ask-store";
 import { CardSky, useAskStore } from "./asks";
@@ -104,15 +107,23 @@ function DockedAsks({ message: m }: { message: Message }) {
   const question = questionOf(meta);
   const secret = secretRequestOf(meta);
   const handoff = browserHandoffOf(meta);
+  // A change the person may make: its question alone (`ChangeInChat` leaves what is settled in the message).
+  const card = actionCardOf(meta);
   return (
     <>
       {agentProposalOf(meta) ? <ProposalCard message={m} /> : null}
+      {messageProposalCards(meta).length > 0 ? <InstructionProposals message={m} /> : null}
+      {card?.kind === "settings_proposal" && !card.delegate ? <SettingsProposals message={m} /> : null}
       {approvalId ? <ApprovalInline approvalId={approvalId} messageId={m.id} /> : null}
       {handoff ? <HandoffCard handoff={handoff} /> : null}
       {question?.kind === "location" ? (
         <LocationCard key={`${question.id}:${question.status}`} question={question} />
       ) : question ? (
-        <QuestionCard key={`${question.id}:${question.status}`} question={question} />
+        <QuestionCard
+          key={`${question.id}:${question.status}`}
+          question={question}
+          why={typeof meta?.why === "string" ? meta.why : undefined}
+        />
       ) : null}
       {secret?.items ? (
         <SecretItemsCard key={`${secret.id}:${secret.status}`} request={secret} />

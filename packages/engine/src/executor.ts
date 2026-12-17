@@ -65,7 +65,7 @@ import { runAsker } from "./ai-accounts/reply";
 import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-status";
 import { heldBehind, markNotRun, notRunAfter, notRunText, wakeLine } from "./approval-order";
 import { deciderName, publishApproval } from "./approvals";
-import { readersSee, withFileFacts } from "./artifacts";
+import { oncePerContent, readersSee, withFileFacts } from "./artifacts";
 import { judgeAskKind, recordAskKind } from "./asks";
 import { accountablePerson, fedByRoutine, fedByWebhook, fromApp, personOfMessage, runAuthority } from "./authority";
 import {
@@ -84,6 +84,7 @@ import {
   orgAutoModels,
   withAuto,
 } from "./auto-model";
+import { routineOfRun } from "./background";
 import { mapInBatches } from "./batches";
 import type { BlockSpecReader } from "./block-state";
 import { ASK_CHOICES_TOOL, SHOW_BLOCK_TOOL, someoneAnswers } from "./blocks";
@@ -301,7 +302,7 @@ import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
 import { deliverySummary } from "./first-delivery";
 import { cancelRunReturns, comesBackHere, FOLLOW_UP_TOOL, runReturns, wakesLater } from "./follow-through";
-import { cutText, hasQuestionMark } from "./format";
+import { cutText, hasQuestionMark, withoutShown } from "./format";
 import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
@@ -1054,6 +1055,11 @@ export interface Transcript {
     early?: number;
     cause?: "restart" | "plan_limit";
   };
+  /**
+   * A routine's run whose computer turn stopped with an error after tools ran was sent on once in its session, as a
+   * dropped computer's turn is: a second such end fails it silently, as every background run's failure (ADR 0053 §5).
+   */
+  routineResumed?: true;
   /** What the computer brain's turn under way was asked: a turn cut by a crash is sent again with it. */
   turnPrompt?: string;
   /**
@@ -1854,8 +1860,12 @@ async function executeRunInner(
         addRunStep(db, run, "error", { reason: "stand_in_line", message: String(error) }),
       );
     }
-    if (status === "done" && deps.calls && !run.background) {
-      if (await spokenRunEnded(db, run).catch(() => false)) deps.calls.wake?.();
+    // Work asked out loud in a call: its answer is spoken there, and a run that stopped short or waits on a person (a
+    // card, never a park on its computer, its plan or an outage: it is still at its work) says so there.
+    const onPerson = status === "waiting_approval" || (status === "waiting_input" && !outage && !computer && !usage);
+    if ((status !== "waiting_input" || onPerson) && deps.calls && !run.background) {
+      const pause = onPerson ? transcript?.pending?.calls[0]?.toolUseId : undefined;
+      if (await spokenRunEnded(db, run, status, pause).catch(() => false)) deps.calls.wake?.();
     }
     // Done in a thread of its own with nothing waiting there: the thread closes itself, after its last line.
     if (status === "done" && run.replyInThread) await closeDoneTurnThread(db, deps.pubsub, run.id).catch(() => null);
@@ -2942,7 +2952,11 @@ async function executeRunInner(
       : new Set<string>();
     const own = Array.isArray(shown.artifacts) ? (shown.artifacts as ArtifactLink[]) : null;
     const carried = handed.filter((f) => seenHere.has(f.id) && !own?.some((o) => o.id === f.id));
-    const listed = own || carried.length ? [...(own ?? []), ...carried].slice(0, REPLY_FILES_MAX) : null;
+    // One card per file's bytes: a file sent twice is two Drive files, never two cards (`oncePerContent`).
+    const listed =
+      own || carried.length
+        ? (await oncePerContent(tx, run.orgId, [...(own ?? []), ...carried])).slice(0, REPLY_FILES_MAX)
+        : null;
     // Its files' cards carry their facts: the apps draw a picture or a video without asking for its details first.
     const files = listed ? await withFileFacts(tx, run.orgId, listed) : null;
     const m = await postAgentMessage(
@@ -3394,7 +3408,8 @@ async function executeRunInner(
       .returning();
     if (!row) return;
     const [view] = await withWikiLinks(db, run.orgId, [messageView(row)]);
-    if (view) await publishMessageCreated(deps.pubsub, view);
+    // Its run goes on from here: the apps keep its working row.
+    if (view) await publishMessageCreated(deps.pubsub, view, { changed: true });
   };
 
   /**
@@ -3417,8 +3432,9 @@ async function executeRunInner(
       )
       .returning();
     if (rows.length === 0) return;
+    // Its run goes on from here: the apps keep its working row.
     for (const view of await withWikiLinks(db, run.orgId, rows.map(messageView)))
-      await publishMessageCreated(deps.pubsub, view);
+      await publishMessageCreated(deps.pubsub, view, { changed: true });
   };
 
   /**
@@ -4226,7 +4242,8 @@ async function executeRunInner(
     // It is out: nothing failing from here on makes it go out again.
     try {
       const [view] = await withWikiLinks(db, run.orgId, [messageView(posted)]);
-      if (view) await publishMessageCreated(deps.pubsub, view);
+      // The brain goes on from it: the apps keep its working row (ADR 0112).
+      if (view) await publishMessageCreated(deps.pubsub, view, { goesOn: !bg.background });
       // Nothing of a confidential thread is copied onto its task (ADR 0190).
       if (typeof issueId === "string" && !isConfidential(posted.meta))
         await mirrorReplyToIssue({ db, pubsub: deps.pubsub }, run, issueId, posted.body);
@@ -5153,8 +5170,13 @@ async function executeRunInner(
     return { handled, was };
   };
 
-  /** The first question a computer brain asked through the bridge in this pause: when, and when its card was posted. */
-  const bridgedQuestionCard = async (t: Transcript): Promise<{ askedAt: number; cardAt: Date } | null> => {
+  /**
+   * The first question a computer brain asked through the bridge in this pause: when, when its card was posted, and
+   * what the card shows (the question, its choices, the agent's why).
+   */
+  const bridgedQuestionCard = async (
+    t: Transcript,
+  ): Promise<{ askedAt: number; cardAt: Date; shown: string[] } | null> => {
     const calls = (t.pending?.calls ?? []).filter((c) => c.bridged && c.questionId && typeof c.askedAt === "number");
     const first = calls.reduce<(typeof calls)[number] | null>(
       (a, b) => (a && (a.askedAt ?? 0) <= (b.askedAt ?? 0) ? a : b),
@@ -5162,11 +5184,19 @@ async function executeRunInner(
     );
     if (!first?.questionId) return null;
     const [card] = await db
-      .select({ at: messages.createdAt })
+      .select({
+        at: messages.createdAt,
+        text: agentQuestions.text,
+        choices: agentQuestions.choices,
+        meta: messages.meta,
+      })
       .from(agentQuestions)
       .innerJoin(messages, eq(messages.id, agentQuestions.messageId))
       .where(eq(agentQuestions.id, first.questionId));
-    return card ? { askedAt: first.askedAt as number, cardAt: card.at } : null;
+    if (!card) return null;
+    const why = (card.meta as { why?: unknown } | null)?.why;
+    const shown = [card.text, ...(card.choices ?? []), ...(typeof why === "string" ? [why] : [])];
+    return { askedAt: first.askedAt as number, cardAt: card.at, shown };
   };
 
   /**
@@ -5221,7 +5251,7 @@ async function executeRunInner(
   const suspendedByBridge = async (
     status: "waiting_approval" | "waiting_input",
     said: string,
-    textBefore?: (askedAt: number, graceMs: number) => string,
+    turnText?: Pick<TurnText, "textBefore" | "textAfter">,
   ) => {
     await deferred;
     const [row] = await db.select({ transcript: agentRuns.transcript }).from(agentRuns).where(eq(agentRuns.id, run.id));
@@ -5230,16 +5260,23 @@ async function executeRunInner(
     // The turn that asked is over: from now on a decision resumes the run by itself.
     if (stored?.pending) t.pending = { calls: stored.pending.calls.map(({ inTurn: _, ...call }) => call) };
     t.postedCount = Math.max(t.postedCount, stored?.postedCount ?? 0);
-    // A question the brain asked mid-turn is already posted. Only what it wrote right before asking leads to it
-    // (posted just before the card, so it reads first): not what it wrote after (it only repeats the question), nor
-    // what it wrote before an earlier call of the turn (narration, or a draft it dropped half-written for that call
-    // and wrote again after it).
+    // A question the brain asked mid-turn is already posted. What it wrote right before asking leads to it, and what
+    // it wrote after asking is often what the card asks about (the draft it asks to approve): both are posted just
+    // before the card, so they read first, without the lines that only repeat the card. Never what it wrote before an
+    // earlier call of the turn (narration, or a draft it dropped half-written for that call and wrote again after it).
     const asked = await bridgedQuestionCard(t);
     // Never the line it said on the way again (`say_now`, ADR 0207): the turn's lines are on the transcript by now.
     let text = withoutSaidNow(pauseLead(stripSentinel(said)), t.saidNow);
     let at: Date | undefined;
-    if (asked && textBefore) {
-      text = withoutSaidNow(stripSentinel(textBefore(asked.askedAt, ASKED_GRACE_MS)), t.saidNow);
+    if (asked && turnText) {
+      const before = stripSentinel(turnText.textBefore(asked.askedAt, ASKED_GRACE_MS)).trim();
+      const left = withoutShown(stripSentinel(turnText.textAfter(asked.askedAt, ASKED_GRACE_MS)), asked.shown);
+      // Short text after the call is the question in other words or a sign-off ("I'll wait"), never posted; a draft
+      // it asks about is longer.
+      const after = left.length >= WORKING_TEXT_MAX ? left : "";
+      // A draft cut short by the call and written again after it is said once.
+      const both = before && !after.includes(before) ? [before, after].filter(Boolean).join("\n\n") : after;
+      text = withoutSaidNow(both, t.saidNow);
       at = new Date(asked.cardAt.getTime() - 1);
     } else if (text) {
       // A secret or an approval: what it wrote says what the card is for, so it reads before the card.
@@ -5313,6 +5350,10 @@ async function executeRunInner(
       await saveTranscript(db, t);
       return fail(`brain_interrupted: ${why}`, { code: failure.code, detail: why });
     }
+    // Work another agent handed it is not done half-way: the asker hears it couldn't finish, and its trace says so.
+    const handed = Boolean(channelRow && answersHandOffs(channelRow));
+    const ended = handed ? "failed" : "done";
+    const error = handed ? `brain_interrupted: ${why}` : null;
     const reply = await db.transaction(async (tx) => {
       const m = await post(tx, workThread(), said ? `${said}\n\n${note}` : note, {
         ...(takeMemoryUpdates(t) ?? {}),
@@ -5322,9 +5363,9 @@ async function executeRunInner(
       t.postedUpTo = t.messages.length;
       t.postedCount++;
       await addRunStep(tx, run, "message", { messageId: m.id });
-      const done = await transitionRun(tx, run.id, "running", "done", {
+      const done = await transitionRun(tx, run.id, "running", ended, {
         replyMessageId: m.id,
-        error: null,
+        error,
         transcript: storedTranscript(t),
       });
       if (!done) throw new PermanentJobError("run changed state while executing");
@@ -5332,9 +5373,9 @@ async function executeRunInner(
     });
     const [view] = await withWikiLinks(db, run.orgId, [messageView(reply)]);
     if (view) await publishMessageCreated(deps.pubsub, view);
-    await publishChannelEvent(deps.pubsub, event("done"));
-    await finished("done");
-    await redispatchPending("done");
+    await publishChannelEvent(deps.pubsub, event(ended, error ?? undefined));
+    await finished(ended, error ?? undefined);
+    await redispatchPending(ended);
   };
 
   /**
@@ -6600,6 +6641,17 @@ async function executeRunInner(
               };
               later(() => addRunStep(db, run, "error", step));
             },
+            // Its CLI refused a call before it ran or reached the bridge: on the trail, or the run's records say nothing.
+            onRefused: ({ by, tool, label, why }) => {
+              const step = {
+                reason: "brain_refused",
+                code: by,
+                tool,
+                ...(label ? { label } : {}),
+                ...(why ? { why } : {}),
+              };
+              later(() => addRunStep(db, run, "error", step));
+            },
             onFile: (path) => {
               const machineId = turnPlan.session?.machineId;
               if (!machineId || !deps.shareFile || run.background) return;
@@ -6746,7 +6798,7 @@ async function executeRunInner(
           // pending calls the bridge wrote (no fallback, no failure; the decision resumes the session).
           const [row] = await db.select({ status: agentRuns.status }).from(agentRuns).where(eq(agentRuns.id, run.id));
           if (row?.status === "waiting_approval" || row?.status === "waiting_input") {
-            return suspendedByBridge(row.status, deltas.lastText(), deltas.text() ? deltas.textBefore : undefined);
+            return suspendedByBridge(row.status, deltas.lastText(), deltas.text() ? deltas : undefined);
           }
         }
         // Only while the run is running: never over the pending calls of a bridged pause.
@@ -6874,6 +6926,20 @@ async function executeRunInner(
                 ? { code: error.code, message: error.message }
                 : { code: "brain_failed", message: error instanceof Error ? error.message : String(error) };
             const names = [...new Set(executed.map((c) => c.name))];
+            // Nobody asks a routine's run again: cut once, it goes on in its session like a dropped computer's turn
+            // (a runner still holding the turn hands it over, its calls wait meanwhile on `bridge.reconnecting`).
+            if (machineId && run.background && !transcript.routineResumed && (await routineOfRun(db, run))) {
+              transcript.routineResumed = true;
+              await addRunStep(db, run, "error", {
+                reason: "brain_interrupted",
+                code: failure.code,
+                message: cliErrorWords(failure.message),
+                executed: names,
+                resumed: true,
+              });
+              const labels = executed.map((c) => c.label);
+              return waitForDroppedComputer(turnPlan.kind, machineId, prompt, labels, false, false);
+            }
             return interruptedAfterTools(turnPlan.kind, failure, names, deltas.lastText());
           }
         }
@@ -7156,7 +7222,7 @@ async function executeRunInner(
       if (counted[0]) run = counted[0];
       // A computer brain's call through the bridge paused the run during the turn: it waits now.
       if (turnPlan.kind !== "model" && (run.status === "waiting_approval" || run.status === "waiting_input")) {
-        return suspendedByBridge(run.status, turnText, deltas.text() ? deltas.textBefore : undefined);
+        return suspendedByBridge(run.status, turnText, deltas.text() ? deltas : undefined);
       }
 
       // Canceled while the model answered: its tool calls never run. A shutdown ends the step below instead: its
@@ -7930,7 +7996,8 @@ async function executeRunInner(
         if (addsTo) t.addsTo = true;
         if (posted) {
           const [view] = await withWikiLinks(db, run.orgId, [messageView(posted)]);
-          if (view) await publishMessageCreated(deps.pubsub, view);
+          // Not its end: the apps keep its working row while it reads on.
+          if (view) await publishMessageCreated(deps.pubsub, view, { goesOn: !bg.background });
           // Work handed to it shows moving where it was handed from (its line's `progress`, ADR 0097).
           if (betweenAgents) await announceConsultationChange({ db, pubsub: deps.pubsub }, run).catch(() => {});
           // Nothing of a confidential thread is copied onto its task (ADR 0190).
@@ -8357,6 +8424,8 @@ async function thinkOnce(
     onSessionFresh?(): void;
     /** The computer stopped the brain's CLI for its silence (`stalled`): resumed there, or the turn ends. */
     onStalled?(stall: Extract<BrainEvent, { type: "stalled" }>): void;
+    /** Its CLI refused a call of its own before it ran (`refused`). */
+    onRefused?(refused: Extract<BrainEvent, { type: "refused" }>): void;
     /** A failed turn that is the plan's refusal, though the CLI didn't call it a limit. */
     refusedByPlan?(message: string): boolean;
     /** Every event as it comes, before it is read (`turnRecorder`). */
@@ -8410,6 +8479,7 @@ async function thinkOnce(
     else if (event.type === "tool_progress") hooks.onProgress?.(event);
     else if (event.type === "note") hooks.onNote?.(event.text);
     else if (event.type === "stalled") hooks.onStalled?.(event);
+    else if (event.type === "refused") hooks.onRefused?.(event);
     else if (event.type === "tool_call") {
       // Executed elsewhere (a computer brain through the runner bridge, which recorded its steps): shown only.
       if (event.executed) {
@@ -8747,6 +8817,8 @@ function postAgentMessage(
 /** Model text this long is read as the answer: what it writes before a tool call ("I need the inbox id") is shorter. */
 const WORKING_TEXT_MAX = 280;
 
+type TurnText = ReturnType<typeof createTurnText>;
+
 /**
  * A model call's text as it comes, kept here: none of it goes out live (ADR 0010), so the reply shows whole, once, when
  * it is posted, and nothing on screen appears and then changes. The apps hear only that it writes (`agent.typing`, at
@@ -8783,16 +8855,39 @@ function createTurnText(
    * again after it. Nothing posted ever glues them.
    */
   const breaks: [number, number][] = [];
-  /** The turn's text cut at those calls, each stretch trimmed, empty ones left out. */
-  const stretches = () => {
+  /** The turn's text from `start` cut at those calls, each stretch trimmed, empty ones left out. */
+  const stretchesFrom = (start: number) => {
     const out: string[] = [];
-    let from = 0;
-    for (const cut of [...breaks.map(([, at]) => at), all.length]) {
+    let from = start;
+    for (const cut of [...breaks.map(([, at]) => at).filter((at) => at > start), all.length]) {
       const piece = all.slice(from, cut).trim();
       if (piece) out.push(piece);
       from = cut;
     }
     return out;
+  };
+  const stretches = () => stretchesFrom(0);
+  /**
+   * Where the stretch that led to a bridged call made at `askedAt` (ms) starts and ends in `all`: from the call before
+   * it to what had streamed by then. Text that lands up to `graceMs` later still counts (the stream can trail the
+   * call), but never past a call that ended after it (the asking one).
+   */
+  const askedSpan = (askedAt: number, graceMs: number): [number, number] => {
+    let end = 0;
+    for (const [when, upTo] of marks) {
+      if (when > askedAt + graceMs) break;
+      end = upTo;
+    }
+    let start = 0;
+    for (const [when, at] of breaks) {
+      // No text after it by then: the asking call itself (ended in the same millisecond), or nothing written since.
+      if (when > askedAt || at >= end) {
+        end = Math.min(end, at);
+        break;
+      }
+      start = at;
+    }
+    return [start, end];
   };
   let pending: Promise<void> = Promise.resolve();
   /** The notes its API kept apart from its text this turn (`note`): narration, as text before a call is. */
@@ -8867,27 +8962,15 @@ function createTurnText(
       const since = all.slice(at.at(-1) ?? 0).trim();
       return since || all.slice(at.at(-2) ?? 0, at.at(-1) ?? 0).trim();
     },
-    /**
-     * What led to a bridged call made at `askedAt` (ms): the stretch the brain was writing then, from the call before
-     * it. Text that lands up to `graceMs` later still counts (the stream can trail the call), but never past a call
-     * that ended after it (the asking one): what follows only repeats the question.
-     */
+    /** What led to a bridged call made at `askedAt` (ms): the stretch the brain was writing then (`askedSpan`). */
     textBefore(askedAt: number, graceMs = 0) {
-      let end = 0;
-      for (const [when, upTo] of marks) {
-        if (when > askedAt + graceMs) break;
-        end = upTo;
-      }
-      let start = 0;
-      for (const [when, at] of breaks) {
-        // No text after it by then: the asking call itself (ended in the same millisecond), or nothing written since.
-        if (when > askedAt || at >= end) {
-          end = Math.min(end, at);
-          break;
-        }
-        start = at;
-      }
+      const [start, end] = askedSpan(askedAt, graceMs);
       return all.slice(start, end);
+    },
+    /** What it wrote after that call (`textBefore`'s end), the stretches between its later calls set apart. */
+    textAfter(askedAt: number, graceMs = 0) {
+      const [, end] = askedSpan(askedAt, graceMs);
+      return stretchesFrom(end).join("\n\n");
     },
   };
 }

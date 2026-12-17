@@ -472,12 +472,12 @@ export async function createApiKeyConnection(
 ) {
   await requireConnect(deps.db, actorId, orgId, input.personal === true);
   const def = connectorDefinition(input.connector);
-  const serverUrl = await gitServerUrl(deps, def, input.serverUrl);
+  const serverUrl = nativeAddress(input.connector, input.serverUrl) ?? (await gitServerUrl(deps, def, input.serverUrl));
   const apiKey = input.apiKey?.trim();
   if (apiKey !== undefined && apiKey.length < 8) throw new ValidationError("apiKey looks too short");
   const secret = apiKey ? { apiKey } : null;
   const account = secret
-    ? ((await nativeAccount(deps, input.connector, secret)) ??
+    ? ((await nativeAccount(deps, input.connector, secret, serverUrl)) ??
       (await gitAccount(deps, input.connector, serverUrl, secret, input.personal === true)))
     : null;
   const { connection } = await storeConnection(deps, {
@@ -500,11 +500,11 @@ const nativeHttp = (deps: Pick<ConnectorDeps, "http">) => deps.http ?? fetch;
  * A connector of our own checks the key or sign-in before it is stored and names its account (`@acme_bot`); a key the
  * vendor refuses is the person's to fix, so it fails the connect. Null for any other connector.
  */
-async function nativeAccount(deps: ConnectorDeps, connector: string, secret: ConnectionSecret) {
+async function nativeAccount(deps: ConnectorDeps, connector: string, secret: ConnectionSecret, serverUrl?: string) {
   const service = nativeServiceOf(connector);
   if (!service?.account) return null;
   try {
-    return await service.account(secret, nativeHttp(deps));
+    return await service.account(secret, nativeHttp(deps), serverUrl);
   } catch (error) {
     if (error instanceof NativeError) {
       throw new ValidationError(
@@ -512,6 +512,21 @@ async function nativeAccount(deps: ConnectorDeps, connector: string, secret: Con
         error.code === "connector.failed" ? "connector.busy" : "connector.key_refused",
       );
     }
+    throw error;
+  }
+}
+
+/**
+ * The address a connector of our own takes from what the person typed (Azure DevOps: its organization's), checked by
+ * the service itself. Null for any other connector, whose address `gitServerUrl` decides.
+ */
+function nativeAddress(connector: string, typed: string | undefined) {
+  const service = nativeServiceOf(connector);
+  if (!service?.address) return null;
+  try {
+    return service.address(typed);
+  } catch (error) {
+    if (error instanceof NativeError) throw new ValidationError(error.message, "connector.address_invalid");
     throw error;
   }
 }
@@ -561,7 +576,9 @@ async function gitServerUrl(deps: ConnectorDeps, def: ConnectorDefinition, given
     return checkServerUrl(def.serverUrl);
   }
   // A typed address is checked as every other one (`assertPublicHttpsUrl`): never a private network's, unless allowed.
-  const url = await assertPublicHttpsUrl(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`, deps.resolveHost);
+  // A bare host gets https:// put before it; any other scheme is left for the check to refuse.
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+  const url = await assertPublicHttpsUrl(withScheme, deps.resolveHost);
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
 

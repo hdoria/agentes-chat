@@ -219,7 +219,7 @@ export const agents = pgTable(
     mergeRepos: jsonb().$type<string[]>().notNull().default([]),
     /**
      * Its look in the app (color, eyes, accessory from a fixed allow-list). Null = the default look. `picture`: the
-     * address of a picture shown in place of its symbol (ADR 0313), set only by its own routes; a new look drops it.
+     * address of a picture shown in place of its symbol (ADR 0314), set only by its own routes; a new look drops it.
      */
     appearance: jsonb().$type<{ color: string; eyes: string; accessory: string; picture?: string }>(),
     /**
@@ -388,6 +388,13 @@ export const agents = pgTable(
     voiceSource: text().$type<"auto" | "chosen">(),
     /** How lively its face is in calls (ADR 0298): it scales how often it nods and glances. */
     callLook: text().$type<"calm" | "natural" | "expressive">().notNull().default("calm"),
+    /** The room its camera shows in calls (`CAMERA_SCENES`), as a person chose it. Null: its default room. */
+    cameraScene: text(),
+    /**
+     * In a call, it sits in one office with the other agents of its channel or team whose rooms are offices too, and
+     * they see each other on camera. Off: it keeps its own room.
+     */
+    shareOffice: boolean().notNull().default(true),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp({ withTimezone: true }),
@@ -494,6 +501,7 @@ export const organizationSettings = pgTable("organization_settings", {
   teamWatch: boolean().notNull().default(true),
   /** "Dar boas-vindas a quem entra": the right hand greets each person who joins, once. On without a row too. */
   welcomePeople: boolean().notNull().default(true),
+  skipMemberAgentOnboarding: boolean().notNull().default(false),
   /**
    * The right hand learns from conversations on its own, as every other agent does (each person can also turn it off
    * for themselves, `organization_members.right_hand_learns`). Off: only what people ask it to remember. On without a row.

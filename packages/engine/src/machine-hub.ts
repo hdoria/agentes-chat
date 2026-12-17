@@ -531,6 +531,8 @@ const pauseOf = (p: RunnerPause | undefined): { until: string | null; by: string
 
 /** `machine_rpc` rows older than this are deleted (opportunistically). */
 export const MACHINE_RPC_KEEP_MS = 60 * 60_000;
+/** A reply to a `machine_rpc` row is written this many times, 2 s apart, before it is given up: about a database restart. */
+const RPC_REPLY_TRIES = 60;
 /** Replies that are a picture of someone's screen: read once, then blanked, not kept (and backed up) for the hour. */
 const SCREEN_PICTURE_OPS: ReadonlySet<MachineOp> = new Set(["browser.picture", "desktop.capture", "browser.capture"]);
 
@@ -656,6 +658,7 @@ export function createMachineHub(deps: MachineHubDeps) {
   // While the pub/sub delivers, the reply's signal wakes a cross-replica caller: its own read of the row only backs a
   // lost NOTIFY up, so it can wait. Once the pub/sub says events were missed, every caller reads at once, then often.
   const rpcQuietPollMs = deps.rpcPollMs ?? RPC_QUIET_POLL_MS;
+  const rpcReplyRetryMs = deps.rpcPollMs ?? 2_000;
   let rpcTroubledUntil = 0;
   // ponytail: per process; another replica's change to a computer shows here within STATUS_ROW_MS.
   const statusRows = new TtlCache<MachineRow | null>(STATUS_ROW_MS);
@@ -1584,10 +1587,13 @@ export function createMachineHub(deps: MachineHubDeps) {
     try {
       await pubsub.publish(machineRpcTopic(machine.connectedReplica), { type: "machine.rpc", rpcId: rpc.id });
       for (;;) {
+        // A read that fails (the database restarting under a long turn) is no answer: the holder still serves the
+        // request, so it is read again until the deadline, never thrown into the turn as the computer's error.
         const [row] = await db
           .select({ status: machineRpc.status, reply: machineRpc.reply })
           .from(machineRpc)
-          .where(eq(machineRpc.id, rpc.id));
+          .where(eq(machineRpc.id, rpc.id))
+          .catch(() => []);
         if (row && (row.status === "done" || row.status === "failed")) {
           const reply = row.reply as RpcReply | null;
           if (SCREEN_PICTURE_OPS.has(request.op)) {
@@ -1693,14 +1699,23 @@ export function createMachineHub(deps: MachineHubDeps) {
         running.delete(rpcId);
       }
     }
-    await db
-      .update(machineRpc)
-      .set({
-        status: reply.ok ? "done" : "failed",
-        reply: reply as unknown as Record<string, unknown>,
-        repliedAt: new Date(),
-      })
-      .where(eq(machineRpc.id, rpcId));
+    // The only record of a turn that may have run for an hour: a database restart must not lose it to the caller.
+    for (let tries = 1; ; tries++) {
+      try {
+        await db
+          .update(machineRpc)
+          .set({
+            status: reply.ok ? "done" : "failed",
+            reply: reply as unknown as Record<string, unknown>,
+            repliedAt: new Date(),
+          })
+          .where(eq(machineRpc.id, rpcId));
+        break;
+      } catch (error) {
+        if (tries >= RPC_REPLY_TRIES) throw error;
+        await Bun.sleep(rpcReplyRetryMs);
+      }
+    }
     await pubsub.publish(machineRpcReplyTopic(rpcId), { type: "machine.rpc.reply", rpcId }).catch(() => undefined);
   }
 

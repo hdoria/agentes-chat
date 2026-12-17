@@ -340,10 +340,18 @@ export function wikiRoutes(deps: AppDeps) {
                 tags: z.array(z.string()),
                 agentId: z.uuid().nullable(),
                 sourceType: z.string().nullable().openapi({ description: '"obsidian" for an imported page.' }),
+                updatedAt: z.string(),
+                editorAgentId: z
+                  .uuid()
+                  .nullable()
+                  .openapi({ description: "The agent that saved it last; null: a person." }),
               }),
             ),
             edges: z.array(z.object({ from: z.string(), to: z.string() })),
             unresolved: z.array(z.object({ from: z.string(), toSlug: z.string() })),
+            reads: z
+              .array(z.object({ agentId: z.uuid(), slug: z.string(), at: z.string() }))
+              .openapi({ description: "Pages agents opened in the last 7 days, the newest first (40 at most)." }),
           }),
         ),
         ...errors,

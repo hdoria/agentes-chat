@@ -25,7 +25,7 @@ import { decodePng } from "../src/office/pdf-images";
 import { rgbaPng } from "../src/site-icon-picture";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 
-/** An agent's picture (ADR 0313): who may change it, what is taken, what is stored, made by the gateway, and reset. */
+/** An agent's picture (ADR 0314): who may change it, what is taken, what is stored, made by the gateway, and reset. */
 
 let f: Fixture;
 afterEach(async () => {

@@ -11,10 +11,12 @@ import {
   isBarItem,
   itemOwners,
   onDay,
+  proposalConfirmedText,
+  proposalConfirmText,
+  proposalDetail,
   rangeLabel,
   sameDay,
   shortDay,
-  slotText,
   startOfDay,
   stepFocus,
   toItems,
@@ -24,7 +26,7 @@ import {
 } from "@agenteschat/client/lib/calendar";
 import type { EventDraft, EventSave } from "@agenteschat/client/lib/calendar-form";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { dateOnly, formatTime, joinNames, toYmd } from "@agenteschat/client/lib/format";
+import { dateOnly, formatTime, toYmd } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { browserTimezone } from "@agenteschat/client/lib/routines";
 import {
@@ -697,8 +699,7 @@ function Proposal({ proposal }: { proposal: CalendarRange["proposals"][number] }
   const actors = useActors();
   const action = useCalendarAction(org.id);
   const agent = { type: "agent" as const, id: proposal.agentId };
-  const when = slotText(i18n.language, proposal.start, proposal.end);
-  const people = joinNames(proposal.participants.map(actors.name), t);
+  const detail = proposalDetail(t, i18n.language, proposal, actors.name);
   return (
     <ApprovalCard
       status="waiting"
@@ -706,7 +707,7 @@ function Proposal({ proposal }: { proposal: CalendarRange["proposals"][number] }
       avatar={actors.avatar(agent)}
       who={<Trans i18nKey="calendar.proposes" values={{ name: actors.name(agent) }} components={[<b key="b" />]} />}
       title={proposal.title}
-      detail={[t("calendar.proposalDetail", { when, people }), proposal.note].filter(Boolean).join(" · ")}
+      detail={[detail, proposal.note].filter(Boolean).join(" · ")}
       actions={
         <>
           <Button
@@ -717,11 +718,11 @@ function Proposal({ proposal }: { proposal: CalendarRange["proposals"][number] }
             onClick={() =>
               action.mutate(
                 { type: "confirm", id: proposal.id },
-                { onSuccess: () => toast.show(t("calendar.confirmed")) },
+                { onSuccess: () => toast.show(proposalConfirmedText(t, proposal, actors.meId)) },
               )
             }
           >
-            {t("calendar.confirm")}
+            {proposalConfirmText(t, proposal, actors.meId)}
           </Button>
           <Button
             size="sm"

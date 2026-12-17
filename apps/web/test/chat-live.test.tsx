@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { ApiError } from "@agenteschat/client";
+import { SEND_SERVER_TRIES } from "@agenteschat/client/lib/errors";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, comfortable, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -72,22 +73,49 @@ describe("optimistic send", () => {
     expect(rowsWith("bom dia")).toHaveLength(1);
   });
 
-  test("failure says 'Não enviada' with the cause and Tentar de novo; retry sends the same text", async () => {
+  test("a failure of the server's own goes again by itself with its clientId: still 'enviando…', then sent", async () => {
     const state = seedState({ failPosts: new ApiError(500, "internal_error", "Something went wrong on our side") });
     await open(state);
-    await sendText("vai falhar");
+    await sendText("vai de novo");
     await settle(4);
-    const row = rowsWith("vai falhar")[0] as HTMLElement;
-    expect(row.className).toContain("ac-msg--failed");
-    expect(within(row).getByRole("alert").textContent).toBe(
+    const row = () => rowsWith("vai de novo")[0] as HTMLElement;
+    // Its first try failed: no "Não enviada", the next try is a second away.
+    expect(row().className).toContain("ac-msg--pending");
+    expect(row().className).not.toContain("ac-msg--failed");
+    state.failPosts = false;
+    await act(() => new Promise((r) => setTimeout(r, 1_100)));
+    await settle(4);
+    const clientIds = state.calls
+      .filter((c) => c.method === "chat.post")
+      .map((c) => (c.args[2] as { clientId: string }).clientId);
+    expect(clientIds).toHaveLength(2);
+    expect(clientIds[0]).toBeTruthy();
+    expect(clientIds[1]).toBe(clientIds[0]);
+    expect(rowsWith("vai de novo")).toHaveLength(1);
+    expect(row().className).not.toContain("ac-msg--pending");
+    expect(row().className).not.toContain("ac-msg--failed");
+  });
+
+  test("once its tries ran out, failure says 'Não enviada' with the cause and Tentar de novo; retry sends the same text", async () => {
+    // The server's Retry-After of 0: its tries go at once instead of over seconds.
+    const failure = new ApiError(500, "internal_error", "Something went wrong on our side", undefined, 0);
+    const state = seedState({ failPosts: failure });
+    await open(state);
+    await sendText("vai falhar");
+    const row = () => rowsWith("vai falhar")[0] as HTMLElement;
+    await waitFor(() => expect(row().className).toContain("ac-msg--failed"));
+    expect(within(row()).getByRole("alert").textContent).toBe(
       "Não enviada. Algo deu errado do nosso lado. Tente de novo daqui a pouco.Tentar de novo",
     );
+    const posts = () => state.calls.filter((c) => c.method === "chat.post");
+    expect(posts()).toHaveLength(1 + SEND_SERVER_TRIES);
     state.failPosts = false;
-    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Tentar de novo" })));
+    await act(async () => fireEvent.click(within(row()).getByRole("button", { name: "Tentar de novo" })));
     await settle(4);
-    expect(state.calls.filter((c) => c.method === "chat.post")).toHaveLength(2);
+    expect(posts()).toHaveLength(2 + SEND_SERVER_TRIES);
+    expect(new Set(posts().map((c) => (c.args[2] as { clientId: string }).clientId)).size).toBe(1);
     expect(rowsWith("vai falhar")).toHaveLength(1);
-    expect(rowsWith("vai falhar")[0]?.className).not.toContain("ac-msg--failed");
+    expect(row().className).not.toContain("ac-msg--failed");
   });
 
   test("the server restarting (the proxy's 502): it waits instead of failing, then goes out by itself with its clientId", async () => {

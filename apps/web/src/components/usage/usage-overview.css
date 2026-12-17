@@ -312,10 +312,11 @@
 .uso-acc__state:is([data-level="critical"], [data-level="limited"]) {
   color: var(--danger);
 }
+/* Its limits now, a bar per window, then its share of the period in words. */
 .uso-acc__use {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 .uso-acc__use small {
@@ -562,90 +563,52 @@
     grid-template-rows: subgrid;
   }
 }
-/* One grid for the whole list (rows on its columns): every bar starts and ends where the others do. */
+/*
+ * A row: its bar the list's full width, the lead, the name and the tokens inside it, its share in its tone from the
+ * start; under it at the end, the share and the cost in words. Rows apart by space.
+ */
 .uso-parts {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  column-gap: var(--space-3);
-  row-gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-3);
 }
-/*
- * A row: the lead, the name and the tokens on the first line, then the share's bar and its words; rows apart by space.
- * The lead sits on the name's line (a glyph or a face no taller than it).
- */
 .uso-parts li {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-template-areas:
-    "lead head head"
-    ". meter share";
-  align-content: start;
-  align-items: start;
-  row-gap: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
   transition: opacity 0.15s;
 }
 .uso-parts li[data-dim] {
   opacity: 0.4;
 }
 .uso-parts__lead {
-  grid-area: lead;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 20px;
 }
 .uso-parts__lead i {
   width: 10px;
   height: 10px;
   border-radius: var(--radius-cut);
 }
-/*
- * The name can use all the room up to the token count, however wide the cost on the next line. As an action line does,
- * the count stays beside a name that fits on one line there, and goes under a longer one, at the right, so the name
- * wraps across the whole line.
- */
-.uso-parts__head {
-  grid-area: head;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-  min-width: 0;
-}
 .uso-parts__name {
   min-width: 0;
-  font-size: var(--text-md);
-  line-height: 20px;
   overflow-wrap: anywhere;
 }
 /* A name with no space (a model's raw id) is not words: it fills each line, never leaving its first part alone. */
 .uso-parts__name[data-raw] {
   word-break: break-all;
 }
-.uso-parts b {
-  flex: none;
-  margin-left: auto;
-  font-size: var(--text-base);
-  line-height: 20px;
-  font-weight: 600;
-  text-align: right;
-}
-.uso-parts__meter {
-  grid-area: meter;
-  align-self: center;
-  min-width: 0;
-}
 .uso-parts small {
-  grid-area: share;
+  align-self: flex-end;
   font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   text-align: right;
-  white-space: nowrap;
 }
 
 /* the period's tokens by kind */

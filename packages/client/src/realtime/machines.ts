@@ -675,6 +675,11 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     if (event.type === "routines.changed") void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
     return true;
   }
+  // A board's sync with Azure DevOps ran, failed or changed (ADR 0315): its line and the tasks it wrote follow.
+  if (event.type === "issue_syncs.changed") {
+    void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+    return true;
+  }
   // The Drive's lists and its trash; a file's own content follows its conversation (`applyConversationEvent`).
   if (event.type === "artifacts.changed") {
     readList(qc, `${orgId}:drive`, {

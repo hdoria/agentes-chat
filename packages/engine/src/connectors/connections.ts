@@ -42,7 +42,8 @@ import {
 } from "./personal";
 import { presetForServer } from "./presets";
 
-const { connectorConnections, oauthStates, agentScopes, agents, approvalRules, githubAppInstallations } = schema;
+const { connectorConnections, oauthStates, agentScopes, agents, approvalRules, githubAppInstallations, issueSyncs } =
+  schema;
 
 export type ConnectorConnection = typeof connectorConnections.$inferSelect;
 
@@ -461,6 +462,8 @@ async function storeConnection(
       await tx.update(agentScopes).set({ connectionId: row.id }).where(eq(agentScopes.connectionId, previous.id));
       // "Aprovar sempre" (and the git proxy's grants through it) moves with them: Reconectar never asks again.
       await tx.update(approvalRules).set({ connectionId: row.id }).where(eq(approvalRules.connectionId, previous.id));
+      // A board's syncs with Azure DevOps read through the account signed in again (ADR 0315 §2).
+      await tx.update(issueSyncs).set({ connectionId: row.id }).where(eq(issueSyncs.connectionId, previous.id));
     }
     // A custom server writes its own rows (`connector.custom_connected`, custom.ts).
     if (!input.connector.startsWith("custom:")) {

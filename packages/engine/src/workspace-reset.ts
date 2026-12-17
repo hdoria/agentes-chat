@@ -214,6 +214,7 @@ export const RESET_ERASES = [
   "issue_columns",
   "issue_counters",
   "issue_projects",
+  "issue_syncs",
   "issues",
   "live_assets",
   "live_doc_updates",

@@ -378,7 +378,8 @@
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes",
       "usageOverview.bar.days",
-      "usageOverview.bar.daysHours"
+      "usageOverview.bar.daysHours",
+      "issues.sync.sprints"
     ],
     "es": [
       "call.page.chat",
@@ -702,7 +703,8 @@
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes",
       "usageOverview.bar.days",
-      "usageOverview.bar.daysHours"
+      "usageOverview.bar.daysHours",
+      "issues.sync.sprints"
     ],
     "fr": [
       "call.page.chat",
@@ -1282,7 +1284,8 @@
       "usageOverview.bar.minutes",
       "usageOverview.bar.hours",
       "usageOverview.bar.hoursMinutes",
-      "call.background.choice.agents"
+      "call.background.choice.agents",
+      "issues.sync.sprints"
     ],
     "de": [
       "call.page.chat",
@@ -1847,7 +1850,8 @@
       "themes.names.indigo",
       "wiki.scene.graph",
       "wiki.scene.live",
-      "usageOverview.bar.budget"
+      "usageOverview.bar.budget",
+      "issues.sync.sprints"
     ],
     "it": [
       "call.page.chat",
@@ -3039,7 +3043,8 @@
       "usageOverview.bar.budget",
       "usageOverview.bar.minutes",
       "usageOverview.bar.days",
-      "call.background.choice.agents"
+      "call.background.choice.agents",
+      "issues.sync.sprints"
     ],
     "ja": [
       "artifacts.versionShort",

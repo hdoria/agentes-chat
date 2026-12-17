@@ -100,6 +100,7 @@ import { useIssueRealtime } from "@/realtime/context";
 import { AssigneeFaces, AssigneesField } from "./IssueAssignees";
 import { IssueDeleteButton, IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { NEW_PROJECT, ProjectDialog, useProjectOptions } from "./IssueProjects";
+import { AzureDevOpsMark, MirrorLine } from "./IssueSync";
 import { PRIORITY_ICON } from "./IssuesToolbar";
 import "./issues.css";
 
@@ -356,6 +357,7 @@ export function IssueDetails({
           {from && <> {from}</>}
           <SavedNote shown={saved} label={t("common.saved")} className="issue-details__saved" />
         </span>
+        <MirrorLine issue={i} />
         {variant === "page" && <IssueTitle issue={i} onSaved={flashSaved} />}
       </header>
       <PropsLine issue={i} />
@@ -980,7 +982,12 @@ function History({ activity, loaded }: { activity: IssueActivity[]; loaded: bool
       {activity.map((a) =>
         a.kind === "event" ? (
           <div key={a.id} className="issue-event ac-iconline small muted">
-            <Icon name={a.event === "agent_asked" ? "agent" : "waiting"} size={16} />
+            {/* A sync's own change (ADR 0315): Azure DevOps' mark beside its name. */}
+            {a.author.type === "sync" ? (
+              <AzureDevOpsMark />
+            ) : (
+              <Icon name={a.event === "agent_asked" ? "agent" : "waiting"} size={16} />
+            )}
             <span>
               <b className="issue-event__who">{actors.name(a.author)}</b> {issueEventText(t, a, actors.name)}
               {a.auto && (

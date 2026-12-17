@@ -9313,6 +9313,52 @@
       "deleteBody": "Die Aufgaben bleiben erhalten, ohne Projekt.",
       "empty": "Noch keine Aufgaben in diesem Projekt."
     },
+    "sync": {
+      "menu": "Mit Azure DevOps synchronisieren",
+      "title": "{{project}} mit Azure DevOps synchronisieren",
+      "description": "Seine Work Items werden zu Aufgaben dieses Projekts, alle 5 Minuten aktualisiert. Nichts geht zurück an Azure DevOps.",
+      "account": "Azure-DevOps-Konto",
+      "noAccount": "Für das Team ist noch kein Azure-DevOps-Konto verbunden. <0>Azure DevOps verbinden</0>",
+      "adoProject": "Azure-DevOps-Projekt",
+      "adoProjectExample": "Sein Name, wie Azure DevOps ihn zeigt, etwa Fabrikam Fiber",
+      "adoProjectNone": "Gib den Namen des Azure-DevOps-Projekts an.",
+      "areaPath": "Bereichspfad (optional)",
+      "areaPathExample": "Nur die Work Items darunter, etwa Fabrikam Fiber\\Web",
+      "sprints": "Sprints",
+      "sprintsCurrent": "Aktueller und nächster",
+      "sprintsOpen": "Alle offenen Work Items",
+      "types": "Work-Item-Typen",
+      "typesNone": "Wähle mindestens einen Typ.",
+      "channel": "Wer die Aufgaben sieht",
+      "channelEveryone": "Alle im Workspace",
+      "create": "Synchronisierung starten",
+      "started": "Wird synchronisiert. Die Aufgaben kommen gleich.",
+      "saved": "Synchronisierung gespeichert.",
+      "on": "Synchron halten",
+      "status": {
+        "synced": "Letzte Synchronisierung: {{when}}",
+        "waiting": "Wartet auf die erste Synchronisierung",
+        "off": "Aus. Die Aufgaben bleiben, wie sie sind.",
+        "failed": "Die letzte Synchronisierung ist fehlgeschlagen: {{error}}"
+      },
+      "now": "Jetzt synchronisieren",
+      "nowDone": "Wird jetzt synchronisiert.",
+      "remove": "Synchronisierung entfernen",
+      "removeTitle": "{{project}} nicht mehr synchronisieren?",
+      "removeBody": "Die Aufgaben bleiben als normale Aufgaben auf dem Board, und Azure DevOps ändert sie nicht mehr.",
+      "removed": "Synchronisierung entfernt.",
+      "board": {
+        "on": "Mit Azure DevOps synchronisiert",
+        "failed": "Synchronisierung mit Azure DevOps fehlgeschlagen",
+        "off": "Synchronisierung mit Azure DevOps aus"
+      },
+      "mirror": "Spiegelt <0>Work Item {{number}}</0> aus Azure DevOps",
+      "mirrorEnded": "Stammt aus <0>Work Item {{number}}</0> in Azure DevOps, nicht mehr synchronisiert",
+      "mirrorNote": "Titel, Beschreibung, Status, Priorität, Labels und Zuständige kommen aus Azure DevOps. Eine Änderung hier gilt, bis sich das Work Item dort ändert.",
+      "assignedThere": "In Azure DevOps {{name}} zugewiesen",
+      "open": "Work Item {{number}} in Azure DevOps öffnen",
+      "openThere": "In Azure DevOps öffnen"
+    },
     "columns": {
       "add": "Spalte hinzufügen",
       "options": "Optionen für Spalte {{name}}",
@@ -17669,6 +17715,12 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "Wähle eines der Azure-DevOps-Konten des Teams.",
+      "connectionPersonal": "Wähle ein Konto des Teams, kein persönliches.",
+      "inactive": "Schalte die Synchronisierung zuerst ein.",
+      "taken": "Dieses Azure-DevOps-Projekt und dieser Bereich werden mit diesem Konto schon synchronisiert."
+    },
     "planMove": {
       "notPayer": "Nur die Person, die den Tarif bezahlt, kann ihn verschieben.",
       "same": "Wähle einen anderen Workspace, in den der Tarif soll.",
@@ -17831,6 +17883,8 @@
     },
     "connector": {
       "labelTaken": "Eine andere App hat schon diesen Namen.",
+      "accountConnected": "Dieser Token gehört zu einem Konto, das schon verbunden ist. Verbinde stattdessen das neu.",
+      "addressInvalid": "Diese Adresse passt nicht zu dieser App. Prüfe sie und versuche es noch einmal.",
       "labelInvalid": "Der Name braucht 1 bis 80 Zeichen.",
       "otherAccount": "Du hast dich bei einem anderen Konto angemeldet. Um es zu verbinden, nutze „Weiteres Konto hinzufügen“.",
       "accountUnknown": "Wir konnten nicht bestätigen, bei welchem Konto du dich angemeldet hast. Versuch es noch einmal.",
@@ -19904,6 +19958,7 @@
         "import": "Import",
         "webhook": "Webhook",
         "issue": "Aufgabe",
+        "issue_sync": "Azure-DevOps-Synchronisierung",
         "message": "Nachricht",
         "run": "Antwort",
         "member": "Mitglied",

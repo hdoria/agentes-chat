@@ -249,6 +249,8 @@ import type {
   IssueProjectRef,
   IssueProjects,
   IssueStatus,
+  IssueSync,
+  IssueSyncInput,
   IssuesView,
   JevKey,
   JevKeyInput,
@@ -2021,6 +2023,15 @@ export interface ApiClient {
     ): Promise<IssueProjectRef>;
     /** Its tasks stay, with no project. */
     deleteProject(orgId: string, projectId: string): Promise<void>;
+    /** The board's syncs with Azure DevOps (ADR 0315), a project's with `projectId`. */
+    syncs(orgId: string, projectId?: string): Promise<IssueSync[]>;
+    /** Who manages connectors: a project mirrors an Azure DevOps scope, run at once. */
+    createSync(orgId: string, input: IssueSyncInput): Promise<IssueSync>;
+    updateSync(orgId: string, syncId: string, patch: Partial<IssueSyncInput>): Promise<IssueSync>;
+    /** Its tasks stay on the board as ordinary tasks. */
+    deleteSync(orgId: string, syncId: string): Promise<void>;
+    /** "Sincronizar agora": queues a run at once. */
+    runSync(orgId: string, syncId: string): Promise<IssueSync>;
   };
   /** Threads (ADR 0029): the Threads page, a thread from a range, moving it, closing and archiving. */
   threads: {

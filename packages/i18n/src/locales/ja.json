@@ -8959,6 +8959,52 @@
       "deleteBody": "タスクはプロジェクトなしで残ります。",
       "empty": "このプロジェクトにはまだタスクがありません。"
     },
+    "sync": {
+      "menu": "Azure DevOps と同期",
+      "title": "{{project}} を Azure DevOps と同期",
+      "description": "work item がこのプロジェクトのタスクになり、5 分ごとに更新されます。Azure DevOps には何も書き戻しません。",
+      "account": "Azure DevOps アカウント",
+      "noAccount": "チームの Azure DevOps アカウントはまだ接続されていません。<0>Azure DevOps を接続</0>",
+      "adoProject": "Azure DevOps のプロジェクト",
+      "adoProjectExample": "Azure DevOps に表示される名前（例：Fabrikam Fiber）",
+      "adoProjectNone": "Azure DevOps のプロジェクト名を入力してください。",
+      "areaPath": "エリアパス（任意）",
+      "areaPathExample": "その下の work item だけ（例：Fabrikam Fiber\\Web）",
+      "sprints": "スプリント",
+      "sprintsCurrent": "現在と次",
+      "sprintsOpen": "未完了の work item すべて",
+      "types": "work item の種類",
+      "typesNone": "種類を 1 つ以上選んでください。",
+      "channel": "タスクを見られる人",
+      "channelEveryone": "ワークスペースの全員",
+      "create": "同期を開始",
+      "started": "同期しています。タスクはまもなく届きます。",
+      "saved": "同期を保存しました。",
+      "on": "同期を続ける",
+      "status": {
+        "synced": "最終同期：{{when}}",
+        "waiting": "最初の同期を待っています",
+        "off": "オフ。タスクはそのまま残ります。",
+        "failed": "前回の同期に失敗しました：{{error}}"
+      },
+      "now": "今すぐ同期",
+      "nowDone": "今すぐ同期しています。",
+      "remove": "同期を削除",
+      "removeTitle": "{{project}} の同期をやめますか？",
+      "removeBody": "タスクは通常のタスクとしてボードに残り、Azure DevOps から変更されることはなくなります。",
+      "removed": "同期を削除しました。",
+      "board": {
+        "on": "Azure DevOps と同期中",
+        "failed": "Azure DevOps との同期に失敗",
+        "off": "Azure DevOps との同期はオフ"
+      },
+      "mirror": "Azure DevOps の <0>work item {{number}}</0> を反映しています",
+      "mirrorEnded": "Azure DevOps の <0>work item {{number}}</0> から作成、現在は同期されていません",
+      "mirrorNote": "タイトル、説明、ステータス、優先度、ラベル、担当者は Azure DevOps から来ます。ここでの変更は、向こうで work item が変わるまで有効です。",
+      "assignedThere": "Azure DevOps での担当：{{name}}",
+      "open": "Azure DevOps で work item {{number}} を開く",
+      "openThere": "Azure DevOps で開く"
+    },
     "columns": {
       "add": "列を追加",
       "options": "列「{{name}}」のオプション",
@@ -17022,6 +17068,12 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "チームの Azure DevOps アカウントから 1 つ選んでください。",
+      "connectionPersonal": "個人のものではなく、チームのアカウントを選んでください。",
+      "inactive": "先に同期をオンにしてください。",
+      "taken": "その Azure DevOps のプロジェクトとエリアは、このアカウントですでに同期されています。"
+    },
     "planMove": {
       "notPayer": "プランを移せるのは支払っている人だけです。",
       "same": "プランの移動先にほかのワークスペースを選んでください。",
@@ -17184,6 +17236,8 @@
     },
     "connector": {
       "labelTaken": "この名前はすでに別のアプリで使われています。",
+      "accountConnected": "このトークンはすでに接続済みのアカウントのものです。そちらを再接続してください。",
+      "addressInvalid": "そのアドレスはこのアプリでは使えません。確認してもう一度お試しください。",
       "labelInvalid": "名前は1〜80文字にしてください。",
       "otherAccount": "別のアカウントでログインしました。接続するには「別のアカウントを追加」を使ってください。",
       "accountUnknown": "どのアカウントでログインしたか確認できませんでした。もう一度お試しください。",
@@ -19231,6 +19285,7 @@
         "import": "インポート",
         "webhook": "Webhook",
         "issue": "タスク",
+        "issue_sync": "Azure DevOps の同期",
         "message": "メッセージ",
         "run": "返信",
         "member": "メンバー",

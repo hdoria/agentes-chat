@@ -21,7 +21,9 @@ import {
 } from "@agenteschat/client";
 import { dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
+import { webUrl } from "@agenteschat/client/lib/guards";
 import { NO_PROJECT, projectOfFilter } from "@agenteschat/client/lib/issue-projects";
+import { externalChip } from "@agenteschat/client/lib/issue-sync";
 import {
   ISSUE_COLUMN_WIDTHS,
   ISSUES_VIEW_DEFAULT,
@@ -121,6 +123,7 @@ import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, 
 import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
 import { DeleteProjectDialog, ProjectChip, ProjectDialog } from "./IssueProjects";
+import { AzureDevOpsMark, ExternalChipText, IssueSyncDialog, SyncCount, useManagesSyncs } from "./IssueSync";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
@@ -175,8 +178,9 @@ export function IssuesPage() {
   const projectsQuery = useIssueProjects(org.id);
   const project = projectOfFilter(projectsQuery.data?.projects, projectParam);
   const projectAction = useIssueProjectAction(org.id);
-  // "Novo projeto", "Editar projeto" and "Excluir projeto", one at a time.
-  const [projectDialog, setProjectDialog] = useState<"new" | "edit" | "delete" | null>(null);
+  // "Novo projeto", "Editar projeto", "Excluir projeto" and "Sincronizar com Azure DevOps", one at a time.
+  const [projectDialog, setProjectDialog] = useState<"new" | "edit" | "delete" | "sync" | null>(null);
+  const managesSyncs = useManagesSyncs();
   // A project deleted elsewhere, or a link to one that is gone: back to every task.
   const projectGone = Boolean(
     projectParam && projectParam !== NO_PROJECT && projectsQuery.isSuccess && !projectsQuery.isFetching && !project,
@@ -269,6 +273,9 @@ export function IssuesPage() {
                   </span>
                 )}
                 {project?.archived && <span> · {t("issues.projects.archivedMark")}</span>}
+                {project && (
+                  <SyncCount project={project} onOpen={managesSyncs ? () => setProjectDialog("sync") : undefined} />
+                )}
                 <StalledCount issues={all} onOpen={toggle} />
               </>
             }
@@ -299,7 +306,7 @@ export function IssuesPage() {
             actions={
               <span className="issues-tools">
                 <DisplayButton view={view} onChange={changeView} />
-                {(view.group === "stage" || (project && posts)) && (
+                {(view.group === "stage" || (project && (posts || managesSyncs))) && (
                   <MoreMenu label={t("issues.moreOptions")}>
                     {view.group === "stage" && (
                       <MenuItem icon="layers" onSelect={() => setAddingColumn(true)} disabled={!columns}>
@@ -323,6 +330,14 @@ export function IssuesPage() {
                         </MenuItem>
                         <MenuItem icon="trash" danger onSelect={() => setProjectDialog("delete")}>
                           {t("issues.projects.delete")}
+                        </MenuItem>
+                      </>
+                    )}
+                    {project && managesSyncs && (
+                      <>
+                        {(view.group === "stage" || posts) && <MenuSeparator />}
+                        <MenuItem leading={<AzureDevOpsMark />} onSelect={() => setProjectDialog("sync")}>
+                          {t("issues.sync.menu")}
                         </MenuItem>
                       </>
                     )}
@@ -445,6 +460,9 @@ export function IssuesPage() {
         )}
         {projectDialog === "edit" && project && (
           <ProjectDialog project={project} onClose={() => setProjectDialog(null)} />
+        )}
+        {projectDialog === "sync" && project && (
+          <IssueSyncDialog project={project} onClose={() => setProjectDialog(null)} />
         )}
         {projectDialog === "delete" && project && (
           <DeleteProjectDialog
@@ -1051,6 +1069,9 @@ function CardFacts({
   if (pr) facts.push({ key: "pr", icon: <GitHubMark />, text: t("issues.pr", { number: pr.number }) });
   if (fields.pullRequest && i.githubUrl)
     facts.push({ key: "github", icon: <GitHubMark />, text: githubLinkLabel(i.githubUrl), title: i.githubUrl });
+  // The Azure DevOps work item it mirrors (ADR 0315), among the links out: "AzDO 397903 · Active", opening it there.
+  if (fields.pullRequest && i.external)
+    facts.push({ key: "outside", icon: <AzureDevOpsMark />, text: <ExternalChipText issue={i} /> });
   const talk = i.conversation?.count ?? 0;
   if ((talk > 0 || mentions > 0) && keeps.talk)
     facts.push({
@@ -1316,6 +1337,18 @@ function useIssueMenu() {
             toast.show(t("contextMenu.linkCopied")),
           ),
       },
+      // A mirrored task (ADR 0315): its work item, in a new tab.
+      ...(outsideUrl(i)
+        ? ([
+            {
+              kind: "item",
+              id: "open-outside",
+              label: t("issues.sync.openThere"),
+              icon: "external",
+              run: () => window.open(outsideUrl(i) ?? "", "_blank", "noopener,noreferrer"),
+            },
+          ] as const)
+        : []),
       ...(mayDelete(i)
         ? ([
             { kind: "separator" },
@@ -1331,6 +1364,12 @@ function useIssueMenu() {
         : []),
     ]);
 }
+
+/** Where a mirrored task's work item opens, when it has a page there. */
+const outsideUrl = (i: Issue) => {
+  const url = externalChip(i)?.url;
+  return url ? webUrl(url) : null;
+};
 
 /** A card's or a row's own keys first (the menu key), then Space picks it up. */
 function withMenuKeys(menu: ReturnType<ReturnType<typeof useIssueMenu>>, drag: CardHandlers) {

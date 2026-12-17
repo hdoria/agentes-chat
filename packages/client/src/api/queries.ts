@@ -201,6 +201,8 @@ import type {
   IssueProjectRef,
   IssueProjects,
   IssueStatus,
+  IssueSync,
+  IssueSyncInput,
   IssuesView,
   JevKey,
   JevKeyInput,
@@ -7161,6 +7163,39 @@ export function useIssueProjectAction(orgId: string) {
     }),
     // The tasks carry their project's name and colour: they read again too.
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
+  });
+}
+
+/** The board's syncs with Azure DevOps (ADR 0315): they live under the issues key, so a task change reads them too. */
+export const useIssueSyncs = (orgId: string) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.issueSyncs(orgId), queryFn: () => api.issues.syncs(orgId) });
+};
+
+type IssueSyncChange =
+  | { type: "create"; input: IssueSyncInput }
+  | { type: "update"; syncId: string; patch: Partial<IssueSyncInput> }
+  | { type: "delete"; syncId: string }
+  | { type: "run"; syncId: string };
+
+/** Make, change, remove or run a sync (who manages connectors). */
+export function useIssueSyncAction(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (action: IssueSyncChange): Promise<IssueSync | undefined> => {
+      switch (action.type) {
+        case "create":
+          return api.issues.createSync(orgId, action.input);
+        case "update":
+          return api.issues.updateSync(orgId, action.syncId, action.patch);
+        case "delete":
+          return api.issues.deleteSync(orgId, action.syncId).then(() => undefined);
+        case "run":
+          return api.issues.runSync(orgId, action.syncId);
+      }
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.issueSyncs(orgId) }),
   });
 }
 

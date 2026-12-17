@@ -139,6 +139,8 @@ export const LONG_JOB_KINDS = [
   "storage.migrate",
   "skills.update",
   "vault.sync",
+  // A board's sync with Azure DevOps (ADR 0315): up to six reads and a thousand tasks written, every 5 minutes.
+  "issue_sync.pull",
   "org.delete",
   "account.delete",
   "channel.delete",

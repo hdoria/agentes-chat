@@ -4,6 +4,7 @@ import { type IssueColumnView, listIssueColumns } from "../issue-columns";
 import {
   getIssueDetail,
   type IssueActivityView,
+  type IssueAuthor,
   type IssuePriority,
   type IssueStatus,
   type IssueWork,
@@ -69,12 +70,12 @@ export interface ViewTask extends ViewBoardTask {
 
 const notShown = () => new ForbiddenError("This page doesn't show that", "view.not_allowed");
 
-/** Names and faces for the people and agents a page names, of this workspace only. */
+/** Names and faces for the people and agents a page names, of this workspace only (a sync, ADR 0315, is neither). */
 async function actorsOf(
   db: Database,
   orgId: string,
-  actors: WorkActor[],
-): Promise<(who: WorkActor) => ViewActor | null> {
+  actors: IssueAuthor[],
+): Promise<(who: IssueAuthor) => ViewActor | null> {
   const ids = (type: WorkActor["type"]) => [...new Set(actors.filter((a) => a.type === type).map((a) => a.id))];
   const [agentRows, people] = await Promise.all([
     ids("agent").length

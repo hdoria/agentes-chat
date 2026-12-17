@@ -103,6 +103,7 @@ import type { GitHubAppAccess } from "./git/github-call";
 import { GITHUB_EVENT_JOB, type GitHubAppEvent, handleGitHubAppEvent } from "./git/github-events";
 import { GITHUB_ROUTINE_JOB, type GitHubPrEvent, handleGitHubRoutineEvent } from "./git/github-routines";
 import { FILE_JOIN_REQUEST_JOB, fileJoinRequest } from "./invite-requests";
+import { ISSUE_SYNC_JOB, runIssueSync } from "./issue-sync";
 import { announceTaskConversation, startWaitingTasks, TASK_AFTER_JOB } from "./issues";
 import type { JevKey, JevKeySource } from "./jev-key";
 import { DEEP_MENTION_THRESHOLD, DEEP_WAKE_HOP, MENTION_WAKE_THRESHOLD, mentionNeedsNothing } from "./judge";
@@ -1485,6 +1486,15 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       for (const id of ids) if (typeof id === "string") await forgetComposioAccount(client, id);
     },
     // A Vault connection read again (ADR 0144); a source's refusal stays on the connection, never retried here.
+    // A board's sync with Azure DevOps (ADR 0315 §5); without connectors on this process, nothing reads it.
+    [ISSUE_SYNC_JOB]: async (job) => {
+      if (!deps.connectors) return;
+      await runIssueSync(
+        { db: deps.db, pubsub: deps.pubsub, connectors: deps.connectors },
+        orgOf(job),
+        String(job.payload.syncId),
+      );
+    },
     [VAULT_SYNC_JOB]: async (job) => {
       if (!deps.vault) return;
       await runVaultSync(deps.vault, orgOf(job), String(job.payload.connectionId));

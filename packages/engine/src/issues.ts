@@ -86,11 +86,34 @@ export interface WorkActor {
   type: "person" | "agent";
   id: string;
 }
+/**
+ * Who wrote on a task: a person, an agent, or a sync mirroring another system (ADR 0315 §4), which the apps show by its
+ * `label` ("Azure DevOps").
+ */
+export type IssueAuthor = WorkActor | { type: "sync"; id: string; label: string };
 export type IssueSource =
   | { type: "manual" }
   | { type: "message"; channelId: string; messageId: string }
   | { type: "agent"; agentId: string; workId?: string; channelId?: string; messageId?: string }
-  | { type: "webhook"; provider: string };
+  | { type: "webhook"; provider: string }
+  /** Mirrored by a sync (ADR 0315): `assignedTo` is Azure DevOps' name for whoever has it there, member or not. */
+  | { type: "sync"; syncId: string; kind: "azure_devops"; assignedTo: string | null };
+
+/** The work item a mirrored task stands for (ADR 0315 §3, §7). */
+export interface IssueExternal {
+  kind: "azure_devops";
+  /** `<organization>:<id>`. */
+  id: string;
+  /** The work item's number there (`397903`). */
+  number: string;
+  url: string | null;
+  /** Its state's own name there (`Active`). */
+  state: string | null;
+  /** The sync writing it; null once that sync was removed (no longer synced). */
+  syncId: string | null;
+  /** When that sync last ran well. */
+  syncedAt: string | null;
+}
 
 /** An issue as the app shows it. */
 export interface IssueView {
@@ -112,8 +135,10 @@ export interface IssueView {
   dueDate: string | null;
   /** `doneBy`: who checked it (an agent shows its face next to it). */
   criteria: { id: string; text: string; done: boolean; doneBy?: WorkActor | null }[];
-  createdBy: WorkActor;
+  createdBy: IssueAuthor;
   source: IssueSource;
+  /** The work item it mirrors (ADR 0315), or none. */
+  external: IssueExternal | null;
   channelId: string | null;
   /** Who sees it besides administrators (ADR 0151). */
   audience: IssueAudience;
@@ -180,7 +205,7 @@ export interface IssueDetailView extends IssueView {
 export interface IssueActivityView {
   id: string;
   kind: "comment" | "event";
-  author: WorkActor;
+  author: IssueAuthor;
   text: string;
   event?: string;
   /** An event in the app's words (`issues.event.{textCode}`), with its params; `text` is the English fallback. */
@@ -232,10 +257,16 @@ export type IssuePatch = Partial<{
   criteria: { id?: string; text: string }[];
 }>;
 
-/** Who acts: a person, or an agent during a run (it sees what its channel lets it see). */
-export type IssueActor = { type: "person"; userId: string } | AgentActor;
+/**
+ * Who acts: a person, an agent during a run (it sees what its channel lets it see), or a sync writing its mirror
+ * (ADR 0315 §4: it sees its workspace's tasks, starts no agent and fires no routine).
+ */
+export type IssueActor = { type: "person"; userId: string } | AgentActor | SyncActor;
 /** `runId`: the run acting (links the run to the issue it touches). */
 type AgentActor = { type: "agent"; agentId: string; channelId: string; runId?: string };
+type SyncActor = { type: "sync"; syncId: string };
+/** An author as a row keeps it (`created_by_type`, `author_type`). */
+type StoredAuthor = { type: "person" | "agent" | "sync"; id: string };
 
 type IssueRow = typeof issues.$inferSelect;
 /** The columns that say who sees a task. */
@@ -255,8 +286,25 @@ const STATUS_WORDS: Record<IssueStatus, string> = {
   canceled: "Canceled",
 };
 
-const actorOf = (a: IssueActor): WorkActor =>
-  a.type === "person" ? { type: "person", id: a.userId } : { type: "agent", id: a.agentId };
+const actorOf = (a: IssueActor): StoredAuthor =>
+  a.type === "person"
+    ? { type: "person", id: a.userId }
+    : a.type === "agent"
+      ? { type: "agent", id: a.agentId }
+      : { type: "sync", id: a.syncId };
+
+/** A person or an agent: what only they do on a task (comment, check a criterion, choose who sees it). */
+const workActorOf = (a: IssueActor): WorkActor => {
+  if (a.type === "sync") throw new ForbiddenError();
+  return a.type === "person" ? { type: "person", id: a.userId } : { type: "agent", id: a.agentId };
+};
+
+/** What a sync is called wherever it is an author (ADR 0315 §4). */
+export const SYNC_AUTHOR_LABEL = "Azure DevOps";
+
+/** A stored author as the apps read it. */
+const authorOf = (type: string, id: string): IssueAuthor =>
+  type === "sync" ? { type: "sync", id, label: SYNC_AUTHOR_LABEL } : { type: type as WorkActor["type"], id };
 
 function checkDate(d: string | null | undefined) {
   if (d === undefined || d === null) return d;
@@ -266,7 +314,8 @@ function checkDate(d: string | null | undefined) {
   return d;
 }
 
-function cleanLabels(labels: string[] | undefined) {
+/** The labels a task keeps: trimmed, lower case, each once, at most 20 of 40 characters. */
+export function cleanLabels(labels: string[] | undefined) {
   if (!labels) return undefined;
   return [...new Set(labels.map((l) => l.trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 20);
 }
@@ -441,6 +490,7 @@ async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: T
 
 /** By id, an agent working for a person also reaches what that person reaches (ADR 0151). */
 export async function canSee(db: Database, actor: IssueActor, orgId: string, t: TaskRef) {
+  if (actor.type === "sync") return true;
   if (actor.type === "person") return personSees(db, actor.userId, orgId, t);
   if (await agentReaches(db, actor, orgId, t)) return true;
   const person = await runPerson(db, orgId, actor.runId);
@@ -657,6 +707,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
     afterIds.length ? db.select().from(issues).where(inArray(issues.id, afterIds)) : [],
   ]);
   const afterById = new Map(waitedOn.map((a) => [a.id, a]));
+  const synced = await syncedAtOf(db, rows);
   return rows.map((r) => ({
     id: r.id,
     number: r.number,
@@ -671,8 +722,9 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
     labels: r.labels,
     dueDate: r.dueDate,
     criteria: r.criteria,
-    createdBy: { type: r.createdByType as WorkActor["type"], id: r.createdById },
+    createdBy: authorOf(r.createdByType, r.createdById),
     source: r.source as unknown as IssueSource,
+    external: externalOf(r, synced),
     channelId: r.channelId,
     audience: taskAudienceOf(r, tied),
     parentIssueId: r.parentIssueId,
@@ -690,6 +742,32 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   }));
+}
+
+/** When each mirrored task's sync last ran well. */
+async function syncedAtOf(db: Database, rows: IssueRow[]) {
+  const ids = [...new Set(rows.flatMap((r) => (r.externalSyncId ? [r.externalSyncId] : [])))];
+  const found = ids.length
+    ? await db
+        .select({ id: schema.issueSyncs.id, at: schema.issueSyncs.lastSyncedAt })
+        .from(schema.issueSyncs)
+        .where(inArray(schema.issueSyncs.id, ids))
+    : [];
+  return new Map(found.map((s) => [s.id, s.at]));
+}
+
+function externalOf(r: IssueRow, synced: Map<string, Date | null>): IssueExternal | null {
+  if (r.externalKind !== "azure_devops" || !r.externalId) return null;
+  const at = r.externalSyncId ? synced.get(r.externalSyncId) : null;
+  return {
+    kind: "azure_devops",
+    id: r.externalId,
+    number: r.externalId.slice(r.externalId.lastIndexOf(":") + 1),
+    url: r.externalUrl,
+    state: r.externalState,
+    syncId: r.externalSyncId,
+    syncedAt: at ? at.toISOString() : null,
+  };
 }
 
 /**
@@ -785,7 +863,13 @@ async function one(db: Database, row: IssueRow, reader?: string) {
 async function addActivity(
   tx: Executor,
   issue: Pick<IssueRow, "id" | "orgId">,
-  entry: { kind: "comment" | "event"; author: WorkActor; text: string; event?: string; data?: Record<string, unknown> },
+  entry: {
+    kind: "comment" | "event";
+    author: StoredAuthor;
+    text: string;
+    event?: string;
+    data?: Record<string, unknown>;
+  },
 ) {
   const [row] = await tx
     .insert(issueActivity)
@@ -807,7 +891,7 @@ async function addActivity(
 const activityView = (a: typeof issueActivity.$inferSelect): IssueActivityView => ({
   id: a.id,
   kind: a.kind as IssueActivityView["kind"],
-  author: { type: a.authorType as WorkActor["type"], id: a.authorId },
+  author: authorOf(a.authorType, a.authorId),
   text: a.text,
   ...(a.event ? { event: a.event } : {}),
   ...(a.kind === "event" ? eventDetail(a.event, a.data as Record<string, unknown>) : {}),
@@ -944,6 +1028,10 @@ export async function createIssue(
     audience?: Audience;
     /** "Depois de": the task it waits on (`waitedOn`). */
     afterIssueId?: string | null;
+    /** Its stage, on top of the stage's first column (a sync's mirror, ADR 0315 §3); `columnId` wins. */
+    status?: IssueStatus;
+    /** The work item it mirrors: a sync's alone (ADR 0315 §3). */
+    external?: IssueMirror;
   },
 ): Promise<IssueView> {
   const { db } = deps;
@@ -951,6 +1039,8 @@ export async function createIssue(
   if (membership && !can(membership, "post")) throw new ForbiddenError();
   const title = input.title.trim().slice(0, 300);
   if (!title) throw new ValidationError("title is required");
+  if (input.status && !STATUSES.includes(input.status)) throw new ValidationError("invalid status");
+  if (input.external && actor.type !== "sync") throw new ForbiddenError();
   const column = input.columnId ? await columnForMove(db, orgId, input.columnId) : null;
   const uploaded = await ownFiles(db, actor, orgId, input.attachmentIds);
   const files = await withLinked(db, orgId, uploaded, input.linkFileIds);
@@ -1003,7 +1093,8 @@ export async function createIssue(
         title,
         description: (input.description ?? "").slice(0, 50_000),
         priority: input.priority ?? "normal",
-        ...(column ? { columnId: column.id, status: column.stage } : {}),
+        ...(column ? { columnId: column.id, status: column.stage } : input.status ? { status: input.status } : {}),
+        ...(input.external ? mirrorColumns(input.external) : {}),
         boardRank: topRank(),
         projectId: project?.id ?? null,
         labels: cleanLabels(input.labels) ?? [],
@@ -1048,14 +1139,17 @@ export async function createIssue(
     await notifyIssueChanged(deps, author, null, row, { added: assignees, removed: [] }).catch(() => {});
   }
   // Routines on `issue.created` (ADR 0053 §6.5): never for an issue a routine or an unattended run created
-  // (a routine would trigger itself), only for routines whose creator can see the issue, and with its id,
-  // not its title (the run reads it with its own tools).
+  // (a routine would trigger itself), nor a sync's (ADR 0315 §4: a first sync of a hundred work items is not a hundred
+  // events), only for routines whose creator can see the issue, and with its id, not its title (the run reads it with
+  // its own tools).
   const origin =
     actor.type === "person"
       ? "person"
-      : actor.runId
-        ? (await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.kind
-        : "unattended";
+      : actor.type === "sync"
+        ? "sync"
+        : actor.runId
+          ? (await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.kind
+          : "unattended";
   if (origin === "person") {
     await fireRoutineEvent(
       deps,
@@ -1070,6 +1164,25 @@ export async function createIssue(
   }
   return view;
 }
+
+/** What a sync writes of its work item on a task (ADR 0315 §3), beside the task's own fields. */
+export interface IssueMirror {
+  kind: "azure_devops";
+  id: string;
+  url: string;
+  rev: number;
+  state: string;
+  syncId: string;
+}
+
+const mirrorColumns = (m: IssueMirror) => ({
+  externalKind: m.kind,
+  externalId: m.id,
+  externalUrl: m.url,
+  externalRev: m.rev,
+  externalState: m.state,
+  externalSyncId: m.syncId,
+});
 
 export async function findVisible(
   db: Database,
@@ -1189,6 +1302,7 @@ export async function listIssues(
     .orderBy(sql`${issues.status} in ('done', 'canceled')`, desc(issues.updatedAt))
     .limit(Math.min(500, filters.limit ?? 200));
   if (actor.type === "person") return views(db, rows, actor.userId);
+  if (actor.type === "sync") return views(db, rows);
   const person = await runPerson(db, orgId, actor.runId);
   const shared = person
     ? await seenByConversation(
@@ -1235,9 +1349,14 @@ export async function updateIssue(
     addFiles?: string[];
     /** Files to unlink: Desfazer on an agent's attach. */
     removeFiles?: string[];
+    /** The work item it mirrors as it is now, and where its task now says so (a sync's alone, ADR 0315 §3). */
+    mirror?: { external: IssueMirror; source: IssueSource };
+    /** Its parent task (a sync's alone: the parent's work item's mirror, ADR 0315 §3); null: none. No event. */
+    parentIssueId?: string | null;
   },
 ): Promise<IssueView> {
   const { db } = deps;
+  if ((patch.mirror || patch.parentIssueId !== undefined) && actor.type !== "sync") throw new ForbiddenError();
   const current = await findVisible(db, actor, orgId, { id: issueId });
   if (patch.status && !STATUSES.includes(patch.status)) throw new ValidationError("invalid status");
   if (patch.priority && !PRIORITIES.includes(patch.priority)) throw new ValidationError("invalid priority");
@@ -1291,6 +1410,17 @@ export async function updateIssue(
     });
   }
   if (patch.labels !== undefined) set.labels = cleanLabels(patch.labels) ?? [];
+  if (patch.mirror) Object.assign(set, mirrorColumns(patch.mirror.external), { source: patch.mirror.source });
+  if (patch.parentIssueId !== undefined && patch.parentIssueId !== current.parentIssueId) {
+    const [parent] = patch.parentIssueId
+      ? await db
+          .select({ id: issues.id })
+          .from(issues)
+          .where(and(eq(issues.id, patch.parentIssueId), eq(issues.orgId, orgId)))
+      : [];
+    if (patch.parentIssueId && !parent) throw new ValidationError("The parent issue does not exist");
+    set.parentIssueId = parent?.id ?? null;
+  }
   if (patch.projectId !== undefined && patch.projectId !== current.projectId) {
     const project = patch.projectId ? await projectForTask(db, orgId, patch.projectId) : null;
     set.projectId = project?.id ?? null;
@@ -1495,7 +1625,7 @@ export async function setCriterion(
   const criterion = current.criteria.find((c) => c.id === criterionId);
   if (!criterion) throw new NotFoundError("Criterion not found");
   const criteria = current.criteria.map((c) =>
-    c.id === criterionId ? { ...c, done, doneBy: done ? actorOf(actor) : null } : c,
+    c.id === criterionId ? { ...c, done, doneBy: done ? workActorOf(actor) : null } : c,
   );
   const row = await deps.db.transaction(async (tx) => {
     const [updated] = await tx
@@ -1547,7 +1677,7 @@ async function withLinked(db: Executor, orgId: string, files: { id: string; titl
 }
 
 /** These files of the org not in the trash, in the order given; `by`: only the ones it uploaded. */
-async function liveFiles(db: Executor, orgId: string, ids: string[], by: WorkActor | null = null) {
+async function liveFiles(db: Executor, orgId: string, ids: string[], by: StoredAuthor | null = null) {
   if (ids.length === 0) return [];
   const rows = await db
     .select({ id: artifacts.id, title: artifacts.title })
@@ -1644,7 +1774,7 @@ export async function commentIssue(
   return {
     id: message.id,
     kind: "comment",
-    author: actorOf(actor),
+    author: workActorOf(actor),
     text: message.body,
     ...(files.length ? { attachments: files } : {}),
     createdAt: message.createdAt,
@@ -1661,6 +1791,7 @@ async function postInConversation(
   fileIds: string[] = [],
 ): Promise<MessageView> {
   if (!deps.pubsub) throw new Error("posting in a task's conversation needs pub/sub");
+  if (actor.type === "sync") throw new ForbiddenError();
   if (actor.type === "person") {
     return postPersonMessage({ db: deps.db, pubsub: deps.pubsub }, actor.userId, orgId, at.channelId, {
       body,
@@ -1790,6 +1921,7 @@ async function waitedOn(db: Database, actor: IssueActor, orgId: string, issueId:
 /** Whose name a waiting task's start goes in: the person who set the order, or the person behind the agent's run. */
 async function orderedFor(db: Database, actor: IssueActor, orgId: string) {
   if (actor.type === "person") return actor.userId;
+  if (actor.type === "sync") return null;
   return actor.runId ? ((await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.personId ?? null) : null;
 }
 
@@ -2374,7 +2506,7 @@ export async function setIssueAudience(
     });
     await recordAudit(tx, {
       orgId,
-      actor: actor.type === "person" ? { type: "person", id: actor.userId } : { type: "agent", id: actor.agentId },
+      actor: workActorOf(actor),
       action: "issue.audience_changed",
       target: { type: "issue", id: current.id },
       details: { mode: audience.mode, userIds: scope.audienceUserIds },

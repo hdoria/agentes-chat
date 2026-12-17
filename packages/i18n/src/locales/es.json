@@ -9579,6 +9579,52 @@
       "deleteBody": "Sus tareas se quedan, sin proyecto.",
       "empty": "Todavía no hay tareas en este proyecto."
     },
+    "sync": {
+      "menu": "Sincronizar con Azure DevOps",
+      "title": "Sincronizar {{project}} con Azure DevOps",
+      "description": "Sus work items se vuelven tareas de este proyecto, actualizadas cada 5 minutos. Nada vuelve a Azure DevOps.",
+      "account": "Cuenta de Azure DevOps",
+      "noAccount": "Todavía no hay ninguna cuenta de Azure DevOps conectada para el equipo. <0>Conectar Azure DevOps</0>",
+      "adoProject": "Proyecto en Azure DevOps",
+      "adoProjectExample": "Su nombre como aparece en Azure DevOps, como Fabrikam Fiber",
+      "adoProjectNone": "Escribe el nombre del proyecto en Azure DevOps.",
+      "areaPath": "Ruta de área (opcional)",
+      "areaPathExample": "Solo los work items dentro de ella, como Fabrikam Fiber\\Web",
+      "sprints": "Sprints",
+      "sprintsCurrent": "El actual y el siguiente",
+      "sprintsOpen": "Todo work item abierto",
+      "types": "Tipos de work item",
+      "typesNone": "Elige al menos un tipo.",
+      "channel": "Quién ve sus tareas",
+      "channelEveryone": "Todos en el espacio de trabajo",
+      "create": "Empezar a sincronizar",
+      "started": "Sincronizando. Sus tareas llegan en un momento.",
+      "saved": "Sincronización guardada.",
+      "on": "Mantener sincronizado",
+      "status": {
+        "synced": "Última sincronización: {{when}}",
+        "waiting": "Esperando su primera sincronización",
+        "off": "Desactivada. Sus tareas se quedan como están.",
+        "failed": "La última sincronización falló: {{error}}"
+      },
+      "now": "Sincronizar ahora",
+      "nowDone": "Sincronizando ahora.",
+      "remove": "Quitar la sincronización",
+      "removeTitle": "¿Dejar de sincronizar {{project}}?",
+      "removeBody": "Sus tareas se quedan en el tablero como tareas normales, y Azure DevOps ya no las cambia.",
+      "removed": "Sincronización quitada.",
+      "board": {
+        "on": "Sincronizado con Azure DevOps",
+        "failed": "Falló la sincronización con Azure DevOps",
+        "off": "Sincronización con Azure DevOps desactivada"
+      },
+      "mirror": "Refleja el <0>work item {{number}}</0> de Azure DevOps",
+      "mirrorEnded": "Vino del <0>work item {{number}}</0> de Azure DevOps, ya no se sincroniza",
+      "mirrorNote": "El título, la descripción, el estado, la prioridad, las etiquetas y el responsable vienen de Azure DevOps. Un cambio aquí dura hasta que el work item cambie allí.",
+      "assignedThere": "Asignado a {{name}} en Azure DevOps",
+      "open": "Abrir el work item {{number}} en Azure DevOps",
+      "openThere": "Abrir en Azure DevOps"
+    },
     "columns": {
       "add": "Agregar columna",
       "options": "Opciones de la columna {{name}}",
@@ -18180,6 +18226,12 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "Elige una de las cuentas de Azure DevOps del equipo.",
+      "connectionPersonal": "Elige una cuenta del equipo, no una personal.",
+      "inactive": "Activa la sincronización primero.",
+      "taken": "Ese proyecto y esa área de Azure DevOps ya se sincronizan con esta cuenta."
+    },
     "planMove": {
       "notPayer": "Solo la persona que paga el plan puede moverlo.",
       "same": "Elige otro espacio de trabajo al que mover el plan.",
@@ -18342,6 +18394,8 @@
     },
     "connector": {
       "labelTaken": "Otra app ya tiene este nombre.",
+      "accountConnected": "Este token es de una cuenta que ya está conectada. Vuelve a conectar esa.",
+      "addressInvalid": "Esa dirección no sirve para esta app. Revísala e inténtalo de nuevo.",
       "labelInvalid": "El nombre necesita de 1 a 80 caracteres.",
       "otherAccount": "Iniciaste sesión en otra cuenta. Para conectarla, usa Agregar otra cuenta.",
       "accountUnknown": "No pudimos confirmar en qué cuenta iniciaste sesión. Intenta de nuevo.",
@@ -20441,6 +20495,7 @@
         "import": "una importación",
         "webhook": "un webhook",
         "issue": "una tarea",
+        "issue_sync": "una sincronización con Azure DevOps",
         "message": "un mensaje",
         "run": "una respuesta",
         "member": "un miembro",

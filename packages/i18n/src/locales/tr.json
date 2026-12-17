@@ -9260,6 +9260,52 @@
       "deleteBody": "Görevleri projesiz olarak kalır.",
       "empty": "Bu projede henüz görev yok."
     },
+    "sync": {
+      "menu": "Azure DevOps ile eşitle",
+      "title": "{{project}} projesini Azure DevOps ile eşitle",
+      "description": "Work item'ları bu projenin görevleri olur ve 5 dakikada bir güncellenir. Azure DevOps'a hiçbir şey geri gitmez.",
+      "account": "Azure DevOps hesabı",
+      "noAccount": "Ekip için henüz bağlı bir Azure DevOps hesabı yok. <0>Azure DevOps'u bağla</0>",
+      "adoProject": "Azure DevOps projesi",
+      "adoProjectExample": "Azure DevOps'ta görünen adı, örneğin Fabrikam Fiber",
+      "adoProjectNone": "Azure DevOps projesinin adını yaz.",
+      "areaPath": "Alan yolu (isteğe bağlı)",
+      "areaPathExample": "Yalnızca altındaki work item'lar, örneğin Fabrikam Fiber\\Web",
+      "sprints": "Sprint'ler",
+      "sprintsCurrent": "Şu anki ve sonraki",
+      "sprintsOpen": "Açık her work item",
+      "types": "Work item türleri",
+      "typesNone": "En az bir tür seç.",
+      "channel": "Görevleri kimler görür",
+      "channelEveryone": "Çalışma alanındaki herkes",
+      "create": "Eşitlemeye başla",
+      "started": "Eşitleniyor. Görevler birazdan gelir.",
+      "saved": "Eşitleme kaydedildi.",
+      "on": "Eşit tut",
+      "status": {
+        "synced": "Son eşitleme: {{when}}",
+        "waiting": "İlk eşitleme bekleniyor",
+        "off": "Kapalı. Görevler olduğu gibi kalır.",
+        "failed": "Son eşitleme başarısız oldu: {{error}}"
+      },
+      "now": "Şimdi eşitle",
+      "nowDone": "Şimdi eşitleniyor.",
+      "remove": "Eşitlemeyi kaldır",
+      "removeTitle": "{{project}} eşitlemesi durdurulsun mu?",
+      "removeBody": "Görevler panoda sıradan görevler olarak kalır ve Azure DevOps artık onları değiştirmez.",
+      "removed": "Eşitleme kaldırıldı.",
+      "board": {
+        "on": "Azure DevOps ile eşitlendi",
+        "failed": "Azure DevOps eşitlemesi başarısız oldu",
+        "off": "Azure DevOps eşitlemesi kapalı"
+      },
+      "mirror": "Azure DevOps'taki <0>work item {{number}}</0> öğesini yansıtır",
+      "mirrorEnded": "Azure DevOps'taki <0>work item {{number}}</0> öğesinden geldi, artık eşitlenmiyor",
+      "mirrorNote": "Başlık, açıklama, durum, öncelik, etiketler ve atanan kişi Azure DevOps'tan gelir. Burada yapılan bir değişiklik, work item orada değişene kadar geçerlidir.",
+      "assignedThere": "Azure DevOps'ta {{name}} kişisine atanmış",
+      "open": "Work item {{number}} öğesini Azure DevOps'ta aç",
+      "openThere": "Azure DevOps'ta aç"
+    },
     "columns": {
       "add": "Sütun ekle",
       "options": "{{name}} sütunu için seçenekler",
@@ -17593,6 +17639,12 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "Ekibin Azure DevOps hesaplarından birini seç.",
+      "connectionPersonal": "Kişisel değil, ekibin bir hesabını seç.",
+      "inactive": "Önce eşitlemeyi aç.",
+      "taken": "Bu Azure DevOps projesi ve alanı bu hesapla zaten eşitleniyor."
+    },
     "planMove": {
       "notPayer": "Planı yalnızca planın ödemesini yapan kişi taşıyabilir.",
       "same": "Planı taşımak için başka bir çalışma alanı seç.",
@@ -17755,6 +17807,8 @@
     },
     "connector": {
       "labelTaken": "Bu ad başka bir uygulamada zaten var.",
+      "accountConnected": "Bu token zaten bağlı olan bir hesaba ait. Bunun yerine o hesabı yeniden bağla.",
+      "addressInvalid": "Bu adres bu uygulama için uygun değil. Kontrol edip yeniden dene.",
       "labelInvalid": "Ad 1 ile 80 karakter arasında olmalı.",
       "otherAccount": "Başka bir hesaba giriş yaptınız. Onu bağlamak için Başka bir hesap ekle seçeneğini kullanın.",
       "accountUnknown": "Hangi hesaba giriş yaptığınızı doğrulayamadık. Tekrar deneyin.",
@@ -19828,6 +19882,7 @@
         "import": "bir içe aktarma",
         "webhook": "bir webhook",
         "issue": "bir görev",
+        "issue_sync": "bir Azure DevOps eşitlemesi",
         "message": "bir mesaj",
         "run": "bir yanıt",
         "member": "bir üye",

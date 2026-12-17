@@ -1,5 +1,7 @@
 import type { Issue, IssueColumn, IssueConversationRef, IssueStatus, IssueWork } from "@agenteschat/client";
 import { toYmd } from "@agenteschat/client/lib/format";
+import { webUrl } from "@agenteschat/client/lib/guards";
+import { authorName, externalChip, outsideAssignee, workItemNumber } from "@agenteschat/client/lib/issue-sync";
 import { BOARD, isAssignee, isOpen, STATUSES } from "@agenteschat/client/lib/issues";
 import { codeAndBoldParts } from "@agenteschat/client/lib/markdown";
 import { foldSteps, stepPhrase } from "@agenteschat/client/lib/work";
@@ -299,3 +301,29 @@ export function issueNumberOf(raw: unknown): number | null {
   const n = Number(raw);
   return n >= 1 ? n : null;
 }
+
+/**
+ * A task mirroring an Azure DevOps work item (ADR 0315), as its screen says it under the title: the work item's number
+ * and where it opens, whether its sync still writes it (a removed sync leaves an ordinary task), and the facts after
+ * it, each only when there is one: its state there, when the sync last ran, who has it there when no member does.
+ * Null for a task that mirrors nothing.
+ */
+export function mirrorOf(i: Pick<Issue, "external" | "source" | "assignees">) {
+  const ext = i.external;
+  if (!ext) return null;
+  const synced = Boolean(ext.syncId);
+  return {
+    number: workItemNumber(ext),
+    url: webUrl(ext.url) ?? null,
+    synced,
+    state: ext.state,
+    syncedAt: synced ? ext.syncedAt : null,
+    assignee: outsideAssignee(i),
+  };
+}
+
+/** A card's `AzDO 397903 · Active` (ADR 0315), as the web's. Null for a task that mirrors nothing. */
+export const outsideChipText = (i: Pick<Issue, "external">) => externalChip(i)?.text ?? null;
+
+/** Who wrote a task's activity by name: a sync by its own ("Azure DevOps"), a person or an agent by the directory's. */
+export const activityAuthor = authorName;

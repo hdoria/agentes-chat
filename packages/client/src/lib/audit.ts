@@ -290,6 +290,8 @@ const AREAS = [
   "git",
   "import",
   "webhook",
+  // A board project's sync with Azure DevOps (ADR 0315).
+  "issue_sync",
   "issue",
   "message",
   "run",

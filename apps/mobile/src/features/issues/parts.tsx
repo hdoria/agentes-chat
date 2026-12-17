@@ -1,6 +1,7 @@
 import type { Issue, IssueColumn, IssueProjectRef } from "@agenteschat/client";
 import { dueLabel, dueTone, joinNames } from "@agenteschat/client/lib/format";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
+import { AZURE_DEVOPS_MARK, AZURE_DEVOPS_NAME } from "@agenteschat/client/lib/issue-sync";
 import {
   type CardState,
   cardKeeps,
@@ -36,11 +37,12 @@ import { SocialMark } from "@/ui/auth/SocialMarks";
 import { mediaRowAxis } from "@/ui/media-row";
 import { router } from "@/ui/navigation";
 import { useRowDirectory } from "../chat/row-data";
+import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { MentionCount, Tile, useSurface } from "../shared/parts";
-import { criteriaProgress, type IssueState, issueState, latestPr } from "./logic";
+import { criteriaProgress, type IssueState, issueState, latestPr, outsideChipText } from "./logic";
 
 /** An agent's step in the person's words ("Mexeu nos arquivos do PC · trips.service.ts"), as the web says it. */
 export function useStepText() {
@@ -268,6 +270,7 @@ function CardFacts({
   const due = i.dueDate && isOpen(i) ? { text: dueLabel(t, i18n.language, i.dueDate), tone: dueTone(i.dueDate) } : null;
   const crit = criteriaProgress(i);
   const pr = latestPr(i);
+  const outside = outsideChipText(i);
   const talk = i.conversation?.count ?? 0;
   const handedBy = i.backgroundWork?.handedBy ? dir.anyAgent(i.backgroundWork.handedBy.agentId)?.name : null;
   // A mark on the first line's middle, for a fact whose words wrap (a repository's name wider than the card).
@@ -323,6 +326,15 @@ function CardFacts({
           </View>
           <Text variant="caption" tone="muted" style={styles.shrink}>
             {githubLinkLabel(i.githubUrl)}
+          </Text>
+        </View>
+      ) : null}
+      {outside ? (
+        // The Azure DevOps work item it mirrors (ADR 0315): its screen links out to it.
+        <View style={styles.inline}>
+          <ConnectorIcon def={AZURE_DEVOPS_MARK} label={AZURE_DEVOPS_NAME} size={12} bare />
+          <Text variant="caption" tone="muted">
+            {outside}
           </Text>
         </View>
       ) : null}

@@ -10333,6 +10333,62 @@ export const en = {
       deleteBody: "Its tasks stay, with no project.",
       empty: "No tasks in this project yet.",
     },
+    /** A board project mirroring Azure DevOps work items (ADR 0315). "Azure DevOps", "AzDO" and "work item" stay as they are. */
+    sync: {
+      /** The board project's menu, for who manages apps. */
+      menu: "Sync with Azure DevOps",
+      title: "Sync {{project}} with Azure DevOps",
+      description:
+        "Its work items become this project's tasks, updated every 5 minutes. Nothing goes back to Azure DevOps.",
+      account: "Azure DevOps account",
+      noAccount: "No Azure DevOps account is connected for the team yet. <0>Connect Azure DevOps</0>",
+      adoProject: "Azure DevOps project",
+      adoProjectExample: "Its name as Azure DevOps shows it, like Fabrikam Fiber",
+      adoProjectNone: "Name the Azure DevOps project.",
+      areaPath: "Area path (optional)",
+      areaPathExample: "Only the work items under it, like Fabrikam Fiber\\Web",
+      sprints: "Sprints",
+      sprintsCurrent: "Current and next",
+      sprintsOpen: "Every open work item",
+      types: "Work item types",
+      typesNone: "Choose at least one type.",
+      channel: "Who sees its tasks",
+      channelEveryone: "Everyone in the workspace",
+      create: "Start syncing",
+      started: "Syncing. Its tasks arrive in a moment.",
+      saved: "Sync saved.",
+      /** The switch's row: the sync runs every 5 minutes while it is on. */
+      on: "Keep in sync",
+      status: {
+        synced: "Last sync: {{when}}",
+        waiting: "Waiting for its first sync",
+        off: "Off. Its tasks stay as they are.",
+        failed: "The last sync failed: {{error}}",
+      },
+      now: "Sync now",
+      nowDone: "Syncing now.",
+      remove: "Remove sync",
+      removeTitle: "Stop syncing {{project}}?",
+      removeBody: "Its tasks stay on the board as ordinary tasks, and Azure DevOps no longer changes them.",
+      removed: "Sync removed.",
+      /** Among the board's counts, for everyone: how its project's sync stands. */
+      board: {
+        on: "Synced with Azure DevOps",
+        failed: "Azure DevOps sync failed",
+        off: "Azure DevOps sync off",
+      },
+      /** A mirrored task's page: the work item it stands for, linked. */
+      mirror: "Mirrors <0>work item {{number}}</0> from Azure DevOps",
+      /** Its sync was removed: an ordinary task now. */
+      mirrorEnded: "Came from <0>work item {{number}}</0> in Azure DevOps, no longer synced",
+      mirrorNote:
+        "Title, description, status, priority, labels and assignee come from Azure DevOps. A change here lasts until the work item changes there.",
+      /** Who has the work item in Azure DevOps, when they aren't a member here. */
+      assignedThere: "Assigned to {{name}} in Azure DevOps",
+      /** The card's chip and its right click. */
+      open: "Open work item {{number}} in Azure DevOps",
+      openThere: "Open in Azure DevOps",
+    },
     columns: {
       add: "Add column",
       options: "Options for column {{name}}",
@@ -18729,6 +18785,13 @@ export const en = {
     },
   },
   errors: {
+    /** A board project's sync with Azure DevOps (ADR 0315). */
+    issueSync: {
+      connection: "Choose one of the team's Azure DevOps accounts.",
+      connectionPersonal: "Choose an account of the team, not a personal one.",
+      inactive: "Turn the sync on first.",
+      taken: "That Azure DevOps project and area are already synced with this account.",
+    },
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {
       notPayer: "Only the person who pays for the plan can move it.",
@@ -18929,6 +18992,10 @@ export const en = {
     },
     connector: {
       labelTaken: "Another app already has this name.",
+      /** A token of an account already connected under another name (several accounts per app). */
+      accountConnected: "This token is of an account that is already connected. Reconnect that one instead.",
+      /** The address typed for an app that needs one (Azure DevOps' organization) isn't one it takes. */
+      addressInvalid: "That address doesn't work for this app. Check it and try again.",
       labelInvalid: "The name needs 1 to 80 characters.",
       otherAccount: "You signed in to another account. To connect it, use Add another account.",
       accountUnknown: "We couldn't confirm which account you signed in to. Try again.",
@@ -21291,6 +21358,7 @@ export const en = {
         import: "an import",
         webhook: "a webhook",
         issue: "a task",
+        issue_sync: "an Azure DevOps sync",
         message: "a message",
         run: "a reply",
         member: "a member",

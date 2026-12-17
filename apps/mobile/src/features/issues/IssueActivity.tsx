@@ -1,15 +1,18 @@
 import { type Issue, type IssueActivity, useIssueActivity, useIssueLive } from "@agenteschat/client";
 import { whenAt } from "@agenteschat/client/lib/format";
+import { AZURE_DEVOPS_MARK, AZURE_DEVOPS_NAME } from "@agenteschat/client/lib/issue-sync";
 import { issueEventText } from "@agenteschat/client/lib/issues";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { Chip, Icon, type IconName, SCREEN_X, SectionHeader, Text, useReducedMotion } from "@/ui";
 import { MessageText } from "../chat/MessageText";
+import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { MessageFiles } from "../files/MessageFiles";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useConnection, useDirectory, useOrgId } from "../shared/hooks";
+import { activityAuthor } from "./logic";
 
 const eventIcon = (a: IssueActivity): IconName => (a.event === "agent_asked" ? "agent" : "clock");
 
@@ -44,10 +47,15 @@ export function IssueActivityFeed({ issue }: { issue: Issue }) {
         {list.map((a) =>
           a.kind === "event" ? (
             <Animated.View key={a.id} {...fade} style={styles.event}>
-              <Icon name={eventIcon(a)} size={15} color={c.faint} />
+              {a.author.type === "sync" ? (
+                // A sync's own change (ADR 0315): Azure DevOps' mark beside its name.
+                <ConnectorIcon def={AZURE_DEVOPS_MARK} label={AZURE_DEVOPS_NAME} size={15} bare />
+              ) : (
+                <Icon name={eventIcon(a)} size={15} color={c.faint} />
+              )}
               <Text variant="small" tone="muted" style={styles.grow}>
                 <Text variant="small" tone="ink2" style={styles.bold}>
-                  {dir.nameOf(a.author)}
+                  {activityAuthor(a.author, dir.nameOf)}
                 </Text>
                 {` ${issueEventText(t, a, (who) => dir.nameOf(who))} · ${when(a.createdAt)}`}
               </Text>
@@ -58,7 +66,7 @@ export function IssueActivityFeed({ issue }: { issue: Issue }) {
               <Face who={a.author} size={34} live={false} />
               <View style={styles.grow}>
                 <Text variant="callout" style={styles.bold}>
-                  {dir.nameOf(a.author)}{" "}
+                  {activityAuthor(a.author, dir.nameOf)}{" "}
                   <Text variant="footnote" tone="faint">
                     {when(a.createdAt)}
                   </Text>

@@ -65,6 +65,7 @@ import { gifRoutes } from "./routes/app/gifs";
 import { imageRoutes } from "./routes/app/images";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
 import { inviteRoutes } from "./routes/app/invites";
+import { issueSyncRoutes } from "./routes/app/issue-syncs";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
 import { knowledgeRoutes } from "./routes/app/knowledge";
@@ -293,6 +294,8 @@ export function createApp(options: AppOptions) {
     // Pictures on canvases (ADR 0197): the image models, requests and Try again.
     api.route("/app", imageRoutes(deps));
     api.route("/app", issueRoutes(deps));
+    // The board mirroring Azure DevOps work items (ADR 0315).
+    api.route("/app", issueSyncRoutes(deps));
     api.route("/app", threadRoutes(deps));
     api.route("/app", missionRoutes(deps));
     // Code sessions (ADR 0215): a request in its own worktree on the agent's computer, with its conversation.

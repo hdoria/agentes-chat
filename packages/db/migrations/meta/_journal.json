@@ -3200,6 +3200,13 @@
       "when": 1797518248811,
       "tag": "0470_connector_several_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 471,
+      "version": "7",
+      "when": 1797526342705,
+      "tag": "0471_issue_syncs_azure_devops",
+      "breakpoints": true
     }
   ]
 }

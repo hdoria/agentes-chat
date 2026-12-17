@@ -22541,6 +22541,126 @@
   "issues.projects.empty": {
     "value": "No tasks in this project yet."
   },
+  "issues.sync.menu": {
+    "value": "Sync with Azure DevOps"
+  },
+  "issues.sync.title": {
+    "value": "Sync {{project}} with Azure DevOps"
+  },
+  "issues.sync.description": {
+    "value": "Its work items become this project's tasks, updated every 5 minutes. Nothing goes back to Azure DevOps."
+  },
+  "issues.sync.account": {
+    "value": "Azure DevOps account"
+  },
+  "issues.sync.noAccount": {
+    "value": "No Azure DevOps account is connected for the team yet. <0>Connect Azure DevOps</0>"
+  },
+  "issues.sync.adoProject": {
+    "value": "Azure DevOps project"
+  },
+  "issues.sync.adoProjectExample": {
+    "value": "Its name as Azure DevOps shows it, like Fabrikam Fiber"
+  },
+  "issues.sync.adoProjectNone": {
+    "value": "Name the Azure DevOps project."
+  },
+  "issues.sync.areaPath": {
+    "value": "Area path (optional)"
+  },
+  "issues.sync.areaPathExample": {
+    "value": "Only the work items under it, like Fabrikam Fiber\\Web"
+  },
+  "issues.sync.sprints": {
+    "value": "Sprints"
+  },
+  "issues.sync.sprintsCurrent": {
+    "value": "Current and next"
+  },
+  "issues.sync.sprintsOpen": {
+    "value": "Every open work item"
+  },
+  "issues.sync.types": {
+    "value": "Work item types"
+  },
+  "issues.sync.typesNone": {
+    "value": "Choose at least one type."
+  },
+  "issues.sync.channel": {
+    "value": "Who sees its tasks"
+  },
+  "issues.sync.channelEveryone": {
+    "value": "Everyone in the workspace"
+  },
+  "issues.sync.create": {
+    "value": "Start syncing"
+  },
+  "issues.sync.started": {
+    "value": "Syncing. Its tasks arrive in a moment."
+  },
+  "issues.sync.saved": {
+    "value": "Sync saved."
+  },
+  "issues.sync.on": {
+    "value": "Keep in sync"
+  },
+  "issues.sync.status.synced": {
+    "value": "Last sync: {{when}}"
+  },
+  "issues.sync.status.waiting": {
+    "value": "Waiting for its first sync"
+  },
+  "issues.sync.status.off": {
+    "value": "Off. Its tasks stay as they are."
+  },
+  "issues.sync.status.failed": {
+    "value": "The last sync failed: {{error}}"
+  },
+  "issues.sync.now": {
+    "value": "Sync now"
+  },
+  "issues.sync.nowDone": {
+    "value": "Syncing now."
+  },
+  "issues.sync.remove": {
+    "value": "Remove sync"
+  },
+  "issues.sync.removeTitle": {
+    "value": "Stop syncing {{project}}?"
+  },
+  "issues.sync.removeBody": {
+    "value": "Its tasks stay on the board as ordinary tasks, and Azure DevOps no longer changes them."
+  },
+  "issues.sync.removed": {
+    "value": "Sync removed."
+  },
+  "issues.sync.board.on": {
+    "value": "Synced with Azure DevOps"
+  },
+  "issues.sync.board.failed": {
+    "value": "Azure DevOps sync failed"
+  },
+  "issues.sync.board.off": {
+    "value": "Azure DevOps sync off"
+  },
+  "issues.sync.mirror": {
+    "value": "Mirrors <0>work item {{number}}</0> from Azure DevOps"
+  },
+  "issues.sync.mirrorEnded": {
+    "value": "Came from <0>work item {{number}}</0> in Azure DevOps, no longer synced"
+  },
+  "issues.sync.mirrorNote": {
+    "value": "Title, description, status, priority, labels and assignee come from Azure DevOps. A change here lasts until the work item changes there."
+  },
+  "issues.sync.assignedThere": {
+    "value": "Assigned to {{name}} in Azure DevOps"
+  },
+  "issues.sync.open": {
+    "value": "Open work item {{number}} in Azure DevOps"
+  },
+  "issues.sync.openThere": {
+    "value": "Open in Azure DevOps"
+  },
   "issues.columns.add": {
     "value": "Add column"
   },
@@ -43106,6 +43226,18 @@
   "files.nav.place": {
     "value": "{{index}} of {{count}}"
   },
+  "errors.issueSync.connection": {
+    "value": "Choose one of the team's Azure DevOps accounts."
+  },
+  "errors.issueSync.connectionPersonal": {
+    "value": "Choose an account of the team, not a personal one."
+  },
+  "errors.issueSync.inactive": {
+    "value": "Turn the sync on first."
+  },
+  "errors.issueSync.taken": {
+    "value": "That Azure DevOps project and area are already synced with this account."
+  },
   "errors.planMove.notPayer": {
     "value": "Only the person who pays for the plan can move it."
   },
@@ -43516,6 +43648,12 @@
   },
   "errors.connector.labelTaken": {
     "value": "Another app already has this name."
+  },
+  "errors.connector.accountConnected": {
+    "value": "This token is of an account that is already connected. Reconnect that one instead."
+  },
+  "errors.connector.addressInvalid": {
+    "value": "That address doesn't work for this app. Check it and try again."
   },
   "errors.connector.labelInvalid": {
     "value": "The name needs 1 to 80 characters."
@@ -48702,6 +48840,9 @@
   },
   "audit.change.area.issue": {
     "value": "a task"
+  },
+  "audit.change.area.issue_sync": {
+    "value": "an Azure DevOps sync"
   },
   "audit.change.area.message": {
     "value": "a message"

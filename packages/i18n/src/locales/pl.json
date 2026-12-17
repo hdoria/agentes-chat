@@ -9954,6 +9954,52 @@
       "deleteBody": "Jego zadania zostają, bez projektu.",
       "empty": "W tym projekcie nie ma jeszcze zadań."
     },
+    "sync": {
+      "menu": "Synchronizuj z Azure DevOps",
+      "title": "Synchronizuj {{project}} z Azure DevOps",
+      "description": "Jego work itemy stają się zadaniami tego projektu, aktualizowanymi co 5 minut. Nic nie wraca do Azure DevOps.",
+      "account": "Konto Azure DevOps",
+      "noAccount": "Zespół nie ma jeszcze połączonego konta Azure DevOps. <0>Połącz Azure DevOps</0>",
+      "adoProject": "Projekt w Azure DevOps",
+      "adoProjectExample": "Jego nazwa tak, jak pokazuje ją Azure DevOps, np. Fabrikam Fiber",
+      "adoProjectNone": "Podaj nazwę projektu w Azure DevOps.",
+      "areaPath": "Ścieżka obszaru (opcjonalnie)",
+      "areaPathExample": "Tylko work itemy pod nią, np. Fabrikam Fiber\\Web",
+      "sprints": "Sprinty",
+      "sprintsCurrent": "Bieżący i następny",
+      "sprintsOpen": "Każdy otwarty work item",
+      "types": "Typy work itemów",
+      "typesNone": "Wybierz co najmniej jeden typ.",
+      "channel": "Kto widzi jego zadania",
+      "channelEveryone": "Wszyscy w przestrzeni roboczej",
+      "create": "Zacznij synchronizować",
+      "started": "Trwa synchronizacja. Zadania zaraz się pojawią.",
+      "saved": "Synchronizacja zapisana.",
+      "on": "Synchronizuj na bieżąco",
+      "status": {
+        "synced": "Ostatnia synchronizacja: {{when}}",
+        "waiting": "Czeka na pierwszą synchronizację",
+        "off": "Wyłączona. Zadania zostają bez zmian.",
+        "failed": "Ostatnia synchronizacja się nie udała: {{error}}"
+      },
+      "now": "Synchronizuj teraz",
+      "nowDone": "Trwa synchronizacja.",
+      "remove": "Usuń synchronizację",
+      "removeTitle": "Przestać synchronizować {{project}}?",
+      "removeBody": "Zadania zostają na tablicy jako zwykłe zadania, a Azure DevOps już ich nie zmienia.",
+      "removed": "Synchronizacja usunięta.",
+      "board": {
+        "on": "Zsynchronizowano z Azure DevOps",
+        "failed": "Synchronizacja z Azure DevOps się nie udała",
+        "off": "Synchronizacja z Azure DevOps wyłączona"
+      },
+      "mirror": "Odzwierciedla <0>work item {{number}}</0> z Azure DevOps",
+      "mirrorEnded": "Pochodzi z <0>work itemu {{number}}</0> w Azure DevOps, nie jest już synchronizowane",
+      "mirrorNote": "Tytuł, opis, status, priorytet, etykiety i osoba przypisana pochodzą z Azure DevOps. Zmiana tutaj obowiązuje, dopóki work item się tam nie zmieni.",
+      "assignedThere": "Przypisane do {{name}} w Azure DevOps",
+      "open": "Otwórz work item {{number}} w Azure DevOps",
+      "openThere": "Otwórz w Azure DevOps"
+    },
     "columns": {
       "add": "Dodaj kolumnę",
       "options": "Opcje kolumny {{name}}",
@@ -18874,6 +18920,12 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "Wybierz jedno z kont Azure DevOps zespołu.",
+      "connectionPersonal": "Wybierz konto zespołu, nie osobiste.",
+      "inactive": "Najpierw włącz synchronizację.",
+      "taken": "Ten projekt i obszar Azure DevOps są już synchronizowane przez to konto."
+    },
     "planMove": {
       "notPayer": "Tylko osoba, która płaci za plan, może go przenieść.",
       "same": "Wybierz inną przestrzeń roboczą, do której przeniesiesz plan.",
@@ -19036,6 +19088,8 @@
     },
     "connector": {
       "labelTaken": "Inna aplikacja ma już tę nazwę.",
+      "accountConnected": "Ten token należy do konta, które jest już połączone. Połącz ponownie tamto konto.",
+      "addressInvalid": "Ten adres nie pasuje do tej aplikacji. Sprawdź go i spróbuj ponownie.",
       "labelInvalid": "Nazwa musi mieć od 1 do 80 znaków.",
       "otherAccount": "Zalogowano na inne konto. Aby je połączyć, użyj opcji Dodaj kolejne konto.",
       "accountUnknown": "Nie udało się potwierdzić, na które konto się zalogowano. Spróbuj ponownie.",
@@ -21162,6 +21216,7 @@
         "import": "import",
         "webhook": "webhook",
         "issue": "zadanie",
+        "issue_sync": "synchronizację z Azure DevOps",
         "message": "wiadomość",
         "run": "odpowiedź",
         "member": "członka",

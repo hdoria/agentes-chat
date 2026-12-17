@@ -125,6 +125,7 @@ import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
 import { createApp } from "./app";
 import { approvalWording } from "./approval-words";
 import { createAuth } from "./auth";
+import { type BrandKit, BrandKitError, loadBrandKit } from "./brand";
 import { clientVitals } from "./client-vitals";
 import { buildEngine } from "./engine";
 import { watchEventLoopLag } from "./event-loop-lag";
@@ -213,6 +214,19 @@ export async function startServer(options: StartOptions) {
     }
     throw error;
   }
+  // A brand of one's own (ADR 0316) is checked before anything else runs: an incomplete one stops the start.
+  let brandKit: BrandKit | undefined;
+  if (config.BRAND_DIR) {
+    try {
+      brandKit = loadBrandKit(config.BRAND_DIR);
+    } catch (error) {
+      if (error instanceof BrandKitError) {
+        console.error(error.message);
+        process.exit(1);
+      }
+      throw error;
+    }
+  }
 
   const release = releaseOf(config);
   const errors = await createErrorReporter({
@@ -223,7 +237,7 @@ export async function startServer(options: StartOptions) {
   });
   const log = createLogger(config.LOG_LEVEL, errors, config.LOG_FORMAT);
   try {
-    const started = await boot(options, config, log, release, errors);
+    const started = await boot(options, config, log, release, errors, brandKit);
     // Once it serves: a boot's own long steps (migrations, the built-in database's start) aren't what it is for.
     startFreezeWatch(
       {
@@ -250,6 +264,7 @@ async function boot(
   log: Logger,
   release: string,
   errors: ErrorReporter,
+  brandKit?: BrandKit,
 ) {
   log.info("starting agentes.chat", { version: release, edition, config: redactConfig(config) });
   log.info(
@@ -752,6 +767,7 @@ async function boot(
     auth,
     config,
     adapters,
+    ...(brandKit ? { brand: brandKit } : {}),
     wakeWorkers: workers.wakeAll,
     extras: {
       siteIcons,

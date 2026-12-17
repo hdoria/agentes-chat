@@ -44,13 +44,9 @@ describe("loadConfig", () => {
     expect(config.EMAIL_FROM).toBeUndefined();
   });
 
-  test("a brand of its own brings the operator's legal texts, and its other settings need its name", () => {
-    expect(loadConfig(valid).BRAND_NAME).toBeUndefined();
-    expect(() => loadConfig({ ...valid, BRAND_NAME: "Acme Chat" })).toThrow(/BRAND_NAME needs BRAND_LEGAL_DIR/);
-    const branded = loadConfig({ ...valid, BRAND_NAME: " Acme Chat ", BRAND_LEGAL_DIR: "/etc/acme/legal" });
-    expect(branded.BRAND_NAME).toBe("Acme Chat");
-    for (const key of ["BRAND_SHORT_NAME", "BRAND_ASSETS_DIR", "BRAND_LEGAL_DIR"])
-      expect(() => loadConfig({ ...valid, [key]: "x" })).toThrow(/need BRAND_NAME/);
+  test("a brand is a folder, read and checked by the server", () => {
+    expect(loadConfig(valid).BRAND_DIR).toBeUndefined();
+    expect(loadConfig({ ...valid, BRAND_DIR: " /etc/acme/brand " }).BRAND_DIR).toBe("/etc/acme/brand");
   });
 
   test("a public Drive host is a web origin and does not change the app's trusted origins", () => {

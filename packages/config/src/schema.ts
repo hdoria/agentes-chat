@@ -178,33 +178,12 @@ export const envVars = {
     section: "Server",
     example: "https://github.com/your-org/your-fork",
   },
-  BRAND_NAME: {
-    schema: z.string().trim().min(1).max(40).optional(),
-    description:
-      'The product\'s name on this server, in place of agentes.chat, for a fork with a brand of its own (ADR 0316): every page, email and push says it. The About screen keeps "Based on agentes.chat by AGENTESCHAT, LLC". Needs `BRAND_LEGAL_DIR`. Unset: agentes.chat.',
-    section: "Server",
-    example: "Acme Chat",
-  },
-  BRAND_SHORT_NAME: {
-    schema: z.string().trim().min(1).max(30).optional(),
-    description:
-      'The name said short where a string names the app or the program (agentes.chat says "agentes": "Install the agentes app"). Needs `BRAND_NAME`. Unset: `BRAND_NAME` itself.',
-    section: "Server",
-    example: "Acme Chat",
-  },
-  BRAND_ASSETS_DIR: {
+  BRAND_DIR: {
     schema: z.string().trim().min(1).optional(),
     description:
-      "A folder with the brand's art, served at `/brand/*`: `logo.svg`, `mark.svg`, `icon-1024.png`, `favicon.svg`, `og.png`, `email-logo.png` (ADR 0316). Needs `BRAND_NAME`. Unset: agentes.chat's art.",
+      "A brand of one's own for a fork (ADR 0316): a folder with `brand.json` (`name`, and `shortName` where a string says the app's name short), `art/` (the logo, mark, icons and email logo, served at `/brand/*`) and `legal/` (`terms.<language>.json` and `privacy.<language>.json` of whoever runs this server, in the shape of agentes.chat's own). Every page, email and push then says that name, and the About screen keeps \"Based on agentes.chat by AGENTESCHAT, LLC\". The server refuses to start when the folder is incomplete. Unset: agentes.chat's brand.",
     section: "Server",
     example: "/etc/agentes/brand",
-  },
-  BRAND_LEGAL_DIR: {
-    schema: z.string().trim().min(1).optional(),
-    description:
-      "A folder with the terms of use and the privacy policy of whoever runs this server: `terms.<language>.json` and `privacy.<language>.json`, `pt-BR` and `en` at least, in the shape of agentes.chat's own (ADR 0316). Required with `BRAND_NAME`: AGENTESCHAT, LLC's documents describe its own company and are shown only under its brand.",
-    section: "Server",
-    example: "/etc/agentes/legal",
   },
   WEB_DIR: {
     schema: z.string().default("./public"),

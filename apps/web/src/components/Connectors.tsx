@@ -519,9 +519,14 @@ export function ConnectorsSection({
       </Button>
     );
     // Not installed on any account here yet: the install starts from this page, never GitHub's, which would install it
-    // outside this organization.
+    // outside this organization. Not while GitHub lacks this server's callback URL: it would send the person elsewhere
+    // and the installation would bind nowhere.
     const installHere =
-      admin && githubApp?.installable === true && githubApp.installations.length === 0 && setup.state === "ok";
+      admin &&
+      githubApp?.installable === true &&
+      githubApp.installations.length === 0 &&
+      setup.state === "ok" &&
+      !setup.callback;
     const install = (
       <Button
         size="sm"
@@ -544,7 +549,7 @@ export function ConnectorsSection({
             text: needText,
             ...(setup.canCreate
               ? { label: t("githubApp.server.create"), run: createApp.run }
-              : installHere && !events && !setup.callback
+              : installHere && !events
                 ? { label: t("githubApp.install"), run: installApp.run }
                 : {}),
           }

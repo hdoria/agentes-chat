@@ -11,8 +11,7 @@ afterEach(() => cleanup());
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 
-const openCreate = async () => {
-  const state = seedState();
+const openCreate = async (state = seedState()) => {
   await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
   await settle(8);
   const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
@@ -64,5 +63,23 @@ describe("Criar canal: every initial member at once", () => {
     await click(boxes(dialog)[0] as HTMLElement);
     await click(within(dialog).getByRole("button", { name: "Marcar todos" }));
     expect(ticked(dialog)).toHaveLength(3);
+  });
+
+  test("more people than a channel starts with (200): no Marcar todos, since the channel couldn't be created", async () => {
+    const base = seedState();
+    const many = Array.from({ length: 201 }, (_, n) => ({
+      ...(base.members[1] as (typeof base.members)[number]),
+      userId: `u-extra-${n}`,
+      name: `Pessoa ${n}`,
+      email: `pessoa${n}@example.com`,
+      handle: `pessoa${n}`,
+    }));
+    const { dialog } = await openCreate({ ...base, members: [...base.members, ...many] });
+    expect(within(dialog).queryByRole("button", { name: "Marcar todos" })).toBeNull();
+    // A search narrow enough brings it back.
+    const search = within(dialog).getByRole("searchbox", { name: "Buscar pessoa ou agente" });
+    await act(async () => fireEvent.change(search, { target: { value: "Pessoa 19" } }));
+    await click(within(dialog).getByRole("button", { name: "Marcar todos" }));
+    expect(ticked(dialog)).toHaveLength(boxes(dialog).length);
   });
 });

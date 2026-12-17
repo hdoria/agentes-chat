@@ -125,8 +125,11 @@ export function PeoplePicker({
   me?: boolean;
   /** Agents are rows too: `useMemberRows`'s `agents`. */
   agents?: boolean;
-  /** Beside the label, a button that ticks every row the search shows, or unticks them once all are. */
-  selectAll?: { all: string; none: string };
+  /**
+   * Beside the label, a button that ticks every row the search shows, or unticks them once all are. Not offered when
+   * ticking them would pass `max`, the most the form sends.
+   */
+  selectAll?: { all: string; none: string; max: number };
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -141,6 +144,7 @@ export function PeoplePicker({
   };
   const hintId = `${searchLabel.replace(/\W+/g, "-")}-hint`;
   const allShown = rows.length > 0 && rows.every((r) => selected.has(r.key));
+  const fits = selectAll ? new Set([...selected, ...rows.map((r) => r.key)]).size <= selectAll.max : false;
   const tickShown = () => {
     const next = new Set(selected);
     for (const r of rows) {
@@ -164,7 +168,7 @@ export function PeoplePicker({
       {selectAll ? (
         <div className="people-picker__head">
           {labelLine}
-          {rows.length > 1 && (
+          {rows.length > 1 && (allShown || fits) && (
             <Button size="sm" variant="ghost" onClick={tickShown}>
               {allShown ? selectAll.none : selectAll.all}
             </Button>

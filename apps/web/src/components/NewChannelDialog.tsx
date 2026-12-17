@@ -255,6 +255,8 @@ export function channelNameError(name: string, taken: Set<string>, personal = fa
   return null;
 }
 
+/** The most initial members creating a channel takes (the route's `members`, `routes/app/chat.ts`). */
+const MAX_INITIAL_MEMBERS = 200;
 /**
  * "Criar canal", in one column: name, topic, its sector (once the workspace has one), who can join, then the initial members (people and
  * agents: search and a list that scrolls in its own box). The footer, with the count and Criar, stays in view. A
@@ -418,7 +420,11 @@ export function NewChannelDialog({
               selected={selected}
               onChange={setSelected}
               channel
-              selectAll={{ all: t("newChannel.membersAll"), none: t("newChannel.membersNone") }}
+              selectAll={{
+                all: t("newChannel.membersAll"),
+                none: t("newChannel.membersNone"),
+                max: MAX_INITIAL_MEMBERS,
+              }}
             />
           </DialogBody>
         </Locked>

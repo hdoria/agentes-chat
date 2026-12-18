@@ -17,6 +17,8 @@ __pycache__/
 # Coding agents' local state stays out; the project's skills (.claude/skills/) are tracked.
 .claude/*
 !.claude/skills/
+!.claude/settings.json
+!.claude/hooks/
 *.local.json
 packages/engine/eval/out/
 packages/engine/scripts/out/

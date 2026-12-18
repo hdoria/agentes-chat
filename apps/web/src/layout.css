@@ -9892,6 +9892,11 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   display: flex;
   flex-direction: column;
 }
+/* The section menu focuses the profile when it jumps there. The hero meets the page's top and sides, where no room
+   for a ring can exist, so its ring is drawn inside (rule 15). */
+html:not([data-pointer]) .agp-hero:focus-visible {
+  outline-offset: -2px;
+}
 .agp-cover {
   position: relative;
   height: 112px;

@@ -23,7 +23,7 @@ fork that renames all of this by hand conflicts with every upstream change it me
 1. **One brand object.** `Brand` (`packages/i18n/src/brand.ts`) holds the product's name (`agentes.chat`) and its
    short name (`agentes`). `DEFAULT_BRAND` is today's. Every surface reads the brand from where it is decided and
    applies it once; with the default brand nothing changes, byte for byte.
-2. **A brand is a folder.** `BRAND_DIR` names it: `brand.json` (`name`, `shortName`; other keys are left to the tools
+2. **A brand is a folder.** `BRAND_DIR` names it: `brand.json` (`name`, `shortName`, `accent`; other keys are left to the tools
    that write the folder), `art/` and `legal/`. One variable, so a server that runs for someone else is set up by
    copying a folder. The server reads it once when it starts and refuses to start, naming every problem at once, when
    it is incomplete.
@@ -66,6 +66,11 @@ fork that renames all of this by hand conflicts with every upstream change it me
     (`setBrandArt`), and the web turns the person's pick of agentes.chat's app icons off. Emails carry
     `email-logo.png` (its size read from the PNG) or the name. `/terms` and `/privacy` show `legal/`
     (`GET /api/legal/{kind}`), and the sign-in screens link there.
+11. **Color.** `accent` (`"#rrggbb"`, optional) is the brand's color, made the way a workspace's accent is (ADR 0193,
+    `accentPalette`): the web paints it for both themes in a stylesheet (`setBrandAccent`) under every page, and a
+    workspace that picked its own paints over it inline. A brand adds no other color: the design system's other tokens
+    stay, so a brand's pages read as the same product. The phone app takes its brand from its build and keeps the
+    workspace's accent alone.
 
 ## Consequences
 

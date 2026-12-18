@@ -31,6 +31,8 @@ export type BrandArt = (typeof BRAND_ART)[number];
 
 export interface BrandKit {
   brand: Brand;
+  /** The brand's color, "#rrggbb": every workspace's accent (ADR 0193) until it picks its own. */
+  accent: string | null;
   /** The folder of the brand's art, and which of `BRAND_ART` it holds. */
   artDir: string;
   art: ReadonlySet<BrandArt>;
@@ -49,6 +51,11 @@ export class BrandKitError extends Error {
 const brandFile = z.looseObject({
   name: z.string().trim().min(1).max(40),
   shortName: z.string().trim().min(1).max(30).optional(),
+  accent: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i, 'a color as "#rrggbb"')
+    .transform((c) => c.toLowerCase())
+    .optional(),
 });
 
 const legalText = z.string().min(1).max(20_000);
@@ -89,12 +96,15 @@ export function loadBrandKit(dir: string): BrandKit {
 
   const brandPath = join(dir, "brand.json");
   let brand: Brand | null = null;
+  let accent: string | null = null;
   if (!existsSync(brandPath)) problems.push(`${brandPath} is missing`);
   else {
     const raw = readJson(brandPath, problems);
     const parsed = raw === undefined ? null : brandFile.safeParse(raw);
-    if (parsed?.success) brand = brandOf(parsed.data.name, parsed.data.shortName);
-    else if (parsed) problems.push(...issues(brandPath, parsed.error));
+    if (parsed?.success) {
+      brand = brandOf(parsed.data.name, parsed.data.shortName);
+      accent = parsed.data.accent ?? null;
+    } else if (parsed) problems.push(...issues(brandPath, parsed.error));
   }
 
   const artDir = join(dir, "art");
@@ -122,7 +132,7 @@ export function loadBrandKit(dir: string): BrandKit {
   }
 
   if (problems.length > 0 || !brand) throw new BrandKitError(problems);
-  return { brand, artDir, art, legal };
+  return { brand, accent, artDir, art, legal };
 }
 
 /**
@@ -147,6 +157,7 @@ export interface PageBrand {
   name: string;
   shortName: string;
   art: BrandArt[];
+  accent?: string;
 }
 
 const ART_TYPES: Record<string, string> = {
@@ -171,7 +182,12 @@ const firstArt = (kit: BrandKit, ...names: BrandArt[]) => {
  */
 export function brandPage(html: string, kit: BrandKit, home: string): string {
   const { brand } = kit;
-  const carried: PageBrand = { name: brand.name, shortName: brand.shortName, art: [...kit.art] };
+  const carried: PageBrand = {
+    name: brand.name,
+    shortName: brand.shortName,
+    art: [...kit.art],
+    ...(kit.accent ? { accent: kit.accent } : {}),
+  };
   const meta = `<meta name="${BRAND_META}" content="${attribute(JSON.stringify(carried))}" />`;
   const icon = firstArt(kit, "favicon.ico", "favicon.svg", "icon-192.png");
   const touch = firstArt(kit, "apple-touch-icon.png", "icon-512.png", "icon-1024.png");

@@ -85,10 +85,12 @@ const saveMyThemes = (themes: ColorTheme[]) =>
  * one mode's.
  */
 let themeAgent: string | null = null;
+/** The brand's color (ADR 0316), under every workspace's own: set once at boot by `setBrandAccent`. */
+let brandAccent: string | null = null;
 
-/** The engine's `sky` and <html>'s `data-accent` for an accent, or the theme's agent color, or the default. */
+/** The engine's `sky` and <html>'s `data-accent` for an accent, or the theme's agent color, the brand's, or the default. */
 function paintSky(color: string | null) {
-  const sky = color ?? themeAgent;
+  const sky = color ?? themeAgent ?? brandAccent;
   setSkyColors(sky ? accentSky(sky) : null);
   const root = document.documentElement;
   if (color) root.setAttribute(ACCENT_ATTR, color);
@@ -252,11 +254,34 @@ export const ACCENT_VARS: Record<keyof AccentTokens, string> = {
 };
 
 /**
+ * Makes `color` the accent of every page whose workspace has none of its own: a stylesheet for both themes, which a
+ * workspace's accent (painted inline on <html> by `useWorkspaceAccent`) covers and uncovers, and the engine's `sky`.
+ */
+export function setBrandAccent(color: string | null) {
+  brandAccent = color;
+  document.getElementById(BRAND_ACCENT_STYLE)?.remove();
+  if (!color) return;
+  const palette = accentPalette(color);
+  const rules = (["light", "dark"] as const).map((theme) => {
+    const vars = Object.entries(ACCENT_VARS).map(
+      ([key, name]) => `${name}: ${palette[theme][key as keyof AccentTokens]};`,
+    );
+    return `[data-theme="${theme}"] { ${vars.join(" ")} }`;
+  });
+  const style = document.createElement("style");
+  style.id = BRAND_ACCENT_STYLE;
+  style.textContent = rules.join("\n");
+  document.head.append(style);
+  if (!document.documentElement.hasAttribute(ACCENT_ATTR)) paintSky(null);
+}
+const BRAND_ACCENT_STYLE = "brand-accent";
+
+/**
  * Paints the workspace's accent (ADR 0193) for the current theme, on <html> so dialogs and menus portaled out of the
  * shell carry it too, and makes it the engine's `sky`, the color of every agent with none of its own and of the sky
  * art. Called by the workspace shell, and by the pages before sign-in with a registered host's accent (ADR 0194), never
- * both at once: leaving either takes the colors away, and no accent sets nothing, so the theme's agent color, or the design
- * system's own blue, shows.
+ * both at once: leaving either takes the colors away, and no accent sets nothing, so the theme's agent color, the
+ * brand's (`setBrandAccent`) or the design system's own blue shows.
  */
 export function useWorkspaceAccent(accent: string | null | undefined) {
   const { resolved } = useTheme();

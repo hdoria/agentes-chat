@@ -53,6 +53,13 @@ describe("loadBrandKit", () => {
     });
   });
 
+  test("the brand's color, as every workspace's until it picks one", () => {
+    const at = (accent: unknown) => kit({ ...complete, "brand.json": { name: "Acme Chat", accent } });
+    expect(loadBrandKit(kit(complete)).accent).toBeNull();
+    expect(loadBrandKit(at("#E4572E")).accent).toBe("#e4572e");
+    expect(() => loadBrandKit(at("orange"))).toThrow(/brand\.json: accent a color as "#rrggbb"/);
+  });
+
   test("a brand without the operator's terms or privacy policy refuses to load", () => {
     const { "legal/terms.en.json": _, ...noTerms } = complete;
     expect(() => loadBrandKit(kit(noTerms))).toThrow(/needs terms\.<language>\.json/);

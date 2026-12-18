@@ -5,12 +5,13 @@ setupDom();
 
 import { DEFAULT_BRAND, setBrand } from "@agenteschat/i18n/brand";
 import { loadStrings } from "@agenteschat/i18n/load";
-import { setBrandArt } from "@agenteschat/ui";
+import { accentPalette, setBrandArt } from "@agenteschat/ui";
 import { cleanup, render } from "@testing-library/react";
 import { ProductAvatar } from "@/components/AgentAvatar";
 import { productName } from "@/i18n";
 import { keepBrandIcon, picksAppIcon } from "@/lib/app-icon";
-import { readPageArt, readPageBrand } from "@/lib/brand";
+import { readPageAccent, readPageArt, readPageBrand } from "@/lib/brand";
+import { setBrandAccent } from "@/lib/theme";
 
 /** ADR 0316: the page carries its server's brand, read before the app's words load. */
 
@@ -62,6 +63,32 @@ describe("the page's brand", () => {
     expect(productName()).toBe("Acme Chat");
     setBrand(DEFAULT_BRAND);
     expect(((await loadStrings.en()).app as Record<string, string>).name).toBe("agentes");
+  });
+});
+
+describe("the brand's color", () => {
+  const agentIn = (theme: "light" | "dark") => {
+    document.documentElement.setAttribute("data-theme", theme);
+    return getComputedStyle(document.documentElement).getPropertyValue("--agent").trim();
+  };
+
+  test("read from the meta, and none with no brand", () => {
+    expect(readPageAccent()).toBeNull();
+    withMeta('{"name":"Acme Chat","accent":"#E4572E"}');
+    expect(readPageAccent()).toBe("#e4572e");
+  });
+
+  test("every page's accent in both themes, under a workspace's own", () => {
+    setBrandAccent("#e4572e");
+    const palette = accentPalette("#e4572e");
+    expect(agentIn("light")).toBe(palette.light.agent);
+    expect(agentIn("dark")).toBe(palette.dark.agent);
+    document.documentElement.style.setProperty("--agent", "#123456");
+    expect(agentIn("light")).toBe("#123456");
+    document.documentElement.style.removeProperty("--agent");
+    expect(agentIn("light")).toBe(palette.light.agent);
+    setBrandAccent(null);
+    expect(agentIn("light")).toBe("");
   });
 });
 

@@ -26,7 +26,7 @@ const temp = () => {
 };
 
 /** A brand with the art files named, each written to its own folder. */
-function kit(art: BrandArt[] = []): BrandKit {
+function kit(art: BrandArt[] = [], accent: string | null = null): BrandKit {
   const artDir = temp();
   for (const name of art) writeFileSync(join(artDir, name), name.endsWith(".svg") ? "<svg/>" : PNG);
   writeFileSync(join(artDir, "notes.txt"), "not art");
@@ -38,6 +38,7 @@ function kit(art: BrandArt[] = []): BrandKit {
   });
   return {
     brand: { name: "Acme Chat", shortName: "Acme" },
+    accent,
     artDir,
     art: new Set(art),
     legal: { terms: { en: doc("Terms"), "pt-BR": doc("Termos") }, privacy: { en: doc("Privacy") } },
@@ -78,6 +79,11 @@ test("the page names the brand in its head and carries it first, for the app to 
   expect(top).not.toContain("og:image");
   expect(top).not.toContain("twitter:image");
   expect(page).toContain('<div class="boot" aria-hidden="true"><img src=""');
+});
+
+test("the brand's color rides in the same meta", async () => {
+  const page = await (await (await app(kit([], "#e4572e"))).request("/")).text();
+  expect(carried(head(page))).toEqual({ name: "Acme Chat", shortName: "Acme", art: [], accent: "#e4572e" });
 });
 
 test("the brand's art on the page, at /brand and at the root names browsers ask", async () => {

@@ -1,5 +1,5 @@
 import { type Brand, brandOf, DEFAULT_BRAND } from "@agenteschat/i18n/brand";
-import type { BrandArt } from "@agenteschat/ui";
+import { type BrandArt, isAccentHex } from "@agenteschat/ui";
 
 /**
  * The brand the server wrote on this page (ADR 0316: `<meta name="agentes-brand">`, `brandPage` in
@@ -31,7 +31,13 @@ export function readPageArt(doc: Document = document): BrandArt | null {
   };
 }
 
-function readMeta(doc: Document): { name?: unknown; shortName?: unknown; art?: unknown } | null {
+/** The brand's color (ADR 0316), "#rrggbb": null under agentes.chat's own brand or when the brand brings none. */
+export function readPageAccent(doc: Document = document): string | null {
+  const accent = readMeta(doc)?.accent;
+  return readPageBrand(doc) !== DEFAULT_BRAND && isAccentHex(accent) ? accent.toLowerCase() : null;
+}
+
+function readMeta(doc: Document): { name?: unknown; shortName?: unknown; art?: unknown; accent?: unknown } | null {
   const content = doc.querySelector('meta[name="agentes-brand"]')?.getAttribute("content");
   if (!content) return null;
   try {

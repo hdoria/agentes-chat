@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { ProductAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 
 /**
@@ -46,8 +46,7 @@ export function EmailUndoPage({ token }: { token?: string }) {
     <AuthShell>
       <form className="auth__form" onSubmit={submit} noValidate>
         <header className="auth__ask">
-          <AgentAvatar
-            name="agentes.chat"
+          <ProductAvatar
             size="lg"
             state={undo.isPending ? "writing" : undefined}
             expression={back ? "happy" : undefined}
@@ -118,8 +117,7 @@ export function SurfaceUndoPage({ token }: { token?: string }) {
     <AuthShell>
       <form className="auth__form" onSubmit={submit} noValidate>
         <header className="auth__ask">
-          <AgentAvatar
-            name="agentes.chat"
+          <ProductAvatar
             size="lg"
             state={undo.isPending ? "writing" : undefined}
             expression={done ? "happy" : undefined}
@@ -182,8 +180,7 @@ export function GitHubUndoPage({ token }: { token?: string }) {
     <AuthShell>
       <form className="auth__form" onSubmit={submit} noValidate>
         <header className="auth__ask">
-          <AgentAvatar
-            name="agentes.chat"
+          <ProductAvatar
             size="lg"
             state={undo.isPending ? "writing" : undefined}
             expression={done ? "happy" : undefined}

@@ -729,9 +729,13 @@ const issueSource = (issue: IssueRow): NotificationSource => ({
   label: issue.title,
 });
 
-export type IssueNotifyActor = { type: "person"; id: string } | { type: "agent"; id: string };
-const issueActor = (a: IssueNotifyActor): NotificationActor =>
-  (a.type === "person" ? person(a.id) : agent(a.id)) as NotificationActor;
+/** A sync (ADR 0315 §4) is no one the inbox shows: its notices name no actor. */
+export type IssueNotifyActor =
+  | { type: "person"; id: string }
+  | { type: "agent"; id: string }
+  | { type: "sync"; id: string };
+const issueActor = (a: IssueNotifyActor): NotificationActor | null =>
+  a.type === "person" ? person(a.id) : a.type === "agent" ? agent(a.id) : null;
 
 /** The inbox group of one change of a task's status: the task and the moment it changed. */
 export const issueStatusGroup = (issueId: string, at: number) => `issue_status:${issueId}:${at}`;

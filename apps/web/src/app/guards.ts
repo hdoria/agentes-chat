@@ -33,7 +33,8 @@ export async function legalPage(context: RouterContext, kind: LegalKind): Promis
     context.queryClient.ensureQueryData(instanceQuery(context.api)),
     context.queryClient.ensureQueryData(authConfigQuery(context.api)),
   ]);
-  if (instance.cloud) return true;
+  // The Cloud's documents, or a brand of its own's operator's (ADR 0316).
+  if (instance.cloud || instance.legal) return true;
   const own = kind === "terms" ? config.termsUrl : config.privacyUrl;
   // A page at this same address is this app's, which would land back here.
   if (own && new URL(own, window.location.href).origin !== window.location.origin) throw redirect({ href: own });

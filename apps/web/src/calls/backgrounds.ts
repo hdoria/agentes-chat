@@ -14,6 +14,24 @@ export const SEGMENTER_FILES = typeof __SEGMENTER_DIR__ === "string" ? __SEGMENT
 /** The model, a static file of the app (apps/web/public). */
 const MODEL_URL = "/segmenter.tflite";
 
+/**
+ * The cut-out's runtime and model fetched ahead (about 10 MB, once a page), when the picker opens: a first pick then
+ * starts from the browser's cache instead of holding the camera while they download.
+ */
+let warmed = false;
+export function warmBackgrounds() {
+  if (warmed) return;
+  warmed = true;
+  for (const url of [
+    `${SEGMENTER_FILES}/vision_wasm_internal.js`,
+    `${SEGMENTER_FILES}/vision_wasm_internal.wasm`,
+    MODEL_URL,
+  ])
+    void fetch(url).catch(() => {
+      warmed = false;
+    });
+}
+
 const arts = new Map<string, Promise<string>>();
 
 /** One of the product's pictures as an image address at the camera's size, painted once per page. */

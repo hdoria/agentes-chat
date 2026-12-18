@@ -87,9 +87,12 @@ window is out of sight. A reaction's face always plays to its end: cut short, it
 
 ### 2. Audio only to play
 
-The audio context is suspended 1.5 s after the last sound ends and resumed to play the next one. The first click or
-key still switches audio on (the browsers' rule); after that the app turns it on by itself. A sound that would start
-more than a second late doesn't play.
+The audio context is suspended 3 s (a ring's period) after the last sound ends or the last press, and resumed to play
+the next one. The first click or key still switches audio on (the browsers' rule); after that the app turns it on by
+itself, and each click or key turns it on ahead of the sound it may bring. A waking output device drops its
+first tens of milliseconds (more on Bluetooth), which cut the sounds' attack: a sound starts no sooner than 120 ms after
+the context came back, so the device drops silence. The phone's sound files start with 40 ms of silence for the same
+reason. A sound that would start more than a second late doesn't play.
 
 ### 3. A version floor per CLI, judged on the server
 

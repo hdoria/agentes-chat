@@ -18,6 +18,7 @@ import {
   enqueueConsolidations,
   enqueueFirstDeliveryChecks,
   enqueueIdleReflections,
+  enqueueIssueSyncs,
   enqueueOverdueAccountDeletions,
   enqueueOverdueDeletions,
   enqueueRightHandChecks,
@@ -321,6 +322,8 @@ export const WORKER_INTERVALS_MS = {
   skillUpdates: 3600_000,
   /** Vault connections last read over 10 minutes ago, queued once per 10-minute window (ADR 0144). */
   vaultSyncs: 5 * 60_000,
+  /** The board's syncs with Azure DevOps, each queued once per 5-minute window (ADR 0315 §5). */
+  issueSyncs: 5 * 60_000,
   /**
    * What the right hand does by itself: the day's and the week's cards of whoever's slot just passed (ADR 0137 §9; one
    * per person and day or week: its dedupe key), then each of its lanes' sweeps.
@@ -464,6 +467,9 @@ export function startWorkers(deps: WorkerDeps) {
   });
   every("vaultSyncs", WORKER_INTERVALS_MS.vaultSyncs, async () => {
     if ((await enqueueVaultSyncs(db)) > 0) void ticks.get("outbox")?.();
+  });
+  every("issueSyncs", WORKER_INTERVALS_MS.issueSyncs, async () => {
+    if ((await enqueueIssueSyncs(db)) > 0) void ticks.get("outbox")?.();
   });
   every(
     "surfaceNudges",

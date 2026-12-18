@@ -317,6 +317,7 @@ export function CallTile({
       ref={setBox}
       className="call-tile-slot"
       data-call-identity={member.identity}
+      data-own-menu={joining || plain ? undefined : ""}
       onContextMenu={joining || plain ? undefined : contextMenuHandler(menu)}
     >
       {member.kind === "person" && !plain && (

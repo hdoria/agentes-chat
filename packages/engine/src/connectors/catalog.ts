@@ -81,6 +81,12 @@ export interface ConnectorDefinition {
    * as its `server_url`.
    */
   address?: "optional" | "required";
+  /**
+   * Several accounts for the team and for each person (ADR 0170 §10.4): connecting another account adds a connection
+   * and connecting one already there replaces it (`storeConnection`). Without it, a new connection replaces the one
+   * there.
+   */
+  accounts?: "several";
   /** Sent with every request to its MCP server, besides the sign-in. */
   headers?: Record<string, string>;
   scopes: Record<string, ConnectorScope>;
@@ -609,6 +615,8 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
     native: true,
     // The organization, which the token alone doesn't name.
     address: "required",
+    // A token per project when each project's people make their own (ADR 0170, addendum of 2026-12-17).
+    accounts: "several",
     scopes: {
       "work.read": s(
         "Read work items",

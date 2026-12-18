@@ -99,6 +99,24 @@ function fakeRelay() {
 }
 
 describe("relay push sender", () => {
+  test("brings the relay's join token when it registers, and only there (ADR 0316)", async () => {
+    const relay = fakeRelay();
+    const joins: (string | null)[] = [];
+    const fetchWithJoin = ((url: string, init: RequestInit) => {
+      joins.push(new Headers(init.headers).get("x-push-relay-join"));
+      return relay.fetch(url, init);
+    }) as typeof fetch;
+    const sender = createRelayPushSender({
+      url: RELAY_URL,
+      credentials: memoryCredentials(),
+      fetch: fetchWithJoin,
+      joinToken: "join-token-of-the-relay-0123456789",
+    });
+    await sender.send([msg(1)]);
+    expect(relay.calls.map((c) => c.path)).toEqual(["/instances", "/send"]);
+    expect(joins).toEqual(["join-token-of-the-relay-0123456789", null]);
+  });
+
   test("registers on first use, saves the credentials, then sends with them", async () => {
     const relay = fakeRelay();
     const credentials = memoryCredentials();

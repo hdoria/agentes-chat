@@ -9,6 +9,7 @@ import {
   relayLiveActivities,
   relayOpenLiveActivityChannel,
   relaySend,
+  safeEqual,
   ValidationError,
 } from "@agenteschat/engine";
 import { type Context, Hono } from "hono";
@@ -30,8 +31,13 @@ export interface PushRelayDeps {
   rateLimiter: RateLimiter;
   /** `TRUSTED_PROXIES`, so registrations are limited per real address. */
   trustedProxies?: readonly string[];
+  /** `PUSH_RELAY_JOIN_TOKEN`: only a registration that brings it is accepted (ADR 0316). */
+  joinToken?: string;
   log?: Logger;
 }
+
+/** The header a registration brings the join token in. */
+export const PUSH_RELAY_JOIN_HEADER = "x-push-relay-join";
 
 type Vars = { Variables: { instance: RelayInstance } };
 
@@ -44,7 +50,7 @@ type Vars = { Variables: { instance: RelayInstance } };
  */
 export function pushRelayRoutes(deps: PushRelayDeps) {
   const app = new Hono<Vars>();
-  const { db, sender, rateLimiter, trustedProxies, log } = deps;
+  const { db, sender, rateLimiter, trustedProxies, joinToken, log } = deps;
 
   app.use(
     "*",
@@ -62,6 +68,9 @@ export function pushRelayRoutes(deps: PushRelayDeps) {
     if (!perIp.allowed) return limited(c, perIp.resetAt);
     const total = await rateLimiter.consume("push-relay:register", REGISTER_TOTAL);
     if (!total.allowed) return limited(c, total.resetAt);
+    // A relay given to some installations alone (ADR 0316) takes no other: never retried by the client.
+    if (joinToken && !safeEqual(c.req.header(PUSH_RELAY_JOIN_HEADER) ?? "", joinToken))
+      return apiError(c, 403, "not_allowed", "This relay takes only the installations it was given to");
     const body = await readJson(c);
     const version = body && typeof body.version === "string" ? body.version.slice(0, 40) : undefined;
     const created = await registerRelayInstance(db);

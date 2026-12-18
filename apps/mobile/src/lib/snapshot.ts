@@ -30,11 +30,6 @@ export function hydrateSavedChat(orgId: string | null | undefined, channelId: st
   return activeSnapshot.hydrateChat(orgId, channelId);
 }
 
-/** Chat keys (`<orgId>/<channelId>`) persisted in tier-2 storage for the active place, most recent first. */
-export function storedSnapshotChats(): string[] {
-  return activeSnapshot ? activeSnapshot.storedChats() : [];
-}
-
 /** Where earlier versions kept it: a file in the cache folder. */
 const oldFile = (place: string) => new File(Paths.cache, `${nameFor(place)}.json`);
 

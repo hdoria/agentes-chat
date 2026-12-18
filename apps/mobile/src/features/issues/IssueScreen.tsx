@@ -19,6 +19,7 @@ import { capitalize, dueLabel, relativeTime } from "@agenteschat/client/lib/form
 import { isGithubLink } from "@agenteschat/client/lib/github-link";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { webUrl } from "@agenteschat/client/lib/guards";
+import { AZURE_DEVOPS_MARK, AZURE_DEVOPS_NAME } from "@agenteschat/client/lib/issue-sync";
 import {
   assigneeNames,
   canDeleteIssue,
@@ -34,7 +35,7 @@ import { shownSteps } from "@agenteschat/client/lib/work";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
@@ -57,13 +58,17 @@ import {
   SCREEN_X,
   SkeletonList,
   Text,
+  textLineOf,
+  useFontScale,
   useReducedMotion,
   useToast,
 } from "@/ui";
+import { mediaRowAxis } from "@/ui/media-row";
 import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
 import { MessageText } from "../chat/MessageText";
 import { IssueWorkLine, useShareWork } from "../chat/WorkLine";
+import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { openFile } from "../files/open";
 import { chatHref } from "../links/logic";
 import { type ActionChoice, chooseAction, confirmAction } from "../settings/parts";
@@ -87,12 +92,14 @@ import { TextArea } from "../shared/TextArea";
 import { useWhoSeesLabel } from "../shared/WhoSees";
 import { IssueActivityFeed } from "./IssueActivity";
 import {
+  activityAuthor,
   columnOfIssue,
   criteriaProgress,
   DUE_CHOICES,
   dueDateOf,
   issueState,
   minutesSince,
+  mirrorOf,
   taskConversationHref,
   workLines,
 } from "./logic";
@@ -305,7 +312,7 @@ function Head({ issue: i }: { issue: Issue }) {
           : i.source.type === "webhook"
             ? t("mobile.issues.fromWebhook", { provider: i.source.provider })
             : null;
-  const creator = dir.nameOf(i.createdBy);
+  const creator = activityAuthor(i.createdBy, dir.nameOf);
   // It starts the line now, under the title.
   const line = capitalize(
     [
@@ -329,6 +336,7 @@ function Head({ issue: i }: { issue: Issue }) {
           {line}
         </Text>
       ) : null}
+      <MirrorLine issue={i} />
       <View style={styles.chips}>
         {/* A default (no project, normal priority, no due date, everyone sees it) is no chip: the "…" sets it. */}
         {i.project ? (
@@ -395,6 +403,62 @@ function Head({ issue: i }: { issue: Issue }) {
           </Pressable>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/**
+ * A mirrored task's work item (ADR 0315), as the web's line under who made it: "Espelha o work item 397903 do Azure
+ * DevOps · Active · Última sincronização: há 3 min", a tap opening it there, then what comes from Azure DevOps. A task
+ * whose sync was removed says only where it came from.
+ */
+function MirrorLine({ issue: i }: { issue: Issue }) {
+  const { t, i18n } = useTranslation();
+  const mirror = mirrorOf(i);
+  // The mark on the first line's middle, the words wrapping beside it.
+  const markTop = mediaRowAxis(14, textLineOf("small", useFontScale())).face;
+  if (!mirror) return null;
+  const facts = [
+    mirror.state,
+    mirror.syncedAt ? t("issues.sync.status.synced", { when: relativeTime(t, i18n.language, mirror.syncedAt) }) : null,
+    mirror.assignee ? t("issues.sync.assignedThere", { name: mirror.assignee }) : null,
+  ].filter(Boolean);
+  const words = (
+    <View style={styles.mirrorLine}>
+      <View style={{ marginTop: markTop }}>
+        <ConnectorIcon def={AZURE_DEVOPS_MARK} label={AZURE_DEVOPS_NAME} size={14} bare />
+      </View>
+      <Text variant="small" tone="muted" style={styles.grow}>
+        <Trans
+          i18nKey={mirror.synced ? "issues.sync.mirror" : "issues.sync.mirrorEnded"}
+          values={{ number: mirror.number }}
+          components={[<Text key="l" variant="small" tone="ink" style={styles.bold} />]}
+        />
+        {facts.map((f) => ` · ${f}`).join("")}
+      </Text>
+    </View>
+  );
+  const url = mirror.url;
+  return (
+    <View style={styles.mirror}>
+      {url ? (
+        <PressScale
+          fill={false}
+          haptic={false}
+          accessibilityRole="link"
+          accessibilityLabel={t("issues.sync.open", { number: mirror.number })}
+          onPress={() => void Linking.openURL(url).catch(() => undefined)}
+        >
+          {words}
+        </PressScale>
+      ) : (
+        words
+      )}
+      {mirror.synced ? (
+        <Text variant="small" tone="faint">
+          {t("issues.sync.mirrorNote")}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -1235,6 +1299,8 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: SCREEN_X, paddingTop: 6, gap: 6, marginBottom: 14 },
   bigTitle: { marginVertical: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  mirror: { gap: 4 },
+  mirrorLine: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   // The screen's cards: on the 16 margin, 12 apart (the conversation's card gap, CHAT_RHYTHM.card), radius 20 with the
   // cut corner. Measured: work card 16 → 16 from the edges, text at 16 + 14 + 24 face + 8 = 62; the work line's card on
   // the same 16 edges, its text at 16 + 40 = 56.

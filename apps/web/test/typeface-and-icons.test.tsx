@@ -20,14 +20,23 @@ afterEach(() => {
   setIconSet("own");
 });
 
-/** index.html's first inline script (the theme, before the first paint) against a browser that kept `stored`. */
-function bootWith(stored: Record<string, string>) {
+/**
+ * index.html's first inline script (the theme, before the first paint) against a browser that kept `stored`; a browser
+ * this server already seeded unless `fresh`.
+ */
+function bootWith(kept: Record<string, string>, fresh = false) {
+  const stored: Record<string, string> = fresh ? { ...kept } : { [STORAGE_KEYS.appearanceSeeded]: "1", ...kept };
   const doc = new DOMParser().parseFromString(INDEX, "text/html");
   const script = doc.querySelector("script:not([src])")?.textContent ?? "";
   const html = { dataset: {} as Record<string, string> };
   new Function("document", "localStorage", "matchMedia", script)(
     { documentElement: html },
-    { getItem: (key: string) => stored[key] ?? null },
+    {
+      getItem: (key: string) => stored[key] ?? null,
+      setItem: (key: string, value: string) => {
+        stored[key] = value;
+      },
+    },
     () => ({ matches: false }),
   );
   return html.dataset;
@@ -43,6 +52,15 @@ describe("the faces and the icons picked in Settings › Appearance (ADR 0313)",
     });
     // A value this build doesn't know is the app's own.
     expect(bootWith({ [STORAGE_KEYS.typeface]: "other", [STORAGE_KEYS.iconSet]: "other" })).toEqual({ theme: "light" });
+  });
+
+  test("a browser that never chose opens in this server's look, once, without overwriting a kept pick", () => {
+    expect(bootWith({}, true)).toEqual({ theme: "dark", typeface: "inter", icons: "phosphor" });
+    // A kept mode keeps its colors too: Tokyo would show dark over it.
+    expect(bootWith({ [STORAGE_KEYS.theme]: "light", [STORAGE_KEYS.iconSet]: "own" }, true)).toEqual({
+      theme: "light",
+      typeface: "inter",
+    });
   });
 
   test("a pick lays its attribute on <html> and is kept; the app's own takes both away", () => {

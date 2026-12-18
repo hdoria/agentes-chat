@@ -150,6 +150,9 @@ const CatalogEntry = z
     address: z.enum(["optional", "required"]).optional().openapi({
       description: "A git host at an address of one's own: the connect form asks for it or offers it",
     }),
+    accounts: z.literal("several").optional().openapi({
+      description: "A catalog connector that takes several accounts: connecting another one adds a connection",
+    }),
     via: z.literal("composio").optional().openapi({
       description:
         "Connects through Composio (ADR 0107): its page signs in. Unavailable when this server has no `COMPOSIO_API_KEY`.",
@@ -303,6 +306,10 @@ export function connectorRoutes(deps: AppDeps) {
             serverUrl: z.string().max(300).optional().openapi({
               description:
                 "A git host of one's own (GitLab, a git server): its address; Azure DevOps: the organization's name or address",
+            }),
+            connectionId: z.string().uuid().optional().openapi({
+              description:
+                "Reconnecting one account of a connector that takes several accounts: the connection it replaces",
             }),
           }),
         ),

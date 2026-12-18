@@ -98,3 +98,29 @@ describe("the Terms and the Privacy Policy", () => {
     }
   });
 });
+
+describe("a server with a brand of its own (ADR 0316)", () => {
+  const operator = (kind: "terms" | "privacy", locale: string) => ({
+    title: kind === "terms" ? `Acme terms (${locale})` : `Acme privacy (${locale})`,
+    summary: "Acme Ltd runs this server.",
+    updated: "2026-12-17",
+    sections: [{ id: "overview", heading: "1. Overview", blocks: ["Acme Ltd runs this server."] }],
+  });
+
+  test("its /terms and /privacy show the operator's documents, never agentes.chat Cloud's", async () => {
+    const api = createFakeApi(
+      seedState({ me: null, instance: { cloud: false, legal: true, url: "https://chat.acme.example" } }),
+    );
+    const asked: string[] = [];
+    api.system.legal = async (kind, locale) => {
+      asked.push(`${kind}:${locale}`);
+      return operator(kind, locale);
+    };
+    await renderApp("/terms", { api });
+    // In the reader's language (these tests read in Portuguese), where agentes.chat Cloud's open in English.
+    expect((await screen().findByRole("heading", { level: 1 })).textContent).toBe("Acme terms (pt-BR)");
+    expect(document.body.textContent).not.toContain(legalDocument("terms", "en").sections[0]?.heading ?? "@@");
+    expect(screen().getByRole("link", { name: "Acme privacy (pt-BR)" })).toBeTruthy();
+    expect(asked).toEqual(expect.arrayContaining(["terms:pt-BR", "privacy:pt-BR"]));
+  });
+});

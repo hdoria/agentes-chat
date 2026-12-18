@@ -4664,6 +4664,8 @@
     "members": "Anggota awal",
     "membersPersonal": "Siapa yang ikut",
     "membersSearch": "Cari orang atau agen",
+    "membersAll": "Pilih semua",
+    "membersNone": "Batalkan semua pilihan",
     "membersEmpty": "Tidak ada yang ditemukan untuk “{{q}}”.",
     "selected_other": "{{count}} dipilih",
     "create": "Buat #{{name}}",
@@ -8989,6 +8991,52 @@
       "deleteTitle": "Hapus proyek {{name}}?",
       "deleteBody": "Tugasnya tetap ada, tanpa proyek.",
       "empty": "Belum ada tugas di proyek ini."
+    },
+    "sync": {
+      "menu": "Sinkronkan dengan Azure DevOps",
+      "title": "Sinkronkan {{project}} dengan Azure DevOps",
+      "description": "Work item-nya menjadi tugas proyek ini, diperbarui setiap 5 menit. Tidak ada yang dikirim balik ke Azure DevOps.",
+      "account": "Akun Azure DevOps",
+      "noAccount": "Belum ada akun Azure DevOps yang terhubung untuk tim. <0>Hubungkan Azure DevOps</0>",
+      "adoProject": "Proyek Azure DevOps",
+      "adoProjectExample": "Namanya seperti yang ditampilkan Azure DevOps, misalnya Fabrikam Fiber",
+      "adoProjectNone": "Tulis nama proyek Azure DevOps.",
+      "areaPath": "Jalur area (opsional)",
+      "areaPathExample": "Hanya work item di bawahnya, misalnya Fabrikam Fiber\\Web",
+      "sprints": "Sprint",
+      "sprintsCurrent": "Saat ini dan berikutnya",
+      "sprintsOpen": "Semua work item yang terbuka",
+      "types": "Jenis work item",
+      "typesNone": "Pilih setidaknya satu jenis.",
+      "channel": "Siapa yang melihat tugasnya",
+      "channelEveryone": "Semua orang di ruang kerja",
+      "create": "Mulai sinkronkan",
+      "started": "Menyinkronkan. Tugasnya segera tiba.",
+      "saved": "Sinkronisasi disimpan.",
+      "on": "Tetap sinkron",
+      "status": {
+        "synced": "Sinkronisasi terakhir: {{when}}",
+        "waiting": "Menunggu sinkronisasi pertama",
+        "off": "Nonaktif. Tugasnya tetap seperti sekarang.",
+        "failed": "Sinkronisasi terakhir gagal: {{error}}"
+      },
+      "now": "Sinkronkan sekarang",
+      "nowDone": "Menyinkronkan sekarang.",
+      "remove": "Hapus sinkronisasi",
+      "removeTitle": "Berhenti menyinkronkan {{project}}?",
+      "removeBody": "Tugasnya tetap di papan sebagai tugas biasa, dan Azure DevOps tidak lagi mengubahnya.",
+      "removed": "Sinkronisasi dihapus.",
+      "board": {
+        "on": "Tersinkron dengan Azure DevOps",
+        "failed": "Sinkronisasi Azure DevOps gagal",
+        "off": "Sinkronisasi Azure DevOps nonaktif"
+      },
+      "mirror": "Mencerminkan <0>work item {{number}}</0> dari Azure DevOps",
+      "mirrorEnded": "Berasal dari <0>work item {{number}}</0> di Azure DevOps, tidak lagi disinkronkan",
+      "mirrorNote": "Judul, deskripsi, status, prioritas, label, dan penanggung jawab berasal dari Azure DevOps. Perubahan di sini bertahan sampai work item berubah di sana.",
+      "assignedThere": "Ditugaskan ke {{name}} di Azure DevOps",
+      "open": "Buka work item {{number}} di Azure DevOps",
+      "openThere": "Buka di Azure DevOps"
     },
     "columns": {
       "add": "Tambah kolom",
@@ -16997,6 +17045,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Terlalu besar untuk dipratinjau. Unduh untuk membukanya.",
     "downloadOnly": "Tidak ada pratinjau untuk jenis file ini. Unduh untuk membukanya.",
+    "downloading": "Mengunduh “{{name}}”",
+    "downloadingTo": "Ke folder Unduhan Anda",
     "video": {
       "play": "Putar",
       "pause": "Jeda",
@@ -17075,6 +17125,13 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "Pilih salah satu akun Azure DevOps milik tim.",
+      "connectionPersonal": "Pilih akun milik tim, bukan akun pribadi.",
+      "inactive": "Aktifkan sinkronisasi dulu.",
+      "taken": "Proyek dan area Azure DevOps itu sudah disinkronkan dengan akun ini.",
+      "otherOrganization": "Akun itu milik organisasi Azure DevOps lain. Buat sinkronisasi baru untuknya."
+    },
     "planMove": {
       "notPayer": "Hanya orang yang membayar paket yang bisa memindahkannya.",
       "same": "Pilih ruang kerja lain untuk tujuan paket.",
@@ -17237,6 +17294,8 @@
     },
     "connector": {
       "labelTaken": "Aplikasi lain sudah memakai nama ini.",
+      "accountConnected": "Token ini milik akun yang sudah terhubung. Hubungkan ulang akun itu saja.",
+      "addressInvalid": "Alamat itu tidak cocok untuk aplikasi ini. Periksa dan coba lagi.",
       "labelInvalid": "Nama harus terdiri dari 1 sampai 80 karakter.",
       "otherAccount": "Kamu masuk ke akun lain. Untuk menghubungkannya, pakai Tambah akun lain.",
       "accountUnknown": "Kami tidak bisa memastikan akun mana yang kamu pakai untuk masuk. Coba lagi.",
@@ -19284,6 +19343,7 @@
         "import": "impor",
         "webhook": "webhook",
         "issue": "tugas",
+        "issue_sync": "sinkronisasi Azure DevOps",
         "message": "pesan",
         "run": "balasan",
         "member": "anggota",

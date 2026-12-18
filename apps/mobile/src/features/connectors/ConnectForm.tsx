@@ -372,7 +372,16 @@ function Form({
     if (!def) return;
     ended(
       await actions.signInWithKey(
-        { def, apiKey: key.trim(), serverUrl: typedAddress, own, again: mode === "reconnect" },
+        {
+          def,
+          apiKey: key.trim(),
+          serverUrl: typedAddress,
+          own,
+          again: mode === "reconnect",
+          ...(mode === "reconnect" && item && !item.custom && def.accounts === "several"
+            ? { connectionId: item.id }
+            : {}),
+        },
         landing,
       ),
     );

@@ -568,6 +568,47 @@ describe("Conectores › App do GitHub deste servidor (its owner, off agentes.ch
     expect(rule).not.toContain("nowrap");
   });
 
+  test("made but installed nowhere here: its line and its page install it from here, never from GitHub's own page", async () => {
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    const setup: GitHubAppSetup = {
+      source: "settings",
+      slug: "agentes-chat-example",
+      htmlUrl: "https://github.com/apps/agentes-chat-example",
+      state: "ok",
+      canCreate: false,
+    };
+    const { state } = await go(seedState({ githubApp: { installable: true, installations: [], setup } }));
+    await click(within(connectionLine(NAME)).getByRole("button", { name: "Instalar o app agentes.chat" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "githubApp.install").map((c) => c.args)).toEqual([
+      [ORG_ID, CONNECTORS],
+    ]);
+    expect(left[0]).toStartWith("https://github.com/apps/agentes-chat/installations/new");
+    // GitHub's own page would install it outside this organization: its page offers the install instead of the link.
+    const page = await openConnection(NAME);
+    expect(within(page).queryByRole("link", { name: "Abrir no GitHub" })).toBeNull();
+    await click(within(page).getAllByRole("button", { name: "Instalar o app agentes.chat" })[0] as HTMLElement);
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "githubApp.install")).toHaveLength(2);
+  });
+
+  test("installed nowhere, but GitHub lacks this server's callback URL: no Install until it has it", async () => {
+    const setup: GitHubAppSetup = {
+      source: "settings",
+      slug: "agentes-chat-example",
+      htmlUrl: "https://github.com/apps/agentes-chat-example",
+      state: "ok",
+      canCreate: false,
+      callback: { url: "https://chat.example.com/api/app/github-app/callback", reachable: false },
+    };
+    await go(seedState({ githubApp: { installable: true, installations: [], setup } }));
+    expect(within(connectionLine(NAME)).queryByRole("button", { name: "Instalar o app agentes.chat" })).toBeNull();
+    const page = await openConnection(NAME);
+    expect(within(page).queryByRole("button", { name: "Instalar o app agentes.chat" })).toBeNull();
+    expect(within(page).getAllByRole("link", { name: "Abrir no GitHub" }).length).toBeGreaterThan(0);
+  });
+
   test("made here: a quiet line with its name; its page has its link on GitHub, and Remove the app after asking", async () => {
     const setup: GitHubAppSetup = {
       source: "settings",

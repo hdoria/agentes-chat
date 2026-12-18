@@ -159,6 +159,8 @@ export interface ConnectorListingEntry {
   needsApp?: boolean;
   /** A git host at an address of one's own (ADR 0227): the connect form asks for it (`required`) or offers it. */
   address?: "optional" | "required";
+  /** Takes several accounts, as a server by address does: the apps offer "another account" (ADR 0170 §10.4). */
+  accounts?: "several";
   /** Connects through Composio (its page, its OAuth app): available only with `COMPOSIO_API_KEY` (ADR 0107). */
   via?: "composio";
   /**
@@ -263,6 +265,7 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
       soon: false,
       ...(d.native && !oauthConfigured && !d.auth.includes("api_key") && !server.cloud ? { needsApp: true } : {}),
       ...(d.address ? { address: d.address } : {}),
+      ...(d.accounts ? { accounts: d.accounts } : {}),
       serverUrl: d.serverUrl,
       ...brand(d.id),
       scopes: Object.entries(d.scopes).map(([id, s]) => ({

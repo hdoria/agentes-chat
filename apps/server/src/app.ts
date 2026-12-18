@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { StorageError } from "@agenteschat/adapters";
 import { BROWSER_EXTENSION_FILE, BROWSER_EXTENSION_PATH } from "@agenteschat/client/lib/browser-extension";
 import { supportChatOf } from "@agenteschat/config";
@@ -18,8 +20,10 @@ import { serveStatic } from "hono/bun";
 import { requestId } from "hono/request-id";
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
+import { withoutTrailingSlashes } from "../runner/install-script";
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
+import { artType, BRAND_ART, type BrandArt, brandManifest, brandPage } from "./brand";
 import { apiBodyLimit } from "./http/body-limit";
 import { compressJson } from "./http/compress";
 import { errorPages, isPageRequest } from "./http/error-page";
@@ -65,6 +69,7 @@ import { gifRoutes } from "./routes/app/gifs";
 import { imageRoutes } from "./routes/app/images";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
 import { inviteRoutes } from "./routes/app/invites";
+import { issueSyncRoutes } from "./routes/app/issue-syncs";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
 import { knowledgeRoutes } from "./routes/app/knowledge";
@@ -293,6 +298,8 @@ export function createApp(options: AppOptions) {
     // Pictures on canvases (ADR 0197): the image models, requests and Try again.
     api.route("/app", imageRoutes(deps));
     api.route("/app", issueRoutes(deps));
+    // The board mirroring Azure DevOps work items (ADR 0315).
+    api.route("/app", issueSyncRoutes(deps));
     api.route("/app", threadRoutes(deps));
     api.route("/app", missionRoutes(deps));
     // Code sessions (ADR 0215): a request in its own worktree on the agent's computer, with its conversation.
@@ -373,6 +380,7 @@ export function createApp(options: AppOptions) {
             sender,
             rateLimiter: deps.adapters.rateLimiter,
             trustedProxies: deps.config.TRUSTED_PROXIES,
+            ...(deps.config.PUSH_RELAY_JOIN_TOKEN ? { joinToken: deps.config.PUSH_RELAY_JOIN_TOKEN } : {}),
             log,
           }),
         );
@@ -580,6 +588,49 @@ export function createApp(options: AppOptions) {
       return Boolean(config?.OPERATOR_API_TOKEN && name && !own.has(name));
     };
     const appPage = (path: string) => !path.endsWith(".html") || path === "/index.html";
+    const brand = options.services?.brand;
+    const home = withoutTrailingSlashes(config?.PUBLIC_URL ?? "");
+    if (brand) {
+      // The brand's art (ADR 0316), only the files of its list: a name off it never reaches the disk.
+      app.get("/brand/:file", async (c) => {
+        const file = c.req.param("file");
+        if (!(BRAND_ART as readonly string[]).includes(file) || !brand.art.has(file as BrandArt))
+          return c.text("Not found", 404);
+        const bytes = await readFile(join(brand.artDir, file)).catch(() => null);
+        if (!bytes) return c.text("Not found", 404);
+        return c.body(bytes, 200, { "content-type": artType(file), "cache-control": "public, max-age=300" });
+      });
+      // Browsers ask these by their names at the root on their own: the brand's, or nothing, never agentes.chat's.
+      const ROOT_ICONS = [
+        "favicon.ico",
+        "favicon.svg",
+        "apple-touch-icon.png",
+        "icon-192.png",
+        "icon-512.png",
+        "icon-maskable-512.png",
+        "og.png",
+      ] as const;
+      app.on(
+        "GET",
+        ROOT_ICONS.map((name) => `/${name}`),
+        async (c) => {
+          const file = c.req.path.slice(1) as BrandArt;
+          const bytes = brand.art.has(file) ? await readFile(join(brand.artDir, file)).catch(() => null) : null;
+          if (!bytes) return c.text("Not found", 404);
+          return c.body(bytes, 200, { "content-type": artType(file), "cache-control": "public, max-age=300" });
+        },
+      );
+      // The installed web app's name and icons are the brand's, as the browser reads them from the manifest.
+      app.get("/manifest.webmanifest", async (c) => {
+        const res = await assets(c, async () => {});
+        if (!res?.ok) return c.text("Not found", 404);
+        const manifest = brandManifest((await res.json()) as Record<string, unknown>, brand);
+        return c.body(JSON.stringify(manifest), 200, {
+          "content-type": "application/manifest+json",
+          "cache-control": "no-cache",
+        });
+      });
+    }
     app.use("/*", async (c, next) => {
       await next();
       if (isApi(c.req.path)) return;
@@ -603,6 +654,12 @@ export function createApp(options: AppOptions) {
             headers: c.res.headers,
           });
         }
+      }
+      // A brand of one's own (ADR 0316): the page says its name and carries it for the app to read first.
+      if (html && brand && c.res.ok && c.req.method === "GET") {
+        const page = brandPage(await c.res.text(), brand, home);
+        c.res.headers.delete("content-length");
+        c.res = new Response(page, { status: c.res.status, headers: c.res.headers });
       }
       if (html) c.res.headers.set("x-robots-tag", "noindex");
       if (!c.res.ok || c.res.headers.has("cache-control")) return;

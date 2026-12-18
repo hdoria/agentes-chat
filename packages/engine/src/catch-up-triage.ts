@@ -366,6 +366,9 @@ async function taskOf(db: Executor, orgId: string, issueId: string) {
   } else if (change?.type === "agent") {
     const [a] = await db.select({ name: agents.name }).from(agents).where(sql`${agents.id}::text = ${change.id}`);
     name = a?.name ?? "Agent";
+  } else if (change?.type === "sync") {
+    // A sync mirroring Azure DevOps (ADR 0315 §4).
+    name = "Azure DevOps";
   }
   return {
     title: row.title,

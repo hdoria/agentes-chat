@@ -74,15 +74,15 @@ export function connectionOf(def: ConnectorDef, items: ConnectedItem[]): Connect
 }
 
 /**
- * What an admin does with a connected account on its screen: rename it and sign it in again; an MCP server also
- * takes another account (a catalog connector has one). GitHub through the agentes.chat app alone has no sign-in to
- * renew: its accounts are the app's installations.
+ * What an admin does with a connected account on its screen: rename it and sign it in again; an MCP server, and a
+ * catalog connector with several accounts (Azure DevOps), also takes another account (any other catalog connector has
+ * one). GitHub through the agentes.chat app alone has no sign-in to renew: its accounts are the app's installations.
  */
 export function accountActions(
-  item: Pick<ConnectedItem, "custom" | "viaGithubApp">,
+  item: Pick<ConnectedItem, "custom" | "viaGithubApp" | "def">,
 ): ("rename" | "reconnect" | "add")[] {
   if (item.viaGithubApp) return ["rename"];
-  return item.custom ? ["rename", "reconnect", "add"] : ["rename", "reconnect"];
+  return item.custom || item.def?.accounts === "several" ? ["rename", "reconnect", "add"] : ["rename", "reconnect"];
 }
 
 /** A shelf of the catalog: one category's services (and plugins). */

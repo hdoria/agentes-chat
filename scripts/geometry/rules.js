@@ -3531,6 +3531,56 @@
       }
     },
     /**
+     * Rule 10: a conversation header's name and the words on its line beside it (a topic, a call's clock and count)
+     * share one baseline within 1 px. Pinned to one top, a smaller line beside the name sits high. Each one's baseline is
+     * read where its first words start; words a box hides (a topic wrapped out of sight) don't count.
+     */
+    headbase(out) {
+      const baseOf = (el) => {
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+          acceptNode: (n) => (n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+        });
+        const text = walk.nextNode();
+        if (!text) return null;
+        const probe = document.createElement("span");
+        probe.style.cssText = "display: inline-block; width: 0; height: 0";
+        text.parentNode.insertBefore(probe, text);
+        const y = probe.getBoundingClientRect().bottom;
+        probe.remove();
+        return y > el.getBoundingClientRect().bottom + 0.5 ? null : y;
+      };
+      for (const head of document.querySelectorAll(".channel__head-text")) {
+        if (!seen(head)) continue;
+        const [name, ...rest] = [...head.children].filter(seen);
+        const base = name && baseOf(name);
+        if (base == null) continue;
+        const foot = name.getBoundingClientRect().bottom;
+        for (const el of rest) {
+          if (el.getBoundingClientRect().top >= foot) continue;
+          const y = baseOf(el);
+          if (y != null && Math.abs(y - base) > 1)
+            out.push({ rule: "headbase", node: el, el: sig(el), box: sig(head), px: +(y - base).toFixed(1) });
+        }
+      }
+    },
+    /**
+     * A call's tile keeps the shape it is drawn to (16:9, or the shape the stage's fit gives it): squeezed by its row
+     * or column (a strip of small tiles that shrinks) it shows its face off-centre and cut.
+     */
+    ratio(out) {
+      for (const el of document.querySelectorAll(".call-tile-slot")) {
+        if (!seen(el)) continue;
+        const m = /^([\d.]+)\s*\/\s*([\d.]+)$/.exec(style(el).aspectRatio ?? "");
+        if (!m) continue;
+        const want = Number(m[1]) / Number(m[2]);
+        const r = el.getBoundingClientRect();
+        if (!(want > 0) || r.width < 4 || r.height < 4) continue;
+        const px = r.width / want - r.height;
+        if (Math.abs(px) / r.height > 0.02 && Math.abs(px) > 1)
+          out.push({ rule: "ratio", node: el, el: sig(el), px: +px.toFixed(1) });
+      }
+    },
+    /**
      * A strip of tabs or sections (a tab list, a nav) wider than its box shows that it goes on where it cuts a word: it
      * fades on that side. A word cut at its edge with no fade, or under something pinned to its end (which the strip's
      * fade never reaches), reads as broken. A captured screen ran no script, so a strip whose script keeps its fade from

@@ -24,6 +24,7 @@ import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { CallsContext, type CallsValue } from "@/calls/CallProvider";
 import { CallClock, CallStage } from "@/calls/CallStage";
 import { type CallMedia, CallMediaContext, type CallMediaStatus } from "@/calls/media";
+import { RecordingBadge } from "@/calls/recording";
 import { OrgProvider } from "@/components/org-context";
 import { recorderHandle } from "./handle";
 import "./recording-view.css";
@@ -247,6 +248,7 @@ export function RecordingView({
           <header className="rec-view__head">
             <b>{session.channel.title}</b>
             <CallClock since={session.call.startedAt} />
+            <RecordingBadge channelId={session.call.channelId} size="sm" />
           </header>
           <CallStage channelId={session.call.channelId} controls={false} />
         </main>

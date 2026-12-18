@@ -110,9 +110,10 @@ export const connectorConnections = pgTable(
     revokedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
-    // One live connection per catalog connector for the team, and one for each person.
+    // One live connection per catalog connector and account for the team, and for each person: a connector takes one
+    // account unless its catalog entry says `accounts: "several"` (`storeConnection`, ADR 0170 §10.4).
     uniqueIndex("connector_connections_one_active")
-      .on(t.orgId, t.connector, sql`coalesce(${t.ownerUserId}, '')`)
+      .on(t.orgId, t.connector, sql`coalesce(${t.ownerUserId}, '')`, sql`coalesce(${t.accountId}, '')`)
       .where(sql`${t.revokedAt} is null`),
     uniqueIndex("connector_connections_tool_prefix").on(t.orgId, t.toolPrefix).where(sql`${t.revokedAt} is null`),
     index().on(t.orgId),

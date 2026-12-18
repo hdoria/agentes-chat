@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { connectorConnections } from "./connectors";
 import { organizations } from "./tenancy";
 
 export const issueStatusEnum = pgEnum("issue_status", ["todo", "in_progress", "in_review", "done", "canceled"]);
@@ -76,6 +77,55 @@ export const issueProjects = pgTable(
   },
   // Agents name a project by its name, so two can't differ only by case.
   (t) => [uniqueIndex("issue_projects_org_name").on(t.orgId, sql`lower(${t.name})`)],
+);
+
+/**
+ * A board project mirroring one Azure DevOps scope (ADR 0315): the server reads that project's work items (of `types`,
+ * under `area_path`, in the team's current and next sprints or every open one) through the connection and writes them
+ * as the project's tasks. One way only: nothing on the board writes back. A revoked connection keeps the row and its
+ * runs fail (`last_error`); a connection signed in again carries it over (`storeConnection`).
+ */
+export const issueSyncs = pgTable(
+  "issue_syncs",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: uuid()
+      .notNull()
+      .references(() => issueProjects.id, { onDelete: "cascade" }),
+    connectionId: uuid()
+      .notNull()
+      .references(() => connectorConnections.id, { onDelete: "cascade" }),
+    /** The Azure DevOps project's name. */
+    adoProject: text().notNull(),
+    /** Only work items under this area path; null: the whole project. */
+    areaPath: text(),
+    /** `current_next` (the default team's current sprint and the next one) or `all_open` (every open work item). */
+    iterations: text().notNull().default("current_next"),
+    /** The work item types read, by their names in the project's process. */
+    types: text().array().notNull().default(sql`'{"User Story",Bug}'::text[]`),
+    /**
+     * Its tasks are seen by this conversation's people (ADR 0151); null: the whole workspace. A sync goes with its
+     * channel rather than mirroring a private conversation's work to everyone.
+     */
+    channelId: uuid().references(() => channels.id, { onDelete: "cascade" }),
+    active: boolean().notNull().default(true),
+    lastSyncedAt: timestamp({ withTimezone: true }),
+    /** Why its last run failed, as said on the board; null after a good one. */
+    lastError: text(),
+    createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // One sync per connection, Azure DevOps project and area path (ADR 0315 §2).
+    uniqueIndex("issue_syncs_scope").on(t.orgId, t.connectionId, t.adoProject, sql`coalesce(${t.areaPath}, '')`),
+    index().on(t.connectionId),
+  ],
 );
 
 /**
@@ -141,6 +191,19 @@ export const issues = pgTable(
      */
     conversationChannelId: uuid().references((): AnyPgColumn => channels.id, { onDelete: "set null" }),
     conversationRootId: uuid(),
+    /**
+     * A task mirroring a work item of another system (ADR 0315 §3): its kind (`azure_devops`), its id there
+     * (`<organization>:<id>`), its page, its revision when last written and its state's own name. Null: a task of the
+     * board alone.
+     */
+    externalKind: text(),
+    externalId: text(),
+    externalUrl: text(),
+    externalRev: integer(),
+    externalState: text(),
+    /** The sync that writes it; removing the sync leaves the task as an ordinary one. */
+    externalSyncId: uuid().references((): AnyPgColumn => issueSyncs.id, { onDelete: "set null" }),
+    /** `person`, `agent`, or `sync` (ADR 0315 §4: the sync in `created_by_id`). */
     createdByType: text().notNull(),
     createdById: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -148,6 +211,8 @@ export const issues = pgTable(
   },
   (t) => [
     unique().on(t.orgId, t.number),
+    uniqueIndex("issues_external").on(t.orgId, t.externalKind, t.externalId).where(sql`${t.externalId} is not null`),
+    index().on(t.externalSyncId),
     index().on(t.orgId, t.status),
     index().on(t.orgId, t.dueDate),
     index().on(t.orgId, t.projectId),

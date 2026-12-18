@@ -751,7 +751,11 @@ export function createMockPlanning(
             id: mockId("msg"),
             channelId: mockId("task"),
             threadId: null,
-            author: { type: i.createdBy.type, id: i.createdBy.id },
+            // A sync's task (ADR 0315) has no person or agent behind its root, as on the server.
+            author: {
+              type: i.createdBy.type === "agent" ? ("agent" as const) : ("person" as const),
+              id: i.createdBy.id,
+            },
             body: `Task #${i.number}: ${i.title}`,
             mentionedAgentIds: [],
             agentRunId: null,
@@ -839,6 +843,20 @@ export function createMockPlanning(
         const s = await store(orgId);
         s.projects = s.projects.filter((p) => p.id !== projectId);
         for (const i of s.issues) if (i.project?.id === projectId) i.project = null;
+      },
+      // The board's syncs with Azure DevOps (ADR 0315): the fake workspace has no Azure DevOps connection.
+      syncs: async () => [],
+      createSync: async () => {
+        throw new MockNotFoundError("Conexão do Azure DevOps não encontrada.");
+      },
+      updateSync: async () => {
+        throw new MockNotFoundError("Sincronização não encontrada.");
+      },
+      deleteSync: async (_orgId, syncId) => {
+        record("issues.deleteSync", syncId);
+      },
+      runSync: async () => {
+        throw new MockNotFoundError("Sincronização não encontrada.");
       },
       delete: async (orgId, id) => {
         record("issues.delete", orgId, id);

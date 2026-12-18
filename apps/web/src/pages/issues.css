@@ -48,6 +48,49 @@
   }
 }
 
+/* A synced project's Azure DevOps line among the board's counts (ADR 0315): its mark on the words' middle. */
+.issues-synccount__words {
+  white-space: nowrap;
+}
+.issues-synccount .connector-icon {
+  vertical-align: -2px;
+}
+.issues-synccount[data-tone="warn"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.issues-synccount__open > .issues-synccount__words {
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+}
+.issues-synccount__open:hover {
+  color: var(--ink);
+}
+.issues-synccount__open:hover > .issues-synccount__words {
+  text-decoration-color: currentColor;
+}
+
+/* A mirrored card's work item, a link out inside the card's own link: its words, underlined on hover. */
+.issue-card__outside:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The sync's work item types: side by side, wrapping between them. */
+.issue-sync__types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.issue-sync__type {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
 /* The stalled tasks' dialog: grouped by agent, each task its title, then when it stopped and its last step. */
 .issues-stalled__group + .issues-stalled__group {
   margin-top: 8px;
@@ -843,7 +886,7 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     display: none;
   }
   /* A mark with its words, as one line that can end in "…": the mark sits in the line, on its middle. */
-  .issue-table .issue-card__facts > .ac-factline__fact > :is(svg, .ac-colordot) {
+  .issue-table .issue-card__facts > .ac-factline__fact > :is(svg, .ac-colordot, .connector-icon) {
     margin-inline-end: var(--space-1);
     vertical-align: -2px;
   }
@@ -876,8 +919,12 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   .issue-table .issue-card__facts > [data-fact="criteria"] {
     grid-column: criteria;
   }
-  .issue-table .issue-card__facts > :is([data-fact="pr"], [data-fact="github"]) {
+  .issue-table .issue-card__facts > :is([data-fact="pr"], [data-fact="github"], [data-fact="outside"]) {
     grid-column: pullRequest;
+  }
+  /* A mirrored task's cell is its Azure DevOps work item (ADR 0315): the task keeps its other links. */
+  .issue-table .issue-card__facts:has(> [data-fact="outside"]) > :is([data-fact="pr"], [data-fact="github"]) {
+    display: none;
   }
   /* One line holds one of them: with a pull request, the cell says it and the task itself keeps the link. */
   .issue-table .issue-card__facts:has(> [data-fact="pr"]) > [data-fact="github"] {
@@ -2338,4 +2385,14 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   .issue-work__actions > .ac-btn {
     flex: 1;
   }
+}
+
+/* A mirrored task's origin (ADR 0315): its work item's line, then what comes from Azure DevOps. */
+.issue-mirror {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.issue-mirror > p {
+  margin: 0;
 }

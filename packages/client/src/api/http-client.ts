@@ -1,3 +1,4 @@
+import type { LegalDocument } from "@agenteschat/i18n/legal";
 import type { PackageCard, PackageDetails } from "@agenteschat/tokens/agent-package";
 import { createCallsApi } from "../calls/api";
 import { createCodeApi } from "../code/api";
@@ -186,6 +187,7 @@ import type {
   IssueProject,
   IssueProjectRef,
   IssueProjects,
+  IssueSync,
   IssuesView,
   JevKey,
   JoinApproval,
@@ -700,6 +702,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }
       },
       instance: () => request<Instance>("/api/instance"),
+      legal: (kind, locale) => request<LegalDocument>(`/api/legal/${kind}`, { query: { locale } }),
       serverRelease: () => fetchServerRelease(options.fetch ?? ((input, init) => fetch(input, init))),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       setTelemetry: (enabled) => request<ServerTelemetry>("/api/app/telemetry", { method: "PUT", json: { enabled } }),
@@ -2081,6 +2084,18 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<IssueProjectRef>(`${org(orgId)}/issue-projects/${enc(projectId)}`, { method: "PATCH", json: patch }),
       deleteProject: (orgId, projectId) =>
         request<void>(`${org(orgId)}/issue-projects/${enc(projectId)}`, { method: "DELETE" }),
+      syncs: async (orgId, projectId) =>
+        (
+          await request<{ syncs: IssueSync[] }>(`${org(orgId)}/issue-syncs`, {
+            query: projectId ? { projectId } : {},
+          })
+        ).syncs,
+      createSync: (orgId, input) => request<IssueSync>(`${org(orgId)}/issue-syncs`, { json: input }),
+      updateSync: (orgId, syncId, patch) =>
+        request<IssueSync>(`${org(orgId)}/issue-syncs/${enc(syncId)}`, { method: "PATCH", json: patch }),
+      deleteSync: (orgId, syncId) => request<void>(`${org(orgId)}/issue-syncs/${enc(syncId)}`, { method: "DELETE" }),
+      runSync: (orgId, syncId) =>
+        request<IssueSync>(`${org(orgId)}/issue-syncs/${enc(syncId)}/run`, { method: "POST" }),
     },
     threads: {
       list: (orgId, filters = {}) => request<ThreadPage>(`${org(orgId)}/threads`, { query: threadQuery(filters) }),

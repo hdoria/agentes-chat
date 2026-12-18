@@ -4997,6 +4997,8 @@
     "members": "Membres de départ",
     "membersPersonal": "Qui y participe",
     "membersSearch": "Chercher des personnes ou des agents",
+    "membersAll": "Tout sélectionner",
+    "membersNone": "Tout désélectionner",
     "membersEmpty": "Personne trouvé pour « {{q}} ».",
     "selected_one": "{{count}} sélectionné",
     "selected_many": "{{count}} sélectionnés",
@@ -9625,6 +9627,52 @@
       "deleteTitle": "Supprimer le projet {{name}} ?",
       "deleteBody": "Ses tâches restent, sans projet.",
       "empty": "Aucune tâche dans ce projet pour l'instant."
+    },
+    "sync": {
+      "menu": "Synchroniser avec Azure DevOps",
+      "title": "Synchroniser {{project}} avec Azure DevOps",
+      "description": "Ses work items deviennent les tâches de ce projet, mises à jour toutes les 5 minutes. Rien ne repart vers Azure DevOps.",
+      "account": "Compte Azure DevOps",
+      "noAccount": "Aucun compte Azure DevOps n'est encore connecté pour l'équipe. <0>Connecter Azure DevOps</0>",
+      "adoProject": "Projet Azure DevOps",
+      "adoProjectExample": "Son nom tel qu'Azure DevOps l'affiche, comme Fabrikam Fiber",
+      "adoProjectNone": "Indiquez le nom du projet Azure DevOps.",
+      "areaPath": "Chemin de zone (facultatif)",
+      "areaPathExample": "Seulement les work items qu'il contient, comme Fabrikam Fiber\\Web",
+      "sprints": "Sprints",
+      "sprintsCurrent": "L'actuel et le suivant",
+      "sprintsOpen": "Tous les work items ouverts",
+      "types": "Types de work item",
+      "typesNone": "Choisissez au moins un type.",
+      "channel": "Qui voit ses tâches",
+      "channelEveryone": "Tout l'espace de travail",
+      "create": "Commencer la synchronisation",
+      "started": "Synchronisation en cours. Ses tâches arrivent dans un instant.",
+      "saved": "Synchronisation enregistrée.",
+      "on": "Garder synchronisé",
+      "status": {
+        "synced": "Dernière synchronisation : {{when}}",
+        "waiting": "En attente de sa première synchronisation",
+        "off": "Désactivée. Ses tâches restent telles quelles.",
+        "failed": "La dernière synchronisation a échoué : {{error}}"
+      },
+      "now": "Synchroniser maintenant",
+      "nowDone": "Synchronisation en cours.",
+      "remove": "Retirer la synchronisation",
+      "removeTitle": "Arrêter de synchroniser {{project}} ?",
+      "removeBody": "Ses tâches restent sur le tableau comme des tâches ordinaires, et Azure DevOps ne les modifie plus.",
+      "removed": "Synchronisation retirée.",
+      "board": {
+        "on": "Synchronisé avec Azure DevOps",
+        "failed": "Échec de la synchronisation avec Azure DevOps",
+        "off": "Synchronisation avec Azure DevOps désactivée"
+      },
+      "mirror": "Reflète le <0>work item {{number}}</0> d'Azure DevOps",
+      "mirrorEnded": "Vient du <0>work item {{number}}</0> d'Azure DevOps, n'est plus synchronisée",
+      "mirrorNote": "Le titre, la description, le statut, la priorité, les étiquettes et le responsable viennent d'Azure DevOps. Une modification ici dure jusqu'à ce que le work item change là-bas.",
+      "assignedThere": "Attribué à {{name}} dans Azure DevOps",
+      "open": "Ouvrir le work item {{number}} dans Azure DevOps",
+      "openThere": "Ouvrir dans Azure DevOps"
     },
     "columns": {
       "add": "Ajouter une colonne",
@@ -18163,6 +18211,8 @@
     "pdfFrame": "PDF : {{title}}",
     "tooBigToPreview": "Trop volumineux pour l'aperçu. Téléchargez-le pour l'ouvrir.",
     "downloadOnly": "Pas d'aperçu pour ce type de fichier. Téléchargez-le pour l'ouvrir.",
+    "downloading": "Téléchargement de « {{name}} »",
+    "downloadingTo": "Dans votre dossier Téléchargements",
     "video": {
       "play": "Lire",
       "pause": "Pause",
@@ -18251,6 +18301,13 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "Choisissez un des comptes Azure DevOps de l'équipe.",
+      "connectionPersonal": "Choisissez un compte de l'équipe, pas un compte personnel.",
+      "inactive": "Activez d'abord la synchronisation.",
+      "taken": "Ce projet et cette zone Azure DevOps sont déjà synchronisés avec ce compte.",
+      "otherOrganization": "Ce compte appartient à une autre organisation Azure DevOps. Créez une nouvelle synchronisation pour lui."
+    },
     "planMove": {
       "notPayer": "Seule la personne qui paie l'abonnement peut le déplacer.",
       "same": "Choisis un autre espace de travail où déplacer l'abonnement.",
@@ -18413,6 +18470,8 @@
     },
     "connector": {
       "labelTaken": "Une autre app porte déjà ce nom.",
+      "accountConnected": "Ce token appartient à un compte déjà connecté. Reconnectez plutôt celui-là.",
+      "addressInvalid": "Cette adresse ne convient pas à cette app. Vérifiez-la et réessayez.",
       "labelInvalid": "Le nom doit compter de 1 à 80 caractères.",
       "otherAccount": "Vous vous êtes connecté à un autre compte. Pour le connecter, utilisez Ajouter un autre compte.",
       "accountUnknown": "Nous n'avons pas pu confirmer à quel compte vous vous êtes connecté. Réessayez.",
@@ -20512,6 +20571,7 @@
         "import": "une importation",
         "webhook": "un webhook",
         "issue": "une tâche",
+        "issue_sync": "une synchronisation avec Azure DevOps",
         "message": "un message",
         "run": "une réponse",
         "member": "un membre",

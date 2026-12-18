@@ -449,5 +449,3 @@ export function appWrites(deps: AppsToolDeps, p: AppPrincipal) {
     },
   };
 }
-
-export type AppWrites = ReturnType<typeof appWrites>;

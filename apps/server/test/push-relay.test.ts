@@ -37,8 +37,13 @@ const msg = (n: number): PushMessage => ({
   data: { orgId: "o", kind: "mention", notificationId: `n${n}` },
 });
 
-function relay(sender: PushSender = createFakePushSender()) {
-  const app = pushRelayRoutes({ db, sender, rateLimiter: createMemoryRateLimiter() });
+function relay(sender: PushSender = createFakePushSender(), joinToken?: string) {
+  const app = pushRelayRoutes({
+    db,
+    sender,
+    rateLimiter: createMemoryRateLimiter(),
+    ...(joinToken ? { joinToken } : {}),
+  });
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {
       method: "POST",
@@ -55,6 +60,16 @@ function relay(sender: PushSender = createFakePushSender()) {
 }
 
 describe("push relay routes", () => {
+  test("a relay with a join token takes only the registrations that bring it (ADR 0316)", async () => {
+    const join = "join-token-of-the-relay-0123456789";
+    const { post } = relay(createFakePushSender(), join);
+    const refused = await post("/instances", {});
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("not_allowed");
+    expect((await post("/instances", {}, { "x-push-relay-join": "a-wrong-token-of-the-same-size" })).status).toBe(403);
+    expect((await post("/instances", {}, { "x-push-relay-join": join })).status).toBe(201);
+  });
+
   test("register and send", async () => {
     const sender = createFakePushSender({ unregistered: [token(2)] });
     const { post, register } = relay(sender);

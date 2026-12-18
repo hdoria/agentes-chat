@@ -39,6 +39,10 @@ import { AudienceChoice, WorkView } from "./schemas";
 
 const tags = ["Issues"];
 const Actor = z.object({ type: z.enum(["person", "agent"]), id: z.string() });
+/** Who wrote on a task: a person, an agent, or a sync mirroring Azure DevOps (ADR 0315 §4), shown by its `label`. */
+const Author = z
+  .union([Actor, z.object({ type: z.literal("sync"), id: z.string(), label: z.string() })])
+  .openapi("IssueAuthor");
 /** Who has a task (ADR 0188): the whole list, in order. */
 const Assignees = z.array(Actor).max(20);
 const Status = z.enum(["todo", "in_progress", "in_review", "done", "canceled"]);
@@ -102,8 +106,23 @@ const Issue = z
     criteria: z.array(
       z.object({ id: z.string(), text: z.string(), done: z.boolean(), doneBy: Actor.nullable().optional() }),
     ),
-    createdBy: Actor,
-    source: z.record(z.string(), z.unknown()),
+    createdBy: Author,
+    source: z.record(z.string(), z.unknown()).openapi({
+      description:
+        "Where it came from (`type`). A sync's (`sync`) says `assignedTo`, Azure DevOps' name for who has its work item.",
+    }),
+    external: z
+      .object({
+        kind: z.literal("azure_devops"),
+        id: z.string().openapi({ description: "`<organization>:<id>`." }),
+        number: z.string().openapi({ description: "The work item's number there." }),
+        url: z.string().nullable(),
+        state: z.string().nullable().openapi({ description: "Its state's own name there (`Active`)." }),
+        syncId: z.uuid().nullable().openapi({ description: "The sync writing it; null once that sync was removed." }),
+        syncedAt: z.string().nullable().openapi({ description: "When that sync last ran well." }),
+      })
+      .nullable()
+      .openapi({ description: "The work item it mirrors (ADR 0315): Azure DevOps writes its fields." }),
     channelId: z.uuid().nullable(),
     audience: z
       .object({
@@ -173,7 +192,7 @@ const Activity = z
   .object({
     id: z.uuid(),
     kind: z.enum(["comment", "event"]),
-    author: Actor,
+    author: Author,
     text: z.string(),
     event: z.string().optional(),
     textCode: z.string().optional(),

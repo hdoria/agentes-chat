@@ -24,6 +24,7 @@ import {
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createMiddleware } from "hono/factory";
 import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
+import type { BrandKit } from "../../brand";
 import { apiError, errorResponse, validationHook } from "../../http/errors";
 import { trustedLoopbackOrigin } from "../../http/native-hosts";
 import type { Logger } from "../../logger";
@@ -39,6 +40,8 @@ export interface AppDeps {
   /** Backend services (see `extras.ts`). */
   extras?: AppExtras;
   log?: Logger;
+  /** The brand of one's own `BRAND_DIR` names (ADR 0316); none is agentes.chat's. */
+  brand?: BrandKit;
 }
 
 export type AppEnv = { Variables: { user: SessionUser } };

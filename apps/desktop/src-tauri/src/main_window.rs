@@ -438,7 +438,10 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
                 if success {
                     // Marked off the main thread: `xattr` is a program it would wait on.
                     if let Some(p) = path.clone() {
-                        std::thread::spawn(move || quarantine(&p));
+                        std::thread::spawn(move || {
+                            quarantine(&p);
+                            bounce_downloads(&p);
+                        });
                     }
                     if let Some(name) = path.as_ref().and_then(|p| p.file_name()) {
                         crate::menus::downloaded(&on_download, &name.to_string_lossy());
@@ -1049,6 +1052,30 @@ fn quarantine(path: &Path) {
 
 #[cfg(not(target_os = "macos"))]
 fn quarantine(_path: &Path) {}
+
+/// The Dock's Downloads stack bounces with the file, as it does for Safari's and Chrome's downloads (the same
+/// distributed notification): a download is seen to land even with the app's notifications off.
+#[cfg(target_os = "macos")]
+fn bounce_downloads(path: &Path) {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    let Ok(path) = std::ffi::CString::new(path.to_string_lossy().into_owned()) else {
+        return;
+    };
+    let name = c"com.apple.DownloadFileFinished";
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
+        let object: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: path.as_ptr()];
+        if name.is_null() || object.is_null() {
+            return;
+        }
+        let center: *mut AnyObject = msg_send![class!(NSDistributedNotificationCenter), defaultCenter];
+        let _: () = msg_send![center, postNotificationName: name, object: object];
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn bounce_downloads(_path: &Path) {}
 
 /// The window in front, typing in what shows on top (`focus_top`).
 pub fn front(app: &AppHandle) -> Result<(), String> {

@@ -15,18 +15,22 @@
   overflow-wrap: anywhere;
 }
 
-/* On a phone the call's glyphs go under a name too long to share their row, as a DM's do: beside them it would break
-   inside its words, a few letters a line. */
-@media (max-width: 760px) {
-  .call-page .channel__line:has(> .channel__head-text) {
-    flex-wrap: wrap;
-  }
+/* The name, then how long, how many and the recording's mark on the name's baseline (a 17px name and 13px facts
+   pinned to one top would sit the facts high). Short of room they go under the name, so the header's glyphs keep its
+   first row at every width and the name keeps whole words. */
+.call-page .channel__head-text {
+  flex-wrap: wrap;
+  align-items: baseline;
 }
-
-/* How long and how many, under the name at every width (a conversation's topic folds away on a phone). */
+/* The name's words give the title its baseline: alone in baseline alignment they keep their place, and the icon
+   before them, which has no baseline of its own, no longer lends its foot as the title's. */
+.call-page__title > :last-child {
+  align-self: baseline;
+}
 .call-page__facts {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--space-2);
   font-size: var(--text-sm);
   line-height: 18px;
@@ -98,9 +102,7 @@
   font-size: var(--text-sm);
 }
 
-/* The tiles, and the recording mark over their top left corner, where no tile draws anything: it comes and goes
-   without moving a tile. */
-/* The tiles, or live work over its strip, with the recording's mark over their top corner. */
+/* The tiles, or live work over its strip. */
 .call-stage__room {
   position: relative;
   flex: 1;
@@ -108,15 +110,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-}
-.call-stage__mark {
-  position: absolute;
-  inset: var(--space-2) auto auto var(--space-2);
-  z-index: 1;
-  pointer-events: none;
-}
-.call-stage__mark:empty {
-  display: none;
 }
 /* The connection dropped: one quiet line at the stage's top, the stage's own elevation around it. */
 .call-drop {
@@ -230,10 +223,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* Tall enough to read a sheet over the conversation: a call with a page of its own gives it the rest. */
-  flex: 1 1 auto;
-  height: 60dvh;
-  min-height: calc(var(--space-8) * 8);
+  /* The stage's room left over by the strip: the strip keeps its tiles whole, the file gives way. */
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .call-work__head {
@@ -258,16 +250,18 @@
   margin-inline-start: auto;
 }
 
-/* The file's own page, framed as a tile is: its edge ring, its corners. */
+/* The file's own page in its edge ring. Its corners stay small: its last row (a sheet's tabs, the grid's scrollbar)
+   runs the whole width, and a tile's round corner would cut its ends. */
 .call-work__file {
   overflow: hidden;
-  border-radius: var(--radius-section);
+  border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
 /* It scrolls sideways, so it runs out over the stage's padding to its edges, its own padding keeping the first tile on
    the stage's line. */
 .call-stage__strip {
+  flex: none;
   display: flex;
   gap: var(--space-2);
   margin-inline: calc(-1 * var(--space-4));
@@ -349,6 +343,13 @@
 
 .call-captions__line[data-final] {
   color: var(--ink);
+}
+
+/* My words on their way: "You" and the voice's bars, centred on the line. */
+.call-captions__line[data-pending] > .call-captions__words {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /*

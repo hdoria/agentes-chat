@@ -344,9 +344,6 @@ export async function appleLook(o: AppleLookOptions = {}): Promise<AppleLook> {
   }
 }
 
-/** The teams of the Apple Accounts signed in to Xcode on this Mac (none: no account, or no Xcode). */
-export const xcodeTeams = async (env: NodeJS.ProcessEnv = process.env) => (await appleLook({ env })).teams;
-
 /** The Mac's screen is locked (`ioreg -n Root -d1`): Xcode can lose the account if it signs while the keychain is. */
 export async function macScreenLocked(env: NodeJS.ProcessEnv = process.env) {
   const r = await runTool("/usr/sbin/ioreg", ["-n", "Root", "-d1"], { timeoutMs: 10_000, env });

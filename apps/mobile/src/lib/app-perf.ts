@@ -9,9 +9,6 @@ interface AppPerfNativeModule {
 
 const native = requireOptionalNativeModule<AppPerfNativeModule>("AppPerf");
 
-/** Whether this build includes the native AppPerf module (cached static avatar view & preconnect). */
-export const HAS_STATIC_AVATAR = native !== null;
-
 /** Native UIImageView / ImageView backed by an in-memory decoded image cache (zero GPU Canvas per row). */
 export const StaticAvatarView = native
   ? requireNativeView<ViewProps & { avatarKey: string }>("AppPerf", "StaticAvatarView")

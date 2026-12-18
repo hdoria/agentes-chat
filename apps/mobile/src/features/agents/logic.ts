@@ -285,13 +285,6 @@ export function canEditMemories(
   return Boolean(agent && ownsAgentAs(agent, viewer.id, viewer.roleIds ?? []));
 }
 
-/** Where a memory came from, said from the viewer's side. */
-export type MemoryOrigin =
-  | { kind: "saidDm"; at: string }
-  | { kind: "saidChannel"; channel: string | null; at: string }
-  | { kind: "wrote"; at: string }
-  | { kind: "learned"; at: string };
-
 export function memoryOrigin(m: Pick<Memory, "from" | "origin" | "editedByUserId" | "updatedAt">, meId: string | null) {
   if (m.from)
     return m.from.dm

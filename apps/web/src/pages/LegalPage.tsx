@@ -1,13 +1,21 @@
-import { useAuthConfig } from "@agenteschat/client";
+import { instanceQuery, legalQuery, useApi, useAuthConfig } from "@agenteschat/client";
 import { supportLineOf } from "@agenteschat/client/lib/errors";
-import { type LegalBlock, type LegalKind, legalDocument, legalInline } from "@agenteschat/i18n/legal";
+import {
+  type LegalBlock,
+  type LegalDocument,
+  type LegalKind,
+  legalDocument,
+  legalInline,
+} from "@agenteschat/i18n/legal";
 import { Button, Disclosure, Logo, PHONE_QUERY, Select, useMatchMedia } from "@agenteschat/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoticeScreen } from "@/components/ErrorScreen";
+import { ErrorState, LoadingPage } from "@/components/Loading";
 import { SupportLine } from "@/components/Standing";
-import { type LocaleCode, locales, usePageT } from "@/i18n";
+import { type LocaleCode, locales, productName, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
 import "./legal.css";
 
@@ -17,14 +25,40 @@ import "./legal.css";
  * switch shows Portuguese here only.
  */
 export function LegalPage({ kind }: { kind: LegalKind }) {
-  const [lang, setLang] = useState<LocaleCode>("en");
+  const api = useApi();
+  const { i18n } = useTranslation();
+  // A brand of one's own (ADR 0316): its operator's documents from the server, opening in the reader's language.
+  const own = useQuery(instanceQuery(api)).data?.legal === true;
+  const [lang, setLang] = useState<LocaleCode>(own ? (i18n.language as LocaleCode) : "en");
+  const otherKind = kind === "terms" ? "privacy" : "terms";
+  const ownDoc = useQuery({ ...legalQuery(api, kind, lang), enabled: own });
+  const ownOther = useQuery({ ...legalQuery(api, otherKind, lang), enabled: own });
+  if (own && (ownDoc.isError || ownOther.isError))
+    return <ErrorState error={ownDoc.error ?? ownOther.error} onRetry={() => void ownDoc.refetch()} />;
+  if (own && (!ownDoc.data || !ownOther.data)) return <LoadingPage />;
+  const doc = own && ownDoc.data ? ownDoc.data : legalDocument(kind, lang);
+  const other = own && ownOther.data ? ownOther.data : legalDocument(otherKind, lang);
+  return <LegalDoc kind={kind} doc={doc} other={other} lang={lang} setLang={setLang} />;
+}
+
+function LegalDoc({
+  kind,
+  doc,
+  other,
+  lang,
+  setLang,
+}: {
+  kind: LegalKind;
+  doc: LegalDocument;
+  other: LegalDocument;
+  lang: LocaleCode;
+  setLang: (code: LocaleCode) => void;
+}) {
   const t = usePageT(lang);
-  const doc = legalDocument(kind, lang);
-  const other = legalDocument(kind === "terms" ? "privacy" : "terms", lang);
   const updated = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(
     new Date(`${doc.updated}T00:00:00Z`),
   );
-  useDocumentTitle(`${doc.title} · agentes.chat`);
+  useDocumentTitle(`${doc.title} · ${productName()}`);
   // On a phone the contents take a screen and a half: folded under their name, the text starts in sight.
   const phone = useMatchMedia(PHONE_QUERY);
   const contents = (

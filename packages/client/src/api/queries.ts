@@ -201,6 +201,8 @@ import type {
   IssueProjectRef,
   IssueProjects,
   IssueStatus,
+  IssueSync,
+  IssueSyncInput,
   IssuesView,
   JevKey,
   JevKeyInput,
@@ -492,6 +494,16 @@ export const authConfigQuery = (api: ApiClient) =>
   queryOptions({ queryKey: keys.authConfig, queryFn: () => api.account.authConfig(), staleTime: 60_000 });
 export const instanceQuery = (api: ApiClient) =>
   queryOptions({ queryKey: keys.instance, queryFn: () => api.system.instance(), staleTime: 60_000 });
+/** A server's own brand's terms or privacy policy (ADR 0316), in `locale` or the operator's nearest. */
+export const legalQuery = (api: ApiClient, kind: "terms" | "privacy", locale: string) =>
+  queryOptions({
+    queryKey: keys.legal(kind, locale),
+    queryFn: () => {
+      if (!api.system.legal) throw new Error("legal documents unavailable");
+      return api.system.legal(kind, locale);
+    },
+    staleTime: 5 * 60_000,
+  });
 export const channelsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.channels(orgId),
@@ -3954,6 +3966,7 @@ export function useConnectWithKey(orgId: string) {
       label?: string;
       personal?: boolean;
       serverUrl?: string;
+      connectionId?: string;
     }) => api.connectors.connectWithKey(orgId, input),
     // A new connection is every agent's: their access trees change too, and so do the repositories GitHub reaches.
     onSuccess: () =>
@@ -7160,6 +7173,39 @@ export function useIssueProjectAction(orgId: string) {
     }),
     // The tasks carry their project's name and colour: they read again too.
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
+  });
+}
+
+/** The board's syncs with Azure DevOps (ADR 0315): they live under the issues key, so a task change reads them too. */
+export const useIssueSyncs = (orgId: string) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.issueSyncs(orgId), queryFn: () => api.issues.syncs(orgId) });
+};
+
+type IssueSyncChange =
+  | { type: "create"; input: IssueSyncInput }
+  | { type: "update"; syncId: string; patch: Partial<IssueSyncInput> }
+  | { type: "delete"; syncId: string }
+  | { type: "run"; syncId: string };
+
+/** Make, change, remove or run a sync (who manages connectors). */
+export function useIssueSyncAction(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (action: IssueSyncChange): Promise<IssueSync | undefined> => {
+      switch (action.type) {
+        case "create":
+          return api.issues.createSync(orgId, action.input);
+        case "update":
+          return api.issues.updateSync(orgId, action.syncId, action.patch);
+        case "delete":
+          return api.issues.deleteSync(orgId, action.syncId).then(() => undefined);
+        case "run":
+          return api.issues.runSync(orgId, action.syncId);
+      }
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.issueSyncs(orgId) }),
   });
 }
 

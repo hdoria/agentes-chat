@@ -71,7 +71,8 @@ type IssueRow = typeof issues.$inferSelect;
 type HandOver = typeof agentConsultations.$inferSelect;
 /** Who changed a task: a person, or an agent (in a run, when it has one). */
 export interface TaskChangedBy {
-  type: "person" | "agent";
+  /** `sync`: a mirror of another system wrote it (ADR 0315 §4). */
+  type: "person" | "agent" | "sync";
   id: string;
   runId?: string;
 }

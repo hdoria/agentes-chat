@@ -1,4 +1,4 @@
-import type { Actor } from "@agenteschat/client";
+import type { Actor, IssueAuthor } from "@agenteschat/client";
 import { listsAgent } from "@agenteschat/client/lib/audience";
 import { Icon, type SelectOption } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,9 @@ export function useActors() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const name = (a: Actor) => dir.authorName({ type: a.type, id: a.id } as Parameters<typeof dir.authorName>[0]);
+  // A sync mirroring Azure DevOps (ADR 0315) is named by the server.
+  const name = (a: Actor | IssueAuthor) =>
+    a.type === "sync" ? a.label : dir.authorName({ type: a.type, id: a.id } as Parameters<typeof dir.authorName>[0]);
   // Keyed by who it is: a list of faces (`.map(… avatar)`) needs no key of its own.
   const avatar = (a: Actor, size: "xs" | "sm" = "xs") => (
     <ActorAvatar key={actorKey(a)} size={size} actor={a} name={name(a)} />

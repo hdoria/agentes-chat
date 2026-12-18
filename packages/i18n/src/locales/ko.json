@@ -4644,6 +4644,8 @@
     "members": "처음 멤버",
     "membersPersonal": "참여하는 사람",
     "membersSearch": "사람 또는 에이전트 검색",
+    "membersAll": "모두 선택",
+    "membersNone": "모두 선택 해제",
     "membersEmpty": "“{{q}}”에 해당하는 사람이 없어요.",
     "selected_other": "{{count}}명 선택됨",
     "create": "#{{name}} 만들기",
@@ -8953,6 +8955,52 @@
       "deleteTitle": "{{name}} 프로젝트를 삭제할까요?",
       "deleteBody": "작업은 프로젝트 없이 그대로 남아요.",
       "empty": "이 프로젝트에는 아직 작업이 없어요."
+    },
+    "sync": {
+      "menu": "Azure DevOps와 동기화",
+      "title": "{{project}}을(를) Azure DevOps와 동기화",
+      "description": "work item이 이 프로젝트의 작업이 되고 5분마다 업데이트됩니다. Azure DevOps로는 아무것도 보내지 않습니다.",
+      "account": "Azure DevOps 계정",
+      "noAccount": "팀에 연결된 Azure DevOps 계정이 아직 없습니다. <0>Azure DevOps 연결</0>",
+      "adoProject": "Azure DevOps 프로젝트",
+      "adoProjectExample": "Azure DevOps에 표시되는 이름 (예: Fabrikam Fiber)",
+      "adoProjectNone": "Azure DevOps 프로젝트 이름을 입력하세요.",
+      "areaPath": "영역 경로 (선택)",
+      "areaPathExample": "그 아래의 work item만 (예: Fabrikam Fiber\\Web)",
+      "sprints": "스프린트",
+      "sprintsCurrent": "현재와 다음",
+      "sprintsOpen": "열려 있는 모든 work item",
+      "types": "work item 유형",
+      "typesNone": "유형을 하나 이상 고르세요.",
+      "channel": "작업을 볼 수 있는 사람",
+      "channelEveryone": "워크스페이스의 모두",
+      "create": "동기화 시작",
+      "started": "동기화 중입니다. 작업이 곧 들어옵니다.",
+      "saved": "동기화를 저장했습니다.",
+      "on": "계속 동기화",
+      "status": {
+        "synced": "마지막 동기화: {{when}}",
+        "waiting": "첫 동기화를 기다리는 중",
+        "off": "꺼짐. 작업은 지금 그대로 남습니다.",
+        "failed": "마지막 동기화에 실패했습니다: {{error}}"
+      },
+      "now": "지금 동기화",
+      "nowDone": "지금 동기화하고 있습니다.",
+      "remove": "동기화 제거",
+      "removeTitle": "{{project}} 동기화를 그만할까요?",
+      "removeBody": "작업은 일반 작업으로 보드에 남고, Azure DevOps가 더 이상 바꾸지 않습니다.",
+      "removed": "동기화를 제거했습니다.",
+      "board": {
+        "on": "Azure DevOps와 동기화됨",
+        "failed": "Azure DevOps 동기화 실패",
+        "off": "Azure DevOps 동기화 꺼짐"
+      },
+      "mirror": "Azure DevOps의 <0>work item {{number}}</0>을(를) 반영합니다",
+      "mirrorEnded": "Azure DevOps의 <0>work item {{number}}</0>에서 왔으며 더 이상 동기화되지 않습니다",
+      "mirrorNote": "제목, 설명, 상태, 우선순위, 레이블, 담당자는 Azure DevOps에서 옵니다. 여기서 바꾼 내용은 그쪽에서 work item이 바뀔 때까지 유지됩니다.",
+      "assignedThere": "Azure DevOps 담당자: {{name}}",
+      "open": "Azure DevOps에서 work item {{number}} 열기",
+      "openThere": "Azure DevOps에서 열기"
     },
     "columns": {
       "add": "열 추가",
@@ -16934,6 +16982,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "너무 커서 미리 볼 수 없어요. 다운로드해서 여세요.",
     "downloadOnly": "이 유형의 파일은 미리보기가 없어요. 다운로드해서 여세요.",
+    "downloading": "‘{{name}}’ 다운로드 중",
+    "downloadingTo": "다운로드 폴더로",
     "video": {
       "play": "재생",
       "pause": "일시정지",
@@ -17012,6 +17062,13 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "팀의 Azure DevOps 계정 중 하나를 고르세요.",
+      "connectionPersonal": "개인 계정이 아닌 팀 계정을 고르세요.",
+      "inactive": "먼저 동기화를 켜세요.",
+      "taken": "그 Azure DevOps 프로젝트와 영역은 이미 이 계정으로 동기화되고 있습니다.",
+      "otherOrganization": "이 계정은 다른 Azure DevOps 조직의 계정입니다. 이 계정용으로 새 동기화를 만드세요."
+    },
     "planMove": {
       "notPayer": "요금제를 결제하는 사람만 옮길 수 있어요.",
       "same": "요금제를 옮길 다른 워크스페이스를 골라 주세요.",
@@ -17174,6 +17231,8 @@
     },
     "connector": {
       "labelTaken": "이미 같은 이름의 앱이 있어요.",
+      "accountConnected": "이 토큰은 이미 연결된 계정의 것입니다. 그 계정을 다시 연결하세요.",
+      "addressInvalid": "이 주소는 이 앱에서 쓸 수 없습니다. 확인하고 다시 시도하세요.",
       "labelInvalid": "이름은 1~80자여야 해요.",
       "otherAccount": "다른 계정으로 로그인했어요. 그 계정을 연결하려면 다른 계정 추가를 사용하세요.",
       "accountUnknown": "어떤 계정으로 로그인했는지 확인하지 못했어요. 다시 시도하세요.",
@@ -19219,6 +19278,7 @@
         "import": "가져오기",
         "webhook": "웹훅",
         "issue": "작업",
+        "issue_sync": "Azure DevOps 동기화",
         "message": "메시지",
         "run": "답변",
         "member": "멤버",

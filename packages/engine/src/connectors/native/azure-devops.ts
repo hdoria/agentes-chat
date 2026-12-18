@@ -10,7 +10,9 @@ import { json, type NativeCall, NativeError, type NativeService, type NativeTool
  */
 
 export const AZURE_DEVOPS_HOST = "https://dev.azure.com";
-const API = "api-version=7.1";
+/** The REST API's version every call names (the board's sync too, `issue-sync.ts`). */
+export const AZURE_DEVOPS_API = "api-version=7.1";
+const API = AZURE_DEVOPS_API;
 /** The comments API is still a preview in 7.1. */
 const COMMENTS_API = "api-version=7.1-preview.4";
 /** A batch read takes at most 200 ids, so a query returns at most that many work items. */
@@ -75,16 +77,20 @@ function orgOfConnection(call: Pick<NativeCall, "connection">) {
 }
 
 /** A path segment (a project, a team, a work item type) as the address takes it. */
-const seg = (v: string) => encodeURIComponent(v);
+export const seg = (v: string) => encodeURIComponent(v);
 
-interface Ask {
+export interface Ask {
   method?: "GET" | "POST" | "PATCH";
   body?: unknown;
   /** Writes to a work item take a JSON Patch document. */
   patch?: true;
 }
 
-async function ado(http: typeof fetch, secret: ConnectionSecret, url: string, ask: Ask = {}): Promise<unknown> {
+/**
+ * One call to Azure DevOps with the connection's token. A refused token is `connector.needs_reconnect`; the others are
+ * the vendor's words, as an agent and the board's sync read them (ADR 0315 §5).
+ */
+export async function ado(http: typeof fetch, secret: ConnectionSecret, url: string, ask: Ask = {}): Promise<unknown> {
   let res: Response;
   try {
     res = await http(url, {
@@ -149,14 +155,14 @@ async function ado(http: typeof fetch, secret: ConnectionSecret, url: string, as
 // ── Reading what Azure DevOps answers ──────────────────────────────────────────
 
 type Fields = Record<string, unknown>;
-const record = (v: unknown): Record<string, unknown> =>
+export const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const cut = (s: string, max = TEXT_MAX) => (s.length > max ? `${s.slice(0, max)}… (cut)` : s);
 
 /** A rich text field (HTML) as plain text. */
-const textOf = (v: unknown) => {
+export const textOf = (v: unknown) => {
   const s = str(v);
   return s ? cut(htmlToText(s).trim()) : "";
 };
@@ -171,14 +177,14 @@ function personOf(v: unknown): string | null {
   return name && unique && name !== unique ? `${name} <${unique}>` : name || unique;
 }
 
-const tagsOf = (v: unknown) =>
+export const tagsOf = (v: unknown) =>
   str(v)
     .split(";")
     .map((t) => t.trim())
     .filter(Boolean);
 
 /** A work item's page, where a person opens it. */
-const linkOf = (org: string, project: string, id: number) =>
+export const linkOf = (org: string, project: string, id: number) =>
   `${azureDevOpsOrgUrl(org)}/${seg(project)}/_workitems/edit/${id}`;
 
 const SUMMARY_FIELDS = [

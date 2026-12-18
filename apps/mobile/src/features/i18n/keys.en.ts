@@ -1,5 +1,3 @@
-import type { Widen } from "@agenteschat/i18n/widen";
-
 /** The screens' strings in English, the source: every other language follows this shape. */
 export const featureKeysEn = {
   app: {
@@ -3880,6 +3878,3 @@ export const featureKeysEn = {
     },
   },
 };
-
-/** Every language of these strings has this shape (English is the source). */
-export type FeatureTranslations = Widen<typeof featureKeysEn>;

@@ -25,20 +25,6 @@ import { ZipWriter } from "./zip";
  * question without a terminal, `--json` for one document on stdout, and an exit code that says how it went.
  */
 
-export const MIGRATE_HELP = `Usage: agentes-runner migrate [--from APP] [--out FOLDER] [--json] [--no-files]
-
-Reads the agents another app keeps on this computer and writes one .zip to drop on agentes.chat.
-It only reads, and it sends nothing.
-
-  --from APP       ${SOURCES.join(", ")} (asked, or the only one found, when left out)
-  --out FOLDER     where the file goes (asked on a terminal; the Downloads folder otherwise)
-  --no-files       leave the agents' own files on this computer
-  --data FOLDER    the app's data folder, when it isn't the usual one (openbot, hermes, openclaw)
-  --company NAME   paperclip: which company, when there is more than one
-  --json           one JSON document on stdout, also for a failure
-
-Exit codes: 0 written, 1 it couldn't be read, 2 the command line is wrong, 3 nothing to bring.`;
-
 export interface MigrateArgs {
   from?: string;
   out?: string;

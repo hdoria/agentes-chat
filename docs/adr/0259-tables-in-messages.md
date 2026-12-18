@@ -120,3 +120,28 @@ The first bubble carries the name and the last carries the avatar, above any rea
 Each decision remains a separate action. Its outcome keeps the same place. The time of each message is still
 available on a pull or on hover or focus. A job shows its title, status and optional update. Stop stays at the
 trailing edge of the first line, even if the update wraps.
+
+## Addendum (2026-12-17) on addresses and pills in a bubble
+
+An address's pill lost its plate on a bubble (the amendment of 2026-12-10) and kept nothing in its place: an agent's
+"cvc.com.br/…/ORL" read as the words around it, with only its site's icon apart. A solid bubble of mine also left
+some pills in the page's ink. My ink bubble, the default, is that very color, so they vanished: on the phone an
+address's and a #channel's words, on the web a #channel's, a message's and a file's pill, white words on the page's
+white plate in the light theme.
+
+- On a bubble an address's pill (a known service's, any other site's) has no plate and its words take a message
+  link's underline, so every link in a bubble reads as one. Off a bubble it keeps its plate and no underline. On the
+  web `.link-pill` in `components.css`, with no padding before the stop after it. On the phone `pillLook` in
+  `features/chat/logic.ts`, the words alone underlined, never the icon or the space after it.
+- On a solid bubble of mine (the ink and strong tones) every pill takes the bubble's words' color: an address's words,
+  underline and icons, a service's logo too (a brand's own color faded into the bubble), a #channel's words, and a
+  message's, a file's and an id's pill on a plate of that color, as a mention and code are there (on the web a
+  #channel's pill too, the phone drawing a #channel with no plate). A link's underline is that color at half. On the
+  web `--own-words` and its `--line-strong`; on the phone `ink` from `Spans` to every pill, `refLook` for the plated
+  ones. This ends the 2026-12-10 exception of a solid bubble of mine on the phone, whose pills kept their plate and
+  the page's dark words: they read as the web's.
+
+Code: `packages/ui/src/styles/components.css` (`.ac-msg[data-look="bubbles"] .ac-msg__text .link-pill`, the own
+bubble's rules), phone `features/chat/logic.ts` (`pillLook`, `refLook`), `LinkPillText.tsx`, `ChannelRefText.tsx`,
+`MessageRefText.tsx`, `FileRefText.tsx`, `IdRefText.tsx`, `UnreachableRef.tsx`; test
+`apps/mobile/test/features/message-links.test.ts`; story `Web/Chat/Links`.

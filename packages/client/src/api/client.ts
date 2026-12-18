@@ -1,4 +1,5 @@
 import type { TrackerSend } from "@agenteschat/analytics";
+import type { LegalDocument } from "@agenteschat/i18n/legal";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import type { PackageCard, PackageDetails } from "@agenteschat/tokens/agent-package";
@@ -249,6 +250,8 @@ import type {
   IssueProjectRef,
   IssueProjects,
   IssueStatus,
+  IssueSync,
+  IssueSyncInput,
   IssuesView,
   JevKey,
   JevKeyInput,
@@ -475,6 +478,8 @@ export interface ApiClient {
   system: {
     health(): Promise<Health>;
     instance(): Promise<Instance>;
+    /** The operator's terms or privacy policy on a server with a brand of its own (ADR 0316); absent from fakes. */
+    legal?(kind: "terms" | "privacy", locale: string): Promise<LegalDocument>;
     /** The newest server release on GitHub, asked from this device, never the server (Settings › About). */
     serverRelease(): Promise<ServerRelease | null>;
     /** `null` unless I am the installation's owner (and not on agentes.chat itself). */
@@ -1415,7 +1420,15 @@ export interface ApiClient {
      */
     connectWithKey(
       orgId: string,
-      input: { connector: string; apiKey: string; label?: string; personal?: boolean; serverUrl?: string },
+      input: {
+        connector: string;
+        apiKey: string;
+        label?: string;
+        personal?: boolean;
+        serverUrl?: string;
+        /** "Reconectar" on one account of a connector that takes several: that connection is the one replaced. */
+        connectionId?: string;
+      },
     ): Promise<Connection>;
     /**
      * Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own.
@@ -2013,6 +2026,15 @@ export interface ApiClient {
     ): Promise<IssueProjectRef>;
     /** Its tasks stay, with no project. */
     deleteProject(orgId: string, projectId: string): Promise<void>;
+    /** The board's syncs with Azure DevOps (ADR 0315), a project's with `projectId`. */
+    syncs(orgId: string, projectId?: string): Promise<IssueSync[]>;
+    /** Who manages connectors: a project mirrors an Azure DevOps scope, run at once. */
+    createSync(orgId: string, input: IssueSyncInput): Promise<IssueSync>;
+    updateSync(orgId: string, syncId: string, patch: Partial<IssueSyncInput>): Promise<IssueSync>;
+    /** Its tasks stay on the board as ordinary tasks. */
+    deleteSync(orgId: string, syncId: string): Promise<void>;
+    /** "Sincronizar agora": queues a run at once. */
+    runSync(orgId: string, syncId: string): Promise<IssueSync>;
   };
   /** Threads (ADR 0029): the Threads page, a thread from a range, moving it, closing and archiving. */
   threads: {

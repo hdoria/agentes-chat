@@ -5260,6 +5260,9 @@ export const ptBR = {
     members: "Membros iniciais",
     membersPersonal: "Quem participa",
     membersSearch: "Buscar pessoa ou agente",
+    /** Beside the members' label: ticks every row the search shows, or unticks them once all are. */
+    membersAll: "Marcar todos",
+    membersNone: "Desmarcar todos",
     membersEmpty: "Ninguém encontrado com “{{q}}”.",
     selected_one: "{{count}} selecionado",
     selected_other: "{{count}} selecionados",
@@ -10051,6 +10054,54 @@ export const ptBR = {
       deleteTitle: "Excluir o projeto {{name}}?",
       deleteBody: "As tarefas dele continuam, sem projeto.",
       empty: "Nenhuma tarefa neste projeto ainda.",
+    },
+    sync: {
+      menu: "Sincronizar com Azure DevOps",
+      title: "Sincronizar {{project}} com o Azure DevOps",
+      description:
+        "Os work items viram tarefas deste projeto, atualizadas a cada 5 minutos. Nada volta para o Azure DevOps.",
+      account: "Conta do Azure DevOps",
+      noAccount: "Nenhuma conta do Azure DevOps está conectada para o time ainda. <0>Conectar o Azure DevOps</0>",
+      adoProject: "Projeto no Azure DevOps",
+      adoProjectExample: "O nome como aparece no Azure DevOps, como Fabrikam Fiber",
+      adoProjectNone: "Diga o nome do projeto no Azure DevOps.",
+      areaPath: "Caminho de área (opcional)",
+      areaPathExample: "Só os work items dentro dele, como Fabrikam Fiber\\Web",
+      sprints: "Sprints",
+      sprintsCurrent: "Atual e a próxima",
+      sprintsOpen: "Todo work item aberto",
+      types: "Tipos de work item",
+      typesNone: "Escolha pelo menos um tipo.",
+      channel: "Quem vê as tarefas",
+      channelEveryone: "Todos no workspace",
+      create: "Começar a sincronizar",
+      started: "Sincronizando. As tarefas chegam em instantes.",
+      saved: "Sincronização salva.",
+      on: "Manter sincronizado",
+      status: {
+        synced: "Última sincronização: {{when}}",
+        waiting: "Esperando a primeira sincronização",
+        off: "Desligada. As tarefas ficam como estão.",
+        failed: "A última sincronização falhou: {{error}}",
+      },
+      now: "Sincronizar agora",
+      nowDone: "Sincronizando agora.",
+      remove: "Remover sincronização",
+      removeTitle: "Parar de sincronizar {{project}}?",
+      removeBody: "As tarefas ficam no quadro como tarefas comuns, e o Azure DevOps não muda mais nada nelas.",
+      removed: "Sincronização removida.",
+      board: {
+        on: "Sincronizado com o Azure DevOps",
+        failed: "Falha na sincronização com o Azure DevOps",
+        off: "Sincronização com o Azure DevOps desligada",
+      },
+      mirror: "Espelha o <0>work item {{number}}</0> do Azure DevOps",
+      mirrorEnded: "Veio do <0>work item {{number}}</0> do Azure DevOps, não é mais sincronizada",
+      mirrorNote:
+        "Título, descrição, status, prioridade, rótulos e responsável vêm do Azure DevOps. Uma mudança aqui vale até o work item mudar lá.",
+      assignedThere: "Com {{name}} no Azure DevOps",
+      open: "Abrir o work item {{number}} no Azure DevOps",
+      openThere: "Abrir no Azure DevOps",
     },
     columns: {
       add: "Adicionar coluna",
@@ -18300,6 +18351,9 @@ export const ptBR = {
     pdfFrame: "PDF: {{title}}",
     tooBigToPreview: "Arquivo grande demais para a prévia. Baixe para abrir.",
     downloadOnly: "Sem prévia para este tipo de arquivo. Baixe para abrir.",
+    /** The desktop app, which has no download bar: a download said as it starts. */
+    downloading: "Baixando “{{name}}”",
+    downloadingTo: "Na sua pasta Downloads",
     /** The video player's controls (chat tile and viewer). */
     video: {
       play: "Tocar",
@@ -18386,6 +18440,13 @@ export const ptBR = {
     },
   },
   errors: {
+    issueSync: {
+      connection: "Escolha uma das contas do Azure DevOps do time.",
+      connectionPersonal: "Escolha uma conta do time, não uma pessoal.",
+      inactive: "Ligue a sincronização primeiro.",
+      taken: "Esse projeto e essa área do Azure DevOps já são sincronizados com essa conta.",
+      otherOrganization: "Essa conta é de outra organização do Azure DevOps. Crie uma sincronização nova para ela.",
+    },
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {
       notPayer: "Só quem paga o plano pode mover.",
@@ -18584,6 +18645,8 @@ export const ptBR = {
     },
     connector: {
       labelTaken: "Já existe um app com esse nome.",
+      accountConnected: "Esse token é de uma conta que já está conectada. Reconecte aquela.",
+      addressInvalid: "Esse endereço não serve para este app. Confira e tente de novo.",
       labelInvalid: "O nome precisa ter de 1 a 80 letras.",
       otherAccount: "Você entrou em outra conta. Para conectá-la, use Adicionar outra conta.",
       accountUnknown: "Não deu para confirmar em qual conta você entrou. Tente de novo.",
@@ -20773,6 +20836,7 @@ export const ptBR = {
         import: "uma importação",
         webhook: "um webhook",
         issue: "uma tarefa",
+        issue_sync: "uma sincronização com o Azure DevOps",
         message: "uma mensagem",
         run: "uma resposta",
         member: "um membro",

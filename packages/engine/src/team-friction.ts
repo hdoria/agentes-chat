@@ -25,7 +25,6 @@ import type { TeamWatchProblem } from "./team-watch";
  */
 
 export const FRICTION_CAUSES = ["access_gap", "always_candidate", "routines_orphaned", "plan_limit"] as const;
-export type FrictionCause = (typeof FRICTION_CAUSES)[number];
 
 export const GAP_TIMES = 3;
 export const ALWAYS_TIMES = 3;

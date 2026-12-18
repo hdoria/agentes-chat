@@ -8,6 +8,8 @@ import {
   Avatar,
   type AvatarProps,
   agentPictureOf,
+  brandArt,
+  LogoMark,
   PixelSpinner,
 } from "@agenteschat/ui";
 import type { ReactNode } from "react";
@@ -303,4 +305,15 @@ function MemberAvatar({ id, name, ...rest }: Omit<AvatarProps, "kind" | "imageUr
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   return <Avatar kind="person" name={name} imageUrl={dir.memberById.get(id)?.image} {...rest} />;
+}
+
+/**
+ * The product speaking as itself (sign-in, the pages around it): agentes.chat's own agent, or under a brand of one's
+ * own (ADR 0316) the brand's mark in the same frame, never agentes.chat's agent.
+ */
+export function ProductAvatar(props: Omit<AgentAvatarProps, "name" | "agentId" | "agent" | "picture" | "appearance">) {
+  const brand = brandArt();
+  if (!brand) return <AgentAvatar {...props} name="agentes.chat" />;
+  if (brand.mark) return <AgentAvatar {...props} name={brand.name} picture={brand.mark} />;
+  return <LogoMark size={56} label={brand.name} />;
 }

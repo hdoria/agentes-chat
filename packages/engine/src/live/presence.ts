@@ -216,8 +216,6 @@ export function createPresenceBoard(deps: PresenceBoardDeps) {
   };
 }
 
-export type PresenceBoard = ReturnType<typeof createPresenceBoard>;
-
 /** Timers that never keep a process alive on their own. */
 export function unref(timer: unknown) {
   (timer as { unref?: () => void } | null)?.unref?.();

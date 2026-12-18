@@ -1,3 +1,4 @@
+import { setBrand } from "@agenteschat/i18n/brand";
 import { createRouter, type ParsedLocation, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -17,13 +18,14 @@ import {
 } from "@agenteschat/client";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { holdSkies, installTitleTips, trackInput, watchSight } from "@agenteschat/ui";
+import { holdSkies, installTitleTips, setBrandArt, trackInput, watchSight } from "@agenteschat/ui";
 import { notifyManager } from "@tanstack/react-query";
 import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
 import { backToSignIn } from "./app/unauthorized";
 import { createBetterAuthClient } from "./auth/better-auth";
 import { copyPillAddresses } from "./chat/link-pill-copy";
+import { fileSaver } from "./components/artifacts/fileSaver";
 import { mountWindowButtons } from "./components/DesktopWindowButtons";
 import { ErrorScreen } from "./components/ErrorScreen";
 import { onUnknownHost, showUnknownHost } from "./components/UnknownHost";
@@ -31,7 +33,7 @@ import { overlayEntries } from "./hooks/useBackCloses";
 import { withComposerDraftsSignOut } from "./hooks/useComposerDraft";
 import { brandTabTitle, loadI18n, savedLocale, translateTabTitle } from "./i18n";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
-import { showHostIcon, startAppIcon } from "./lib/app-icon";
+import { keepBrandIcon, showHostIcon, startAppIcon } from "./lib/app-icon";
 import {
   checkAppVersion,
   createVersionWatch,
@@ -45,6 +47,7 @@ import {
   VERSION_CHECK_MS,
   watchTyping,
 } from "./lib/app-version";
+import { readPageAccent, readPageArt, readPageBrand } from "./lib/brand";
 import {
   applyDesktopDevice,
   askForPhone,
@@ -66,11 +69,19 @@ import { holdSelectionsToWords } from "./lib/selection-words";
 import { registerChatHydrator, snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
+import { setBrandAccent } from "./lib/theme";
 import { createToastStore } from "./lib/toast";
 import { startVitals } from "./lib/vitals";
 import { withWebPushSignOut } from "./lib/web-push";
 import { onRecordingView } from "./recorder/handle";
 import { routeTree } from "./routeTree.gen";
+
+// The server's brand (ADR 0316) before any of the app's words load, and its art before the first render; under a
+// brand the icons are its own, so this browser's pick of agentes.chat's icons stays off.
+setBrand(readPageBrand());
+setBrandArt(readPageArt());
+if (readPageArt()) keepBrandIcon();
+setBrandAccent(readPageAccent());
 
 // A hostname the server doesn't answer for (ADR 0194): its one screen, and nothing else of the app starts there (no
 // session, router, socket, service worker or notifications).
@@ -156,6 +167,11 @@ trackInput();
 // Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
 const toasts = createToastStore();
+// The desktop app's window has no browser's download bar: a download says itself where it goes.
+if (inDesktopApp()) {
+  fileSaver.saving = (name) =>
+    toasts.show(i18n.t("files.downloading", { name }), "neutral", undefined, i18n.t("files.downloadingTo"), "download");
+}
 // The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
 installSounds();
 // The app icon this device picked (ADR 0179): the tab's, or the desktop app's Dock.

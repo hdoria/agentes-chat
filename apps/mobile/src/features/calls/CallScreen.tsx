@@ -24,7 +24,6 @@ import {
   Button,
   haptics,
   IconButton,
-  InkOrbit,
   Notice,
   SheetSurface,
   Text,
@@ -35,6 +34,7 @@ import {
 } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
+import { RecordingBars } from "../chat/LiveRows";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
@@ -690,7 +690,8 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
                   <Text variant="subhead" style={styles.captionName}>
                     {t("mobile.phoneCall.you")}
                   </Text>
-                  <InkOrbit size={12} />
+                  {/* The voice's bars, not a loader: nothing loads, I am speaking. */}
+                  <RecordingBars color={colors.muted} />
                 </View>
               </View>
             ) : null}

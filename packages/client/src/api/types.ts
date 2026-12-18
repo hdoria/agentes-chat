@@ -432,6 +432,8 @@ export interface Instance {
   url: string;
   /** Where to get the server's source code (AGPL-3.0 section 13; absent: an older server). */
   sourceUrl?: string;
+  /** Its own brand's operator's terms and privacy policy at `/terms` and `/privacy` (ADR 0316; absent: false). */
+  legal?: boolean;
   signIn: { email: boolean; google: boolean; github: boolean; apple: boolean };
   signup: "open" | "invite";
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
@@ -2953,6 +2955,8 @@ export interface ConnectorDef {
   needsApp?: boolean;
   /** A git host at an address of one's own: the connect form asks for it (`required`) or offers it. */
   address?: "optional" | "required";
+  /** A catalog connector that takes several accounts, as a server by address does: "another account" is offered. */
+  accounts?: "several";
   /** Connects through Composio (ADR 0107): its page signs in. Unavailable on a server without Composio. */
   via?: "composio";
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
@@ -5126,6 +5130,56 @@ export type ArtifactEvent = {
 /** A person or an agent (issues, routines, calendar). */
 export type Actor = ArtifactAuthor;
 
+/** Who wrote on a task: a person, an agent, or a sync mirroring Azure DevOps (ADR 0315), shown by its `label`. */
+export type IssueAuthor = Actor | { type: "sync"; id: string; label: string };
+
+/** The work item a mirrored task stands for (ADR 0315): Azure DevOps writes its fields. */
+export interface IssueExternal {
+  kind: "azure_devops";
+  /** `<organization>:<id>`. */
+  id: string;
+  /** The work item's number there (`397903`). */
+  number: string;
+  url: string | null;
+  /** Its state's own name there (`Active`). */
+  state: string | null;
+  /** The sync writing it; null once that sync was removed (no longer synced). */
+  syncId: string | null;
+  /** When that sync last ran well. */
+  syncedAt: string | null;
+}
+
+/** A board project's sync with an Azure DevOps scope (ADR 0315). */
+export interface IssueSync {
+  id: string;
+  project: IssueProjectRef;
+  connection: { id: string; label: string; account: string | null; status: "active" | "needs_reconnect" | "revoked" };
+  adoProject: string;
+  areaPath: string | null;
+  /** `current_next`: the default team's current and next sprint; `all_open`: every open work item. */
+  iterations: "current_next" | "all_open";
+  types: string[];
+  /** Its tasks are seen by this conversation's people; null: the whole workspace. */
+  channelId: string | null;
+  active: boolean;
+  lastSyncedAt: string | null;
+  /** Why its last run failed, as the board says it. */
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IssueSyncInput {
+  projectId: string;
+  connectionId: string;
+  adoProject: string;
+  areaPath?: string | null;
+  iterations?: IssueSync["iterations"];
+  types?: string[];
+  channelId?: string | null;
+  active?: boolean;
+}
+
 export type IssueStatus = "todo" | "in_progress" | "in_review" | "done" | "canceled";
 export type IssuePriority = "low" | "normal" | "high";
 
@@ -5171,13 +5225,17 @@ export interface Issue {
   /** Day only, `YYYY-MM-DD`. */
   dueDate: string | null;
   criteria: IssueCriterion[];
-  createdBy: Actor;
+  createdBy: IssueAuthor;
   /** Where it came from: "a partir de uma mensagem no #produto". */
   source:
     | { type: "manual" }
     | { type: "message"; channelId: string; messageId: string }
     | { type: "agent"; agentId: string; workId?: string; channelId?: string; messageId?: string }
-    | { type: "webhook"; provider: string };
+    | { type: "webhook"; provider: string }
+    /** Mirrored by a sync (ADR 0315): `assignedTo`, Azure DevOps' name for who has it there. */
+    | { type: "sync"; syncId: string; kind: "azure_devops"; assignedTo: string | null };
+  /** The work item it mirrors (ADR 0315). Absent on an older server. */
+  external?: IssueExternal | null;
   /** The channel it lives in (from a message, or chosen). */
   channelId: string | null;
   /**
@@ -5227,7 +5285,7 @@ export interface IssueConversation extends IssueConversationRef {
 export interface IssueActivity {
   id: string;
   kind: "comment" | "event";
-  author: Actor;
+  author: IssueAuthor;
   /** Comment body, or the event in words ("asked Ada to implement"; English, the fallback). */
   text: string;
   /** Machine form of an event (`status_changed`, `assigned`, `agent_asked`, …). */
@@ -6354,6 +6412,11 @@ export interface Machine {
   access?: MachineAccess | null;
   /** ADR 0040 (protocol 12): whether the agent browser can run there; null or absent when its runner doesn't say. */
   browser?: MachineBrowser | null;
+  /**
+   * ADR 0058 (protocol 18): whether the agents' desktops can run there; `reason`, in the runner's words, says what to
+   * install. Null or absent when its runner doesn't say.
+   */
+  desktop?: { available: boolean; reason: string | null; code?: string | null } | null;
   /**
    * ADR 0062 (protocol 21): whether agents can use their own desktops there (only where each agent is its own OS
    * user); `reason`, in the runner's words, says what is missing. Null or absent when its runner doesn't say.

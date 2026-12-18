@@ -1,6 +1,7 @@
 import type { ConnectorCategory, ConnectorDef, PluginId, PluginRecipe } from "@agenteschat/client";
 import { type BrandLook, brandLook } from "@agenteschat/client/lib/brand-look";
 import { composioOffText, hiddenWithoutComposio } from "@agenteschat/client/lib/composio";
+import { takesSeveralAccounts } from "@agenteschat/client/lib/connected";
 import { POSTGRES_MARK } from "@agenteschat/client/lib/databases";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAIL_BRANDS, type MailChoice } from "@agenteschat/client/lib/mail";
@@ -276,16 +277,17 @@ export function useCatalogEntries({
           look: brandLook(d.iconUrl, d.brandColor),
           how: authKind(d),
           can: capabilities(t, exists, d.id, d),
-          // As the server does: a first connection is every agent's (the strip says so); then an MCP server takes
-          // another account (no agent yet) and a catalog connector a new sign-in (who uses it stays).
+          // As the server does: a first connection is every agent's (the strip says so); then an MCP server, or a
+          // catalog connector with several accounts, takes another account (no agent yet) and any other catalog
+          // connector a new sign-in (who uses it stays).
           after:
             d.needsApp && !connected.has(d.id)
               ? t("connectors.needsApp", { name: connectorName(t, d) })
               : !connected.has(d.id)
                 ? null
-                : t(d.kind === "remote_mcp" ? "connectors.detail.accountsText" : "connectors.detail.replaceText"),
+                : t(takesSeveralAccounts(d) ? "connectors.detail.accountsText" : "connectors.detail.replaceText"),
           everyone: !connected.has(d.id) && !d.needsApp,
-          again: d.kind === "remote_mcp" ? "add" : "reconnect",
+          again: takesSeveralAccounts(d) ? "add" : "reconnect",
           pick: () => onPick?.(d),
           ...(onAdvanced && !connected.has(d.id) && hasChoices?.(d) ? { advanced: () => onAdvanced(d) } : {}),
         }),

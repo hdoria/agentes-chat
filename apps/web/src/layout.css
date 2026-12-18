@@ -3347,6 +3347,14 @@ html:not([data-pointer]) .table-card__more:focus-visible {
   flex-direction: column;
   gap: var(--space-2);
 }
+/* The label, and beside it the button that ticks every row shown: on one line, wrapping when it can't fit. */
+.people-picker__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
 /* The list scrolls under its search past a few rows: a quarter of the window, up to 320px, so in a dialog of an 800px
    window the choices under it still show, and on a taller one more of it does. It scrolls, so it clips: its ticks
    keep their rings' room at its sides, its margins giving it back. Its hairline keeps its place: the border stays,
@@ -9883,6 +9891,11 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .agp-hero {
   display: flex;
   flex-direction: column;
+}
+/* The section menu focuses the profile when it jumps there. The hero meets the page's top and sides, where no room
+   for a ring can exist, so its ring is drawn inside (rule 15). */
+html:not([data-pointer]) .agp-hero:focus-visible {
+  outline-offset: -2px;
 }
 .agp-cover {
   position: relative;

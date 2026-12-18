@@ -4835,6 +4835,8 @@
     "members": "Eerste leden",
     "membersPersonal": "Wie doet er mee",
     "membersSearch": "Mensen of agents zoeken",
+    "membersAll": "Alles selecteren",
+    "membersNone": "Alles deselecteren",
     "membersEmpty": "Niemand gevonden voor „{{q}}”.",
     "selected_one": "{{count}} geselecteerd",
     "selected_other": "{{count}} geselecteerd",
@@ -9344,6 +9346,52 @@
       "deleteTitle": "Project {{name}} verwijderen?",
       "deleteBody": "De taken blijven bestaan, zonder project.",
       "empty": "Nog geen taken in dit project."
+    },
+    "sync": {
+      "menu": "Synchroniseren met Azure DevOps",
+      "title": "{{project}} synchroniseren met Azure DevOps",
+      "description": "De work items worden taken van dit project, elke 5 minuten bijgewerkt. Niets gaat terug naar Azure DevOps.",
+      "account": "Azure DevOps-account",
+      "noAccount": "Er is nog geen Azure DevOps-account gekoppeld voor het team. <0>Azure DevOps koppelen</0>",
+      "adoProject": "Azure DevOps-project",
+      "adoProjectExample": "De naam zoals Azure DevOps die toont, zoals Fabrikam Fiber",
+      "adoProjectNone": "Geef de naam van het Azure DevOps-project.",
+      "areaPath": "Gebiedspad (optioneel)",
+      "areaPathExample": "Alleen de work items daaronder, zoals Fabrikam Fiber\\Web",
+      "sprints": "Sprints",
+      "sprintsCurrent": "Huidige en volgende",
+      "sprintsOpen": "Elk open work item",
+      "types": "Work item-typen",
+      "typesNone": "Kies minstens één type.",
+      "channel": "Wie de taken ziet",
+      "channelEveryone": "Iedereen in de werkruimte",
+      "create": "Beginnen met synchroniseren",
+      "started": "Bezig met synchroniseren. De taken komen zo.",
+      "saved": "Synchronisatie opgeslagen.",
+      "on": "Gesynchroniseerd houden",
+      "status": {
+        "synced": "Laatste synchronisatie: {{when}}",
+        "waiting": "Wacht op de eerste synchronisatie",
+        "off": "Uit. De taken blijven zoals ze zijn.",
+        "failed": "De laatste synchronisatie is mislukt: {{error}}"
+      },
+      "now": "Nu synchroniseren",
+      "nowDone": "Nu bezig met synchroniseren.",
+      "remove": "Synchronisatie verwijderen",
+      "removeTitle": "Stoppen met het synchroniseren van {{project}}?",
+      "removeBody": "De taken blijven op het bord als gewone taken, en Azure DevOps verandert ze niet meer.",
+      "removed": "Synchronisatie verwijderd.",
+      "board": {
+        "on": "Gesynchroniseerd met Azure DevOps",
+        "failed": "Synchronisatie met Azure DevOps mislukt",
+        "off": "Synchronisatie met Azure DevOps uit"
+      },
+      "mirror": "Spiegelt <0>work item {{number}}</0> uit Azure DevOps",
+      "mirrorEnded": "Kwam van <0>work item {{number}}</0> in Azure DevOps, niet meer gesynchroniseerd",
+      "mirrorNote": "Titel, beschrijving, status, prioriteit, labels en toegewezen persoon komen uit Azure DevOps. Een wijziging hier blijft tot het work item daar verandert.",
+      "assignedThere": "Toegewezen aan {{name}} in Azure DevOps",
+      "open": "Work item {{number}} openen in Azure DevOps",
+      "openThere": "Openen in Azure DevOps"
     },
     "columns": {
       "add": "Kolom toevoegen",
@@ -17646,6 +17694,8 @@
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Te groot voor een voorbeeld. Download het om het te openen.",
     "downloadOnly": "Geen voorbeeld voor dit soort bestand. Download het om het te openen.",
+    "downloading": "‘{{name}}’ wordt gedownload",
+    "downloadingTo": "Naar je map Downloads",
     "video": {
       "play": "Afspelen",
       "pause": "Pauzeren",
@@ -17729,6 +17779,13 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "Kies een van de Azure DevOps-accounts van het team.",
+      "connectionPersonal": "Kies een account van het team, geen persoonlijk account.",
+      "inactive": "Zet de synchronisatie eerst aan.",
+      "taken": "Dat Azure DevOps-project en gebied worden al met dit account gesynchroniseerd.",
+      "otherOrganization": "Dit account hoort bij een andere Azure DevOps-organisatie. Maak er een nieuwe synchronisatie voor."
+    },
     "planMove": {
       "notPayer": "Alleen wie het abonnement betaalt, kan het verplaatsen.",
       "same": "Kies een andere werkruimte om het abonnement naartoe te verplaatsen.",
@@ -17891,6 +17948,8 @@
     },
     "connector": {
       "labelTaken": "Een andere app heeft deze naam al.",
+      "accountConnected": "Deze token is van een account dat al gekoppeld is. Koppel dat account opnieuw.",
+      "addressInvalid": "Dat adres werkt niet voor deze app. Controleer het en probeer het opnieuw.",
       "labelInvalid": "De naam moet 1 tot 80 tekens hebben.",
       "otherAccount": "Je bent ingelogd met een ander account. Gebruik Nog een account toevoegen om het te koppelen.",
       "accountUnknown": "We konden niet bevestigen met welk account je bent ingelogd. Probeer het opnieuw.",
@@ -19964,6 +20023,7 @@
         "import": "een import",
         "webhook": "een webhook",
         "issue": "een taak",
+        "issue_sync": "een synchronisatie met Azure DevOps",
         "message": "een bericht",
         "run": "een antwoord",
         "member": "een lid",

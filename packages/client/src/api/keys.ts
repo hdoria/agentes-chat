@@ -5,6 +5,7 @@ import type { ScreenKind } from "./types";
 export const keys = {
   health: ["health"] as const,
   instance: ["instance"] as const,
+  legal: (kind: string, locale: string) => ["legal", kind, locale] as const,
   telemetry: ["telemetry"] as const,
   jev: ["jev"] as const,
   /** The installation's GIPHY key (ADR 0091), not a workspace's: it stays when switching organizations. */
@@ -204,6 +205,8 @@ export const keys = {
   issueActivity: (orgId: string, id: string) => ["org", orgId, "issues", "activity", id] as const,
   issueColumns: (orgId: string) => ["org", orgId, "issues", "columns"] as const,
   issueProjects: (orgId: string) => ["org", orgId, "issues", "projects"] as const,
+  /** The board's syncs with Azure DevOps (ADR 0315). */
+  issueSyncs: (orgId: string) => ["org", orgId, "issues", "syncs"] as const,
   /** Every thread view and list (prefix): a `thread.updated` refreshes them all. */
   threads: (orgId: string) => ["org", orgId, "threads"] as const,
   threadList: (orgId: string, filters: object) => ["org", orgId, "threads", "list", filters] as const,

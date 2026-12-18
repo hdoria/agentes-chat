@@ -263,7 +263,14 @@ describe("Tarefas: projects", () => {
       within(screen().getByRole("menu"))
         .getAllByRole("menuitem")
         .map((m) => m.textContent),
-    ).toEqual(["Adicionar coluna", "Editar projeto", "Arquivar projeto", "Excluir projeto"]);
+    ).toEqual([
+      "Adicionar coluna",
+      "Editar projeto",
+      "Arquivar projeto",
+      "Excluir projeto",
+      // Who manages apps also syncs the project with Azure DevOps (ADR 0315): `issue-sync.test.tsx`.
+      "Sincronizar com Azure DevOps",
+    ]);
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
     await settle(3);
     const edit = screen().getByRole("dialog", { name: "Editar projeto" });

@@ -178,6 +178,13 @@ export const envVars = {
     section: "Server",
     example: "https://github.com/your-org/your-fork",
   },
+  BRAND_DIR: {
+    schema: z.string().trim().min(1).optional(),
+    description:
+      "A brand of one's own for a fork (ADR 0316): a folder with `brand.json` (`name`, and `shortName` where a string says the app's name short), `art/` (the logo, mark, icons and email logo, served at `/brand/*`) and `legal/` (`terms.<language>.json` and `privacy.<language>.json` of whoever runs this server, in the shape of agentes.chat's own). Every page, email and push then says that name, and the About screen keeps \"Based on agentes.chat by AGENTESCHAT, LLC\". The server refuses to start when the folder is incomplete. Unset: agentes.chat's brand.",
+    section: "Server",
+    example: "/etc/agentes/brand",
+  },
   WEB_DIR: {
     schema: z.string().default("./public"),
     description:
@@ -1202,6 +1209,17 @@ export const envVars = {
     description:
       "The push relay phone pushes go through with `PUSH_SENDER=relay` (or `auto` without the platform's own credentials).",
     section: "Push",
+  },
+  PUSH_RELAY_JOIN_TOKEN: {
+    schema: z
+      .string()
+      .min(24, "must be at least 24 characters. Generate one with `openssl rand -base64 32`")
+      .optional(),
+    description:
+      "A secret that keeps a push relay to the installations it was given to (ADR 0316). With `PUSH_RELAY_SERVE=on`, only a registration that brings it is accepted (`POST /api/push-relay/v1/instances`, header `x-push-relay-join`); a server that sends through a relay brings it when it registers there. Unset: the relay takes every installation, and registrations bring none.",
+    section: "Push",
+    example: "<output of openssl rand -base64 32>",
+    secret: true,
   },
   PUSH_RELAY_SERVE: {
     schema: z

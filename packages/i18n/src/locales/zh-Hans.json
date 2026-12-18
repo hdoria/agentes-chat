@@ -4646,6 +4646,8 @@
     "members": "初始成员",
     "membersPersonal": "参与的人",
     "membersSearch": "搜索成员或智能体",
+    "membersAll": "全选",
+    "membersNone": "取消全选",
     "membersEmpty": "没有找到“{{q}}”。",
     "selected_other": "已选 {{count}} 个",
     "create": "创建 #{{name}}",
@@ -8993,6 +8995,52 @@
       "deleteTitle": "删除项目「{{name}}」？",
       "deleteBody": "其中的任务会保留，不再属于任何项目。",
       "empty": "这个项目里还没有任务。"
+    },
+    "sync": {
+      "menu": "与 Azure DevOps 同步",
+      "title": "将 {{project}} 与 Azure DevOps 同步",
+      "description": "它的 work item 会成为这个项目的任务，每 5 分钟更新一次。不会把任何内容写回 Azure DevOps。",
+      "account": "Azure DevOps 账号",
+      "noAccount": "团队还没有连接 Azure DevOps 账号。<0>连接 Azure DevOps</0>",
+      "adoProject": "Azure DevOps 项目",
+      "adoProjectExample": "Azure DevOps 中显示的名称，例如 Fabrikam Fiber",
+      "adoProjectNone": "请填写 Azure DevOps 项目的名称。",
+      "areaPath": "区域路径（可选）",
+      "areaPathExample": "只同步其下的 work item，例如 Fabrikam Fiber\\Web",
+      "sprints": "冲刺",
+      "sprintsCurrent": "当前和下一个",
+      "sprintsOpen": "所有未完成的 work item",
+      "types": "work item 类型",
+      "typesNone": "请至少选择一种类型。",
+      "channel": "谁能看到这些任务",
+      "channelEveryone": "工作区中的所有人",
+      "create": "开始同步",
+      "started": "正在同步。任务马上就到。",
+      "saved": "已保存同步设置。",
+      "on": "保持同步",
+      "status": {
+        "synced": "上次同步：{{when}}",
+        "waiting": "正在等待第一次同步",
+        "off": "已关闭。任务保持现状。",
+        "failed": "上次同步失败：{{error}}"
+      },
+      "now": "立即同步",
+      "nowDone": "正在立即同步。",
+      "remove": "移除同步",
+      "removeTitle": "停止同步 {{project}}？",
+      "removeBody": "这些任务会作为普通任务留在看板上，Azure DevOps 不会再更改它们。",
+      "removed": "已移除同步。",
+      "board": {
+        "on": "已与 Azure DevOps 同步",
+        "failed": "与 Azure DevOps 同步失败",
+        "off": "与 Azure DevOps 的同步已关闭"
+      },
+      "mirror": "映射 Azure DevOps 中的 <0>work item {{number}}</0>",
+      "mirrorEnded": "来自 Azure DevOps 中的 <0>work item {{number}}</0>，已不再同步",
+      "mirrorNote": "标题、描述、状态、优先级、标签和负责人来自 Azure DevOps。在这里的修改会保留到那边的 work item 发生变化为止。",
+      "assignedThere": "在 Azure DevOps 中分配给 {{name}}",
+      "open": "在 Azure DevOps 中打开 work item {{number}}",
+      "openThere": "在 Azure DevOps 中打开"
     },
     "columns": {
       "add": "添加列",
@@ -17009,6 +17057,8 @@
     "pdfFrame": "PDF：{{title}}",
     "tooBigToPreview": "文件太大，无法预览，请下载后打开。",
     "downloadOnly": "这类文件无法预览，请下载后打开。",
+    "downloading": "正在下载“{{name}}”",
+    "downloadingTo": "保存到“下载”文件夹",
     "video": {
       "play": "播放",
       "pause": "暂停",
@@ -17087,6 +17137,13 @@
     }
   },
   "errors": {
+    "issueSync": {
+      "connection": "请选择团队的一个 Azure DevOps 账号。",
+      "connectionPersonal": "请选择团队的账号，而不是个人账号。",
+      "inactive": "请先打开同步。",
+      "taken": "这个 Azure DevOps 项目和区域已经通过此账号同步。",
+      "otherOrganization": "该账号属于另一个 Azure DevOps 组织。请为它新建一个同步。"
+    },
     "planMove": {
       "notPayer": "只有支付套餐的人可以移动它。",
       "same": "请选择另一个工作区来接收套餐。",
@@ -17249,6 +17306,8 @@
     },
     "connector": {
       "labelTaken": "已有其他应用使用这个名称。",
+      "accountConnected": "这个令牌属于一个已连接的账号。请改为重新连接那个账号。",
+      "addressInvalid": "这个地址不适用于此应用。请检查后重试。",
       "labelInvalid": "名称需为 1 到 80 个字符。",
       "otherAccount": "你登录的是另一个账号。要连接它，请使用“添加另一个账号”。",
       "accountUnknown": "我们无法确认你登录的是哪个账号，请重试。",
@@ -19296,6 +19355,7 @@
         "import": "一次导入",
         "webhook": "一个 Webhook",
         "issue": "一项任务",
+        "issue_sync": "一项 Azure DevOps 同步",
         "message": "一条消息",
         "run": "一次回复",
         "member": "一位成员",

@@ -4,6 +4,7 @@
  * language is a JSON file in `locales/`, filled by `bun run i18n:apply`, and falls back to English per key.
  * Apps load one language at a time through `@agenteschat/i18n/load`; this module holds them all (tests, tools).
  */
+import { brandKeyed, currentBrand } from "./brand";
 import { en } from "./en";
 import type { AppLocale } from "./locale";
 import de from "./locales/de.json";
@@ -64,7 +65,8 @@ export function serverText(code: AppLocale, key: string, vars: Record<string, st
     vars.count === undefined ? [] : [`${key}_${new Intl.PluralRules(code).select(Number(vars.count))}`, `${key}_other`];
   for (const k of [...(context ? [`${key}_${context}`] : []), ...forms, key]) {
     const raw = leafAt(STRINGS[code], k) ?? leafAt(en, k);
-    if (typeof raw === "string") return raw.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, name: string) => vars[name] ?? m);
+    if (typeof raw === "string")
+      return brandKeyed(k, raw, currentBrand()).replace(/\{\{\s*(\w+)\s*\}\}/g, (m, name: string) => vars[name] ?? m);
   }
   return key;
 }

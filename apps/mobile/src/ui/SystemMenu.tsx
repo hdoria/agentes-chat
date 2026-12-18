@@ -1,9 +1,5 @@
 import type { Link } from "expo-router";
-import {
-  NativeLinkPreview,
-  NativeLinkPreviewAction,
-  NativeLinkPreviewContent,
-} from "expo-router/build/link/preview/native";
+import { NativeLinkPreview, NativeLinkPreviewAction } from "expo-router/build/link/preview/native";
 import { type ComponentProps, type ComponentRef, type ReactNode, useEffect, useMemo, useRef } from "react";
 import { Platform, View } from "react-native";
 import { OWN_HOLD } from "./HoldButton";
@@ -108,18 +104,6 @@ export function SystemMenu({
       {preview}
       {actions}
     </NativeLinkPreview>
-  );
-}
-
-/**
- * What the system's menu shows in place of the content it would lift (`SystemMenu`'s `preview`): the caller's view, in
- * the platform's rounded platter over the menu, at `width` × `height` (the height measured from the view itself).
- */
-export function SystemMenuPreview({ width, height, children }: { width: number; height: number; children: ReactNode }) {
-  return (
-    <NativeLinkPreviewContent style={{ width, height }} preferredContentSize={{ width, height }}>
-      {children}
-    </NativeLinkPreviewContent>
   );
 }
 

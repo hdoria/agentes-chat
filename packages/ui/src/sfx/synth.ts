@@ -580,6 +580,14 @@ export function renderSound(style: SoundStyle, name: SoundName): Float32Array {
   return finish((DRY.has(name) ? POST_DRY : POST)[style](out), peak);
 }
 
+/** The samples after `seconds` of silence. */
+export function withLeadIn(samples: Float32Array, seconds: number, sampleRate = SAMPLE_RATE): Float32Array {
+  const lead = Math.round(seconds * sampleRate);
+  const out = new Float32Array(lead + samples.length);
+  out.set(samples, lead);
+  return out;
+}
+
 /** Samples as a 16-bit mono WAV file. */
 export function wavBytes(samples: Float32Array, sampleRate = SAMPLE_RATE): Uint8Array {
   const bytes = new Uint8Array(44 + samples.length * 2);

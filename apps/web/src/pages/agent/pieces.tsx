@@ -68,16 +68,6 @@ export function runWhere(t: TFunction, run: Pick<Run, "channelId">, channels: Ch
   return c ? `#${c.name}` : t("agentPage.activity.direct");
 }
 
-export function RunIcon({ run }: { run: Pick<Run, "status"> }) {
-  const failed = run.status === "failed";
-  const waiting = run.status === "waiting_approval" || run.status === "waiting_input";
-  return (
-    <span className="agp-ib" data-tone={failed ? "bad" : waiting ? "warn" : undefined}>
-      <Icon name={failed ? "alert" : waiting ? "lock" : "check"} size={14} />
-    </span>
-  );
-}
-
 /** The run's state as a chip (icon and word): running, its agent's small face at work leads it (ADR 0084 §26). */
 export function RunChip({ run }: { run: Pick<Run, "status"> & { agentId?: Run["agentId"] } }) {
   const { t } = useTranslation();

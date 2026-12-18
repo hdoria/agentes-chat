@@ -144,12 +144,6 @@ export function scalar(v: Val, env: Env): CellValue {
   return d;
 }
 
-/** Any value as an array (a single value is 1×1). */
-export function asArr(v: Val, env: Env): ArrValue {
-  const d = deref(v, env);
-  return isArr(d) ? d : makeArr(1, 1, [d]);
-}
-
 export function arrAt(a: ArrValue, r: number, c: number): CellValue {
   const rr = a.rows === 1 ? 0 : r;
   const cc = a.cols === 1 ? 0 : c;

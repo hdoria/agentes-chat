@@ -140,13 +140,6 @@ export async function pickRow(d: HTMLElement, which: string | RegExp | ((row: Br
 /** The footer's main button ("Trocar para …", "Usar …", "Concluído"), to read or press with `confirmScreen`. */
 export const mainButton = (d: HTMLElement) => d.querySelector<HTMLButtonElement>(".ac-dialog__foot .ac-btn--primary");
 
-/** Presses the footer's main button: the screen saves its change (or, on the first and last screens, closes). */
-export async function confirmScreen(d: HTMLElement) {
-  const button = mainButton(d);
-  if (!button) throw new Error(`No main button on "${brainScreen(d)}"`);
-  await clicked(button);
-}
-
 /** "Concluído": on "Mais opções" it saves; on the first screen and after a switch it closes the dialog. */
 export const done = (d: HTMLElement, name = "Concluído") => clicked(within(d).getByRole("button", { name }));
 

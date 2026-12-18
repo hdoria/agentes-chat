@@ -115,16 +115,6 @@ export async function trimWidgetHistory(db: Executor, orgId: string, widgetId: s
     );
 }
 
-/** What a routine run carried for its widget: the person's change request, if it was one. */
-export async function changeOfRun(db: Executor, orgId: string, routineRunId: string | null) {
-  if (!routineRunId) return null;
-  const [rr] = await db
-    .select({ event: routineRuns.event })
-    .from(routineRuns)
-    .where(and(eq(routineRuns.id, routineRunId), eq(routineRuns.orgId, orgId)));
-  return widgetChangeOf(rr?.event ?? null);
-}
-
 /** A routine run's event as a person's change request (`{ type: "widget.change", text, byUserId }`), or null. */
 export function widgetChangeOf(
   event: Record<string, unknown> | null,

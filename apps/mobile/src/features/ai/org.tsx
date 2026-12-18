@@ -1,5 +1,5 @@
 import type { OrgSummary } from "@agenteschat/client";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, useContext } from "react";
 import { useOrgMaybe } from "@/providers/org";
 
 /**
@@ -12,10 +12,6 @@ export interface AiOrg {
 }
 
 const AiOrgContext = createContext<AiOrg | null>(null);
-
-export function AiOrgProvider({ value, children }: { value: AiOrg; children: ReactNode }) {
-  return <AiOrgContext.Provider value={value}>{children}</AiOrgContext.Provider>;
-}
 
 export function useAiOrg(): AiOrg {
   const given = useContext(AiOrgContext);

@@ -182,30 +182,6 @@ export async function readSince(db: Database, orgId: string, fileId: string, aft
   });
 }
 
-/** How big the document is as stored: its state and the changes after it (what limits and compaction look at). */
-export async function storedSize(db: Executor, orgId: string, fileId: string) {
-  if (!valid(orgId, fileId)) return null;
-  const [row] = await db
-    .select({
-      headSeq: liveDocs.headSeq,
-      compactedSeq: liveDocs.compactedSeq,
-      stateBytes: liveDocs.stateBytes,
-      tailBytes: sql<string>`coalesce((select sum(${liveDocUpdates.bytes}) from ${liveDocUpdates}
-        where ${liveDocUpdates.artifactId} = ${liveDocs.artifactId} and ${liveDocUpdates.seq} > ${liveDocs.compactedSeq}), 0)`,
-    })
-    .from(liveDocs)
-    .where(and(eq(liveDocs.artifactId, fileId), eq(liveDocs.orgId, orgId)));
-  if (!row) return null;
-  const tailBytes = Number(row.tailBytes);
-  return {
-    headSeq: row.headSeq,
-    compactedSeq: row.compactedSeq,
-    stateBytes: row.stateBytes,
-    tailBytes,
-    bytes: row.stateBytes + tailBytes,
-  };
-}
-
 /** What `appendChanges` stored. */
 export interface Appended {
   /** The numbers the changes got, in order. */

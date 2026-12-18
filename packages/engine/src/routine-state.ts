@@ -28,9 +28,6 @@ export const ROUTINE_FATIGUE_LIMIT = 5;
 /** A waiting run whose slot is older than this when its computer returns is `missed`, not run. */
 export const ROUTINE_CATCH_UP_MS = 12 * 3600_000;
 
-/** Statuses a routine run is still open in (it may still end). */
-export const OPEN_ROUTINE_RUN = ["queued", "starting", "started", "reported"] as const;
-
 /** English fallback of the coded reasons a routine or its runs carry. */
 export const ROUTINE_CODE_TEXT: Record<string, string> = {
   creator_left: "The routine's creator left the organization",

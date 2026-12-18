@@ -1,5 +1,3 @@
-import type { Widen } from "@agenteschat/i18n/widen";
-
 /** The app's own strings in English, the source: every other language follows this shape. */
 export const mobileEn = {
   common: {
@@ -187,6 +185,3 @@ export const mobileEn = {
     none: "Nothing matches “{{text}}”.",
   },
 };
-
-/** Every language of these strings has this shape (English is the source). */
-export type MobileTranslations = Widen<typeof mobileEn>;

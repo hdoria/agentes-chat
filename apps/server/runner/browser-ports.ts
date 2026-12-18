@@ -1,6 +1,5 @@
 /** Reserved system-mode TCP ports, outside Linux's usual ephemeral range. */
 export const BROWSER_PORT_FIRST = 10_000;
-export const BROWSER_PORT_LAST = 29_999;
 export const BROWSER_UID_BUCKET = 10_000;
 
 export type BrowserPorts = { cdp: number; stream: number };

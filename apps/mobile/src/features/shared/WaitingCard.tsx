@@ -140,18 +140,6 @@ export function WaitingCard({
   );
 }
 
-/** What a waiting card's request goes through, on one quiet line as the chat's card says it: its mark, its details. */
-export function WaitingSource({ mark, text }: { mark?: ReactNode; text: string }) {
-  return (
-    <View style={styles.source}>
-      {mark ? <View style={styles.sourceMark}>{mark}</View> : null}
-      <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.grow}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
 /** The cut corner: square-ish top left, the rest round (the conversation's one shape: its bubbles and cards). */
 const RADIUS = 20;
 const CUT = 6;
@@ -163,9 +151,6 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 14, gap: 8 },
   hd: { flexDirection: "row", alignItems: "center", gap: 12 },
   kind: { flexDirection: "row", alignItems: "center", gap: 4 },
-  // The source line as the chat's card draws it: its mark, its details faint on one line.
-  source: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch", minHeight: 24 },
-  sourceMark: { flexShrink: 0 },
   // The decision under the request, as the chat card's foot (its 8 + 4 points above).
   ft: { paddingHorizontal: 16, paddingTop: 12 },
   // The deadline under the decision, from the card's edge (as the chat's card).

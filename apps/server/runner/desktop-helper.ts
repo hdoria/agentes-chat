@@ -185,7 +185,6 @@ export interface HelperReplies {
 }
 
 export type HelperOp = keyof HelperRequests;
-export type HelperRequest = { [K in HelperOp]: { id: number; op: K } & HelperRequests[K] }[HelperOp];
 
 /**
  * - `bad_request`: malformed (the runner's bug, not the agent's).

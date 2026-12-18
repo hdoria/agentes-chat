@@ -156,10 +156,6 @@ export function refInList(list: readonly string[], name: string) {
   });
 }
 
-/** Whether the list names anything on this host (an empty list reaches every host). */
-export const listReaches = (list: readonly string[], host: GitHostId) =>
-  list.length === 0 || list.some((entry) => hostOfEntry(entry) === host);
-
 /** The host an entry of the list is on. */
 export function hostOfEntry(entry: string): GitHostId {
   const prefixed = /^([a-z]+):/.exec(entry);

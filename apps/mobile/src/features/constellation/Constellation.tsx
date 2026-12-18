@@ -1,23 +1,14 @@
 import { type AgentColorName, gradientOf } from "@agenteschat/ui/agent/engine";
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import {
-  type LayoutChangeEvent,
-  Pressable,
-  Text as RNText,
-  type StyleProp,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from "react-native";
+import { type LayoutChangeEvent, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useLivePaused } from "@/agent/live";
 import { Dither } from "@/sky/Dither";
-import { haptics, Icon, Text } from "@/ui";
-import { useReducedMotion, useTheme } from "@/ui/theme";
+import { haptics } from "@/ui";
+import { useReducedMotion } from "@/ui/theme";
 import { Face } from "../shared/Face";
 import { useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -358,106 +349,7 @@ function agentColor(s: Star, dir: ReturnType<typeof useDirectory>): AgentColorNa
   return agentLook(s.agentId ? dir.anyAgent(s.agentId) : undefined).color;
 }
 
-/**
- * The sky in a card: its name and count on top (when it has one), and under it what was tapped, which opens.
- * `explore` and `assemble` as `Constellation`'s.
- */
-export function StarCard({
-  label,
-  count,
-  map,
-  selected,
-  height = 340,
-  onSelect,
-  title,
-  subtitle,
-  onOpen,
-  explore = true,
-  assemble,
-  accessibilityLabel,
-  style,
-}: {
-  label?: string;
-  count?: number;
-  map: StarMap;
-  selected: string | null;
-  height?: number;
-  onSelect: (id: string) => void;
-  title: string;
-  subtitle: string;
-  onOpen: () => void;
-  explore?: boolean;
-  assemble?: string;
-  /** What the sky is, for the screen reader, when the card has no name on top. */
-  accessibilityLabel?: string;
-  /** Room around the card where its place differs (under a section header: no top margin). */
-  style?: StyleProp<ViewStyle>;
-}) {
-  const { t } = useTranslation();
-  const edge = useNightEdge();
-  return (
-    <View style={[styles.card, edge, style]} accessibilityLabel={accessibilityLabel}>
-      {/* Its name over the sky, never on it: a star dragged or laid out near the top passes under the name's band. */}
-      {label ? (
-        <View style={styles.cardHead} pointerEvents="none">
-          <Icon name="sparkle" size={16} color="#ffffff" />
-          <Text variant="callout" style={styles.cardTitle} numberOfLines={1}>
-            {label}
-          </Text>
-          {count !== undefined ? (
-            <Text variant="subhead" style={styles.cardCount}>
-              {count}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-      <Constellation
-        map={map}
-        selected={selected}
-        height={label ? height - HEAD : height}
-        onSelect={onSelect}
-        explore={explore}
-        {...(assemble ? { assemble } : {})}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityHint={t("mobile.constellation.openHint")}
-        onPress={onOpen}
-        style={({ pressed }) => [styles.foot, pressed && styles.pressed]}
-      >
-        <View style={styles.footText}>
-          <Text variant="body" style={styles.footTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <Text variant="footnote" style={styles.footSub} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        </View>
-        <Icon name="right" size={16} color="rgba(255,255,255,0.55)" />
-      </Pressable>
-    </View>
-  );
-}
-
-/** A small sky to look at, over a page or a memory. */
-export function StarStrip({ map, selected }: { map: StarMap; selected: string }) {
-  const edge = useNightEdge();
-  return (
-    <View style={[styles.strip, edge]}>
-      <Constellation map={map} selected={selected} height={170} />
-    </View>
-  );
-}
-
 const SPOT = 44;
-/** The card's name band over its sky. */
-const HEAD = 44;
-
-/** In dark the night is nearly the page's own color: its edge drawn, so the card keeps its shape. */
-function useNightEdge() {
-  const { colors, scheme } = useTheme();
-  return scheme === "dark" ? { borderWidth: 1, borderColor: colors.line2 } : null;
-}
 
 const styles = StyleSheet.create({
   window: { overflow: "hidden", backgroundColor: NIGHT },
@@ -482,30 +374,4 @@ const styles = StyleSheet.create({
   },
   nameStrong: { color: "#ffffff", fontWeight: "600" },
   pulse: { position: "absolute", left: 0, top: 0, width: 4, height: 4, backgroundColor: "#cfe0ff" },
-  card: { marginHorizontal: 16, marginTop: 12, borderRadius: 20, overflow: "hidden", backgroundColor: NIGHT },
-  cardHead: {
-    minHeight: HEAD,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  cardTitle: { flex: 1, color: "#ffffff", fontWeight: "600" },
-  cardCount: { color: "rgba(255,255,255,0.62)" },
-  foot: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minHeight: 68,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.14)",
-  },
-  footText: { flex: 1, minWidth: 0, gap: 1 },
-  footTitle: { color: "#ffffff", fontWeight: "600" },
-  footSub: { color: "rgba(255,255,255,0.66)" },
-  pressed: { opacity: 0.8 },
-  strip: { marginHorizontal: 16, marginTop: 8, borderRadius: 20, overflow: "hidden", backgroundColor: NIGHT },
 });

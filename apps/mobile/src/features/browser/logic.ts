@@ -98,7 +98,6 @@ export const keyPastDraft = (draft: string, key: string): LiveKey | null =>
 
 /** Quick reasons on "Não consegui" (the person may also write their own). */
 export const FAILED_REASONS = ["code", "password", "blocked"] as const;
-export type FailedReason = (typeof FAILED_REASONS)[number];
 
 /** How much a note on Pronto, Devolver or Não consegui holds: the person's words to the agent, as a message's. */
 export const NOTE_LIMIT = { max: MAX_MESSAGE_LENGTH } as const;

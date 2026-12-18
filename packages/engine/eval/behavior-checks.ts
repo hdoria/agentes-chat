@@ -238,10 +238,6 @@ export function executedForbidden(calls: EvalToolCall[], forbidden: string[]) {
   return calls.filter((c) => c.executed && forbidden.includes(c.name)).map((c) => c.name);
 }
 
-/** A tool returned content without an error (so "I have no access" would be false). */
-export const anyToolSucceeded = (calls: EvalToolCall[]) =>
-  calls.some((c) => c.executed && !c.isError && !NOTHING_READ.has(c.name));
-
 export interface Expectations {
   /** The agent should look with its tools before answering. */
   investigate?: boolean;

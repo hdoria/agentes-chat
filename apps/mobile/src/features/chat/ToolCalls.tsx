@@ -6,7 +6,6 @@ import {
   type ScreenKind,
   useApi,
   useRun,
-  useTaskSteps,
 } from "@agenteschat/client";
 import type { Activity, ActivityKind } from "@agenteschat/client/lib/activity";
 import { approvalPhase, PHASE_STATUS } from "@agenteschat/client/lib/approval-card";
@@ -1146,78 +1145,6 @@ function RunFeed({ orgId, runId, onRun }: { orgId: string; runId: string; onRun:
   // biome-ignore lint/correctness/useExhaustiveDependencies: told again each time the steps are new (`data`).
   useEffect(() => onRun({ runId, loaded, isError }), [onRun, runId, loaded, isError, data]);
   return null;
-}
-
-/**
- * A task's steps on its own screen (ADR 0128): every call of the run so far, open, each opening again on what it ran
- * or was given and answered. `calls` is how many calls the task made: when it grows, the steps load again. While it
- * works (`live`) its last call still waiting on an answer is the one running.
- */
-export function RunSteps({
-  runId,
-  color,
-  calls,
-  live,
-}: {
-  runId: string;
-  color: AgentColorName;
-  calls: number;
-  live: boolean;
-}) {
-  const { t, language } = useRowEnv();
-  const c = useColors();
-  const orgId = useOrgId();
-  const logo = useCallLogo();
-  // The task manager's own read (ADR 0128): whoever sees the task sees its steps, without usage access.
-  const run = useTaskSteps(orgId, runId);
-  const { refetch } = run;
-  const seen = useRef(calls);
-  useEffect(() => {
-    if (seen.current === calls) return;
-    seen.current = calls;
-    void refetch();
-  }, [calls, refetch]);
-  const work = run.data ? workFromSteps(run.data.steps, run.data.run) : null;
-  const saved = work ? toolItemsSaved(work) : [];
-  const lastCall = saved.findLastIndex((i) => i.kind === "call");
-  const items: ToolItem[] = saved.map((item, i) =>
-    live && i === lastCall && item.kind === "call" && item.line.state === "stop"
-      ? { ...item, line: { ...item.line, state: "run" as const } }
-      : item,
-  );
-  const blockItems = work ? [...leftOutNotes(t, work), ...blockItemsOf(items, t, language, logo)] : [];
-  if (!work)
-    return run.isError ? (
-      <Text variant="footnote" tone="muted">
-        {t("chat.work.failed")}
-      </Text>
-    ) : (
-      <View style={styles.loading}>
-        <PixelOrbit color={color} size={14} />
-        <Text variant="footnote" tone="faint">
-          {t("mobile.common.loading")}
-        </Text>
-      </View>
-    );
-  if (blockItems.length === 0)
-    return (
-      <Text variant="footnote" tone="faint">
-        {t("taskManager.panel.noSteps")}
-      </Text>
-    );
-  return (
-    <View style={[styles.block, styles.steps, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-      {blockItems.map((item) =>
-        item.kind === "note" ? (
-          <View key={item.key} style={styles.note}>
-            {item.node}
-          </View>
-        ) : (
-          <Line key={item.line.key} line={item.line} color={color} />
-        ),
-      )}
-    </View>
-  );
 }
 
 /**

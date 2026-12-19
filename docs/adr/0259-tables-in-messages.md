@@ -145,3 +145,22 @@ Code: `packages/ui/src/styles/components.css` (`.ac-msg[data-look="bubbles"] .ac
 bubble's rules), phone `features/chat/logic.ts` (`pillLook`, `refLook`), `LinkPillText.tsx`, `ChannelRefText.tsx`,
 `MessageRefText.tsx`, `FileRefText.tsx`, `IdRefText.tsx`, `UnreachableRef.tsx`; test
 `apps/mobile/test/features/message-links.test.ts`; story `Web/Chat/Links`.
+
+## Addendum (2026-12-17) on my bubbles' default color
+
+The ink bubble that became the default with the amendment of 2026-12-13 read too heavy: in the light theme a run of
+my messages was a black block beside the agent's gray, in the dark theme a white one. The owner chose the light tone
+as the default instead, after comparing it with a softer gray and with the strong tone.
+
+- My bubbles open in a light shade of the conversation's color: the agent's in a DM, the workspace's sky (its accent,
+  ADR 0193) in a channel or a group. The words stay in the page's ink. This is the light tone as it already was, a flat
+  fill, 20% of the color over the page in the light theme and 30% in the dark one.
+- Neutral (ink) and strong stay as choices for each kind of conversation, and a saved choice still wins: whoever
+  picked Neutral keeps the ink bubble, and the addendum above still governs pills on it.
+- The conversation's color behind my words bends the design system's rule that the sky is only identity
+  (`docs/design/design-system/README.md`), as the light default did before 2026-12-13.
+
+Code: `DEFAULT_CHAT_TONE` in `packages/client/src/lib/chat-look.ts`, read by the web and the phone; tests
+`packages/client/test/chat-look-lib.test.ts`, `apps/web/test/chat-looks.test.tsx`,
+`apps/mobile/test/features/chat-look.test.ts`; stories `Kit/Chat/Message` (grouped bubbles, neutral tone) and
+`Web/Chat/Links` (neutral bubbles).

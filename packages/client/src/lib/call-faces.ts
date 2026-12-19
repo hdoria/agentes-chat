@@ -1,7 +1,8 @@
 /**
- * Agents' faces in a call (ADR 0297): the voice service sends small events (topic `face`) and captions (topic
- * `captions`) as data packets from each agent's participant; each device draws the faces itself. This file reads the
- * packets, keeps each agent's face state, and turns "look at that person" into a direction in this device's layout.
+ * Agents' faces in a call (ADR 0297): the voice service sends small events and captions for each agent (in a media
+ * room, data packets on the topics `face` and `captions` from the agent's participant); each device draws the faces
+ * itself. This file reads the events, keeps each agent's face state, and turns "look at that person" into a direction
+ * in this device's layout.
  */
 import { type CameraReaction, isCameraReaction } from "@agenteschat/ui/camera/catalog";
 

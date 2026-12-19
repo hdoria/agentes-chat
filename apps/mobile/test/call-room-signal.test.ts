@@ -5,8 +5,22 @@ import * as mediaLib from "livekit-client";
 /** The media library's room, as far as `connectRoom` reads it: events fired by the test. */
 class FakeRoom {
   static last: FakeRoom | null = null;
+  static micFails = false;
+  disconnects = 0;
   readonly listeners = new Map<string, ((...args: unknown[]) => void)[]>();
-  readonly localParticipant = { identity: "u:u-me", attributes: {}, isSpeaking: false };
+  readonly camera = {
+    restarts: [] as unknown[],
+    restartTrack: async (o: unknown) => void this.camera.restarts.push(o),
+  };
+  readonly localParticipant = {
+    identity: "u:u-me",
+    attributes: {},
+    isSpeaking: false,
+    getTrackPublication: () => ({ videoTrack: this.camera }),
+    setMicrophoneEnabled: async () => {
+      if (FakeRoom.micFails) throw new Error("mic busy");
+    },
+  };
   readonly remoteParticipants = new Map();
   constructor() {
     FakeRoom.last = this;
@@ -18,8 +32,15 @@ class FakeRoom {
   emit(event: string, ...args: unknown[]) {
     for (const fn of this.listeners.get(event) ?? []) fn(...args);
   }
+  removeAllListeners() {
+    this.listeners.clear();
+    return this;
+  }
   async connect() {}
-  async disconnect() {}
+  async disconnect() {
+    this.disconnects++;
+    this.emit(mediaLib.RoomEvent.Disconnected);
+  }
 }
 
 mock.module("livekit-client", () => ({ ...mediaLib, Room: FakeRoom }));
@@ -55,6 +76,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 afterEach(() => {
   statuses.length = 0;
+  FakeRoom.micFails = false;
 });
 
 test("the phone's call: its signal gone past the grace, media still up, shows Reconnecting; back, connected", async () => {
@@ -80,4 +102,34 @@ test("the phone's call: a signal blip shorter than the grace shows nothing", asy
   await wait(SIGNAL_GRACE_MS);
   expect(statuses).toEqual(["connected", "connected"]);
   await control.disconnect();
+});
+
+test("the phone's call: switching camera restarts the track facing the other way (its saved constraints, kept through off and on)", async () => {
+  const control = await connectRoom("wss://media.example.com", "t", false, handlers);
+  const room = FakeRoom.last as FakeRoom;
+  await control.setFacing("environment");
+  expect(room.camera.restarts).toEqual([{ facingMode: "environment" }]);
+  await control.disconnect();
+});
+
+test("the phone's call: faces and captions count only from an agent; a person's packets are dropped", async () => {
+  const heard: string[] = [];
+  const control = await connectRoom("wss://media.example.com", "t", false, {
+    ...handlers,
+    onData: (topic: string, from: string) => void heard.push(`${topic}:${from}`),
+  });
+  const room = FakeRoom.last as FakeRoom;
+  const bytes = new TextEncoder().encode("{}");
+  room.emit(mediaLib.RoomEvent.DataReceived, bytes, { identity: "a:ada" }, undefined, "captions");
+  room.emit(mediaLib.RoomEvent.DataReceived, bytes, { identity: "u:mallory" }, undefined, "captions");
+  room.emit(mediaLib.RoomEvent.DataReceived, bytes, { identity: "u:mallory" }, undefined, "face");
+  expect(heard).toEqual(["captions:a:ada"]);
+  await control.disconnect();
+});
+
+test("the phone's call: a join that fails after connecting leaves the room, quietly", async () => {
+  FakeRoom.micFails = true;
+  await expect(connectRoom("wss://media.example.com", "t", true, handlers)).rejects.toThrow("mic busy");
+  expect((FakeRoom.last as FakeRoom).disconnects).toBe(1);
+  expect(statuses).toEqual([]);
 });

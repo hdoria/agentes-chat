@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { HAND_DOWN_MS, HAND_UP_MS, handAfter, handLevel } from "../src/camera/hand";
 import {
+  ARRIVE_S,
   figures,
   liveWalk,
   OFFICE_MAX,
@@ -60,6 +61,12 @@ test("a walk: rise, walk over, stay until the answer ends, walk back, sit", () =
   expect(walkPhase(w, s(13)).phase).toBe("back");
   expect(walkPhase(w, s(12 + WALK_S + 0.3)).phase).toBe("sit");
   expect(walkPhase(w, s(12 + WALK_S + RISE_S + 0.1)).phase).toBe("done");
+});
+
+test("the asker reaches the other's desk in about two seconds, so the answer it waits for starts soon", () => {
+  const w: Walk = { from: ada, to: bruno, at, back: null };
+  expect(ARRIVE_S).toBeLessThanOrEqual(2.2);
+  expect(walkPhase(w, s(ARRIVE_S + 0.01)).phase).toBe("away");
 });
 
 test("an answer that ends before the asker gets there still lets it arrive; with no answer it comes back by itself", () => {

@@ -34,6 +34,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { contextMenuHandler, type MenuEntry, tidy } from "@/lib/context-menu";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
+import { recorderHandle } from "@/recorder/handle";
 import { useCallState, useCalls } from "./CallProvider";
 import { useOfficeView } from "./office";
 
@@ -247,7 +248,8 @@ export function CallTile({
   }, [calls, member.identity, showVideo, source]);
   // An agent's screen shows while it opens and once live; one this person may not watch leaves the face.
   const [screenView, setScreenView] = useState<DesktopViewState>("connecting");
-  const agentScreen = member.kind === "agent" && member.screenOn && !joining;
+  // The recording view has no session to open an agent's computer with: it films the agent's face, with its chip.
+  const agentScreen = member.kind === "agent" && member.screenOn && !joining && !recorderHandle();
   const showScreen = agentScreen && (screenView === "connecting" || screenView === "live");
   const reactionKey = `call:${member.identity}`;
   const nod = face?.nodKey ?? 0;
@@ -335,6 +337,7 @@ export function CallTile({
         speaking={speaking}
         color={member.kind === "agent" ? color : undefined}
         muted={muted}
+        camera={member.cameraOn && !joining ? t("call.roster.camera") : undefined}
         dropped={
           status === "reconnecting"
             ? { words: t("call.reconnecting"), trying: true }

@@ -467,6 +467,20 @@ async function storeConnection(
       if (previous.serverUrl === row.serverUrl) {
         await tx.update(issueSyncs).set({ connectionId: row.id }).where(eq(issueSyncs.connectionId, previous.id));
       }
+      // A team credential refresh keeps file history. Never redirect an existing sync to a different server.
+      if (!owner && previous.serverUrl === row.serverUrl) {
+        const { wikiGitSyncs } = schema;
+        await tx
+          .update(wikiGitSyncs)
+          .set({ connectionId: row.id })
+          .where(
+            and(
+              eq(wikiGitSyncs.orgId, input.orgId),
+              eq(wikiGitSyncs.host, input.connector),
+              eq(wikiGitSyncs.connectionId, previous.id),
+            ),
+          );
+      }
     }
     // A custom server writes its own rows (`connector.custom_connected`, custom.ts).
     if (!input.connector.startsWith("custom:")) {

@@ -110,7 +110,10 @@ export function callRecordingEventOf(event: { type: string }): CallRecordingEven
     callId: e.callId,
     channelId: e.channelId,
     change: e.change as CallRecordingEvent["change"],
-    by: by?.kind === "person" && typeof by.id === "string" ? { kind: "person", id: by.id } : null,
+    by:
+      (by?.kind === "person" || by?.kind === "agent") && typeof by.id === "string"
+        ? { kind: by.kind, id: by.id }
+        : null,
     reason:
       typeof e.reason === "string" && RECORDING_REASONS.has(e.reason)
         ? (e.reason as CallRecordingEvent["reason"])

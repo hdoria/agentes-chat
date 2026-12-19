@@ -24,6 +24,15 @@ export async function agentCamera(db: Executor, orgId: string, agentId: string) 
 }
 
 /**
+ * What links an agent to others in a shared office (`officeGroups`): the call's channel, when it is a member, and its
+ * team; nothing with Share an office with teammates off. Two agents with a link in common share one.
+ */
+export const officeLinks = (a: { shareOffice: boolean; groupId: string | null }, inChannel: boolean): string[] =>
+  a.shareOffice
+    ? [inChannel ? "channel" : null, a.groupId ? `team:${a.groupId}` : null].filter((k): k is string => k !== null)
+    : [];
+
+/**
  * Who may share an office on camera in a call: each agent's group, for agents that share the call's channel or a
  * team (directly or through another agent of the call) and keep Share an office with teammates on. An agent with no
  * one to share with has none. The devices seat the ones of a group whose rooms are offices (`callOffices`).
@@ -62,8 +71,7 @@ export async function officeGroups(
   };
   const firstOf = new Map<string, string>();
   for (const r of rows) {
-    for (const key of [inChannel.has(r.id) ? "channel" : null, r.team ? `team:${r.team}` : null]) {
-      if (!key) continue;
+    for (const key of officeLinks({ shareOffice: true, groupId: r.team }, inChannel.has(r.id))) {
       const first = firstOf.get(key);
       if (first) join(first, r.id);
       else firstOf.set(key, r.id);

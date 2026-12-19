@@ -19,9 +19,10 @@ import {
 } from "@agenteschat/client";
 import { applyFaceEvent, FACE_IDLE } from "@agenteschat/client/lib/call-faces";
 import { type CallMember, createCallStore, useCallSnapshot, withCaption } from "@agenteschat/client/lib/call-store";
+import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
-import { CallsContext, type CallsValue } from "@/calls/CallProvider";
+import { CallsContext, type CallsValue, useCallState } from "@/calls/CallProvider";
 import { CallClock, CallStage } from "@/calls/CallStage";
 import { type CallMedia, CallMediaContext, type CallMediaStatus } from "@/calls/media";
 import { RecordingBadge } from "@/calls/recording";
@@ -174,6 +175,9 @@ function RecorderCalls({
       start: async () => {},
       leave: () => {},
       toggleMic: () => {},
+      toggleDeafen: () => {},
+      setDevice: () => {},
+      rtt: async () => null,
       toggleCamera: () => {},
       toggleScreen: () => {},
       toggleCaptions: () => {},
@@ -181,6 +185,8 @@ function RecorderCalls({
       silence: () => {},
       setAgentCamera: () => {},
       setBackground: async () => {},
+      previewCamera: async () => () => {},
+      setCameraDevice: async () => {},
       stay: () => {},
       retryMic: () => {},
       clearEnded: () => {},
@@ -250,10 +256,23 @@ export function RecordingView({
             <CallClock since={session.call.startedAt} />
             <RecordingBadge channelId={session.call.channelId} size="sm" />
           </header>
-          <CallStage channelId={session.call.channelId} controls={false} />
+          <KeptStage channelId={session.call.channelId} />
         </main>
       </RecorderCalls>
     </OrgProvider>
+  );
+}
+
+/**
+ * The stage, where a tile that fails to draw blanks only the stage until the room changes: the media above it stays
+ * connected, so the film keeps the call's sound, name and clock instead of going black and silent.
+ */
+function KeptStage({ channelId }: { channelId: string }) {
+  const members = useCallState((s) => s.members);
+  return (
+    <ErrorBoundary resetKey={members} fallback={() => null}>
+      <CallStage channelId={channelId} controls={false} />
+    </ErrorBoundary>
   );
 }
 

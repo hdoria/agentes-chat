@@ -94,3 +94,18 @@ test("audio is on only to play, and a sound after it comes back on starts once t
   expect(audio?.startedAt[2]).toBe(0);
   expect(FakeAudio.made).toHaveLength(1);
 }, 20_000);
+
+test("a ring plays before any click or key: a tab reloaded in the background still rings", async () => {
+  FakeAudio.made = [];
+  // A second copy of the module, before any click (the first test's click switched the first copy's audio on).
+  const again = "../src/lib/sounds.ts?ring";
+  const fresh: typeof import("../src/lib/sounds") = await import(again);
+  fresh.installSounds();
+  playSound("mention");
+  const audio = FakeAudio.made[0];
+  await wait(0);
+  expect(audio?.started).toBe(0);
+  playSound("ring");
+  await wait(0);
+  expect(audio?.started).toBe(1);
+});

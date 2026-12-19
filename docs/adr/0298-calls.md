@@ -18,9 +18,18 @@ agent does with what it heard, the recap afterwards) is the product's own and be
 
 **Two parts.** The server keeps the calls themselves: their rows, who may start, join or bring an agent, rings, the
 idle end, the transcript, the recap and its tasks. A separate **voice service** hosts the media: one room per call,
-join tokens for people, each agent as a participant with its own voice, hearing what is said, when an agent is
-addressed, and how much voice a workspace has left. The server never holds a media secret; the service never holds
+a join for each person's device, each agent as a participant with its own voice, hearing what is said, when an agent
+is addressed, and how much voice a workspace has left. The server never holds a media secret; the service never holds
 a model key.
+
+**Media.** The service picks how devices reach a call's media, and its join (from starting or joining a call, or
+`POST …/calls/{id}/token`) says which. `{kind: "sfu", iceServers, expiresAt}` joins its forwarding unit with standard
+WebRTC: short-lived ICE servers for the peer connection, and each offer and answer through
+`POST …/calls/{id}/media/steps`, which the server checks and passes on. `{kind: "room", url, token, expiresAt}` joins
+a media room on a LiveKit server with LiveKit's own client and a short-lived token, which is what a self-hosted voice
+service built on LiveKit Server and LiveKit Agents hands out. The apps (web, desktop and phone) take either; the server
+never reads the token. A room was the first version's only path; the forwarding unit came next, and for a while it
+was the only one, which left a self-hosted server without a voice service it could run on its own.
 
 **Off by default.** Calls exist only with `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN` set
 (all three or none). Even then, a workspace may call only when the service's switch lists it (`GET /v1/config`, read
@@ -128,7 +137,9 @@ a call the right hand says so once in that conversation (`chat.body.call_voice_c
 back). Nothing shows usage before that.
 
 **Idle end.** A call ends at once when its last person presses Leave, and with one person who said nothing for five
-minutes (their app asks "Still here?" a minute before). When the last person only dropped (the service reports them
+minutes (their app asks "Still here?" a minute before). An agent in the call speaking, thinking or at work on a job
+handed over in the call counts as that person's activity: their app pings for it, so neither the prompt nor the end
+comes while they wait on it. When the last person only dropped (the service reports them
 gone, they never pressed Leave), the call stays live for two minutes (`REJOIN_GRACE_MS`, the apps' own reconnect
 limit) so their app can rejoin it with a fresh token; the sweep ends it after that. Two or more people stay connected in silence. The apps' activity pings
 (`POST /calls/{id}/activity`, 4 a minute), the service's `activity` events and joins move `last_activity_at`. One
@@ -146,7 +157,9 @@ camera off or moved to another room) is one shape on every device, `CallMarks` i
 `packages/client/src/lib/call-room.ts`. In a media room they are participant attributes. Through a forwarding unit
 (`sfu`) the voice service keeps them in the call's media list (`marks`, by identity): a person's hand from their own
 `state` step (also the heartbeat), an agent's from its worker. A device that joins late or rebuilds its connection
-reads them with the list. Faces, reactions, captions and an agent's activity are moments, passed on as `call.room`.
+reads them with the list. Faces, reactions, captions and an agent's activity are moments: through a forwarding unit
+they are passed on as `call.room`; in a media room faces and captions are data packets and an agent's activity is its
+`state` attribute (see The media room's conventions).
 
 **Transcript and recap.** Only calls with an agent are heard. What was said is kept in `call_utterances` (a phrase
 is keyed by its speaker and start, so a resend is a no-op), read by people through `GET /calls/{id}/transcript` and
@@ -181,5 +194,18 @@ id-free `calls.changed`.
 - A server without a voice service shows nothing of calls, and every route about them refuses.
 - Deleting a conversation ends its live call and deletes its calls; deleting an account deletes what that person
   said in calls; deleting a workspace deletes everything.
-- The adapter (`voice-service.ts`) and the bridge's OpenAPI document are the whole contract between the two parts: a
-  voice service of one's own can be written against them.
+- The adapter (`voice-service.ts`) and the bridge's OpenAPI document are the contract between the two parts, with
+  the media room's conventions below for a service that hands out rooms: a voice service of one's own can be written
+  against them.
+
+**The media room's conventions.** A device in a room reads these from LiveKit itself, so a service that hands out
+rooms keeps them:
+
+- Identities: `u:<userId>` for people, `a:<agentId>` for agents. A person's token lets them publish data and set their
+  own attributes (their raised hand).
+- An agent's attributes: `state` (its activity), `voice` (`capped`), `quiet` (`1`), `hand` (when it was raised, in
+  ms), `screen` (`on`), `camera` (`off`) and `scene` (the room it moved to for the call). A person's: `hand`.
+- Data packets: `face` (face events and reactions) and `captions`, sent only by an agent's identity (the apps drop
+  them from anyone else); `camera` (`{agentId, on}`), sent by a person to turn an agent's camera off or on.
+- The room's own events say who joins, leaves, speaks and publishes; the service reports people's comings and goings
+  to the server (`participant` events).

@@ -38,6 +38,7 @@ export const SOUNDS = [
   "personLeave",
   "agentJoin",
   "agentLeave",
+  "handRaise",
 ] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
@@ -568,6 +569,17 @@ const SCORE: Record<SoundName, [peak: number, score: Score]> = {
       v(o, 0, "G#6", { d: 0.12, g: 0.55 });
       v(o, 0.05, "E6", { d: 0.14, g: 0.6 });
       v(o, 0.1, "B5", { d: 0.35, g: 0.6 });
+    },
+  ],
+  // A hand goes up in a call, for everyone in it: a light pickup leaping a sixth to a bell that rings twice, softly, so
+  // it asks for a turn without sounding like anyone coming, a message or a ring. Lowering a hand makes no sound.
+  handRaise: [
+    0.5,
+    (o, v, s) => {
+      if (s === "tactile") noise(o, { d: 0.012, g: 0.3, type: "bp", fc: 2600, q: 2.5 });
+      v(o, 0, "B5", { d: 0.08, g: 0.5 });
+      v(o, 0.07, "G#6", { d: 0.22, g: 0.8 });
+      v(o, 0.2, "G#6", { d: 0.4, g: 0.45 });
     },
   ],
 };

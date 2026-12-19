@@ -264,7 +264,7 @@ export interface CallRecordingCard {
   recordingId: string;
   callId: string;
   title: string;
-  by: { kind: "person"; id: string; name: string } | null;
+  by: { kind: "person" | "agent"; id: string; name: string } | null;
   startedAt: string;
   endedAt: string;
   durationMs: number | null;
@@ -283,8 +283,11 @@ export interface CallRecordingEvent {
   callId: string;
   channelId: string;
   change: "started" | "stopped" | "failed";
-  /** Who pressed Record or Stop; null when the call ended, the 3-hour limit came, or the recorder failed. */
-  by: { kind: "person"; id: string } | null;
+  /**
+   * Who pressed Record or Stop, or the agent a person asked aloud; null when the call ended, the 3-hour limit came, or
+   * the recorder failed.
+   */
+  by: { kind: "person" | "agent"; id: string } | null;
   reason: "person" | "call_ended" | "max_length" | "no_start" | "recorder" | "disk" | null;
   recording: CallRecordingView;
 }

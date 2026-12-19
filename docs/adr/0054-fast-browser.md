@@ -122,12 +122,12 @@ Older runners get the same commands one `browser.act` at a time, and no images. 
 
 `JudgeRequest.images` (placeholder → JPEG or PNG) and Box questions go to Jev's vision model, with the images header:
 
-- **Model:** `JEV_VISION_MODEL`, default `jev-preview`. The release can change without code; 1.14 takes images.
+- **Model:** `JEV_VISION_MODEL`, default the pinned `DEFAULT_JEV_MODEL` (ADR 0028). 1.14 or later takes images.
 - **Timeout:** 6 s.
 - **Size limits:** the runner's 1280×800 window fits Jev's limits (each side 280–1568 px). An image outside them isn't sent.
 - **Fallback:** the org's cheap model refuses images and boxes. A target the text lacks is then reported as not found.
 
-Text questions keep `jev-latest`, with the cheap model as fallback.
+Text questions use `JEV_MODEL` (the same pin by default), with the cheap model as fallback.
 
 ### 8. Safety
 

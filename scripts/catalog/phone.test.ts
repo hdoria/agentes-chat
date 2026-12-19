@@ -107,6 +107,14 @@ describe("the list of shots", () => {
     expect(runs.filter((w, i) => runs.indexOf(w) !== i)).toEqual([]);
   });
 
+  test("each first-run sequence starts on the page the app opens on a cold launch", () => {
+    const steps = shots.filter((s) => s.area === "Onboarding" && s.screen === "First run");
+    // Give every step a chance to land on a separate emulator, regardless of the rest of the catalog.
+    const parts = steps.map((_, i) => shardOf(steps, i + 1, steps.length));
+    const starts = parts.filter((part) => part.length).map(([first]) => first?.path);
+    expect(starts).toEqual(["/onboarding", "/onboarding/area"]);
+  });
+
   test("a glob narrows it by id or by title", () => {
     expect(shotsOf(SHOTS, "Phone/Chat/**").length).toBeGreaterThan(0);
     expect(shotsOf(SHOTS, "phone-nothing-*")).toEqual([]);

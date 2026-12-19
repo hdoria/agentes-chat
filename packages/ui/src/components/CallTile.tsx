@@ -34,6 +34,8 @@ export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
   color?: AgentColorName | string;
   /** Muted: the mark beside the name, with these words as its tip (why, when the voice time is used up). */
   muted?: string;
+  /** The camera is on (a person's own, an agent's drawn one): a camera mark beside the name, these words its tip. */
+  camera?: string;
   /**
    * This device lost the call's connection: the tile dims under a mark with these words, the kit's loader while it
    * reconnects (`trying`), the alert once it gave up.
@@ -67,6 +69,7 @@ export function CallTile({
   speaking,
   color,
   muted,
+  camera,
   dropped,
   silenced,
   hand,
@@ -129,6 +132,11 @@ export function CallTile({
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a mark whose tip says why it is there
             <span className="ac-call-tile__muted" role="img" aria-label={muted} title={muted} tabIndex={0}>
               <Icon name="micOff" size={16} />
+            </span>
+          )}
+          {camera && (
+            <span className="ac-call-tile__camera" role="img" aria-label={camera} title={camera}>
+              <Icon name="camera" size={16} />
             </span>
           )}
           <span className="ac-call-tile__who">{name}</span>

@@ -50,6 +50,17 @@ test("a join with no kind is a media room's; an sfu join keeps its ICE servers",
   });
 });
 
+test("a join of an unknown kind, or a room without its address or token, is the service failing", async () => {
+  for (const body of [
+    { kind: "mesh", url: "wss://media.example.com", token: "t" },
+    { kind: "room", url: "wss://media.example.com" },
+    { token: "t" },
+  ]) {
+    const bad = service(() => Response.json({ ...body, expiresAt: "2026-12-15T00:00:00Z" }));
+    await expect(bad.voice.token("o", "c", person)).rejects.toBeInstanceOf(VoiceServiceError);
+  }
+});
+
 test("a step whose lost answer can't be replayed is sent once; a heartbeat is retried", async () => {
   const down = service(() => new Response("down", { status: 503 }));
   await expect(down.voice.media("o", "c", step({ op: "open" }))).rejects.toBeInstanceOf(VoiceServiceError);

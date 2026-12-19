@@ -327,11 +327,17 @@ export function createVoiceService(options: {
   };
 }
 
-/** The service's join as core hands it on: anything but an `sfu` join is a media room's (older services send no `kind`). */
+/**
+ * The service's join as core hands it on (older services send a room's without `kind`). Any other kind, or a room
+ * without its address and token, is the service being down rather than a device failing to connect later.
+ */
 function asJoin(raw: Record<string, unknown>): CallJoin {
   const expiresAt = String(raw.expiresAt ?? "");
   if (raw.kind === "sfu") return { kind: "sfu", iceServers: (raw.iceServers ?? []) as IceServer[], expiresAt };
-  return { kind: "room", url: String(raw.url ?? ""), token: String(raw.token ?? ""), expiresAt };
+  const url = typeof raw.url === "string" ? raw.url : "";
+  const token = typeof raw.token === "string" ? raw.token : "";
+  if ((raw.kind === undefined || raw.kind === "room") && url && token) return { kind: "room", url, token, expiresAt };
+  throw new VoiceServiceError(`voice service join: unsupported kind ${String(raw.kind)}`, 502);
 }
 
 function jitter() {

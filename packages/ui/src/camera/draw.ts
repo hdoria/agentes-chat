@@ -52,21 +52,22 @@ const now = () => performance.now() / 1000;
 
 /**
  * What the agent does this frame: listening looks where its worker says, thinking looks up, speaking follows its
- * voice; a nod or a reaction on top, which takes over the pose while it plays.
+ * voice; a nod or a reaction on top, which takes over the pose while it plays. The nod its worker sends as it picks the
+ * agent to answer comes with its turn to thinking: that nod plays first, looking at whom it answers, then it looks up.
  */
-function cameraPose(st: CameraFrame, t: number, still: boolean, hand: number, look: number | undefined) {
+export function cameraPose(st: CameraFrame, t: number, still: boolean, hand: number, look: number | undefined) {
   let base: Pose = still
     ? { turn: [0, 0], blink: false, squash: 0 }
     : idlePose(t, st.seed, { active: st.mode === "thinking", expressions: [], every: 99 });
   let gaze: readonly [number, number] | null = null;
   let gesture: { kind: "nod" | "shake" | "wave" | "inhale"; elapsed: number; amp?: number } | null = null;
   let level = 0;
+  const nodding = st.nod && !still && now() - st.nod.t0 < 0.8 ? { ...st.nod, e: now() - st.nod.t0 } : null;
   if (look !== undefined) gaze = [look, 0.06];
   else if (hand > 0 && st.mode === "listening") gaze = handGaze(hand);
-  else if (st.mode === "listening") {
+  else if (st.mode === "listening" || (st.mode === "thinking" && nodding)) {
     gaze = st.gaze ?? [still ? 0 : 0.1 * Math.sin(t * 0.3 + st.seed), 0.08];
-    const e = st.nod ? now() - st.nod.t0 : 99;
-    if (!still && e < 0.8 && st.nod) gesture = { kind: "nod", elapsed: e, amp: st.nod.amp };
+    if (nodding) gesture = { kind: "nod", elapsed: nodding.e, amp: nodding.amp };
   } else if (st.mode === "thinking") {
     base = {
       ...base,

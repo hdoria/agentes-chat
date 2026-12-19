@@ -912,7 +912,7 @@ test("a call the voice service closed gets its recap; a cut-off answer is asked 
   expect(callRecapOf(posted?.meta as Record<string, unknown>)?.decisions).toEqual(["Release on Friday"]);
 });
 
-test("a short call gets no recap", async () => {
+test("a short call gets no recap, a greeting an agent answered included", async () => {
   const room = await channel("short-call");
   await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
   const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
@@ -922,13 +922,45 @@ test("a short call gets no recap", async () => {
       id: "s1",
       type: "utterances",
       callId: call.id,
-      items: [{ speaker: `u:${f.owner.id}`, startMs: 0, endMs: 900, text: "hi there", lang: "en" }],
+      items: [
+        { speaker: `u:${f.owner.id}`, startMs: 0, endMs: 900, text: "hi there", lang: "en" },
+        { speaker: `a:${f.agent.id}`, startMs: 1500, endMs: 1500, text: "Hi!", lang: "en" },
+      ],
     },
   ]);
+  expect(await f.db.select().from(schema.callUtterances).where(eq(schema.callUtterances.callId, call.id))).toHaveLength(
+    2,
+  );
   await endCall(calls, call.id, "empty");
   expect(await postCallRecap({ ...calls, resolveModel: calls.recapModel }, call.id)).toBeNull();
   const [ended] = await f.db.select().from(schema.calls).where(eq(schema.calls.id, call.id));
   expect(ended?.recapMessageId).toBeNull();
+});
+
+test("a short call where an agent answered out loud gets its recap", async () => {
+  const room = await channel("quick-answers");
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  await inviteAgent(calls, f.owner.id, f.org.id, call.id, f.agent.id);
+  await applyVoiceEvents(calls, [
+    {
+      id: "q1",
+      type: "utterances",
+      callId: call.id,
+      items: [
+        { speaker: `u:${f.owner.id}`, startMs: 0, endMs: 2000, text: "How many planets are there?", lang: "en" },
+        { speaker: `a:${f.agent.id}`, startMs: 3000, endMs: 3000, text: "There are eight planets.", lang: "en" },
+      ],
+    },
+  ]);
+  await endCall(calls, call.id, "empty");
+  const [ended] = await f.db.select().from(schema.calls).where(eq(schema.calls.id, call.id));
+  // Its card shows at once, writing, and the job fills it in.
+  expect(ended?.recapMessageId).not.toBeNull();
+  expect(await postCallRecap({ ...calls, resolveModel: calls.recapModel }, call.id)).toBe(
+    ended?.recapMessageId as string,
+  );
 });
 
 test("the first agent out of voice time gets one line from the right hand, never two", async () => {
@@ -1050,6 +1082,21 @@ test("a call hears a confidential message only as its stub", async () => {
   await endCall(calls, call.id, "empty");
 });
 
+test("a call's context says what links the agent to a shared office, and which rooms are offices", async () => {
+  const room = await channel("office-links-room");
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await inviteAgent(calls, f.owner.id, f.org.id, call.id, f.agent.id);
+  const context = await voiceContext(calls, call.id, f.agent.id);
+  expect(context.agent.officeWith).toEqual(f.agent.groupId ? ["channel", `team:${f.agent.groupId}`] : ["channel"]);
+  expect(context.cameraRooms.find((r) => r.id === "open")?.office).toBe(true);
+  expect(context.cameraRooms.some((r) => !r.office)).toBe(true);
+  await f.db.update(schema.agents).set({ shareOffice: false }).where(eq(schema.agents.id, f.agent.id));
+  expect((await voiceContext(calls, call.id, f.agent.id)).agent.officeWith).toEqual([]);
+  await f.db.update(schema.agents).set({ shareOffice: true }).where(eq(schema.agents.id, f.agent.id));
+  await endCall(calls, call.id, "empty");
+});
+
 test("a call's hearing knows the workspace's names, the ones in the call first, archived agents left out", async () => {
   const room = await channel("names-room");
   await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
@@ -1141,11 +1188,25 @@ test("the calls' own model: spoken answers and the recap go to the server's endp
         role: "user",
         content: [
           { type: "text", text: "Ada: And the rollback plan?", cache: true },
-          { type: "text", text: "Ada just asked you this out loud." },
+          { type: "text", text: expect.stringMatching(/^Ada just asked you this out loud\.\n\n# Now\n/) },
         ],
       },
     ],
   });
+  // Every turn knows the weekday, date and time: in the zone of the person it answers, else the workspace's.
+  const notesSent = () => {
+    const last = f.provider.calls.at(-1)?.request.messages.at(-1)?.content;
+    return Array.isArray(last) ? (last.at(-1) as { text: string }).text : "";
+  };
+  await f.db
+    .update(schema.organizationMembers)
+    .set({ timezone: "Asia/Tokyo" })
+    .where(and(eq(schema.organizationMembers.orgId, f.org.id), eq(schema.organizationMembers.userId, f.owner.id)));
+  await voiceReply(calls, { ...ask, speaker: `u:${f.owner.id}` }, () => {});
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", weekday: "short" }).format(new Date());
+  expect(notesSent()).toMatch(new RegExp(`^# Now\\n${weekday}, .* \\(Asia/Tokyo\\)\\.$`));
+  await voiceReply(calls, ask, () => {});
+  expect(notesSent()).toMatch(/\(UTC\)\.$/);
   const voiceRow = await usageRow(reply.usageRecordId);
   expect(voiceRow).toMatchObject({ agentId: f.agent.id, provider: "custom", credentialId: null, model: sentId });
   expect(voiceRow?.costNanoUsd).toBe((voiceRow?.inputTokens ?? 0) * 100 + (voiceRow?.outputTokens ?? 0) * 400);

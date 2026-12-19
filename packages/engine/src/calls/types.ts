@@ -119,7 +119,7 @@ export type CallRecordingCard = {
   recordingId: string;
   callId: string;
   title: string;
-  by: { kind: "person"; id: string; name: string } | null;
+  by: { kind: "person" | "agent"; id: string; name: string } | null;
   startedAt: string;
   endedAt: string;
   durationMs: number | null;
@@ -148,8 +148,11 @@ export type CallRecordingEvent = {
   callId: string;
   channelId: string;
   change: "started" | "stopped" | "failed";
-  /** Who started or stopped it; null when the call ended, the length limit came, or the recorder failed. */
-  by: { kind: "person"; id: string } | null;
+  /**
+   * Who started or stopped it (the agent, when a person asked one aloud); null when the call ended, the length limit
+   * came, or the recorder failed.
+   */
+  by: { kind: "person" | "agent"; id: string } | null;
   reason: CallRecordingReason | null;
   recording: CallRecordingView;
 };

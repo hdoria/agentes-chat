@@ -478,6 +478,36 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "short of memory: the least recently used idle app-server closes, never one with a turn in flight",
+  async () => {
+    const t = await setup({ maxProcesses: 3 });
+    expect(await t.app.reclaimIdle()).toBe(false);
+    const [S2, S3] = ["0193cccc-0000-7000-8000-000000000002", "0193cccc-0000-7000-8000-000000000003"];
+    await start(t.ctx, request(21, "hi")).done;
+    await start(t.ctx, request(22, "hi", { session: { id: S2, resume: false } })).done;
+    const busy = start(t.ctx, request(23, "WAIT c", { session: { id: S3, resume: false } }));
+    await waitFor(() => deltas(busy.events).includes("Working"), 10_000);
+    expect(t.app.size).toBe(3);
+
+    expect(t.app.idleCandidate()).not.toBeNull();
+    expect(await t.app.reclaimIdle()).toBe(true);
+    expect(t.app.process(AGENT.id, SESSION)).toBeUndefined();
+    expect(t.app.process(AGENT.id, S2)).toBeDefined();
+    expect(await t.app.reclaimIdle()).toBe(true);
+    expect(t.app.process(AGENT.id, S2)).toBeUndefined();
+    // Only the busy one is left: nothing closes.
+    expect(t.app.idleCandidate()).toBeNull();
+    expect(await t.app.reclaimIdle()).toBe(false);
+    expect(t.app.process(AGENT.id, S3)?.exited).toBe(false);
+
+    await t.app.steer(AGENT.id, { runId: run(23), session: S3, messages: [{ uuid: U1, text: "go" }] });
+    await busy.done;
+    expect(busy.events.at(-1)).toMatchObject({ type: "done" });
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
   "a steer that arrives as Codex ends the turn: refused (no active turn) → no_turn, nothing left unread",
   async () => {
     const t = await setup();

@@ -50,7 +50,9 @@ import { groupedMessages } from "../../web/stories/chat/grouped";
 import { lineOf, lodiOffers, OPEN_PAGE_WHY, openPageOffer } from "../../web/stories/chat/open-page";
 import { OVERNIGHT, VISITED_YESTERDAY } from "../../web/stories/chat/overnight";
 import { stoppedReplies } from "../../web/stories/chat/stopped";
+import { nameApprovalThread, threadApproval, threadApprovalsInChannel } from "../../web/stories/chat/thread-approval";
 import { lodiViews, VIEW_TASK_TITLE, viewTask } from "../../web/stories/chat/view-chips";
+import { SCRIPT_RUNS, SCRIPTED, scripted } from "../../web/stories/work/routine-script";
 import { codeSession, codeTerminals } from "../../web/test/code-session-fixture";
 import {
   ADA_ID,
@@ -380,6 +382,7 @@ export const FIXED = {
   skill: "skill-review",
   skillChange: "skill-review-change",
   routine: "routine-weekly",
+  scriptRoutine: "routine-script",
   event: "event-standup",
   mission: "mission-app",
   wikiPage: "wiki-onboarding",
@@ -1233,6 +1236,7 @@ async function workMade(api: ApiClient): Promise<Record<string, string | undefin
     [FIXED.skill]: review?.id,
     [FIXED.skillChange]: review?.changes?.[0]?.id,
     [FIXED.routine]: routines.find((r) => r.trigger.type === "schedule" && r.active)?.id,
+    [FIXED.scriptRoutine]: routines.find((r) => r.name === SCRIPTED)?.id,
     [FIXED.event]: range.events.find((e) => e.recurrence === "none" && e.participants.length > 2)?.id,
     [FIXED.mission]: mission.id,
     [FIXED.wikiPage]: pages.find((p) => p.slug === WIKI_SLUG)?.id,
@@ -1242,7 +1246,16 @@ async function workMade(api: ApiClient): Promise<Record<string, string | undefin
   };
 }
 
-const workWorld: World = { signedIn: true, state: work, prepare: workApi, made: workMade };
+const workWorld: World = {
+  signedIn: true,
+  state: work,
+  prepare: (api) => {
+    workApi(api);
+    // Today's Sentry errors runs as a script (ADR 0317): its screen says so, and its runs what the script did on each.
+    scripted({}, SCRIPT_RUNS)(api);
+  },
+  made: workMade,
+};
 
 /** A live file of each kind in the team's Drive (the fake's live server answers their sockets), as Ada wrote them. */
 async function liveMade(api: ApiClient): Promise<Record<string, string | undefined>> {
@@ -1554,6 +1567,7 @@ const callStageWorld = (tweaks: StageTweaks = {}): World => ({
       ],
       mic: true,
       camera: false,
+      facing: "user",
       speaker: true,
       captions: false,
       captionLines: [],
@@ -1562,6 +1576,7 @@ const callStageWorld = (tweaks: StageTweaks = {}): World => ({
       idle: "awake",
       micBlocked: false,
       silenced: [],
+      deafened: false,
       mySpeech: MY_SPEECH_IDLE,
     });
   },
@@ -1892,7 +1907,18 @@ const dayGreetingWorld: World = {
   },
 };
 
+const approvalThread: World = {
+  signedIn: true,
+  state: threadApproval,
+  made: async (api) => {
+    await nameApprovalThread(api);
+    return {};
+  },
+};
+
 export const WORLDS: Record<string, World> = {
+  "thread-approval": approvalThread,
+  "thread-approvals-in-channel": { ...approvalThread, state: threadApprovalsInChannel },
   "bubble-requests": bubbleRequests,
   "bubble-work": bubbleWork,
   "bubble-files": bubbleFiles,
@@ -2062,6 +2088,60 @@ export const WORLDS: Record<string, World> = {
     prepare: teamApi,
   },
   work: workWorld,
+  "wiki-git-setup": {
+    ...workWorld,
+    locale: "pt-BR",
+    state: (state) => {
+      const s = work(state);
+      s.githubRepos = {
+        connected: true,
+        truncated: false,
+        accounts: [
+          {
+            host: "github",
+            hostLabel: "GitHub",
+            login: "acme",
+            prefix: "acme",
+            type: "Organization",
+            repositories: ["handbook", "engineering", "design-system", "product-notes"].map((name) => ({
+              name,
+              owner: "acme",
+              fullName: `acme/${name}`,
+              private: true,
+              updatedAt: ago(25),
+            })),
+          },
+        ],
+        elsewhere: [],
+      };
+      return s;
+    },
+  },
+  "wiki-git": {
+    ...workWorld,
+    locale: "pt-BR",
+    state: (state) => {
+      const s = work(state);
+      s.gitSync = {
+        id: "f1320e55-d166-4d1e-ae01-7e0ea0bf0862",
+        connectionId: "conn-gh",
+        host: "github",
+        repoPath: "acme/handbook",
+        branch: "main",
+        directory: "docs/wiki",
+        enabled: true,
+        intervalMinutes: 5,
+        lastSyncedAt: ago(2),
+        lastCommit: "c20df235a01f34645",
+        lastError: null,
+        running: false,
+        pendingCount: 0,
+        pending: [],
+        conflicts: [],
+      };
+      return s;
+    },
+  },
   /**
    * #eng with three requests waiting for Walter (Ada's merge, Atlas's deploy, Ada's email): the dock above the composer
    * stacks them, each message keeping a stub that brings its request forward.

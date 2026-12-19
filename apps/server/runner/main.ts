@@ -29,6 +29,7 @@ import {
   TOOL_NAMES,
 } from "./access";
 import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
+import { appPrograms, appProgramsHome } from "./app-programs";
 import { findChrome } from "./browser";
 import {
   POLICY_NOT_IN_FORCE_EXIT,
@@ -571,7 +572,13 @@ async function app(): Promise<number> {
       input: process.stdin,
       output: process.stdout,
       locked: lock.ok ? null : lock.holder,
-      daemon: { log: write, logFile, refreshPath: () => adoptLoginPath(), taskRoom: taskRoomNow },
+      daemon: {
+        log: write,
+        logFile,
+        refreshPath: () => adoptLoginPath(),
+        taskRoom: taskRoomNow,
+        cliCopies: { preparedHome: appProgramsHome() },
+      },
       signal: ac.signal,
     });
   } finally {
@@ -1530,6 +1537,9 @@ async function main(argv: string[]): Promise<number> {
       return start();
     case "app":
       return app();
+    case "app-programs":
+      console.log(JSON.stringify(await appPrograms(p.positional.slice(1))));
+      return 0;
     case "status":
       return status();
     case "doctor": {

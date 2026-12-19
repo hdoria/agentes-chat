@@ -136,6 +136,8 @@ const media: ConnectCallMedia = async (_join, { on }) => {
     setCamera: async () => {},
     setScreen: async () => {},
     setBackground: async () => {},
+    previewCamera: async () => () => {},
+    setCameraDevice: async () => {},
     attachVideo: () => () => {},
     level: () => ({ current: 0.35 }),
     setVolume: () => {},

@@ -5,6 +5,7 @@ import { registerGlobals } from "@livekit/react-native";
 import {
   DisconnectReason,
   type LocalParticipant,
+  type LocalVideoTrack,
   type Participant,
   type RemoteParticipant,
   Room,
@@ -13,7 +14,7 @@ import {
   type VideoTrack,
 } from "livekit-client";
 import { routeToSpeaker, startCallAudioSession, stopCallAudioSession } from "./audio-route";
-import { type RoomMember, roomMemberOf } from "./logic";
+import { identityOf, type RoomMember, roomMemberOf } from "./logic";
 
 /**
  * The call's room on the media server (ADR 0297), through its audio and video library. Loaded only when a call starts
@@ -40,9 +41,14 @@ export interface RoomHandlers {
 /** A camera to draw: a track for the room's own view, or a stream's address for a plain video view. */
 export type VideoSource = { track: VideoTrack } | { streamURL: string };
 
+/** Which of the phone's cameras: the front (selfie) one or the back one. */
+export type CameraFacing = "user" | "environment";
+
 export interface RoomControl {
   setMic(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
+  /** The camera it uses: switched at once while it is on, and the one it turns on with next. */
+  setFacing(facing: CameraFacing): Promise<void>;
   setSpeaker(on: boolean): Promise<void>;
   /** A person's camera, or this phone's own. */
   videoOf(identity: string): VideoSource | null;
@@ -87,7 +93,8 @@ export async function connectRoom(url: string, token: string, mic: boolean, h: R
   room.on(
     RoomEvent.DataReceived,
     (payload: Uint8Array, participant?: RemoteParticipant, _kind?: unknown, topic?: string) => {
-      if (!participant || !topic) return;
+      // Faces and captions come from the agents' side only: a person's packets can't put words in anyone's mouth.
+      if (!participant || !topic || identityOf(participant.identity)?.kind !== "agent") return;
       h.onData(topic, participant.identity, decoder.decode(payload));
     },
   );
@@ -119,10 +126,19 @@ export async function connectRoom(url: string, token: string, mic: boolean, h: R
     else
       h.onStatus(reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED ? "gone" : "lost");
   });
-  await room.connect(url, token);
-  if (mic) await room.localParticipant.setMicrophoneEnabled(true);
+  try {
+    await room.connect(url, token);
+    if (mic) await room.localParticipant.setMicrophoneEnabled(true);
+  } catch (error) {
+    // A join that failed halfway leaves no room behind: the session never got a handle to disconnect it.
+    room.removeAllListeners();
+    await room.disconnect().catch(() => undefined);
+    await stopCallAudioSession();
+    throw error;
+  }
   h.onStatus("connected");
   members();
+  let facing: CameraFacing = "user";
   const cameraOf = (p: LocalParticipant | RemoteParticipant | undefined) =>
     (p?.getTrackPublication(Track.Source.Camera)?.videoTrack as VideoTrack | undefined) ?? null;
   return {
@@ -131,8 +147,13 @@ export async function connectRoom(url: string, token: string, mic: boolean, h: R
       members();
     },
     setCamera: async (on) => {
-      await room.localParticipant.setCameraEnabled(on);
+      await room.localParticipant.setCameraEnabled(on, { facingMode: facing });
       members();
+    },
+    setFacing: async (next) => {
+      facing = next;
+      // Restarted, not applyConstraints: the library reopens a camera turned off and on with its own saved constraints.
+      await (cameraOf(room.localParticipant) as LocalVideoTrack | null)?.restartTrack({ facingMode: next });
     },
     setSpeaker: routeToSpeaker,
     videoOf: (identity) => {

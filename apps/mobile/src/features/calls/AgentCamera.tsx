@@ -82,6 +82,8 @@ export function AgentCamera({
   handUp = false,
   color,
   office = null,
+  nodKey,
+  nodAmp,
 }: {
   agentId: string;
   scene: string;
@@ -96,6 +98,9 @@ export function AgentCamera({
   color?: AgentColorName;
   /** It sits in a shared office: drawn from its desk there, the others behind it, walks as they happen. */
   office?: OfficeView | null;
+  /** Its call's nods: the one it gives as it is picked to answer plays before it looks up to think. */
+  nodKey?: number | undefined;
+  nodAmp?: number | undefined;
 }) {
   const still = useReducedMotion();
   const [frame, setFrame] = useState(0);
@@ -156,6 +161,8 @@ export function AgentCamera({
               mode={thinking ? "think" : "idle"}
               gaze={look}
               expression={expression}
+              nodKey={nodKey}
+              nodAmp={nodAmp}
             />
           </HandFace>
         </View>

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { phoneStores } from "@/lib/phone-apps";
+import { phoneStores } from "../src/lib/phone-apps";
 
 test("Google Play is offered on every server", () => {
   expect(phoneStores(false).map((s) => s.id)).toEqual(["googlePlay"]);

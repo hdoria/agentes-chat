@@ -3,11 +3,13 @@ import {
   CAMERA_KINDS,
   CAMERA_REACTIONS,
   CAMERA_SCENES,
+  cameraRoomIndex,
+  cameraRooms,
   defaultCameraScenes,
   isHomeKind,
   roleTags,
 } from "../src/camera/catalog";
-import { reactionIds, sceneIds } from "../src/camera/draw";
+import { type CameraFrame, cameraPose, reactionIds, sceneIds } from "../src/camera/draw";
 
 test("every room in the catalog is drawn, and every drawn room is in the catalog", () => {
   expect(new Set(sceneIds())).toEqual(new Set(CAMERA_SCENES.map((s) => s.id)));
@@ -16,6 +18,17 @@ test("every room in the catalog is drawn, and every drawn room is in the catalog
   expect(CAMERA_SCENES.every((s) => CAMERA_KINDS.includes(s.kind) && s.name && s.line)).toBe(true);
   expect(new Set(CAMERA_SCENES.map((s) => s.id)).size).toBe(91);
   expect(CAMERA_KINDS.every((k) => CAMERA_SCENES.some((s) => s.kind === k))).toBe(true);
+});
+
+test("the pickers walk every room once, kind by kind, and start at the one in use", () => {
+  const rooms = cameraRooms();
+  expect(rooms).toHaveLength(CAMERA_SCENES.length);
+  expect(new Set(rooms.map((s) => s.id)).size).toBe(CAMERA_SCENES.length);
+  const kinds = rooms.map((s) => CAMERA_KINDS.indexOf(s.kind));
+  expect(kinds).toEqual([...kinds].sort((a, b) => a - b));
+  expect(rooms[cameraRoomIndex("lighthouse")]?.id).toBe("lighthouse");
+  expect(cameraRoomIndex(null)).toBe(0);
+  expect(cameraRoomIndex("no-such-room")).toBe(0);
 });
 
 test("every reaction named is drawn", () => {
@@ -65,4 +78,14 @@ test("roles in any of the three languages find their rooms", () => {
   expect(roleTags("DevOps / SRE")).toContain("infra");
   expect(roleTags("Suporte ao cliente")).toContain("support");
   expect(roleTags("Chef").size).toBe(0);
+});
+
+test("the nod an agent gives as it is picked to answer plays before it looks up to think", () => {
+  const frame: CameraFrame = { scene: "office", color: "sky", mode: "thinking", seed: 1, gaze: [0, 0] };
+  const at = (ago: number) => ({ t0: performance.now() / 1000 - ago, amp: 0.12 });
+  const up = (f: CameraFrame) => cameraPose(f, 1, false, 0, undefined).pose.turn?.[1] ?? 0;
+  expect(up(frame)).toBeLessThan(-0.5);
+  // A fifth of a second into the nod it looks at whom it answers, nodding, not up.
+  expect(up({ ...frame, nod: at(0.2) })).toBeGreaterThan(-0.5);
+  expect(up({ ...frame, nod: at(2) })).toBeLessThan(-0.5);
 });

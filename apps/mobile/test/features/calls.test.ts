@@ -5,6 +5,7 @@ import { type OfficeView, officeFor, officeScene } from "@agenteschat/ui/camera/
 import { cameraLayers } from "../../src/features/calls/camera-layers";
 import {
   activityDue,
+  agentsBusy,
   answerHref,
   CAPTION_LINES,
   callClock,
@@ -27,6 +28,7 @@ import {
   idlePhase,
   liveCallIn,
   mayMakeTasks,
+  nameMarks,
   offersCall,
   officeViewsOf,
   phoneCallsShape,
@@ -100,6 +102,15 @@ describe("idle", () => {
   test("two or more people are never asked, however quiet", () => {
     expect(idlePhase(2, 0, IDLE_LEAVE_MS * 10)).toBe("awake");
     expect(idlePhase(0, 0, IDLE_LEAVE_MS * 10)).toBe("awake");
+  });
+
+  test("an agent at work for the call, thinking or speaking counts as activity; a listening one doesn't", () => {
+    const me = member("u:me");
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "working" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "thinking" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { speaking: true, attributes: { state: "listening" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "listening" } })])).toBe(false);
+    expect(agentsBusy([member("u:me", { speaking: true })])).toBe(false);
   });
 
   test("activity reaches the server at most every 30 s", () => {
@@ -205,6 +216,33 @@ describe("tiles", () => {
       [false, null],
       [false, null],
     ]);
+  });
+
+  test("a name carries the microphone-off mark, and a camera mark only while that camera is on", () => {
+    const view = call([
+      { kind: "agent", id: "ada", state: "in", voice: "on" },
+      { kind: "agent", id: "atlas", state: "in", voice: "on" },
+    ]);
+    const tiles = tilesOf(
+      view,
+      [
+        member("u:me"),
+        member("u:ana", { mic: false, camera: true }),
+        member("a:ada"),
+        member("a:atlas", { attributes: { camera: "off" } }),
+      ],
+      "me",
+    );
+    expect(Object.fromEntries(tiles.map((t) => [t.id, nameMarks(t)]))).toEqual({
+      me: { micOff: false, cameraOn: false },
+      ana: { micOff: true, cameraOn: true },
+      ada: { micOff: false, cameraOn: true },
+      atlas: { micOff: false, cameraOn: false },
+    });
+    const ada = tiles.find((t) => t.id === "ada");
+    if (!ada) throw new Error("no tile for Ada");
+    // Still joining, its camera isn't drawn yet.
+    expect(nameMarks({ ...ada, chip: "joining" }).cameraOn).toBe(false);
   });
 
   test("people who left, declined or missed it don't show; one still ringing does", () => {
@@ -482,18 +520,31 @@ describe("words and places", () => {
     expect(liveCallIn(undefined, "dm-1")).toBeNull();
   });
 
-  test("the strip over the composer: who is in, each with what their device told the server", () => {
+  test("the strip over the composer: who is in, the first five faces and how many more, no marks under them", () => {
     const view = call([
       { kind: "person", id: "u-joao", state: "in", voice: null, micOn: false, cameraOn: true, screenOn: true },
       { kind: "agent", id: "a-1", state: "in", voice: "capped" },
       { kind: "person", id: "u-bia", state: "ringing", voice: null },
       { kind: "person", id: "u-lia", state: "joining", voice: null, micOn: true, cameraOn: false, screenOn: false },
     ]);
-    expect(stripFaces(view)).toEqual([
-      { kind: "person", id: "u-joao", marks: ["screen", "camera", "micOff"] },
-      { kind: "agent", id: "a-1", marks: ["capped"] },
-      { kind: "person", id: "u-lia", marks: [] },
-    ]);
+    expect(stripFaces(view)).toEqual({
+      shown: [
+        { kind: "person", id: "u-joao" },
+        { kind: "agent", id: "a-1" },
+        { kind: "person", id: "u-lia" },
+      ],
+      more: 0,
+    });
+    const crowd = call(
+      Array.from({ length: 7 }, (_, i) => ({
+        kind: "person" as const,
+        id: `u-${i}`,
+        state: "in" as const,
+        voice: null,
+      })),
+    );
+    expect(stripFaces(crowd).shown.map((p) => p.id)).toEqual(["u-0", "u-1", "u-2", "u-3", "u-4"]);
+    expect(stripFaces(crowd).more).toBe(2);
   });
 });
 
@@ -618,6 +669,7 @@ describe("a dropped call", () => {
   test("the line over the tabs says Reconnecting or Couldn't reconnect in place of the clock", () => {
     expect(callDropWords("reconnecting")).toBe("call.drop.title");
     expect(callDropWords("lost")).toBe("call.drop.lost");
+    expect(callDropWords("connecting")).toBe("call.voice.connecting");
     expect(callDropWords("connected")).toBeNull();
   });
 });

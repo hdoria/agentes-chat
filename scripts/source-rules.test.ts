@@ -50,6 +50,8 @@ const ENVIRONMENT_READS: Record<string, string> = {
   "apps/server/src/start.ts": "names product analytics settings left unused, which only the raw environment holds",
   "packages/adapters/src/host-stats.ts": "whether the server runs under Kubernetes",
   "packages/engine/src/speech-local.ts": "the speech program it starts gets the server's PATH",
+  "packages/engine/src/wiki-git-repository.ts":
+    "the git it starts gets the server's PATH and nothing else of its environment",
 };
 
 /** Files that only name `process.env` in text: the run_code tool tells the agent where its keys are. */

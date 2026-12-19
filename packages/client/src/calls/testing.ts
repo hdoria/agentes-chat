@@ -28,6 +28,11 @@ export class FakePeer<T = FakeTrack> implements SfuPeer<T> {
       stopped: false,
       sent: track as T | null,
       receiver: { track },
+      sender: {
+        replaceTrack: async (next: T) => {
+          tr.sent = next;
+        },
+      },
       stop: () => {
         tr.stopped = true;
       },
@@ -58,6 +63,11 @@ export class FakePeer<T = FakeTrack> implements SfuPeer<T> {
         stopped: false,
         sent: null as T | null,
         receiver: { track },
+        sender: {
+          replaceTrack: async (next: T) => {
+            tr.sent = next;
+          },
+        },
         stop: () => {
           tr.stopped = true;
         },

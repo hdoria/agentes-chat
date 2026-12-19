@@ -15,8 +15,8 @@ export const SEGMENTER_FILES = typeof __SEGMENTER_DIR__ === "string" ? __SEGMENT
 const MODEL_URL = "/segmenter.tflite";
 
 /**
- * The cut-out's runtime and model fetched ahead (about 10 MB, once a page), when the picker opens: a first pick then
- * starts from the browser's cache instead of holding the camera while they download.
+ * The cut-out's runtime and model fetched ahead (about 10 MB, once a page), when the camera's panel opens: a first
+ * pick then starts from the browser's cache instead of holding the camera while they download.
  */
 let warmed = false;
 export function warmBackgrounds() {
@@ -93,4 +93,66 @@ export async function applyBackground(track: CameraTrack, background: CallBackgr
   }
   if (current) return current.switchTo(await modeOf(background));
   await track.setProcessor(await processorFor(background));
+}
+
+/** How long a new cut-out gets to draw its first picture before the camera stays plain. */
+const FIRST_FRAME_MS = 8_000;
+
+/** A cut-out on a camera track of our own (the forwarding unit's path, where no media room holds the processor). */
+export interface Cutout {
+  /** The camera with `background` behind the person, already drawing. */
+  track: MediaStreamTrack;
+  switchTo(background: Exclude<CallBackground, { kind: "off" }>): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/**
+ * Starts a cut-out on `camera` and resolves once its track has a picture, so whoever swaps it in never sends a frozen
+ * or black frame: the segmenter loads and the first frame draws while the plain camera keeps going out. Any failure
+ * is a `BackgroundError`.
+ */
+export async function startCutout(
+  camera: MediaStreamTrack,
+  background: Exclude<CallBackground, { kind: "off" }>,
+): Promise<Cutout> {
+  const processor = await processorFor(background).catch((error) => {
+    throw error instanceof BackgroundError ? error : new BackgroundError(error);
+  });
+  // The processor reads the camera through this element, as a media room's track would give it one.
+  const source = document.createElement("video");
+  const stop = async () => {
+    source.srcObject = null;
+    processor.processedTrack?.stop();
+    await processor.destroy();
+  };
+  try {
+    await processor.init({ kind: "video" as never, track: camera, element: source });
+    source.muted = true;
+    source.srcObject = new MediaStream([camera]);
+    void source.play().catch(() => {});
+    const track = processor.processedTrack;
+    if (!track) throw new BackgroundError(new Error("no processed track"));
+    await firstFrame(track);
+    return { track, stop, switchTo: async (next) => processor.switchTo(await modeOf(next)) };
+  } catch (error) {
+    await stop().catch(() => {});
+    throw error instanceof BackgroundError ? error : new BackgroundError(error);
+  }
+}
+
+function firstFrame(track: MediaStreamTrack) {
+  return new Promise<void>((resolve, reject) => {
+    const probe = document.createElement("video");
+    probe.muted = true;
+    const done = (error?: Error) => {
+      clearTimeout(timer);
+      probe.srcObject = null;
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => done(new BackgroundError(new Error("no first frame"))), FIRST_FRAME_MS);
+    probe.addEventListener("loadeddata", () => done(), { once: true });
+    probe.srcObject = new MediaStream([track]);
+    void probe.play().catch(() => {});
+  });
 }

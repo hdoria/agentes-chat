@@ -21,6 +21,7 @@ export interface SfuTrack {
 export interface SfuTransceiver<T> {
   readonly mid: string | null;
   readonly receiver: { readonly track: T };
+  readonly sender: { replaceTrack(track: T): Promise<void> };
   stop(): void;
   setCodecPreferences?(codecs: { mimeType: string }[]): void;
 }
@@ -68,6 +69,8 @@ export interface SfuSession<T extends SfuTrack> {
   readonly list: CallMediaList;
   publish(name: TrackName, track: T, layers?: LayerSpec[]): Promise<void>;
   unpublish(name: TrackName): Promise<void>;
+  /** Sends `track` in a published one's place (a camera's background on or off), with no new offer. */
+  replace(name: TrackName, track: T): Promise<void>;
   /** What others see of me (my hand among it); also sent every 10 s as my heartbeat. */
   setState(state: SfuState): void;
   /** Shows a camera or screen at a layer, or stops it (null). Every other person's and agent's mic plays on its own. */
@@ -494,6 +497,16 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
         const offer = await offerOf(pcNow);
         const res = (await deps.media({ op: "unpublish", sessionId, offer, mids: [mid] })) as { answer: Sdp };
         await pcNow.setRemoteDescription(res.answer);
+      }),
+    replace: (name, track) =>
+      run(async () => {
+        const p = published.get(name);
+        if (!p) return;
+        // A rebuild adds `p.track` to its new connection, so the old connection's sender may refuse meanwhile.
+        p.track = track;
+        await p.transceiver?.sender.replaceTrack(track).catch((error) => {
+          if (!rebuilding) throw error;
+        });
       }),
     setState(next) {
       state = { ...next };

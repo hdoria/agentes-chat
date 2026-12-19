@@ -136,11 +136,13 @@ export interface CallRecapCard {
   state: "writing" | "posted" | "tasks_made" | "failed";
 }
 
-/** An agent's slow state in the room (its participant attributes, set by the voice service). */
-/** `working`: its own run is doing what someone asked out loud; the answer is spoken when it ends. */
+/**
+ * An agent's slow state in the call, set by the voice service. `working`: its own run is doing what someone asked out
+ * loud; the answer is spoken when it ends.
+ */
 export type AgentRoomState = "listening" | "addressed" | "thinking" | "speaking" | "working";
 
-/** Small events an agent's worker sends on the room's `face` topic: the device draws them. */
+/** Small events an agent's worker sends: the device draws them. */
 export type FaceEvent =
   | { k: "gaze"; to: string | null }
   | { k: "nod"; amp: number }

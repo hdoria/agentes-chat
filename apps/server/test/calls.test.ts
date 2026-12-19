@@ -64,9 +64,9 @@ test("a call in a voice channel: start, the live list, an agent in, the transcri
   expect(list.channels.find((c) => c.id === room.id)?.voice).toBe(true);
   const res = await callIn(owner, orgId, room.id);
   expect(res.status).toBe(200);
-  const { call, join } = (await res.json()) as { call: { id: string; kind: string }; join: { kind: string } };
+  const { call, join } = (await res.json()) as { call: { id: string; kind: string }; join: { url: string } };
   expect(call.kind).toBe("channel");
-  expect(join.kind).toBe("sfu");
+  expect(join.url).toStartWith("wss://");
   const live = (await (await owner(`/api/app/organizations/${orgId}/calls/live`)).json()) as { id: string }[];
   expect(live.map((c) => c.id)).toEqual([call.id]);
   const present = await (await owner(`/api/app/organizations/${orgId}/calls/presence`)).json();
@@ -142,6 +142,7 @@ test("a call in a voice channel: start, the live list, an agent in, the transcri
 
 test("an sfu call's media steps: open with the device's offer, bounded SDP, and nothing for an outsider", async () => {
   const voice = createFakeVoiceService();
+  voice.joinKind = "sfu";
   const { server, owner, orgId, channelId } = await start(voice);
   const started = (await (await callIn(owner, orgId, channelId)).json()) as {
     call: { id: string };

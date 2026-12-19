@@ -2,13 +2,7 @@ import type { CallBackground } from "@agenteschat/client/lib/call-backgrounds";
 import { CALL_ART_PIXEL } from "@agenteschat/ui/sky/call-art";
 import { BackgroundProcessor, type BackgroundProcessorWrapper } from "#segmenter";
 import { CALL_ART_H, CALL_ART_W, paintCallArtOn } from "../lib/call-art-paint";
-
-/** A background's cut-out couldn't start on this device (its runtime or model didn't load, or no WebGL). */
-export class BackgroundError extends Error {
-  constructor(cause: unknown) {
-    super("background", { cause });
-  }
-}
+import { BackgroundError } from "./camera";
 
 /**
  * The camera's background, cut out on this device (loaded only when someone picks one): the segmentation runtime
@@ -62,7 +56,7 @@ export function artUrl(background: Extract<CallBackground, { kind: "art" }>): Pr
   return url;
 }
 
-/** A camera track that holds its own cut-out (livekit-client's local video track). */
+/** The camera's own track, as the media room gives it. */
 export interface CameraTrack {
   getProcessor(): unknown;
   setProcessor(processor: BackgroundProcessorWrapper): Promise<void>;
@@ -104,7 +98,7 @@ export async function applyBackground(track: CameraTrack, background: CallBackgr
 /** How long a new cut-out gets to draw its first picture before the camera stays plain. */
 const FIRST_FRAME_MS = 8_000;
 
-/** A cut-out on a camera track of our own. */
+/** A cut-out on a camera track of our own (the forwarding unit's path, where no media room holds the processor). */
 export interface Cutout {
   /** The camera with `background` behind the person, already drawing. */
   track: MediaStreamTrack;
@@ -124,7 +118,7 @@ export async function startCutout(
   const processor = await processorFor(background).catch((error) => {
     throw error instanceof BackgroundError ? error : new BackgroundError(error);
   });
-  // The processor reads the camera through this element.
+  // The processor reads the camera through this element, as a media room's track would give it one.
   const source = document.createElement("video");
   const stop = async () => {
     source.srcObject = null;

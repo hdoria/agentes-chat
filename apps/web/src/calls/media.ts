@@ -6,9 +6,10 @@ import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { createContext } from "react";
 
 /**
- * The media side of a call on this device (ADR 0297): a forwarding unit signaled through core (`media-sfu.ts`), loaded
- * only when a call starts, so the first page load carries none of it; tests and stories pass their own through
- * `CallProvider`'s `connect`.
+ * The media side of a call on this device (ADR 0297), of the kind core's join names: a room on the media server
+ * (`media-room.ts`), or a forwarding unit signaled through core (`media-sfu.ts`). Either is loaded only when a call
+ * starts, so the first page load carries none of it; tests and stories pass their own through `CallProvider`'s
+ * `connect`.
  */
 
 export type CallMediaStatus = "reconnecting" | "connected" | "lost" | "gone" | "ended" | "removed" | "moved";
@@ -97,11 +98,15 @@ export const isMicBlocked = (error: unknown) =>
 
 export const connectRoomMedia: ConnectCallMedia = async (join, options) => {
   if (webrtcMissing()) throw new CallMediaError("no_webrtc");
-  const { connectSfu } = await import("./media-sfu");
-  return connectSfu(join, options);
+  if (join.kind === "sfu") {
+    const { connectSfu } = await import("./media-sfu");
+    return connectSfu(join, options);
+  }
+  const { connectRoom } = await import("./media-room");
+  return connectRoom(join, options);
 };
 
-/** How calls reach the media server: the real one, or a test's and a story's stand-in (`AppServices.connectCall`). */
+/** How calls reach the media server: the real room, or a test's and a story's stand-in (`AppServices.connectCall`). */
 export const CallMediaContext = createContext<ConnectCallMedia>(connectRoomMedia);
 
 /** The camera background this device keeps between calls. */

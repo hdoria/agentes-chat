@@ -1,7 +1,8 @@
 /**
- * Agents' faces in a call (ADR 0297): the voice service sends small events and captions for each agent; each device
- * draws the faces itself. This file reads the events, keeps each agent's face state, and turns "look at that person"
- * into a direction in this device's layout.
+ * Agents' faces in a call (ADR 0297): the voice service sends small events and captions for each agent (in a media
+ * room, data packets on the topics `face` and `captions` from the agent's participant); each device draws the faces
+ * itself. This file reads the events, keeps each agent's face state, and turns "look at that person" into a direction
+ * in this device's layout.
  */
 import { type CameraReaction, isCameraReaction } from "@agenteschat/ui/camera/catalog";
 
@@ -26,6 +27,11 @@ export interface Caption {
   final: boolean;
   lang: string | null;
 }
+
+export const FACE_TOPIC = "face";
+/** A person's ask to turn an agent's camera on or off (`{ agentId, on }`), heard by the voice service. */
+export const CAMERA_TOPIC = "camera";
+export const CAPTIONS_TOPIC = "captions";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -67,6 +73,15 @@ export function parseCaption(raw: unknown): Caption | null {
     final: final === true,
     lang: typeof lang === "string" ? lang : null,
   };
+}
+
+/** A data packet's bytes as JSON (null when not JSON). */
+export function packetJson(bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
 }
 
 export interface FaceState {

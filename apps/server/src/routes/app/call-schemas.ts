@@ -80,13 +80,23 @@ const IceServer = z.object({
 });
 
 export const CallJoin = z
-  .object({
-    kind: z.literal("sfu"),
-    iceServers: z.array(IceServer).max(20).openapi({ description: "For the device's `RTCPeerConnection`." }),
-    expiresAt: Expires,
-  })
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("room"),
+      url: z.string().max(500).openapi({ description: "The media room's address." }),
+      token: z.string().max(4000),
+      expiresAt: Expires,
+    }),
+    z.object({
+      kind: z.literal("sfu"),
+      iceServers: z.array(IceServer).max(20).openapi({ description: "For the device's `RTCPeerConnection`." }),
+      expiresAt: Expires,
+    }),
+  ])
   .openapi("CallJoin", {
-    description: "Standard WebRTC, each offer and answer through `POST /calls/{callId}/media/steps`.",
+    description:
+      "`room`: connect to the media room with `url` and `token`. `sfu`: standard WebRTC, each offer and answer " +
+      "through `POST /calls/{callId}/media/steps`.",
   });
 
 /** The voice service's own cap (48 KiB), so a description core lets through is never refused there. */

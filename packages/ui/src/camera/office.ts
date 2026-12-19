@@ -134,10 +134,16 @@ export interface Walk {
   back: number | null;
 }
 
-/** Seconds: getting up (and sitting back down), the walk each way, the least and most it stays at the other's desk. */
-export const RISE_S = 0.8;
-export const WALK_S = 3.4;
-const ARRIVE_S = RISE_S + WALK_S;
+/**
+ * Seconds: getting up (and sitting back down), the walk each way, the least and most it stays at the other's desk.
+ * The voice service holds the asked agent's first words until the asker arrives: its copy of `ARRIVE_S` changes
+ * with this one.
+ */
+export const RISE_S = 0.5;
+export const WALK_S = 1.6;
+export const ARRIVE_S = RISE_S + WALK_S;
+/** The legs' swing while walking (radians a second): brisk, to match the walk's pace. */
+const STRIDE = 10;
 const STAY_MIN_S = 1.5;
 export const STAY_MAX_S = 20;
 
@@ -592,12 +598,12 @@ function drawFigure(g: G, c: Cam, f: Figure, t: number, talking: boolean) {
   const lat = f.face[0] * c.right[0] + f.face[1] * c.right[1];
   const back = rel > 0.45;
   const walking = f.pose === "walk";
-  const bob = walking ? Math.abs(Math.sin(f.step * 7)) * s * 0.06 : 0;
+  const bob = walking ? Math.abs(Math.sin(f.step * STRIDE)) * s * 0.06 : 0;
   const typing = f.pose === "sit" && !f.turned ? Math.sin(t * 11 + f.at[0] * 5) : 0;
   if (f.pose !== "sit") {
     const legH = (0.34 * F) / p.d;
     const lw = Math.max(1, s * 0.09);
-    const swing = walking ? Math.sin(f.step * 7) * s * 0.1 : 0;
+    const swing = walking ? Math.sin(f.step * STRIDE) * s * 0.1 : 0;
     g.fillStyle = bodyTones(f.color)[0] as string;
     g.fillRect(p.x - s * 0.22 + swing - lw / 2, p.y - 1, lw, legH);
     g.fillRect(p.x + s * 0.22 - swing - lw / 2, p.y - 1, lw, legH);

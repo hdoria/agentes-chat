@@ -143,8 +143,11 @@ function buffer(c: AudioContext, style: SoundStyle, name: SoundName) {
 function play(name: SoundName) {
   if (choice === "off" || prefs.off.includes(soundGroupOf(name))) return;
   const c = audio();
-  // Before the first click or key the browser keeps audio off: nothing plays (late is worse than none).
-  if (!c || !out || !unlocked) return;
+  if (!c || !out) return;
+  // Before the first click or key the browser keeps audio off: nothing plays (late is worse than none). A ring tries
+  // anyway: a tab that reloaded in the background (an update) has had no click yet, and the browser still lets audio
+  // start for a site the person often hears sound from.
+  if (!unlocked && name !== "ring") return;
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? -Infinity) < REPEAT_MS) return;
   lastPlayed.set(name, now);

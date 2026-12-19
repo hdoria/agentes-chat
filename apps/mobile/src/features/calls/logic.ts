@@ -1,14 +1,7 @@
 import { parseFaceEvent } from "@agenteschat/client/lib/call-faces";
 import { capTiles, raisedHands } from "@agenteschat/client/lib/call-grid";
-import {
-  activityOf,
-  type CallMarks,
-  isAtWork,
-  marksOf,
-  marksOfAttributes,
-  NO_MARKS,
-} from "@agenteschat/client/lib/call-room";
-import { type RosterMark, type RosterVoiceMark, rosterMarks } from "@agenteschat/client/lib/call-roster";
+import { agentKeepsCallAwake } from "@agenteschat/client/lib/call-idle";
+import { activityOf, type CallMarks, isAtWork, marksOf, NO_MARKS } from "@agenteschat/client/lib/call-room";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { isCameraReaction } from "@agenteschat/ui/camera/catalog";
 import { callOffices, type OfficeView, officeWalks, type Walk } from "@agenteschat/ui/camera/office";
@@ -85,25 +78,9 @@ export interface RoomMember {
   camera: boolean;
   /** An agent's slow state (`state`, `voice`), set by the voice service. */
   attributes: Readonly<Record<string, string>>;
-  /** A raised hand, an agent quieted or showing its screen, whichever media carries the call. */
+  /** A raised hand, an agent quieted or showing its screen. */
   marks: CallMarks;
 }
-
-/** A room participant as the screens take it. */
-export const roomMemberOf = (p: {
-  identity: string;
-  isSpeaking: boolean;
-  isMicrophoneEnabled: boolean;
-  isCameraEnabled: boolean;
-  attributes: Readonly<Record<string, string>>;
-}): RoomMember => ({
-  identity: p.identity,
-  speaking: p.isSpeaking,
-  mic: p.isMicrophoneEnabled,
-  camera: p.isCameraEnabled,
-  attributes: p.attributes,
-  marks: marksOfAttributes(p.attributes),
-});
 
 export type TileChip = "thinking" | "working" | "joining" | "ringing" | "sharing";
 
@@ -133,6 +110,11 @@ export interface Tile {
   screen: boolean;
   /** An agent's office group from the server: with others of it on office rooms, they share an office on camera. */
   office: string | null;
+}
+
+/** The marks beside a tile's name, as on the web's tile: microphone off, and a camera that is on (an agent's drawn one once it has joined). */
+export function nameMarks(tile: Tile): { micOff: boolean; cameraOn: boolean } {
+  return { micOff: tile.muted || tile.quiet, cameraOn: tile.camera || (tile.agentCamera && tile.chip !== "joining") };
 }
 
 /** What an agent's tile sky draws (`RippleSky`): rings while it speaks, motes while it thinks, the field alone joining. */
@@ -231,6 +213,14 @@ export function tileActions(
 /** People connected to the room (agents never count toward "alone"). */
 export const peopleIn = (room: readonly RoomMember[]) => room.filter((m) => m.identity.startsWith("u:")).length;
 
+/** An agent in the room speaking, thinking or at work for the call: as good as this person's own activity for idle. */
+export const agentsBusy = (room: readonly RoomMember[]) =>
+  room.some(
+    (m) =>
+      identityOf(m.identity)?.kind === "agent" &&
+      agentKeepsCallAwake({ activity: activityOf(m.attributes.state), speaking: m.speaking }),
+  );
+
 /** A phone's stage shows this many tiles at most: past it, the last place is a "+N" tile that opens who is in it. */
 export const STAGE_CAP = 6;
 
@@ -258,15 +248,14 @@ export function callerOf(call: CallView | undefined, meId: string): CallParticip
   return call?.participants.find((p) => inCall(p) && !(p.kind === "person" && p.id === meId)) ?? null;
 }
 
-/** A mark on a face in the call strip: what that device told the server, so people not in the call see it too. */
-export type StripMark = RosterMark | RosterVoiceMark;
+/** Faces the strip over the composer shows before "+N", as the web's call bar. */
+export const STRIP_FACES = 5;
 
-/** Who is in a live call, each with their marks: the phone's twin of the web sidebar's roster under a voice channel. */
-export const stripFaces = (call: CallView) =>
-  call.participants.filter(inCall).map((p) => {
-    const { marks, voice } = rosterMarks(p);
-    return { kind: p.kind, id: p.id, marks: voice ? [...marks, voice] : marks };
-  });
+/** Who is in a live call, as the strip over the composer shows them: the first faces, and how many more. */
+export function stripFaces(call: CallView): { shown: { kind: "person" | "agent"; id: string }[]; more: number } {
+  const all = call.participants.filter(inCall).map((p) => ({ kind: p.kind, id: p.id }));
+  return { shown: all.slice(0, STRIP_FACES), more: Math.max(0, all.length - STRIP_FACES) };
+}
 
 /** The live call in a conversation, if any. */
 export const liveCallIn = (calls: readonly CallView[] | undefined, channelId: string) =>
@@ -343,7 +332,7 @@ export function faceGaze(handUp: boolean, speaking: boolean, gaze: Gaze | undefi
   return handUp && !speaking ? "hand" : gaze;
 }
 
-/** A face event read from a data packet's bytes as text; null for anything else. */
+/** A face event read from its JSON text; null for anything else. */
 export function faceEventOf(text: string): FaceEvent | null {
   let v: unknown;
   try {
@@ -365,7 +354,7 @@ export function faceEventOf(text: string): FaceEvent | null {
   return null;
 }
 
-/** A caption read from a data packet's bytes as text; null for anything else. */
+/** A caption read from its JSON text; null for anything else. */
 export function captionOf(text: string): Caption | null {
   let v: unknown;
   try {
@@ -404,11 +393,17 @@ export const callDropOf = (status: string): "trying" | "lost" | undefined =>
   status === "reconnecting" ? "trying" : status === "lost" ? "lost" : undefined;
 
 /**
- * What the line over the tabs and the stage's title say instead of the clock: a dropped call never reads as one going
- * on as usual. The words' key, or null for the clock.
+ * What the line over the tabs says instead of the clock: a call still joining or dropped never reads as one going on as
+ * usual. The words' key, or null for the clock.
  */
-export const callDropWords = (status: string): "call.drop.title" | "call.drop.lost" | null =>
-  status === "reconnecting" ? "call.drop.title" : status === "lost" ? "call.drop.lost" : null;
+export const callDropWords = (status: string): "call.voice.connecting" | "call.drop.title" | "call.drop.lost" | null =>
+  status === "connecting"
+    ? "call.voice.connecting"
+    : status === "reconnecting"
+      ? "call.drop.title"
+      : status === "lost"
+        ? "call.drop.lost"
+        : null;
 
 /** Minutes a call lasted, at least one. */
 export const callMinutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));

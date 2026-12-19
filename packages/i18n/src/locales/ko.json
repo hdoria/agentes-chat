@@ -38,6 +38,7 @@
     "copied": "복사했어요",
     "code": "코드",
     "fullScreen": "전체 화면",
+    "exitFullScreen": "전체 화면 종료",
     "wrapLines": "줄 바꿈",
     "resizeHint": "드래그해서 크기 조절 · 더블클릭해서 초기화",
     "raw": "원본",
@@ -544,7 +545,7 @@
     "code": {
       "ask": "코드가 있나요?",
       "title": "코드를 입력하세요",
-      "lead": "로그인된 기기에서 내 계정 › 다른 기기에서 열기 › 컴퓨터를 여세요.",
+      "lead": "로그인된 기기에서 내 이름을 클릭하고 다른 기기에서 열기 › 컴퓨터를 고르세요.",
       "label": "로그인 코드",
       "invalid": "이 코드는 만료됐거나 이미 사용됐어요. 다른 기기에서 새로 만드세요.",
       "tries_other": "로그인 코드 시도가 너무 많아요. {{count}}분 후에 다시 시도하세요."
@@ -624,7 +625,7 @@
       "ownerWaits": "이 서버는 소유자를 기다리고 있어요.",
       "ownerWaitsLead": "이 서버의 소유자 링크(/owner#claim=…으로 끝나요)를 이 컴퓨터나 휴대폰에서 여세요.",
       "noPassword": "이 계정은 agentes.chat 앱에서 로그인해요.",
-      "ownerElsewhere": "이 서버를 내 컴퓨터에 설치했나요? 그 컴퓨터에서 agentes.chat을 열고 내 계정 › 다른 기기에서 열기 › 컴퓨터로 가서 여기에 코드를 입력하세요.",
+      "ownerElsewhere": "이 서버를 내 컴퓨터에 설치했나요? 그 컴퓨터에서 내 이름을 클릭하고 다른 기기에서 열기 › 컴퓨터를 고른 다음, 여기에 코드를 입력하세요.",
       "noPasswordEmail": "이 계정에는 아직 비밀번호가 없습니다.",
       "noPasswordEmailLead": "로그인 코드를 이메일로 보내 드릴게요.",
       "sendCode": "코드 보내기",
@@ -2253,16 +2254,18 @@
     "newPasswordSaved": "새 비밀번호를 저장했어요.",
     "newPasswordReauth": "새 비밀번호를 만들려면 다시 로그인하세요.",
     "yourWorkspaces": "내 워크스페이스",
-    "youAreHere": "현재 위치",
     "createdOn": "{{date}}에 만듦",
     "newWorkspace": "새 워크스페이스",
     "addWorkspace": "워크스페이스 추가",
+    "createWorkspace": "워크스페이스 만들기",
+    "otherServer": "다른 서버에 로그인",
+    "otherServerAny": "agentes.chat 또는 팀의 서버",
+    "otherServerTeam": "주소로 팀의 서버에 연결",
     "addAccount": "다른 계정 추가",
     "yourServer": "내 서버",
     "serverHere": "이 {{device}}의 agentes.chat",
     "serverStopped": "중지됨",
     "serverOffline": "{{time}}부터 오프라인",
-    "serverSignedOut": "로그인 안 됨",
     "serverSignIn": "로그인",
     "wiki": "Wiki",
     "settings": "설정",
@@ -4377,6 +4380,11 @@
     "skill": {
       "created": "배운 내용을 스킬 <b>{{name}}</b>(으)로 만들었어요",
       "created_asked": "스킬 <b>{{name}}</b>을(를) 만들었어요",
+      "created_personal": "개인 스킬 <b>{{name}}</b> 만들었어요",
+      "created_team": "팀 스킬 <b>{{name}}</b> 만들었어요",
+      "scope_changed": "<b>{{name}}</b> 사용 권한을 변경했어요",
+      "scope_changed_personal": "<b>{{name}}</b> 개인용으로 변경했어요",
+      "scope_changed_team": "<b>{{name}}</b> 팀과 공유했어요",
       "updated": "스킬 <b>{{name}}</b>을(를) 수정했어요"
     },
     "agent": {
@@ -4576,6 +4584,11 @@
       "skill": {
         "created": "배운 내용을 스킬로 만들었어요: {{refs}}",
         "created_asked": "스킬을 만들었어요: {{refs}}",
+        "created_personal": "개인 스킬 {{refs}} 만들었어요",
+        "created_team": "팀 스킬 {{refs}} 만들었어요",
+        "scope_changed": "{{refs}} 사용 권한을 변경했어요",
+        "scope_changed_personal": "{{refs}} 개인용으로 변경했어요",
+        "scope_changed_team": "{{refs}} 팀과 공유했어요",
         "updated": "스킬을 수정했어요: {{refs}}"
       },
       "pr": {
@@ -5522,6 +5535,12 @@
     }
   },
   "approval": {
+    "planAsk": {
+      "once": "이번만 {{person}}님에게 답하기",
+      "always": "{{person}}님에게 항상",
+      "everyone": "모두",
+      "no": "아니요"
+    },
     "expiredChip": "만료됨 · {{when}}",
     "canceledChip": "취소됨 · {{when}}",
     "line": {
@@ -5752,7 +5771,9 @@
         "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
         "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
         "delete_repository": "저장소 {{repo}} 삭제"
-      }
+      },
+      "answer_with_plan": "{{owner}}님의 플랜으로 {{person}}님에게 답하기",
+      "answer_with_plan_routine": "{{owner}}님의 플랜으로 {{person}}님의 루틴 “{{routine}}” 실행하기"
     }
   },
   "home": {
@@ -5854,6 +5875,19 @@
     "summaryWaiting_other": "내 확인을 기다리는 항목 {{count}}개",
     "summaryUnread_other": "{{count}}개 읽지 않음",
     "summaryNothing": "새로운 소식이 없어요.",
+    "brief": {
+      "title": "오늘의 요약",
+      "attention": "내가 처리할 일",
+      "follow": "참고할 소식",
+      "changed": "변경 사항",
+      "reply": "답변",
+      "access": "접근",
+      "check": "검토",
+      "workspace": "워크스페이스 접근 권한",
+      "pending_other": "대기 중 {{count}}건",
+      "updates_other": "새 소식 {{count}}건",
+      "review_other": "대기 중인 {{count}}건 검토"
+    },
     "readAll": "모두 읽음으로 표시",
     "doneAll": "모두 완료",
     "filters": "알림 필터",
@@ -5941,6 +5975,7 @@
       "runFailedMany_other": "<b>에이전트 {{count}}명</b>이 계속하지 못했어요: {{cause}}",
       "runFailedManyAny_other": "<b>에이전트 {{count}}명</b>이 계속하지 못했어요",
       "routinePaused": "<b>{{name}}</b>의 루틴이 일시 중지됐어요",
+      "routineScript": "<b>{{name}}</b>의 루틴이 습관이 됐어요",
       "routineStalled": "<b>{{name}}</b>이(가) 루틴을 실행하려고 컴퓨터를 기다리고 있어요",
       "agentUnreached": "루틴이 <b>{{name}}</b>을(를) 부르지 못했어요",
       "browserProfileRequest": "<b>{{name}}</b> 님이 <b>{{agent}}</b>의 브라우저 프로필을 하나 더 요청해요",
@@ -6311,6 +6346,12 @@
     "camera": {
       "title": "카메라",
       "sub": "통화 중 카메라에 보이는 {{name}}의 공간이에요.",
+      "use": "이 공간 사용",
+      "inUse": "사용 중",
+      "position": "{{n}} / {{total}}",
+      "kind": "공간 종류",
+      "previous": "이전 공간",
+      "next": "다음 공간",
       "shareOffice": "팀과 사무실 함께 쓰기",
       "shareOfficeSub": "방이 사무실이면 {{name}}은(는) 사무실에 있는 다른 팀원들과 함께 앉고, 카메라로 서로를 볼 수 있어요.",
       "kinds": {
@@ -7027,6 +7068,14 @@
       "done": "완료",
       "hidden": "실행 내역은 관리자와 {{owner}}님만 볼 수 있어요.",
       "errors": {
+        "captcha_budget_mismatch": "CAPTCHA 허용량이 예상치 못하게 변경되었습니다. 추가 요금은 청구되지 않았으며 이 시도는 검토가 필요합니다.",
+        "captcha_cancellation_unsupported": "이 CAPTCHA 제공업체는 진행 중인 작업을 취소할 수 없습니다. 브라우저를 인계받을 수 있습니다.",
+        "captcha_fallback_not_allowed": "이 시도에는 다른 CAPTCHA 제공업체를 사용할 수 없습니다.",
+        "captcha_no_fallback": "이 챌린지를 해결할 CAPTCHA 제공업체가 남아 있지 않습니다. 브라우저에서 직접 처리하세요.",
+        "captcha_provider_unavailable": "CAPTCHA 제공업체를 사용할 수 없습니다. 브라우저를 인계받거나 나중에 다시 시도하세요.",
+        "captcha_reconciliation_required": "다른 시도를 하기 전에 CAPTCHA 제공업체의 요금을 대조해야 합니다.",
+        "captcha_submission_in_flight": "CAPTCHA 제공업체에 제출한 작업을 아직 확인하고 있습니다. 다른 제출을 시작하지 말고 결과를 기다리세요.",
+        "invalid_captcha_charge": "CAPTCHA 제공업체가 잘못된 요금을 반환했습니다. 이 시도는 수락된 것으로 처리되지 않았습니다.",
         "budget_exceeded": "월 예산을 다 썼어요.",
         "too_many_tool_calls": "한 번의 실행에서 도구 사용 한도를 넘었어요.",
         "stuck": "막혀서 중지했어요.",
@@ -9973,7 +10022,52 @@
     },
     "pausedRunningToast": "루틴을 일시 중지했어요. 진행 중이던 실행도 중지됐어요.",
     "deleteBodyRunning": "더 이상 실행되지 않고 목록에서 사라지며, 진행 중인 실행도 중지돼요. 지난 실행 기록은 그대로 남아요.",
-    "detailsHidden": "만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람, 관리자, 대화에 참여한 사람만 볼 수 있어요."
+    "detailsHidden": "만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람, 관리자, 대화에 참여한 사람만 볼 수 있어요.",
+    "script": {
+      "title": "습관",
+      "hint": "습관은 에이전트가 작성한 코드를 실행해요. 결과가 {{needed}}번 일치하면 루틴을 맡고, 필요하면 AI에 물어보거나 에이전트에게 작업을 돌려줄 수 있어요.",
+      "shadowTitle": "습관 테스트 중",
+      "shadowLine": "습관의 실행 결과가 {{needed}}번 중 {{agreed}}번 {{name}}의 결과와 일치했어요",
+      "activeTitle": "습관이 됨",
+      "activeLine": "{{date}}부터 {{finished}}번 완료하고 {{escalated}}번은 {{name}}에게 넘겼어요",
+      "activeLineAlone": "{{date}}부터 {{finished}}번 완료했어요",
+      "activeLineHanded": "{{date}}부터 {{escalated}}번은 {{name}}에게 넘겼어요",
+      "activeLineSince": "{{date}}부터 실행 중",
+      "retiredTitle": "다시 {{name}}이(가) 맡아요",
+      "retired": {
+        "failing": "습관이 실패해서 멈췄어요",
+        "disagreed": "습관이 {{name}}와(과) 다르게 실행해서 멈췄어요",
+        "edited": "루틴이 바뀌어서 습관이 멈췄어요",
+        "agent_changed": "루틴의 에이전트가 바뀌어서 습관이 멈췄어요",
+        "replaced": "더 새로운 습관으로 바뀌었어요",
+        "undone": "누군가 에이전트에게 돌려줬어요",
+        "off": "이 루틴에서 습관을 껐어요",
+        "other": "습관이 멈췄어요"
+      },
+      "run": {
+        "alone": "습관이 AI 없이 처리",
+        "mixed": "습관이 AI의 도움을 받아 처리",
+        "failed": "습관이 실패해서 에이전트가 처리",
+        "handed": "습관이 에이전트에게 넘김",
+        "agreed": "습관이 에이전트와 함께 실행, 일치",
+        "disagreed": "습관이 에이전트와 함께 실행, 불일치",
+        "tested": "습관이 에이전트와 함께 실행",
+        "testFailed": "습관이 에이전트와 함께 실행 중 실패"
+      },
+      "see": "코드 보기",
+      "codeTitle": "“{{name}}”의 습관",
+      "reads": "읽기: {{tools}}",
+      "undo": "에이전트에게 돌려주기",
+      "undoTitle": "“{{name}}”을(를) 에이전트에게 돌려줄까요?",
+      "undoBody": "{{agent}}이(가) 다시 AI로 모든 실행을 맡고, 30일 동안 습관으로 만들지 않아요.",
+      "undone": "루틴을 에이전트에게 돌려줬어요.",
+      "stopTest": "테스트 중지",
+      "stopTestTitle": "“{{name}}”의 습관 테스트를 중지할까요?",
+      "stopTestBody": "{{agent}}이(가) 계속 AI로 모든 실행을 맡고, 30일 동안 습관으로 만들지 않아요.",
+      "testStopped": "습관 테스트를 중지했어요.",
+      "allow": "습관이 될 수 있음",
+      "allowLine": "작업이 같은 방식으로 반복되면 {{name}}이(가) 루틴을 자동화하는 코드를 작성할 수 있어요."
+    }
   },
   "missions": {
     "chip": "미션 · {{count}}개 중 {{done}}개",
@@ -11203,7 +11297,8 @@
       "others": "다른 사람의 개인 스킬",
       "of": "{{name}}의 개인 스킬",
       "forWhom": "대상",
-      "teamLocked": "팀 스킬은 에이전트를 관리하는 사람만 추가할 수 있어요."
+      "askScope": "누가 {{name}} 스킬을 보고 사용할 수 있나요?",
+      "teamLocked": "여기서는 에이전트를 관리하는 사람만 팀 스킬을 설치할 수 있어요. 채팅에서는 누구나 팀 스킬을 만들어 달라고 할 수 있어요."
     },
     "agentChange": "{{agent}}이(가) {{when}} 변경함",
     "undoAgentChange": "변경 실행 취소",
@@ -12768,6 +12863,10 @@
     "change": "모습 바꾸기",
     "parts": "모습 구성 요소",
     "use": "이 모습 사용",
+    "inUse": "사용 중",
+    "position": "{{n}} / {{total}}",
+    "previousOne": "이전",
+    "nextOne": "다음",
     "color": "색상",
     "eyes": "눈",
     "accessory": "액세서리",
@@ -12858,6 +12957,9 @@
       "edited": "{{agent}} 님이 {{page}} 페이지를 편집했어요",
       "pause": "움직임 일시 정지",
       "play": "움직임 다시 시작",
+      "reset": "처음 보기로 돌아가기",
+      "keys": "드래그하거나 화살표 키로 이동, 휠 또는 + 와 − 로 확대/축소, 0 으로 처음으로",
+      "keysBrain": "드래그하거나 화살표 키로 회전, Shift 또는 휠을 누른 채 드래그로 이동, 휠 또는 + 와 − 로 확대/축소, 0 으로 처음으로",
       "linked_other": "연결된 페이지 {{count}}개",
       "open": "페이지 열기",
       "capped": "페이지 {{total}}개 중 가장 많이 연결된 {{shown}}개를 보여 줘요",
@@ -13283,6 +13385,61 @@
       "saved_message": "메시지를 저장했어요",
       "created_from_message": "메시지에서 만들었어요",
       "imported": "\"{{source}}\"에서 가져왔어요"
+    },
+    "gitSync": {
+      "open": "Git 동기화",
+      "title": "Wiki를 Git과 동기화",
+      "description": "이 폴더의 Markdown 파일을 위키로 가져옵니다. 제한이 없고 잠기지 않은 모든 페이지가 저장소에 게시됩니다.",
+      "noConnection": "동기화를 설정하기 전에 커넥터에서 팀 Git 계정을 연결하세요.",
+      "connection": "Git 계정",
+      "chooseConnection": "팀 계정 선택",
+      "repository": "저장소",
+      "repositoryExample": "저장소 경로를 입력하세요(예: acme/handbook).",
+      "enterManually": "저장소 경로 직접 입력",
+      "chooseFromList": "저장소 목록에서 선택",
+      "branch": "브랜치",
+      "directory": "폴더",
+      "directoryExample": "저장소 루트에는 . 을 입력하세요.",
+      "interval": "자동 동기화",
+      "minutes": "{{count}}분마다",
+      "active": "동기화 켜짐",
+      "paused": "동기화 일시 중지됨",
+      "lastSync": "마지막 동기화: {{date}}",
+      "syncFailed": "마지막 동기화에 실패했습니다. 연결 또는 저장소 설정을 수정한 후 다시 시도하세요.",
+      "saved": "동기화 설정을 저장했습니다.",
+      "finished": "동기화 완료. 가져옴 {{pulled}}, 보냄 {{pushed}}, 충돌 {{conflicts}}.",
+      "conflicts": "검토 필요",
+      "conflictDescription": "두 버전을 비교하세요. 다른 파일은 계속 동기화됩니다.",
+      "keepWiki": "Wiki 버전 유지",
+      "keepGit": "저장소 버전 유지",
+      "acceptDeletion": "페이지를 휴지통으로 이동",
+      "pause": "일시 중지",
+      "resume": "재개",
+      "syncNow": "지금 동기화",
+      "disconnect": "저장소 연결 해제",
+      "wikiVersion": "Wiki 버전",
+      "gitVersion": "저장소 버전",
+      "gitDeletedPreview": "이 파일은 저장소에서 삭제되었습니다.",
+      "manual": "수동만",
+      "running": "동기화 중",
+      "connect": "연결 및 동기화",
+      "pending": "전송 대기 중({{count}})",
+      "noChanges": "로컬 변경 사항 없음",
+      "disconnectHint": "위키 페이지와 저장소 파일은 유지됩니다. 검토 대기 중인 충돌은 삭제됩니다.",
+      "resolution": "해결 방법",
+      "merge": "병합 후 편집",
+      "base": "마지막 공통 버전",
+      "resolve": "충돌 해결",
+      "branchError": "브랜치 이름과 존재 여부를 확인하세요.",
+      "folderError": "폴더와 파일 이름을 확인하세요. 숨겨진 경로는 제외됩니다.",
+      "sizeError": "최대 2,000개 파일, 파일당 200KB, 총 20MB까지 지원합니다.",
+      "changed": "페이지 또는 파일이 변경되었습니다. 최신 버전을 확인하고 다시 시도하세요.",
+      "pushError": "Git이 푸시를 거부했습니다. 쓰기 권한과 브랜치 보호를 확인한 후 다시 동기화하세요.",
+      "invalidRepository": "이 Git 서버의 저장소 경로를 입력하세요.",
+      "invalidMarkdown": "바이너리 콘텐츠가 없는 UTF-8 Markdown 파일을 사용하세요.",
+      "frequency": "주기 변경",
+      "chooseVersion": "버전 선택",
+      "finalVersion": "최종 Markdown"
     }
   },
   "run": {
@@ -14431,7 +14588,11 @@
       "appMissing": "아직 만들어지지 않음",
       "appEvents": "앱에 이벤트가 빠져 있어요",
       "appLine": "이 서버의 앱",
-      "eventsLine": "이벤트"
+      "eventsLine": "이벤트",
+      "suggestions": "제안",
+      "apps": "앱",
+      "seeResults_other": "결과 {{count}}개 모두 보기",
+      "results_other": "“{{q}}” 검색 결과 {{count}}개"
     },
     "howShort": {
       "oneClick": "클릭 한 번",
@@ -17983,13 +18144,9 @@
       "title": "브라우저",
       "line": "Chrome 또는 다른 Chromium 브라우저에서 선택한 탭을 에이전트와 공유하세요.",
       "connect": "브라우저 연결",
-      "download": "확장 프로그램 다운로드",
+      "store": "Chrome에 추가",
       "copyLink": "확장 프로그램 링크 복사",
       "installed": "이미 설치했어요",
-      "extract": "ZIP 파일을 풀고 폴더를 보관하세요.",
-      "address": "새 탭에 이 주소를 붙여넣으세요.",
-      "developerMode": "개발자 모드를 켜세요.",
-      "load": "‘압축해제된 확장 프로그램을 로드합니다’를 클릭한 다음 압축을 푼 폴더를 선택하세요.",
       "confirm": "agentes.chat 확장 프로그램 열기",
       "toolbar": "브라우저의 확장 프로그램 메뉴에서 agentes.chat을 선택하고 연결을 클릭하세요.",
       "useCode": "코드 사용",
@@ -19174,6 +19331,7 @@
     "change": {
       "mergedWithoutAsking": "{{repo}}에서 묻지 않고 병합했어요",
       "accentChanged": "워크스페이스의 강조 색상을 변경했어요",
+      "routineScriptUndone": "루틴을 에이전트에게 돌려줬어요",
       "pattern": "{{area}} {{verb}}",
       "approval": {
         "approved": "요청을 승인했어요",
@@ -19343,7 +19501,7 @@
         "messages": "메시지와 알림",
         "ringing": "벨소리",
         "calls": "통화 시작과 종료",
-        "people": "누군가 통화에 들어오거나 나갈 때",
+        "people": "누군가 통화에 들어오거나 나가거나 손을 들 때",
         "mic": "음소거와 음소거 해제"
       }
     },
@@ -19390,7 +19548,8 @@
       "about": "agentes.chat 정보",
       "generalPersonal": "나에 대해",
       "keysPersonal": "AI와 앱",
-      "membersPersonal": "사람"
+      "membersPersonal": "사람",
+      "captcha": "챌린지 복구"
     },
     "advanced": "고급",
     "tab": {
@@ -19425,7 +19584,8 @@
       "usagePersonal": "에이전트가 쓰는 AI의 양과 내 요금제예요.",
       "connectorsPersonal": "내 앱과 MCP 서버를 한 번 연결해 에이전트가 쓰게 해요.",
       "membersPersonal": "여기에 함께 있는 사람이에요.",
-      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요."
+      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
+      "captcha": "HTTPS 사이트의 브라우저 확인 자동 복구, 월간 허용량 및 공유 데이터."
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC의 <site>agentes.chat</site> 기반",
@@ -19751,6 +19911,11 @@
         "jev": "에이전트가 스스로 스티커를 보내는 건 Jev를 쓸 때만 가능해요.",
         "jevLink": "Jev 설정"
       }
+    },
+    "captcha": {
+      "enabled": "CAPTCHA 자동 해결",
+      "disclosureText": "시도는 페이지 URL, 사이트의 공개 확인 키 및 확인 작업을 공유할 수 있습니다. 필요한 경우 제공업체가 반환한 사용자 에이전트도 공유합니다. 제공업체 자격 증명과 응답은 여기에 표시되지 않습니다.",
+      "saveFailed": "자동 확인을 저장하지 못했습니다. 다시 시도하세요."
     }
   },
   "personalMode": {
@@ -21278,7 +21443,11 @@
     },
     "create_skill": {
       "label": "스킬 만들기",
-      "description": "요청을 받으면 한 일을 자신의 스킬로 만들어요. 스킬에 표시되고 실행 취소할 수 있어요."
+      "description": "요청한 사람만 쓰거나 팀 전체가 쓸 수 있는 스킬을 만들어요."
+    },
+    "change_skill_scope": {
+      "label": "스킬 공개 범위 변경",
+      "description": "만든 사람의 요청에 따라 개인 스킬을 팀 스킬로 바꾸거나 그 반대로 바꿔요."
     },
     "schedule_reminder": {
       "label": "리마인더 만들기",
@@ -21519,6 +21688,10 @@
     "browser_profile": {
       "label": "브라우저 프로필 전환",
       "description": "에이전트 자신의 브라우저와 사용할 수 있는 공유 프로필 사이를 전환해요."
+    },
+    "browser_solve": {
+      "label": "자동 확인",
+      "description": "대상 페이지에서 응답을 확인합니다. 제공업체가 해결한 CAPTCHA가 수락은 아닙니다."
     },
     "desktop_ask_person": {
       "label": "데스크톱에서 도움 요청",
@@ -21882,8 +22055,12 @@
         "browser_ask_person": "도움을 요청했어요",
         "browser_close": "브라우저를 닫았어요",
         "browser_profile": "{{detail}} 프로필로 전환했어요",
-        "other": "브라우저를 사용했어요"
-      }
+        "other": "브라우저를 사용했어요",
+        "browser_solve": "자동 확인"
+      },
+      "captchaPending": "자동 확인 진행 중",
+      "captchaCancelFailed": "자동 확인을 취소하지 못했습니다.",
+      "captchaCancelRefused": "제공업체가 이 시도를 취소하지 않았습니다. 브라우저를 인계받을 수 있습니다."
     }
   },
   "standing": {
@@ -23306,6 +23483,7 @@
     "title": "에이전트 패키지",
     "install": "패키지 설치",
     "review": "내용 확인",
+    "reviewHint": "원하지 않는 항목은 체크를 해제하고, 설치하기 전에 에이전트를 편집하세요.",
     "decline": "거절",
     "installed": "{{name}} 설치 완료",
     "declined": "패키지를 거절했습니다. 설치된 항목이 없습니다.",
@@ -23322,7 +23500,19 @@
     "multiple": "메시지 하나에 .agentes 패키지 하나만 보내세요.",
     "conflict": "‘{{name}}’ 이름을 이미 사용 중입니다. 설치된 항목이 없습니다.",
     "changed": "패키지가 변경되었습니다. Lodi에게 다시 보내세요.",
-    "closed": "이미 확인하거나 거절한 패키지입니다."
+    "closed": "이미 확인하거나 거절한 패키지입니다.",
+    "agents": "에이전트",
+    "bring": "{{name}} 포함",
+    "showText": "{{name}} 텍스트 보기",
+    "edit": "편집",
+    "done": "완료",
+    "name": "이름",
+    "role": "역할",
+    "instructions": "지침",
+    "skillsOf": "스킬: {{names}}",
+    "withBoard": "보드와 함께 추가됨",
+    "nobody": "담당자 없음",
+    "onlyWith": "{{name}} 포함 시에만"
   },
   "publicLink": {
     "title": "공개 링크",
@@ -23821,7 +24011,7 @@
         "word": "BETA",
         "left_other": "{{count}}가지만 남았어요.",
         "noAi": "{{name}}에게는 아직 생각할 AI가 없어요. AI를 연결하면 첫 결과물을 시작해요.",
-        "feedback": "부족한 점은 사이드바 맨 아래 {{where}}에서 알려 주세요.",
+        "feedback": "부족한 점은 내 이름을 누르면 열리는 메뉴의 {{where}}에서 알려 주세요.",
         "delivery": {
           "done": "{{name}}의 첫 결과물이 준비됐어요",
           "working": "{{name}}은(는) 아직 작업 중이에요",
@@ -23870,7 +24060,6 @@
     "failed": "채팅을 열지 못했어요"
   },
   "feedback": {
-    "mark": "Beta",
     "open": "피드백 보내기",
     "ask": "무엇이 부족했거나, 고장 났거나, 불편했나요?",
     "goesCloud": "작성한 내용은 이메일로 agentes.chat 팀에 전달되며, 팀이 내용을 살펴볼 때 AI 어시스턴트를 사용할 수 있어요.",
@@ -25713,9 +25902,7 @@
   },
   "call": {
     "background": {
-      "button": "배경",
       "title": "배경",
-      "cameraOff": "카메라가 켜져 있을 때 보여요.",
       "failed": "이 브라우저에서는 배경을 바꿀 수 없어 카메라가 그대로 유지돼요. 최신 브라우저에서는 바꿀 수 있어요.",
       "choice": {
         "off": "없음",
@@ -25728,6 +25915,14 @@
         "agents": "에이전트",
         "agents-night": "밤의 에이전트"
       }
+    },
+    "camera": {
+      "settings": "카메라 설정",
+      "preview": "내 카메라 미리보기",
+      "onlyYou": "나만 볼 수 있어요",
+      "failed": "카메라를 켜지 못했어요",
+      "device": "카메라",
+      "numbered": "카메라 {{n}}"
     },
     "work": {
       "label": "{{name}} 님이 {{title}}에서 작업 중",
@@ -25762,6 +25957,28 @@
     "stage": "통화",
     "connecting": "연결 중",
     "reconnecting": "다시 연결 중",
+    "voice": {
+      "connected": "연결됨",
+      "connecting": "연결 중…",
+      "status": "통화 중",
+      "deafen": "들리는 소리 음소거",
+      "undeafen": "통화 다시 듣기",
+      "micOptions": "마이크 옵션",
+      "soundOptions": "소리 옵션",
+      "input": "입력 장치",
+      "output": "출력 장치",
+      "systemDefault": "시스템 기본값",
+      "micN": "마이크 {{n}}",
+      "speakerN": "스피커 {{n}}",
+      "outputSystemOnly": "이 브라우저는 컴퓨터 자체 스피커로 통화를 재생합니다.",
+      "deviceFailed": "그 장치가 시작되지 않았어요. 통화는 이전 장치로 계속됩니다.",
+      "camera": "카메라",
+      "quality": {
+        "good": "연결 좋음, 왕복 {{ms}}ms",
+        "fair": "연결 느림, 왕복 {{ms}}ms",
+        "poor": "연결 나쁨, 왕복 {{ms}}ms"
+      }
+    },
     "drop": {
       "title": "다시 연결하는 중…",
       "body": "있던 곳으로 다시 돌아갑니다.",
@@ -25906,6 +26123,7 @@
     "title": "{{title}} 종료",
     "titleDm": "통화 종료",
     "minutes_other": "{{count}}분",
+    "seconds_other": "{{count}}초",
     "joined_other": "{{count}}명 참여",
     "actionItems": "할 일",
     "decisions": "결정 사항",

@@ -49,8 +49,13 @@ const withLinks = (s: FakeState) => {
   return s;
 };
 
-/** Bubbles, mine in ink (the default): every address reads as a link, in mine too. */
+/** Bubbles, mine in the conversation's light color (the default): every address reads as a link, in mine too. */
 export const InBubbles: StoryObj = screen(DM, { state: withLinks });
+
+/** Mine in ink, solid: every pill takes the bubble's words. */
+export const InNeutralBubbles: StoryObj = screen(DM, {
+  state: (s) => withChatPrefs(withLinks(s), { dmTone: "ink" }),
+});
 
 /** Mine in the conversation's color, solid. */
 export const InStrongBubbles: StoryObj = screen(DM, {

@@ -108,9 +108,11 @@ import {
 import { AppControl } from "./apps";
 import { BrainManager, readyRoom } from "./brain";
 import { CodexAppServers } from "./brain-codex-app";
+import { reclaimIdleCli } from "./brain-route";
 import { BrowserManager } from "./browser";
 import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
 import { BrowserViews } from "./browser-views";
+import { ChromeForTesting } from "./chrome-for-testing";
 import {
   CLI_COMMAND,
   CLI_OF_BRAIN,
@@ -271,7 +273,10 @@ export const DEFAULT_LIMITS = {
   ...brainLimitsFor(process.platform),
 } as const;
 
-/** Codex app-servers aren't closed for memory (`reclaimIdle` is Claude Code's): they keep the shorter limits. */
+/**
+ * Codex app-servers close for memory only after every idle Claude Code (`CodexAppServers.reclaimIdle` is the fallback),
+ * so they keep the shorter limits.
+ */
 const CODEX_DEFAULT_LIMITS = {
   brainIdleMinutes: MEMORY_READ ? 20 : 3,
   brainMaxProcesses: MEMORY_READ ? 2 : 1,
@@ -1193,12 +1198,15 @@ export class RunnerDaemon implements RequestObserver {
     this.expireRequests();
   }
 
-  /** One idle Claude Code closes, the least recently used on this computer (any agent's in system mode). */
-  private reclaimIdleBrains(): Promise<boolean> {
+  /**
+   * One idle Claude Code closes, the least recently used on this computer (any agent's in system mode); with none, an
+   * idle Codex app-server.
+   */
+  private async reclaimIdleBrains(): Promise<boolean> {
     const s = this.session;
-    if (!s) return Promise.resolve(false);
+    if (!s) return false;
     if (s.supervisor) return s.accountBrains?.reclaim("") ?? s.supervisor.reclaimBrains();
-    return s.brains.reclaimIdle();
+    return reclaimIdleCli(s.brains, s.codexApp);
   }
 
   /**
@@ -1356,7 +1364,12 @@ export class RunnerDaemon implements RequestObserver {
         void this.session?.browser.closeAll();
       }
       // On: what the first command would install is installed now (system mode's comes with its installer).
-      if (prevAccess.tools.browser !== true && nextAccess.tools.browser === true && !this.session?.supervisor) {
+      if (
+        this.opts.mode !== "app" &&
+        prevAccess.tools.browser !== true &&
+        nextAccess.tools.browser === true &&
+        !this.session?.supervisor
+      ) {
         void this.session?.browser.prepareInBackground();
       }
       if (prevAccess.tools.desktop === true && nextAccess.tools.desktop !== true) void this.desktops.stopAll();
@@ -1606,11 +1619,12 @@ export class RunnerDaemon implements RequestObserver {
       commitHost: () => this.workerState().commitHost,
       ...(this.opts.taskRoom ? { room: this.opts.taskRoom } : {}),
       pushHarder: config.pushHarder === true,
-      // A task without room closes idle CLIs, then idle browsers, as a turn does (system mode: the workers').
+      // A task without room closes idle CLIs, then idle Codex app-servers, then idle browsers, as a turn does (system
+      // mode: the workers').
       reclaim: async () => {
         const s = this.session?.supervisor;
         if (s) return (await s.reclaimBrains("")) || s.reclaimBrowsers();
-        return (await brains.reclaimIdle("")) || browser.reclaimIdle();
+        return (await reclaimIdleCli(brains, codexApp, "")) || browser.reclaimIdle();
       },
       ...(this.opts.caffeinate !== undefined ? { caffeinate: this.opts.caffeinate } : {}),
     });
@@ -1680,7 +1694,11 @@ export class RunnerDaemon implements RequestObserver {
       startPageData: (agent) => this.startPageData(agent.id),
       locale: (agent) => this.agents.find((a) => a.id === agent.id)?.locale,
       // System mode: the agents' workers serve the browser on the Chrome root installed, never a copy in root's home.
-      ...(config.mode === "system" ? { chromeForTesting: false as const } : {}),
+      ...(config.mode === "system"
+        ? { chromeForTesting: false as const }
+        : typeof this.opts.cliCopies === "object" && this.opts.cliCopies.preparedHome
+          ? { chromeForTesting: new ChromeForTesting({ home, log, preparedHome: this.opts.cliCopies.preparedHome }) }
+          : {}),
       // An older server drops it: its next hello carries the same.
       infoChanged: (info) => this.send({ type: "browser.changed", browser: info }),
     });
@@ -1888,7 +1906,9 @@ export class RunnerDaemon implements RequestObserver {
     };
     // Agents working as this runner's user: what their browsers' first command would install is installed now (in
     // system mode, the installer shares it with every agent).
-    if (!supervisor && this.access().tools.browser === true) void browser.prepareInBackground();
+    // The app offers to download a browser. When skipped, wait until someone actually asks for it.
+    if (this.opts.mode !== "app" && !supervisor && this.access().tools.browser === true)
+      void browser.prepareInBackground();
     this.toolchains ??= this.opts.toolchains
       ? { get: this.opts.toolchains, stop: () => {} }
       : cachedToolchains(path.join(home, TOOLCHAINS_FILE), undefined, {
@@ -1935,11 +1955,12 @@ export class RunnerDaemon implements RequestObserver {
       brains,
       ...(accountBrains ? { accountBrains } : {}),
       // System mode: root runs only the CLIs of sign-ins several agents share; the others are their workers'.
-      // Idle CLIs first (they restart in seconds), then idle agents' browsers (their logins stay on disk).
+      // Idle CLIs first (they restart in seconds), then idle Codex app-servers (their threads resume), then idle
+      // agents' browsers (their logins stay on disk).
       reclaimBrains: supervisor
         ? async (spare) =>
             (await (accountBrains?.reclaim(spare) ?? supervisor.reclaimBrains(spare))) || supervisor.reclaimBrowsers()
-        : async (spare) => (await brains.reclaimIdle(spare)) || browser.reclaimIdle(),
+        : async (spare) => (await reclaimIdleCli(brains, codexApp, spare)) || browser.reclaimIdle(),
       warmBrain: supervisor
         ? async (spare) => accountBrains?.warm(spare) || supervisor.warmBrain(spare)
         : async (spare) => brains.warm(spare),
@@ -2817,6 +2838,7 @@ export class RunnerDaemon implements RequestObserver {
 
   /** The app's "Check again": the PATH and the coding CLIs looked up now, then the status with what was found. */
   async executorsCheck(): Promise<ControlStatus> {
+    await this.copies?.pickPrepared();
     await this.clisLook();
     return this.status();
   }

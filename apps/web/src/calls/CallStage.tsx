@@ -9,7 +9,7 @@ import {
   useStageLinger,
 } from "@agenteschat/client";
 import { callIdentity, parseCallIdentity, voiceBackDate } from "@agenteschat/client/lib/call-card";
-import { capTiles, fitTiles, raisedHands } from "@agenteschat/client/lib/call-grid";
+import { capTiles, fitSquares, fitTiles, raisedHands } from "@agenteschat/client/lib/call-grid";
 import { callInvitees } from "@agenteschat/client/lib/call-invite";
 import { myCaptionPending, speakerOrder } from "@agenteschat/client/lib/call-room";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
@@ -41,11 +41,11 @@ import { useOrg } from "@/components/org-context";
 import { RecordingMark as VoiceBars } from "@/components/WorkingLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { BackgroundPicker } from "./BackgroundPicker";
 import { useCallState, useCalls } from "./CallProvider";
 import { CallTile, useCallName } from "./CallTile";
+import { CameraPanel } from "./CameraPanel";
 import { useOpenConversation } from "./conversation";
-import { backgroundsSupported, screenShareSupported } from "./media";
+import { cameraSupported, screenShareSupported } from "./media";
 import { useRecordControl } from "./recording";
 import { useStageWork } from "./stage-work";
 
@@ -367,7 +367,7 @@ export function CallControls({
         onMute={calls.toggleMic}
         cameraOff={!s.cameraOn}
         onCamera={calls.toggleCamera}
-        afterCamera={compact || !backgroundsSupported() ? undefined : <BackgroundPicker />}
+        afterCamera={compact || !cameraSupported() ? undefined : <CameraPanel />}
         sharing={compact ? undefined : s.screenOn}
         onShare={compact || !screenShareSupported() ? undefined : calls.toggleScreen}
         captions={hasAgent && !compact ? s.captionsOn : undefined}
@@ -396,7 +396,7 @@ export function CallControls({
 
 /** A phone-wide stage shows this many tiles at most: the one speaking and raised hands first, a "+N" tile for the rest. */
 const NARROW_CAP = 6;
-/** Under this width the stage is a phone's: square tiles, two columns at least, at most `NARROW_CAP`. */
+/** Under this width the stage is a phone's: square tiles (`fitSquares`), at most `NARROW_CAP`. */
 const NARROW_STAGE = 520;
 /** A tile never gets narrower than this on a wide stage: past it, the tiles scroll. */
 const TILE_MIN = 160;
@@ -450,11 +450,9 @@ function CallGrid({ channelId, onMore, plain }: { channelId: string; onMore?: ()
     room &&
     room.width > 0 &&
     room.height > 0 &&
-    fitTiles(
-      room,
-      count,
-      narrow ? { ratio: 1, gap: room.gap, minColumns: 2 } : { ratio: 16 / 9, gap: room.gap, minWidth: TILE_MIN },
-    );
+    (narrow
+      ? fitSquares(room, count, room.gap)
+      : fitTiles(room, count, { ratio: 16 / 9, gap: room.gap, minWidth: TILE_MIN }));
   return (
     <div
       ref={box}

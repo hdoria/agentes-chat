@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { MARK_SCENARIOS } from "@agenteschat/client/calls/testing";
-import { NO_MARKS } from "@agenteschat/client/lib/call-room";
+import { type CallMarks, NO_MARKS } from "@agenteschat/client/lib/call-room";
 import { type OfficeView, officeFor, officeScene } from "@agenteschat/ui/camera/office";
 import { cameraLayers } from "../../src/features/calls/camera-layers";
 import {
   activityDue,
+  agentsBusy,
   answerHref,
   CAPTION_LINES,
   callClock,
@@ -27,6 +28,7 @@ import {
   idlePhase,
   liveCallIn,
   mayMakeTasks,
+  nameMarks,
   offersCall,
   officeViewsOf,
   phoneCallsShape,
@@ -35,7 +37,6 @@ import {
   ringEventOf,
   ringsHere,
   rippleModeOf,
-  roomMemberOf,
   roomSignalsOf,
   SPEAKING_HOLD_MS,
   sfuMembers,
@@ -49,7 +50,7 @@ import {
   voiceBackOn,
   voiceLabels,
 } from "../../src/features/calls/logic";
-import { type CallMediaList, type CallView, isSfuJoin } from "../../src/features/calls/types";
+import type { CallMediaList, CallView } from "../../src/features/calls/types";
 import { hrefForPush } from "../../src/features/links/logic";
 import { readPushData } from "../../src/lib/push-payload";
 
@@ -64,15 +65,18 @@ const call = (participants: CallView["participants"], state: CallView["state"] =
   participants,
 });
 
-/** A member of a room: its marks from its attributes, as `room.ts` reads them. */
-const member = (identity: string, o: Partial<RoomMember> = {}): RoomMember =>
-  roomMemberOf({
-    identity,
-    isSpeaking: o.speaking ?? false,
-    isMicrophoneEnabled: o.mic ?? true,
-    isCameraEnabled: o.camera ?? false,
-    attributes: o.attributes ?? {},
-  });
+/** A member of a room, its marks the defaults but for `marks`. */
+const member = (
+  identity: string,
+  o: Partial<Omit<RoomMember, "marks">> & { marks?: Partial<CallMarks> } = {},
+): RoomMember => ({
+  identity,
+  speaking: o.speaking ?? false,
+  mic: o.mic ?? true,
+  camera: o.camera ?? false,
+  attributes: o.attributes ?? {},
+  marks: { ...NO_MARKS, ...o.marks },
+});
 
 describe("how a call ends here", () => {
   test("leaving tells the server; an ended call, or a seat taken by the person's other device, never does", () => {
@@ -100,6 +104,15 @@ describe("idle", () => {
   test("two or more people are never asked, however quiet", () => {
     expect(idlePhase(2, 0, IDLE_LEAVE_MS * 10)).toBe("awake");
     expect(idlePhase(0, 0, IDLE_LEAVE_MS * 10)).toBe("awake");
+  });
+
+  test("an agent at work for the call, thinking or speaking counts as activity; a listening one doesn't", () => {
+    const me = member("u:me");
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "working" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "thinking" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { speaking: true, attributes: { state: "listening" } })])).toBe(true);
+    expect(agentsBusy([me, member("a:ada", { attributes: { state: "listening" } })])).toBe(false);
+    expect(agentsBusy([member("u:me", { speaking: true })])).toBe(false);
   });
 
   test("activity reaches the server at most every 30 s", () => {
@@ -176,9 +189,9 @@ describe("tiles", () => {
     const tiles = tilesOf(
       view,
       [
-        member("a:ada", { attributes: { state: "listening", screen: "on" } }),
-        member("a:rex", { attributes: { state: "thinking", screen: "on" } }),
-        member("u:ana", { attributes: { screen: "on" } }),
+        member("a:ada", { attributes: { state: "listening" }, marks: { screen: true } }),
+        member("a:rex", { attributes: { state: "thinking" }, marks: { screen: true } }),
+        member("u:ana", { marks: { screen: true } }),
       ],
       "me",
     );
@@ -197,7 +210,7 @@ describe("tiles", () => {
     ]);
     const tiles = tilesOf(
       view,
-      [member("a:ada", { attributes: { scene: "cafe" } }), member("a:atlas", { attributes: { camera: "off" } })],
+      [member("a:ada", { marks: { scene: "cafe" } }), member("a:atlas", { marks: { camera: false } })],
       "me",
     );
     expect(tiles.map((t) => [t.agentCamera, t.scene])).toEqual([
@@ -205,6 +218,33 @@ describe("tiles", () => {
       [false, null],
       [false, null],
     ]);
+  });
+
+  test("a name carries the microphone-off mark, and a camera mark only while that camera is on", () => {
+    const view = call([
+      { kind: "agent", id: "ada", state: "in", voice: "on" },
+      { kind: "agent", id: "atlas", state: "in", voice: "on" },
+    ]);
+    const tiles = tilesOf(
+      view,
+      [
+        member("u:me"),
+        member("u:ana", { mic: false, camera: true }),
+        member("a:ada"),
+        member("a:atlas", { marks: { camera: false } }),
+      ],
+      "me",
+    );
+    expect(Object.fromEntries(tiles.map((t) => [t.id, nameMarks(t)]))).toEqual({
+      me: { micOff: false, cameraOn: false },
+      ana: { micOff: true, cameraOn: true },
+      ada: { micOff: false, cameraOn: true },
+      atlas: { micOff: false, cameraOn: false },
+    });
+    const ada = tiles.find((t) => t.id === "ada");
+    if (!ada) throw new Error("no tile for Ada");
+    // Still joining, its camera isn't drawn yet.
+    expect(nameMarks({ ...ada, chip: "joining" }).cameraOn).toBe(false);
   });
 
   test("people who left, declined or missed it don't show; one still ringing does", () => {
@@ -239,9 +279,9 @@ describe("tiles", () => {
     const tiles = tilesOf(
       view,
       [
-        member("u:me", { attributes: { hand: "1700" } }),
-        member("a:ada", { attributes: { state: "working", quiet: "1" } }),
-        member("a:rex", { attributes: { state: "thinking", hand: "1800" } }),
+        member("u:me", { marks: { hand: 1700 } }),
+        member("a:ada", { attributes: { state: "working" }, marks: { quiet: true } }),
+        member("a:rex", { attributes: { state: "thinking" }, marks: { hand: 1800 } }),
       ],
       "me",
     );
@@ -281,7 +321,7 @@ describe("tiles", () => {
     const crowd = tilesOf(
       undefined,
       [...ids, "f", "g"].map((id) =>
-        member(`u:${id}`, id === "g" ? { attributes: { hand: "5" } } : id === "f" ? { speaking: true } : {}),
+        member(`u:${id}`, id === "g" ? { marks: { hand: 5 } } : id === "f" ? { speaking: true } : {}),
       ),
       "me",
     );
@@ -482,18 +522,31 @@ describe("words and places", () => {
     expect(liveCallIn(undefined, "dm-1")).toBeNull();
   });
 
-  test("the strip over the composer: who is in, each with what their device told the server", () => {
+  test("the strip over the composer: who is in, the first five faces and how many more, no marks under them", () => {
     const view = call([
       { kind: "person", id: "u-joao", state: "in", voice: null, micOn: false, cameraOn: true, screenOn: true },
       { kind: "agent", id: "a-1", state: "in", voice: "capped" },
       { kind: "person", id: "u-bia", state: "ringing", voice: null },
       { kind: "person", id: "u-lia", state: "joining", voice: null, micOn: true, cameraOn: false, screenOn: false },
     ]);
-    expect(stripFaces(view)).toEqual([
-      { kind: "person", id: "u-joao", marks: ["screen", "camera", "micOff"] },
-      { kind: "agent", id: "a-1", marks: ["capped"] },
-      { kind: "person", id: "u-lia", marks: [] },
-    ]);
+    expect(stripFaces(view)).toEqual({
+      shown: [
+        { kind: "person", id: "u-joao" },
+        { kind: "agent", id: "a-1" },
+        { kind: "person", id: "u-lia" },
+      ],
+      more: 0,
+    });
+    const crowd = call(
+      Array.from({ length: 7 }, (_, i) => ({
+        kind: "person" as const,
+        id: `u-${i}`,
+        state: "in" as const,
+        voice: null,
+      })),
+    );
+    expect(stripFaces(crowd).shown.map((p) => p.id)).toEqual(["u-0", "u-1", "u-2", "u-3", "u-4"]);
+    expect(stripFaces(crowd).more).toBe(2);
   });
 });
 
@@ -508,11 +561,6 @@ describe("calls over our own media signaling", () => {
       { identity: "u:bo", name: "mic", gen: 1, muted: true, layers: [] },
     ],
   };
-
-  test("the join says which media it uses; an older server's join is the room's", () => {
-    expect(isSfuJoin({ kind: "sfu", iceServers: [], expiresAt: "x" })).toBe(true);
-    expect(isSfuJoin({ url: "wss://x", token: "t", expiresAt: "x" })).toBe(false);
-  });
 
   test("members: me first with my own state, then the list's, an agent's activity as its state", () => {
     const members = sfuMembers({
@@ -618,6 +666,7 @@ describe("a dropped call", () => {
   test("the line over the tabs says Reconnecting or Couldn't reconnect in place of the clock", () => {
     expect(callDropWords("reconnecting")).toBe("call.drop.title");
     expect(callDropWords("lost")).toBe("call.drop.lost");
+    expect(callDropWords("connecting")).toBe("call.voice.connecting");
     expect(callDropWords("connected")).toBeNull();
   });
 });
@@ -629,30 +678,24 @@ test("the phone takes a client's calls only in its own shape, never the shared c
   expect(phoneCallsShape(undefined)).toBe(false);
 });
 
-/** Someone's room member as each media path builds it, from that path's own form of the same marks. */
-const MEMBER_PATHS: { path: "room" | "sfu"; member(s: (typeof MARK_SCENARIOS)[number]): RoomMember | undefined }[] = [
-  { path: "room", member: (s) => member(s.identity, { attributes: s.room }) },
-  {
-    path: "sfu",
-    member: (s) =>
-      sfuMembers({
-        list: {
-          version: 1,
-          members: ["u:me", s.identity],
-          tracks: [{ identity: s.identity, name: "mic", gen: 1, muted: false, layers: [] }],
-          marks: { [s.identity]: s.sfu },
-        },
-        me: "u:me",
-        mic: true,
-        camera: false,
-        hand: null,
-        speaking: new Set(),
-        activity: {},
-      }).find((m) => m.identity === s.identity),
-  },
-];
+/** Someone's room member, from the marks the service keeps. */
+const memberOn = (s: (typeof MARK_SCENARIOS)[number]): RoomMember | undefined =>
+  sfuMembers({
+    list: {
+      version: 1,
+      members: ["u:me", s.identity],
+      tracks: [{ identity: s.identity, name: "mic", gen: 1, muted: false, layers: [] }],
+      marks: { [s.identity]: s.sfu },
+    },
+    me: "u:me",
+    mic: true,
+    camera: false,
+    hand: null,
+    speaking: new Set(),
+    activity: {},
+  }).find((m) => m.identity === s.identity);
 
-describe.each(MEMBER_PATHS)("a call's marks on the $path media (phone)", ({ member: memberOn }) => {
+describe("a call's marks (phone)", () => {
   test.each(MARK_SCENARIOS)("$name", (s) => {
     const m = memberOn(s);
     expect(m?.marks).toEqual(s.shows);

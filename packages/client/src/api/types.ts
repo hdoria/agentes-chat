@@ -1,4 +1,11 @@
-export type { PackageCard, PackageDetails, PackageMcp, PackagePlugin } from "@agenteschat/tokens/agent-package";
+export type {
+  PackageAgentEdit,
+  PackageCard,
+  PackageChoices,
+  PackageDetails,
+  PackageMcp,
+  PackagePlugin,
+} from "@agenteschat/tokens/agent-package";
 
 import type { PackageCard } from "@agenteschat/tokens/agent-package";
 /** Types of the private web-app API (`/api/app/*`, apps/server/src/routes/app). */
@@ -3522,6 +3529,8 @@ export interface WorkView {
   lastUpdate: { text: string; at: string; seq: number } | null;
   /** Waiting on an answer: what its run asked, the message that holds the card, and who it is for. */
   question?: { text: string; messageId: string | null; requestedForUserId?: string | null } | null;
+  /** Waiting on an approval: who it was asked of. Absent: an older server. */
+  approval?: { askedOf: string[] } | null;
   plan: { id: string; text: string; state: "todo" | "doing" | "done" }[];
   issue: { id: string; number: number } | null;
   resultMessageId: string | null;
@@ -4206,6 +4215,7 @@ export const AGENT_ACTION_KINDS = [
   "thread.closed",
   "skill.created",
   "skill.updated",
+  "skill.scope_changed",
   "agent.settings_changed",
   "pr.merged",
   "workspace.changed",
@@ -4626,6 +4636,50 @@ export interface SecretBox {
   epk: string;
   iv: string;
   ct: string;
+}
+
+// ── Automatic browser verification (`GET/PUT …/captcha`, `POST …/captcha/{id}/cancel`) ──
+
+/** Workspace policy facts only. Provider configuration and response bodies stay on the server. */
+export interface CaptchaPolicy {
+  enabled: boolean;
+  fallback: boolean;
+  /** Empty means every HTTPS site. A non-empty list is the workspace's optional restriction. */
+  domains: string[];
+  disclosures: string[];
+  providerConfigured: boolean;
+  monthlyCapNanoUsd: number;
+  dailyCapNanoUsd: number;
+  maxAttemptsPerChallenge: number;
+  maxAttemptsPerRun: number;
+  concurrency: number;
+  minimumScore: number;
+  version: number;
+}
+
+export type CaptchaPolicyPatch = Partial<Omit<CaptchaPolicy, "providerConfigured" | "version">> & {
+  providerConfigId?: string | null;
+};
+
+export interface CaptchaUsage {
+  capNanoUsd: number;
+  spentNanoUsd: number;
+  reservedNanoUsd: number;
+  remainingNanoUsd: number;
+  attempts: number;
+  accepted: number;
+  rejected: number;
+  pending: number;
+}
+
+export interface CaptchaSettings {
+  policy: CaptchaPolicy;
+  usage: CaptchaUsage;
+}
+
+export interface CaptchaCancellation {
+  state: string;
+  cancellationRequested: boolean;
 }
 
 // ── File storage (expected: `GET/PUT …/storage`, `POST …/storage/test`, `…/storage/migrate`) ──
@@ -5645,6 +5699,58 @@ export interface Routine {
    * (its schedule and instructions are changed there). Absent for any other routine and from older servers.
    */
   widget?: { id: string; dashboardId: string; title: string } | null;
+  /**
+   * Its agent's proven script can do scheduled runs and ask a model for individual choices (ADR 0317).
+   * Null without one and absent from older servers.
+   */
+  script?: RoutineScript | null;
+  /**
+   * Whether its agent may make it a habit (off by default): off, its habit retired and its agent does every run, never
+   * asked for one. Absent from older servers.
+   */
+  scriptsAllowed?: boolean;
+  /** A habit fits it, allowed or not: its page shows the switch then. Absent from older servers. */
+  scriptable?: boolean;
+}
+
+/** Why a routine's script was retired; an unknown code reads as a plain retirement. */
+export type RoutineScriptRetired = "failing" | "disagreed" | "edited" | "agent_changed" | "replaced" | "undone" | "off";
+
+/** A routine's script (ADR 0317), as its page shows it. */
+export interface RoutineScript {
+  id: string;
+  /** `shadow`: tested beside the agent; `active`: does the scheduled runs; `retired`: runs no more (shown a week). */
+  status: "shadow" | "active" | "retired";
+  /** What it does, in its agent's words; null when you may not read the routine's prompt. */
+  summary: string | null;
+  /** Runs it matched the agent on while tested, of `needed`. */
+  agreements: number;
+  needed: number;
+  /** While active: runs it did alone, and runs it passed to the agent. */
+  finished: number;
+  escalated: number;
+  createdAt: string;
+  promotedAt: string | null;
+  lastRunAt: string | null;
+  /** Why and when it went back to the agent, and who sent it back when a person did. */
+  retired: { reason: RoutineScriptRetired | (string & {}); at: string; byUserId: string | null } | null;
+}
+
+/** The script with its code, for who reads the routine's prompt. */
+export interface RoutineScriptDetail extends RoutineScript {
+  code: string;
+  /** The reads its code names: the only tools it may call. */
+  tools: string[];
+}
+
+/** What a run's script did: alone or passed to the agent (`active`), or tested beside the agent. */
+export interface RoutineRunScript {
+  mode: "shadow" | "recheck" | "active";
+  outcome: "report" | "silent" | "escalate" | "error";
+  /** Questions this habit asked the AI while it worked. */
+  choices?: number;
+  /** Tested: whether it matched what the agent did. */
+  verdict?: "agreed" | "disagreed";
 }
 
 /** An action prepared ahead for one of a routine's runs (`schedule_action`): its approval, in short. */
@@ -5700,6 +5806,8 @@ export interface RoutineRun {
   approvalId?: string | null;
   /** A webhook routine's run: how many calls it carried (`routines.runCalls` reads them, for who manages it). */
   calls?: number;
+  /** What its script did (ADR 0317); absent when it has none. */
+  script?: RoutineRunScript;
   finishedAt: string | null;
 }
 
@@ -5745,6 +5853,8 @@ export type RoutinePatch = Partial<Omit<RoutineInput, "name">> & {
   active?: boolean;
   /** Replaces its own actions: taking one away is what undoes "Sempre nesta rotina". */
   ownActions?: string[];
+  /** "Pode virar hábito" (ADR 0317): on, its agent may be asked for one; off retires its habit at once. */
+  scriptsAllowed?: boolean;
 };
 
 /** Natural language → cron, in the workspace time zone (the backend decides). */
@@ -7023,6 +7133,53 @@ export interface WikiImportResult {
   created: WikiPageSummary[];
   skipped: string[];
   failed: { title: string; reason: "title" | "too_long" }[];
+}
+
+export type WikiGitHost = "github" | "gitlab" | "bitbucket" | "git";
+export interface WikiGitConflict {
+  id: string;
+  path: string;
+  pageId: string;
+  kind: string;
+  at: string;
+}
+export interface WikiGitConflictDetail extends WikiGitConflict {
+  revision: string;
+  wikiBody: string;
+  gitBody: string;
+  baseBody: string | null;
+}
+export type WikiGitResolution = { revision: string } & ({ choice: "wiki" | "git" } | { choice: "merge"; body: string });
+export interface WikiGitSync {
+  id: string;
+  connectionId: string;
+  host: WikiGitHost;
+  repoPath: string;
+  branch: string;
+  directory: string;
+  enabled: boolean;
+  intervalMinutes: number;
+  lastSyncedAt: string | null;
+  lastCommit: string | null;
+  lastError: string | null;
+  running: boolean;
+  pendingCount: number;
+  pending: { id: string; title: string; folder: string }[];
+  conflicts: WikiGitConflict[];
+}
+export interface WikiGitSyncInput {
+  connectionId: string;
+  repoPath: string;
+  branch: string;
+  directory?: string;
+  intervalMinutes?: number;
+  enabled?: boolean;
+}
+export interface WikiGitSyncResult {
+  pulled: number;
+  pushed: number;
+  conflicts: number;
+  lastCommit: string | null;
 }
 
 /**
@@ -8553,6 +8710,7 @@ export type NotificationKind =
   | "run_failed"
   /** The server paused a routine (`latest.reason`: its coded `pausedReason`). Opens it in Rotinas. */
   | "routine_paused"
+  | "routine_script"
   /** A routine waits for its computer (once per outage; `source.machineId`). Opens it in Rotinas. */
   | "routine_stalled"
   /**

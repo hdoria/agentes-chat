@@ -62,7 +62,7 @@ const session: RecorderSession = {
   channel: { id: CHANNEL, kind: "channel", title: "standup" },
   people,
   agents,
-  join: { url: "wss://media.example.com", token: "recorder-token", expiresAt: "2026-12-15T13:00:00.000Z" },
+  join: { kind: "sfu", iceServers: [], expiresAt: "2026-12-15T13:00:00.000Z" },
 };
 
 /** The room: Ana on camera, Bo sharing a screen, three agents, Ada speaking; Ada and Atlas in their own rooms. */
@@ -149,6 +149,8 @@ describe("the recording view", () => {
         setCamera: async () => {},
         setScreen: async () => {},
         setBackground: async () => {},
+        previewCamera: async () => () => {},
+        setCameraDevice: async () => {},
         attachVideo: () => () => {},
         level: () => ({ current: 0.4 }),
         setVolume: () => {},
@@ -212,5 +214,117 @@ describe("the recording view", () => {
     } finally {
       globalThis.fetch = browserFetch;
     }
+  });
+
+  test("a tile that fails to draw never blanks the film", async () => {
+    let disconnected = 0;
+    const connect: ConnectCallMedia = async (_join, options) => {
+      queueMicrotask(() => options.on.members(members));
+      return {
+        setMic: async () => {},
+        setCamera: async () => {},
+        setScreen: async () => {},
+        setBackground: async () => {},
+        previewCamera: async () => () => {},
+        setCameraDevice: async () => {},
+        // Ana's camera: a tile whose drawing throws.
+        attachVideo: () => {
+          throw new Error("a tile that fails to draw");
+        },
+        level: () => ({ current: 0 }),
+        setVolume: () => {},
+        setHand: async () => {},
+        setAgentCamera: async () => {},
+        disconnect: () => {
+          disconnected += 1;
+        },
+      };
+    };
+    window.__agentesRecorder = { token: "secret" };
+    const client = createRecorderClient(
+      "secret",
+      async () => new Response(new ReadableStream({ start: () => {} }), { status: 200 }),
+    );
+    const queryClient = recorderQueryClient();
+    const api = recorderApi(client);
+    seedRecorderSession(queryClient, api, session);
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      render(
+        <I18nextProvider i18n={createI18n("en")}>
+          <CallMediaContext.Provider value={connect}>
+            <RecordingViewRoot
+              session={session}
+              client={client}
+              api={api}
+              queryClient={queryClient}
+              onSession={() => {}}
+            />
+          </CallMediaContext.Provider>
+        </I18nextProvider>,
+      );
+      await settle(8);
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+    } finally {
+      console.error = quiet;
+    }
+    // The page and its media stay: the film keeps the call's name and sound.
+    expect(document.querySelector("[data-recording-view]")?.textContent).toContain("standup");
+    expect(disconnected).toBe(0);
+  });
+
+  test("an agent sharing its computer is filmed as its face with its chip", async () => {
+    const sharing = members.map((m) =>
+      m.identity === `a:${agents[2]?.id}`
+        ? { ...m, screenOn: true }
+        : m.kind === "person"
+          ? { ...m, cameraOn: false, screenOn: false }
+          : m,
+    );
+    const connect: ConnectCallMedia = async (_join, options) => {
+      queueMicrotask(() => options.on.members(sharing));
+      return {
+        setMic: async () => {},
+        setCamera: async () => {},
+        setScreen: async () => {},
+        setBackground: async () => {},
+        previewCamera: async () => () => {},
+        setCameraDevice: async () => {},
+        attachVideo: () => () => {},
+        level: () => ({ current: 0 }),
+        setVolume: () => {},
+        setHand: async () => {},
+        setAgentCamera: async () => {},
+        disconnect: () => {},
+      };
+    };
+    window.__agentesRecorder = { token: "secret" };
+    const client = createRecorderClient(
+      "secret",
+      async () => new Response(new ReadableStream({ start: () => {} }), { status: 200 }),
+    );
+    const queryClient = recorderQueryClient();
+    const api = recorderApi(client);
+    seedRecorderSession(queryClient, api, session);
+    render(
+      <I18nextProvider i18n={createI18n("en")}>
+        <CallMediaContext.Provider value={connect}>
+          <RecordingViewRoot
+            session={session}
+            client={client}
+            api={api}
+            queryClient={queryClient}
+            onSession={() => {}}
+          />
+        </CallMediaContext.Provider>
+      </I18nextProvider>,
+    );
+    await settle(8);
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    const view = document.querySelector("[data-recording-view]");
+    expect(document.querySelectorAll("[data-call-identity]")).toHaveLength(5);
+    expect(view?.textContent).toContain("Iris is sharing the screen");
+    expect(view?.querySelector(".call-agent-screen")).toBeNull();
   });
 });

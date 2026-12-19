@@ -15,13 +15,10 @@ export type VoiceRecordingStart = { recordingId: string; viewUrl: string; token:
 export type IceServer = { urls: string | string[]; username?: string; credential?: string };
 
 /**
- * What an app needs to join a call, by the media the voice service hosts it on. `room`: a media room it connects to
- * with `url` and `token`. `sfu`: a forwarding media server reached with standard WebRTC, offers and answers going
+ * What an app needs to join a call: a forwarding media server reached with standard WebRTC, offers and answers going
  * through `POST /calls/{callId}/media`. `expiresAt` is ISO time.
  */
-export type CallJoin =
-  | { kind: "room"; url: string; token: string; expiresAt: string }
-  | { kind: "sfu"; iceServers: IceServer[]; expiresAt: string };
+export type CallJoin = { kind: "sfu"; iceServers: IceServer[]; expiresAt: string };
 
 export type TrackName = "mic" | "camera" | "screen";
 /** A camera's simulcast layer: full, half and quarter size. */
@@ -327,11 +324,9 @@ export function createVoiceService(options: {
   };
 }
 
-/** The service's join as core hands it on: anything but an `sfu` join is a media room's (older services send no `kind`). */
 function asJoin(raw: Record<string, unknown>): CallJoin {
-  const expiresAt = String(raw.expiresAt ?? "");
-  if (raw.kind === "sfu") return { kind: "sfu", iceServers: (raw.iceServers ?? []) as IceServer[], expiresAt };
-  return { kind: "room", url: String(raw.url ?? ""), token: String(raw.token ?? ""), expiresAt };
+  if (raw.kind !== "sfu") throw new VoiceServiceError(`voice service join: unsupported kind ${String(raw.kind)}`, 502);
+  return { kind: "sfu", iceServers: (raw.iceServers ?? []) as IceServer[], expiresAt: String(raw.expiresAt ?? "") };
 }
 
 function jitter() {
@@ -358,8 +353,6 @@ export type FakeVoiceService = VoiceService & {
   /** What `startRecording` answers from now on. */
   setRecordingAnswer(answer: "starting" | "busy" | "off"): void;
   recordings: (VoiceRecordingStart & { callId: string; stopped: boolean })[];
-  /** What `token` answers: a media room's join (the default) or an `sfu` one. */
-  joinKind: CallJoin["kind"];
   /** Every media step asked for, in order. */
   mediaSteps: { callId: string; identity: string; op: MediaRequest["op"] }[];
   /** Each call's media list as the fake keeps it. */
@@ -487,7 +480,6 @@ export function createFakeVoiceService(initial?: Partial<VoiceServiceConfig>): F
     setRecordingAnswer: (next) => {
       recordingAnswer = next;
     },
-    joinKind: "room",
     mediaSteps: [],
     mediaLists: new Map(),
     setConfig: (next) => {
@@ -506,15 +498,7 @@ export function createFakeVoiceService(initial?: Partial<VoiceServiceConfig>): F
       if (!fake.rooms.has(callId)) throw new VoiceServiceError("no such call", 404);
       fake.tokens.push({ callId, identity: input.identity, kind: input.kind });
       const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
-      if (fake.joinKind === "sfu") {
-        return { kind: "sfu", iceServers: [{ urls: "stun:stun.example.com:3478" }], expiresAt };
-      }
-      return {
-        kind: "room",
-        url: "wss://media.example.com",
-        token: `fake-token-${callId}-${input.identity}`,
-        expiresAt,
-      };
+      return { kind: "sfu", iceServers: [{ urls: "stun:stun.example.com:3478" }], expiresAt };
     },
     async media(_orgId, callId, input) {
       if (!fake.rooms.has(callId)) throw new VoiceServiceError("no such call", 404);

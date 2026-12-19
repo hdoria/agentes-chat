@@ -49,6 +49,7 @@ import {
   getMembership,
   getNewAgentSetup,
   getTeam,
+  HANDLE_PATTERN,
   listAgentGroups,
   listAgents,
   listCredentials,
@@ -470,6 +471,62 @@ export function agentRoutes(deps: AppDeps) {
     return { ...deps.extras.artifacts, pubsub: adapters.pubsub };
   };
   const packagePath = "/organizations/{orgId}/agent-packages/{messageId}";
+  const packageText = (max: number) =>
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(max)
+      .regex(/^[^\p{Cc}\p{Cf}]+$/u);
+  const packageHandle = z.string().regex(HANDLE_PATTERN);
+  const packagePlaces = (max: number) =>
+    z
+      .array(
+        z
+          .number()
+          .int()
+          .min(0)
+          .max(max - 1),
+      )
+      .max(max)
+      .optional();
+  // Within the manifest's own limits (`agent-package-format.ts`): an edit is what the package could have said.
+  const PackageChoices = z
+    .strictObject({
+      skip: z.array(packageHandle).max(20).optional().openapi({
+        description: "The agents left out, by their handle in the package. At least one comes.",
+      }),
+      edits: z
+        .record(
+          packageHandle,
+          z.strictObject({
+            name: packageText(80).optional(),
+            handle: packageHandle.optional().openapi({
+              description: "The @ the review showed. Taken here since: the next free one (`luma-2`).",
+            }),
+            role: packageText(200).optional(),
+            instructions: z
+              .string()
+              .trim()
+              .min(1)
+              .max(50_000)
+              .refine((value) => !value.includes("\0"))
+              .optional(),
+          }),
+        )
+        .refine((edits) => Object.keys(edits).length <= 20)
+        .optional()
+        .openapi({ description: "What the sender changed on the agents that come, by their handle in the package." }),
+      skills: packagePlaces(40),
+      pages: packagePlaces(100),
+      tasks: packagePlaces(100),
+      routines: packagePlaces(20),
+      noBoard: z.boolean().optional().openapi({ description: "The board left out, and its tasks with it." }),
+    })
+    .openapi("PackageChoices", {
+      description:
+        "What the sender chose in the review (ADR 0301, addendum of 2026-12-17). Skills, pages, tasks and routines left out go by their place in the package. An agent left out takes its routines and leaves its tasks with no one on them, and a renamed agent's @ moves in the package's texts.",
+    });
   app.openapi(
     createRoute({
       method: "get",
@@ -511,7 +568,11 @@ export function agentRoutes(deps: AppDeps) {
       request: {
         params: ProposalParams,
         body: body(
-          z.strictObject({ decision: z.enum(["install", "decline"]), digest: z.string().regex(/^[a-f0-9]{64}$/) }),
+          z.strictObject({
+            decision: z.enum(["install", "decline"]),
+            digest: z.string().regex(/^[a-f0-9]{64}$/),
+            choices: PackageChoices.optional(),
+          }),
         ),
       },
       responses: {
@@ -523,8 +584,9 @@ export function agentRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
-      const { decision, digest } = c.req.valid("json");
-      return c.json(await decideAgentPackage(packageDeps(), c.get("user").id, orgId, messageId, decision, digest), 200);
+      const { decision, digest, choices } = c.req.valid("json");
+      const user = c.get("user").id;
+      return c.json(await decideAgentPackage(packageDeps(), user, orgId, messageId, decision, digest, choices), 200);
     },
   );
 

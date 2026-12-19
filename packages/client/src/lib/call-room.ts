@@ -2,17 +2,17 @@ import type { CallView } from "../calls/types";
 import { callIdentity } from "./call-card";
 
 /**
- * What the call's room says about each participant beyond its tracks (ADR 0297), read the same way on the web and the
- * phone: a raised hand, an agent stopped from speaking, an agent's slow state. Each is a participant attribute, set by
- * the person's own app (`hand`) or by the voice service for an agent (`hand`, `quiet`, `state`).
+ * What the call says about each participant beyond its tracks (ADR 0297), read the same way on the web and the phone:
+ * a raised hand, an agent stopped from speaking, an agent's slow state. The voice service keeps them in the call's
+ * media list, a person's hand set by their own app.
  */
 
-/** An agent's slow state, from its `state` attribute. `working`: a longer job it took on from the call is running. */
+/** An agent's slow state. `working`: a longer job it took on from the call is running. */
 export type CallAgentActivity = "listening" | "addressed" | "thinking" | "working" | "speaking";
 
 const ACTIVITIES = new Set<string>(["listening", "addressed", "thinking", "working", "speaking"]);
 
-/** An agent's `state` attribute as its activity; anything unknown is listening. */
+/** An agent's reported state as its activity; anything unknown is listening. */
 export const activityOf = (state: string | undefined): CallAgentActivity =>
   state && ACTIVITIES.has(state) ? (state as CallAgentActivity) : "listening";
 
@@ -20,23 +20,9 @@ export const activityOf = (state: string | undefined): CallAgentActivity =>
 export const isAtWork = (activity: CallAgentActivity | null | undefined) =>
   activity === "thinking" || activity === "working";
 
-/** A raised hand's `hand` attribute: when it went up (ms since the epoch), or null while it is down. */
-export function handOf(value: string | undefined): number | null {
-  if (!value) return null;
-  const at = Number(value);
-  return Number.isFinite(at) && at > 0 ? at : null;
-}
-
-/** The `hand` attribute that raises a hand now, or lowers it. */
-export const handValue = (up: boolean, now: number) => (up ? String(Math.round(now)) : "");
-
-/** An agent someone stopped from speaking: it still listens and answers in the chat. */
-export const quietOf = (value: string | undefined) => value === "1";
-
 /**
- * What a participant's tile shows beyond its tracks, the same whichever media carries the call: a room's participant
- * attributes (`marksOfAttributes`), or an `sfu` call's media list (`CallMediaList.marks`, read with `marksOf`). The
- * rest are agents' alone (a person's camera and screen are their tracks).
+ * What a participant's tile shows beyond its tracks, from the call's media list (`CallMediaList.marks`, read with
+ * `marksOf`). All but the hand are agents' alone (a person's camera and screen are their tracks).
  */
 export interface CallMarks {
   /** A raised hand: when it went up (ms since the epoch), null while down. */
@@ -55,16 +41,7 @@ export const NO_MARKS: CallMarks = { hand: null, quiet: false, screen: false, ca
 
 const SCENE = /^[a-z0-9_-]{1,64}$/;
 
-/** A room participant's attributes as its marks. */
-export const marksOfAttributes = (a: Readonly<Record<string, string | undefined>>): CallMarks => ({
-  hand: handOf(a.hand),
-  quiet: quietOf(a.quiet),
-  screen: a.screen === "on",
-  camera: a.camera !== "off",
-  scene: a.scene && SCENE.test(a.scene) ? a.scene : null,
-});
-
-/** Someone's marks in an `sfu` call's media list (untrusted data): anything missing or malformed is its default. */
+/** Someone's marks in the call's media list (untrusted data): anything missing or malformed is its default. */
 export function marksOf(raw: unknown): CallMarks {
   if (!raw || typeof raw !== "object") return NO_MARKS;
   const m = raw as Record<string, unknown>;
@@ -81,8 +58,8 @@ export function marksOf(raw: unknown): CallMarks {
 export const HAND_SPEECH_MS = 1500;
 
 /**
- * Who a small call window shows, most relevant first: whoever speaks now (me too, so a window one face wide shows me
- * while I talk), then who spoke last, then agents before people, me last while I'm quiet.
+ * Who a small call window shows, most relevant first: whoever speaks now, then who spoke last, then agents before
+ * people, and me always last: talking, I'd only see my own face where the person I'm listening to was.
  */
 export function speakerOrder<T extends { identity: string; kind: "person" | "agent"; speaking: boolean }>(
   members: readonly T[],
@@ -90,13 +67,13 @@ export function speakerOrder<T extends { identity: string; kind: "person" | "age
   me: string,
 ): T[] {
   const score = (m: T) => (m.speaking ? Number.MAX_SAFE_INTEGER : (spokeAt[m.identity] ?? 0));
-  const quietMe = (m: T) => m.identity === me && !m.speaking;
+  const mine = (m: T) => m.identity === me;
   const others = members
-    .filter((m) => !quietMe(m))
+    .filter((m) => !mine(m))
     .map((m, i) => ({ m, i }))
     .sort((a, b) => score(b.m) - score(a.m) || Number(b.m.kind === "agent") - Number(a.m.kind === "agent") || a.i - b.i)
     .map((x) => x.m);
-  return [...others, ...members.filter(quietMe)];
+  return [...others, ...members.filter(mine)];
 }
 
 /** When each identity last spoke: `prev` with whoever speaks now stamped `now`. Unchanged, the same object. */

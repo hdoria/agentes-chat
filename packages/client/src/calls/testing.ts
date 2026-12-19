@@ -28,6 +28,11 @@ export class FakePeer<T = FakeTrack> implements SfuPeer<T> {
       stopped: false,
       sent: track as T | null,
       receiver: { track },
+      sender: {
+        replaceTrack: async (next: T) => {
+          tr.sent = next;
+        },
+      },
       stop: () => {
         tr.stopped = true;
       },
@@ -58,6 +63,11 @@ export class FakePeer<T = FakeTrack> implements SfuPeer<T> {
         stopped: false,
         sent: null as T | null,
         receiver: { track },
+        sender: {
+          replaceTrack: async (next: T) => {
+            tr.sent = next;
+          },
+        },
         stop: () => {
           tr.stopped = true;
         },
@@ -170,55 +180,48 @@ export function fakeSfuServer(initial: CallTrack[] = []) {
 }
 
 /**
- * The same marks as each media path carries them, and what every device shows: a room's participant attributes (set
- * by the person's app or the voice service), and an `sfu` call's list marks. Both paths' tests run all of them.
+ * Marks as the call's media list carries them, and what every device shows; the web's and the phone's tests run all
+ * of them.
  */
 export const MARK_SCENARIOS: {
   name: string;
   identity: string;
-  room: Record<string, string>;
   sfu: Partial<CallMarks>;
   shows: CallMarks;
 }[] = [
   {
     name: "a person's raised hand",
     identity: "u:ana",
-    room: { hand: "1765000000000" },
     sfu: { hand: 1_765_000_000_000 },
     shows: { hand: 1_765_000_000_000, quiet: false, screen: false, camera: true, scene: null },
   },
   {
     name: "a person's hand back down",
     identity: "u:ana",
-    room: { hand: "" },
     sfu: { hand: null },
     shows: { hand: null, quiet: false, screen: false, camera: true, scene: null },
   },
   {
     name: "an agent quieted from its tile's menu",
     identity: "a:ada",
-    room: { state: "listening", voice: "on", quiet: "1", hand: "", screen: "off", camera: "on" },
     sfu: { hand: null, quiet: true, screen: false, camera: true, scene: null },
     shows: { hand: null, quiet: true, screen: false, camera: true, scene: null },
   },
   {
     name: "an agent with its hand up, showing its computer's screen",
     identity: "a:ada",
-    room: { state: "listening", voice: "on", quiet: "", hand: "1765000000500", screen: "on", camera: "on" },
     sfu: { hand: 1_765_000_000_500, quiet: false, screen: true, camera: true, scene: null },
     shows: { hand: 1_765_000_000_500, quiet: false, screen: true, camera: true, scene: null },
   },
   {
     name: "an agent's camera turned off, in the room it moved to",
     identity: "a:ada",
-    room: { state: "listening", voice: "on", quiet: "", hand: "", screen: "off", camera: "off", scene: "cabin" },
     sfu: { hand: null, quiet: false, screen: false, camera: false, scene: "cabin" },
     shows: { hand: null, quiet: false, screen: false, camera: false, scene: "cabin" },
   },
   {
     name: "an agent with nothing to show",
     identity: "a:ada",
-    room: { state: "listening", voice: "on" },
     sfu: {},
     shows: { hand: null, quiet: false, screen: false, camera: true, scene: null },
   },

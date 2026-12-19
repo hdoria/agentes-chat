@@ -438,6 +438,12 @@ html:not([data-pointer]) .brw-key:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
+.brw-captcha__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
 
 /* ---------- the agent's browser in its card ---------- */
 .brw-ac {

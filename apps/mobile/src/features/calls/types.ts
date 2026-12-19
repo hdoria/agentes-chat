@@ -55,15 +55,6 @@ export interface CallPresence {
   channelId: string | null;
 }
 
-/** Where and how this device joins the call's room: the media server's address and a short-lived token. */
-export interface RoomJoin {
-  /** Absent from older servers; never "sfu". */
-  kind?: string;
-  url: string;
-  token: string;
-  expiresAt: string;
-}
-
 /** A join through our own signaling (`…/calls/{callId}/media/steps`): plain WebRTC, the ICE servers short-lived. */
 export interface SfuJoin {
   kind: "sfu";
@@ -71,9 +62,7 @@ export interface SfuJoin {
   expiresAt: string;
 }
 
-export type CallJoin = RoomJoin | SfuJoin;
-
-export const isSfuJoin = (join: CallJoin): join is SfuJoin => join.kind === "sfu";
+export type CallJoin = SfuJoin;
 
 export type {
   CallIceServer as IceServer,
@@ -136,11 +125,13 @@ export interface CallRecapCard {
   state: "writing" | "posted" | "tasks_made" | "failed";
 }
 
-/** An agent's slow state in the room (its participant attributes, set by the voice service). */
-/** `working`: its own run is doing what someone asked out loud; the answer is spoken when it ends. */
+/**
+ * An agent's slow state in the call, set by the voice service. `working`: its own run is doing what someone asked out
+ * loud; the answer is spoken when it ends.
+ */
 export type AgentRoomState = "listening" | "addressed" | "thinking" | "speaking" | "working";
 
-/** Small events an agent's worker sends on the room's `face` topic: the device draws them. */
+/** Small events an agent's worker sends: the device draws them. */
 export type FaceEvent =
   | { k: "gaze"; to: string | null }
   | { k: "nod"; amp: number }

@@ -890,7 +890,7 @@ describe("the judge with images", () => {
       })
       .catch(() => null);
     expect(sent[1]?.headers["TypeSafe-Danger-Zone-Images"]).toBeUndefined();
-    expect(sent[1]?.body.model).toBe("jev-latest");
+    expect(sent[1]?.body.model).toBe("jev-1.16.0");
     expect(sent[1]?.body.assets).toBeUndefined();
   });
 

@@ -374,11 +374,16 @@ const VAULT = "the Vault's bulk access, moves and syncing";
 const MACHINES = "a computer's access requests, its command-line tools and moving its agents";
 const PLANS = "a plan's order, who may use or manage it, going on into its credits, and editing its sign-in";
 const SKILLS = "a skill's proposals, rewrite, re-import, settings and earlier versions";
+const ISSUE_SYNCS = "a board's syncs with Azure DevOps (ADR 0315)";
 const MEMORY = "another agent's memory items (Lodi needs a read of them first)";
 const OTHERS =
   "not built for Lodi yet: making or changing invite links, usage raises, model lists of a key, a key's check, plugins, webhooks of the workspace, rest";
 
 const LODI_GAPS: Record<string, string> = {
+  "POST /issue-syncs": ISSUE_SYNCS,
+  "PATCH /issue-syncs/:syncId": ISSUE_SYNCS,
+  "DELETE /issue-syncs/:syncId": ISSUE_SYNCS,
+  "POST /issue-syncs/:syncId/run": ISSUE_SYNCS,
   "PATCH /agents/:agentId": AGENT_PAGE,
   "PUT /agents/:agentId/brain": AGENT_PAGE,
   "PUT /agents/:agentId/browser": AGENT_PAGE,

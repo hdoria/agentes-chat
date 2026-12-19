@@ -2940,8 +2940,9 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     deliverTo = { channelId: target.channelId, threadId: target.type === "conversation" ? target.threadId : null };
   } else {
     if (!can(membership, "post")) return paused("creator_no_access");
-    // Its run is the creator writing in their DM: the plan it thinks with holds it as it holds that DM (ADR 0059 §5).
-    if (!(await reachesAgent(db, routine.orgId, agent.id, creator))) return paused("audience");
+    // Its run is the creator writing in their DM: the agent's audience holds it as it holds that DM. Its plan is left to
+    // the run's start, which asks the plan's owner when it doesn't answer the creator (ADR 0059 §5).
+    if (!(await reachesAgent(db, routine.orgId, agent.id, creator, { plan: false }))) return paused("audience");
     const dm = await openDm(db, creator, routine.orgId, { agentId: agent.id }, { forAgentDelivery: true });
     deliverTo = { channelId: dm.id, threadId: null };
   }

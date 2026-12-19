@@ -25,6 +25,11 @@ export const PHOSPHOR_NAMES: Record<IconName, string | null> = {
   person: "user",
   leave: "phone-disconnect",
   volume: "speaker-high",
+  // A pair: Phosphor has headphones but no crossed-out ones, so both keep the kit's own drawing.
+  headphones: null,
+  headphonesOff: null,
+  // Its bars are dimmed one by one (`ac-signal__n`), which a Phosphor drawing has no parts for.
+  signal: null,
   issues: "chat-teardrop-text",
   home: "house",
   drive: "folder-simple",

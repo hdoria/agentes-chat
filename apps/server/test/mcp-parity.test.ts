@@ -420,6 +420,7 @@ const GAP_DASHBOARDS = "not in the MCP yet: dashboards and their widgets";
 const GAP_ENDPOINTS = "not in the MCP yet: a custom endpoint's model list and its copies";
 const GAP_FEEDBACK = "not in the MCP yet: feedback to agentes.chat";
 const GAP_IMPORTS = "not in the MCP yet: imports from other tools";
+const GAP_ISSUE_SYNCS = "not in the MCP yet: a board's syncs with Azure DevOps (ADR 0315)";
 const GAP_MESSAGE_STEPS = "not in the MCP yet: answer-now, follow-up cancel and GitHub answers on a message";
 const GAP_MISSIONS = "not in the MCP yet: missions";
 const GAP_PROPOSALS = "not in the MCP yet: memory and autonomy proposals";
@@ -673,6 +674,11 @@ const APP_ONLY: Record<string, string> = {
   "POST /agent-imports/github": GAP_IMPORTS,
   "POST /imports": GAP_IMPORTS,
   "POST /imports/files": GAP_IMPORTS,
+  // GAP_ISSUE_SYNCS
+  "POST /issue-syncs": GAP_ISSUE_SYNCS,
+  "PATCH /issue-syncs/:syncId": GAP_ISSUE_SYNCS,
+  "DELETE /issue-syncs/:syncId": GAP_ISSUE_SYNCS,
+  "POST /issue-syncs/:syncId/run": GAP_ISSUE_SYNCS,
   // GAP_MESSAGE_STEPS
   "POST /messages/:messageId/answer-now": GAP_MESSAGE_STEPS,
   "POST /messages/:messageId/cancel-follow-up": GAP_MESSAGE_STEPS,

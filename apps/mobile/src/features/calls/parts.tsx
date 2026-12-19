@@ -64,8 +64,12 @@ function CallVideo({ identity, mirror, width }: { identity: string; mirror: bool
   useEffect(() => watchVideo(identity, width), [identity, width]);
   const source = videoOf(identity);
   if (!source) return null;
-  const { RTCView } = require("@livekit/react-native-webrtc") as typeof import("@livekit/react-native-webrtc");
-  return <RTCView streamURL={source.streamURL} style={StyleSheet.absoluteFill} objectFit="cover" mirror={mirror} />;
+  if ("streamURL" in source) {
+    const { RTCView } = require("@livekit/react-native-webrtc") as typeof import("@livekit/react-native-webrtc");
+    return <RTCView streamURL={source.streamURL} style={StyleSheet.absoluteFill} objectFit="cover" mirror={mirror} />;
+  }
+  const { VideoView } = require("@livekit/react-native") as typeof import("@livekit/react-native");
+  return <VideoView videoTrack={source.track} style={StyleSheet.absoluteFill} objectFit="cover" mirror={mirror} />;
 }
 
 /** What a tile says under the name: an agent's state, someone ringing or still joining. */

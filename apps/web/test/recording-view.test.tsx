@@ -62,7 +62,7 @@ const session: RecorderSession = {
   channel: { id: CHANNEL, kind: "channel", title: "standup" },
   people,
   agents,
-  join: { kind: "sfu", iceServers: [], expiresAt: "2026-12-15T13:00:00.000Z" },
+  join: { url: "wss://media.example.com", token: "recorder-token", expiresAt: "2026-12-15T13:00:00.000Z" },
 };
 
 /** The room: Ana on camera, Bo sharing a screen, three agents, Ada speaking; Ada and Atlas in their own rooms. */

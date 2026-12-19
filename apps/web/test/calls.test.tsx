@@ -535,6 +535,23 @@ describe("calls in a conversation", () => {
     expect(tile?.querySelector(".ac-call-tile__face")).not.toBeNull();
   });
 
+  test("the room reads an agent's screen from its attributes, a person's from their track", async () => {
+    const { memberOf } = await import("../src/calls/media-room");
+    const person = (identity: string, attributes: Record<string, string>, screen: boolean) =>
+      memberOf({
+        identity,
+        attributes,
+        isSpeaking: false,
+        isMicrophoneEnabled: true,
+        isCameraEnabled: false,
+        isScreenShareEnabled: screen,
+      } as never);
+    expect(person(`a:${ADA_ID}`, { screen: "on" }, false)?.screenOn).toBe(true);
+    expect(person(`a:${ADA_ID}`, {}, true)?.screenOn).toBe(false);
+    expect(person("u:ana", { screen: "on" }, false)?.screenOn).toBe(false);
+    expect(person("u:ana", {}, true)?.screenOn).toBe(true);
+  });
+
   /** A browser with two cameras (named, as after the camera was allowed) that can cut a person out. */
   const withCameras = () => {
     const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");

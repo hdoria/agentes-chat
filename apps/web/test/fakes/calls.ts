@@ -6,7 +6,7 @@
  */
 import type {
   ApiClient,
-  CallJoin,
+  CallJoinRoom,
   CallRecapCard,
   CallRecordingView,
   CallsApi,
@@ -94,6 +94,8 @@ export interface FakeVoiceCalls {
   recordable?: boolean;
 }
 
+export const FAKE_MEDIA_URL = "wss://media.example.com";
+
 export const fakeVoiceCalls = (patch: Partial<FakeVoiceCalls> = {}): FakeVoiceCalls => ({
   available: true,
   live: [],
@@ -113,9 +115,9 @@ export function createFakeCalls(
   record: (method: string, ...args: unknown[]) => void,
 ): CallsApi {
   const calls = () => (state.voiceCalls ??= fakeVoiceCalls({ available: false }));
-  const join = (): CallJoin => ({
-    kind: "sfu",
-    iceServers: [{ urls: "stun:stun.example.com:3478" }],
+  const join = (callId: string): CallJoinRoom => ({
+    url: FAKE_MEDIA_URL,
+    token: `fake:${callId}`,
     expiresAt: new Date(Date.now() + 600_000).toISOString(),
   });
   const find = (callId: string) => {
@@ -163,13 +165,13 @@ export function createFakeCalls(
       }
       const people = call.participants.filter((p) => !(p.kind === "person" && p.id === me()));
       call = set(call, { participants: [...people, { kind: "person", id: me(), state: "in", voice: null }] });
-      return { call, join: join() };
+      return { call, join: join(call.id) };
     },
     token: async (_orgId, callId) => {
       record("calls.token", callId);
       find(callId);
       if (calls().room?.down) throw new ApiError(503, "call.service_down", "Calls aren't answering");
-      return join();
+      return join(callId);
     },
     media: async (_orgId, callId, request) => {
       record("calls.media", callId, request.op);

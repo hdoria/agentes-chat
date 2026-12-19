@@ -77,7 +77,7 @@ const session: RecorderSession = {
   channel: { id: CHANNEL, kind: "channel", title: "standup" },
   people,
   agents,
-  join: { kind: "sfu", iceServers: [], expiresAt: "2026-12-15T13:00:00.000Z" },
+  join: { url: "wss://media.example.com", token: "recorder", expiresAt: "2026-12-15T13:00:00.000Z" },
 };
 
 const person = (id: string, on: Partial<CallMember>): CallMember => ({

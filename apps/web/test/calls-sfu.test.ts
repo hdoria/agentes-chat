@@ -302,20 +302,44 @@ describe("call media through the forwarding unit (web)", () => {
   });
 });
 
-/** Someone's tile as the media builds it, from the marks the service keeps. */
-async function memberOf(s: (typeof MARK_SCENARIOS)[number]): Promise<CallMember | undefined> {
-  const { server, seen, media, event } = await join([mic(s.identity)]);
-  server.marks[s.identity] = s.sfu;
-  server.version++;
-  event({ type: "call.media", list: server.list() });
-  media.disconnect();
-  return byId(seen.members)[s.identity];
-}
+/** Someone's tile as each media path builds it, from that path's own form of the same marks. */
+const MEMBER_PATHS: {
+  path: "room" | "sfu";
+  member(s: (typeof MARK_SCENARIOS)[number]): Promise<CallMember | undefined>;
+}[] = [
+  {
+    path: "room",
+    async member(s) {
+      const { memberOf } = await import("../src/calls/media-room");
+      return (
+        memberOf({
+          identity: s.identity,
+          attributes: s.room,
+          isSpeaking: false,
+          isMicrophoneEnabled: true,
+          isCameraEnabled: false,
+          isScreenShareEnabled: false,
+        } as never) ?? undefined
+      );
+    },
+  },
+  {
+    path: "sfu",
+    async member(s) {
+      const { server, seen, media, event } = await join([mic(s.identity)]);
+      server.marks[s.identity] = s.sfu;
+      server.version++;
+      event({ type: "call.media", list: server.list() });
+      media.disconnect();
+      return byId(seen.members)[s.identity];
+    },
+  },
+];
 
-describe("a call's marks (web)", () => {
+describe.each(MEMBER_PATHS)("a call's marks on the $path media (web)", ({ member }) => {
   test.each(MARK_SCENARIOS)("$name", async (s) => {
     const agent = s.identity.startsWith("a:");
-    expect(await memberOf(s)).toMatchObject({
+    expect(await member(s)).toMatchObject({
       hand: s.shows.hand,
       quiet: agent && s.shows.quiet,
       screenOn: agent && s.shows.screen,

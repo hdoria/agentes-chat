@@ -344,6 +344,7 @@ test("filming that ends by itself goes on to its card, and everyone hears why", 
 
 test("the viewer's media steps in an sfu call: its secret alone, receive-only, and none once it stops", async () => {
   const voice = createFakeVoiceService();
+  voice.joinKind = "sfu";
   const s = await start({ voice });
   const rec = (await (await s.api(s.owner, "/recordings", { json: {} })).json()) as View;
   const token = voice.recordings[0]?.token ?? "";

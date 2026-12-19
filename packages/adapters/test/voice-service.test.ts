@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createVoiceService, type MediaInput, VoiceServiceError } from "../src/voice-service";
 
-/** The voice service's HTTP client: joins, and media steps that are never sent twice. */
+/** The voice service's HTTP client: joins of either media, and media steps that are never sent twice. */
 
 function service(answer: (path: string) => Response) {
   const asked: string[] = [];
@@ -31,11 +31,16 @@ const step = (request: MediaInput["request"]): MediaInput => ({
   request,
 });
 
-test("an sfu join keeps its ICE servers; any other join is refused", async () => {
+test("a join with no kind is a media room's; an sfu join keeps its ICE servers", async () => {
   const room = service(() =>
     Response.json({ url: "wss://media.example.com", token: "t", expiresAt: "2026-12-15T00:00:00Z" }),
   );
-  await expect(room.voice.token("o", "c", person)).rejects.toBeInstanceOf(VoiceServiceError);
+  expect(await room.voice.token("o", "c", person)).toEqual({
+    kind: "room",
+    url: "wss://media.example.com",
+    token: "t",
+    expiresAt: "2026-12-15T00:00:00Z",
+  });
   const iceServers = [{ urls: ["turns:turn.example.com:443?transport=tcp"], username: "u", credential: "p" }];
   const sfu = service(() => Response.json({ kind: "sfu", iceServers, expiresAt: "2026-12-15T00:00:00Z" }));
   expect(await sfu.voice.token("o", "c", person)).toEqual({
@@ -43,6 +48,17 @@ test("an sfu join keeps its ICE servers; any other join is refused", async () =>
     iceServers,
     expiresAt: "2026-12-15T00:00:00Z",
   });
+});
+
+test("a join of an unknown kind, or a room without its address or token, is the service failing", async () => {
+  for (const body of [
+    { kind: "mesh", url: "wss://media.example.com", token: "t" },
+    { kind: "room", url: "wss://media.example.com" },
+    { token: "t" },
+  ]) {
+    const bad = service(() => Response.json({ ...body, expiresAt: "2026-12-15T00:00:00Z" }));
+    await expect(bad.voice.token("o", "c", person)).rejects.toBeInstanceOf(VoiceServiceError);
+  }
 });
 
 test("a step whose lost answer can't be replayed is sent once; a heartbeat is retried", async () => {

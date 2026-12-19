@@ -63,6 +63,7 @@ type View = { el: HTMLVideoElement; layer: "f" | "h" | "q"; show(): void };
 /**
  * Joins the call's media through the forwarding unit (`packages/client/src/calls/sfu.ts`): my mic publishes, every
  * other mic plays, cameras and screens only while a tile shows them, faces and captions arrive over core's socket.
+ * Same `CallMedia` as the room one, so the call's screens don't know which it is.
  */
 export async function connectSfu(join: CallJoinSfu, options: CallMediaOptions): Promise<CallMedia> {
   const { on, identity, callId, refresh } = options;
@@ -548,8 +549,9 @@ export async function connectSfu(join: CallJoinSfu, options: CallMediaOptions): 
   };
 }
 
-/** A new join's ICE servers. */
+/** A new join's ICE servers; the call can't change its media kind under a device, so any other kind is a failure. */
 async function freshIce(refresh: NonNullable<CallMediaOptions["refresh"]>) {
   const join = await refresh();
+  if (join.kind !== "sfu") throw new Error("the call's join changed kind");
   return { iceServers: join.iceServers, expiresAt: join.expiresAt };
 }

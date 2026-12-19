@@ -6,62 +6,30 @@ import {
   callIsOver,
   callMediaListOf,
   LEVEL_EVERY_MS,
-  type RoomMember,
   roomSignalsOf,
   sfuMembers,
   speakingFrom,
   videoLayerFor,
 } from "./logic";
+import type { CameraFacing, RoomControl, RoomHandlers } from "./room";
 import { type OpenSfu, openSfu } from "./sfu";
-import type { CallJoin, CallMediaList, Layer, MediaRequest, MediaResponse, SfuJoin } from "./types";
+import {
+  type CallJoin,
+  type CallMediaList,
+  isSfuJoin,
+  type Layer,
+  type MediaRequest,
+  type MediaResponse,
+  type SfuJoin,
+} from "./types";
 
 /**
  * The call's media over plain WebRTC and our own signaling (ADR 0297): one peer connection to the media server, the
  * call's media list and room events from the person's own realtime events. Loaded only when such a call starts
- * (`session.ts` requires it then). Everything the screens need leaves here as plain values (`RoomMember`) and
- * video streams.
+ * (`session.ts` requires it then). Hands the screens the same `RoomMember`s and controls as the room in `room.ts`.
  */
 
 registerGlobals();
-
-export interface RoomHandlers {
-  onMembers: (members: RoomMember[]) => void;
-  onLocalSpeech: () => void;
-  onData: (topic: string, from: string, text: string) => void;
-  /**
-   * Past the library's own retries the room is `lost` (worth a rejoin) or `gone` (deleted or closed: the call may have
-   * ended). `removed`: the media server let this device go (taken out, or for this person's newer device); `moved`: the
-   * newer device took the seat. `ended`: the call is over for this device.
-   */
-  onStatus: (status: "connected" | "reconnecting" | "lost" | "gone" | "ended" | "removed" | "moved") => void;
-  /** My microphone went off: I turned it off, or an owner or admin did for everyone. */
-  onMicOff: () => void;
-}
-
-/** A camera to draw: a stream's address for a video view. */
-export type VideoSource = { streamURL: string };
-
-/** Which of the phone's cameras: the front (selfie) one or the back one. */
-export type CameraFacing = "user" | "environment";
-
-export interface RoomControl {
-  setMic(on: boolean): Promise<void>;
-  setCamera(on: boolean): Promise<void>;
-  /** The camera it uses: switched at once while it is on, and the one it turns on with next. */
-  setFacing(facing: CameraFacing): Promise<void>;
-  setSpeaker(on: boolean): Promise<void>;
-  /** A person's camera, or this phone's own. */
-  videoOf(identity: string): VideoSource | null;
-  /** A tile shows this person's camera at `width`; the returned function says it no longer does. */
-  watch(identity: string, width: number): () => void;
-  /** How loud someone plays on this phone only (0: "Mute for me"). */
-  setVolume(identity: string, volume: number): void;
-  /** Raises or lowers my hand for everyone in the call. */
-  setHand(up: boolean): Promise<void>;
-  /** Turns an agent's camera on or off for everyone in the call (the voice service turns it). */
-  setAgentCamera(agentId: string, on: boolean): Promise<void>;
-  disconnect(): Promise<void>;
-}
 
 /** The parts of the realtime connection a call reads. */
 export interface CallRealtime {
@@ -127,6 +95,7 @@ export async function connectSfuRoom(o: SfuRoomInput, h: RoomHandlers): Promise<
           ? {
               refresh: async () => {
                 const next = await refresh();
+                if (!isSfuJoin(next)) throw new Error("the call's join changed kind");
                 return { iceServers: next.iceServers, expiresAt: next.expiresAt };
               },
             }

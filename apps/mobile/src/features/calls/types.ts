@@ -55,6 +55,15 @@ export interface CallPresence {
   channelId: string | null;
 }
 
+/** Where and how this device joins the call's room: the media server's address and a short-lived token. */
+export interface RoomJoin {
+  /** Absent from older servers; never "sfu". */
+  kind?: string;
+  url: string;
+  token: string;
+  expiresAt: string;
+}
+
 /** A join through our own signaling (`…/calls/{callId}/media/steps`): plain WebRTC, the ICE servers short-lived. */
 export interface SfuJoin {
   kind: "sfu";
@@ -62,7 +71,9 @@ export interface SfuJoin {
   expiresAt: string;
 }
 
-export type CallJoin = SfuJoin;
+export type CallJoin = RoomJoin | SfuJoin;
+
+export const isSfuJoin = (join: CallJoin): join is SfuJoin => join.kind === "sfu";
 
 export type {
   CallIceServer as IceServer,

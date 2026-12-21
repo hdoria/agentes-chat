@@ -10980,6 +10980,7 @@ export const ptBR = {
       "github.pr_comment": "Comentário num PR no GitHub",
       "github.pr_closed": "PR mesclado ou fechado no GitHub",
       "issue.created": "Tarefa criada no agentes",
+      "issue.updated": "Tarefa alterada no agentes",
       "deploy.succeeded": "Deploy concluído",
       "telegram.message": "Mensagem para o bot do Telegram",
     },
@@ -28295,6 +28296,10 @@ export const ptBR = {
       check_failed: "A conta não respondeu. Confira a chave e o acesso e tente de novo.",
       signin_failed: "O login não terminou.",
       signin_refused: "O login foi recusado na página do serviço.",
+      whatsapp_unreachable:
+        "{{computer}} não conseguiu acessar o WhatsApp. Confira se ele abre web.whatsapp.com e tente de novo.",
+      whatsapp_proxy:
+        "O WhatsApp não respondeu pela internet que os agentes de {{computer}} usam: a de outro computador ou um proxy. Confira se ela abre web.whatsapp.com e tente de novo.",
       signed_out: "A conta saiu: entre de novo.",
       failed: "Algo deu errado na instalação.",
     },

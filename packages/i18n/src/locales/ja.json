@@ -9829,7 +9829,8 @@
         "pr_closed": "GitHubでPRがマージまたはクローズされたとき"
       },
       "issue": {
-        "created": "agentesでタスクが作成されたとき"
+        "created": "agentesでタスクが作成されたとき",
+        "updated": "agentesでタスクが変更されたとき"
       },
       "deploy": {
         "succeeded": "デプロイが完了したとき"
@@ -26085,6 +26086,8 @@
       "check_failed": "アカウントから応答がありませんでした。キーとアクセス権を確認して、もう一度お試しください。",
       "signin_failed": "ログインが完了しませんでした。",
       "signin_refused": "サービスのページでログインが拒否されました。",
+      "whatsapp_unreachable": "{{computer}} から WhatsApp に接続できませんでした。web.whatsapp.com を開けるか確認してから、もう一度お試しください。",
+      "whatsapp_proxy": "{{computer}} のエージェントが使うインターネット（別のコンピューターの接続、またはプロキシ）経由で WhatsApp から応答がありませんでした。そこから web.whatsapp.com を開けるか確認してから、もう一度お試しください。",
       "signed_out": "アカウントがログアウトしました。もう一度ログインしてください。",
       "failed": "インストール中に問題が発生しました。"
     }

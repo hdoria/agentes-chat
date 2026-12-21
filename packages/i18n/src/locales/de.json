@@ -10202,7 +10202,8 @@
         "pr_closed": "PR auf GitHub gemergt oder geschlossen"
       },
       "issue": {
-        "created": "Aufgabe in agentes erstellt"
+        "created": "Aufgabe in agentes erstellt",
+        "updated": "Aufgabe in agentes geändert"
       },
       "deploy": {
         "succeeded": "Deploy abgeschlossen"
@@ -26876,6 +26877,8 @@
       "check_failed": "Das Konto hat nicht geantwortet. Prüfe den Schlüssel und seinen Zugriff und versuche es erneut.",
       "signin_failed": "Die Anmeldung wurde nicht abgeschlossen.",
       "signin_refused": "Die Anmeldung wurde auf der Seite des Dienstes abgelehnt.",
+      "whatsapp_unreachable": "{{computer}} konnte WhatsApp nicht erreichen. Prüfe, ob er web.whatsapp.com öffnen kann, und versuche es dann erneut.",
+      "whatsapp_proxy": "WhatsApp hat über die Internetverbindung, die die Agenten von {{computer}} nutzen, nicht geantwortet: die eines anderen Computers oder ein Proxy. Prüfe, ob sie web.whatsapp.com öffnen kann, und versuche es dann erneut.",
       "signed_out": "Das Konto wurde abgemeldet: Melde dich erneut an.",
       "failed": "Bei der Installation ist etwas schiefgelaufen."
     }

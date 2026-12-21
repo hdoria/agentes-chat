@@ -10242,7 +10242,8 @@
         "pr_closed": "PR samengevoegd of gesloten op GitHub"
       },
       "issue": {
-        "created": "Taak gemaakt in agentes"
+        "created": "Taak gemaakt in agentes",
+        "updated": "Taak gewijzigd in agentes"
       },
       "deploy": {
         "succeeded": "Deploy voltooid"
@@ -27055,6 +27056,8 @@
       "check_failed": "Het account reageerde niet. Controleer de sleutel en de toegang en probeer het opnieuw.",
       "signin_failed": "Het inloggen is niet afgerond.",
       "signin_refused": "Het inloggen is geweigerd op de pagina van de dienst.",
+      "whatsapp_unreachable": "{{computer}} kon WhatsApp niet bereiken. Controleer of hij web.whatsapp.com kan openen en probeer het opnieuw.",
+      "whatsapp_proxy": "WhatsApp reageerde niet via de internetverbinding die de agents van {{computer}} gebruiken: die van een andere computer, of een proxy. Controleer of die web.whatsapp.com kan openen en probeer het opnieuw.",
       "signed_out": "Het account is uitgelogd: log opnieuw in.",
       "failed": "Er ging iets mis bij de installatie."
     }

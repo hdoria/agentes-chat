@@ -24675,6 +24675,9 @@
   "routines.event.issue.created": {
     "value": "Task created in agentes"
   },
+  "routines.event.issue.updated": {
+    "value": "Task changed in agentes"
+  },
   "routines.event.deploy.succeeded": {
     "value": "Deploy finished"
   },
@@ -65330,6 +65333,12 @@
   },
   "plugins.error.signin_refused": {
     "value": "The sign-in was refused on the service's page."
+  },
+  "plugins.error.whatsapp_unreachable": {
+    "value": "{{computer}} couldn't reach WhatsApp. Check that it can open web.whatsapp.com, then try again."
+  },
+  "plugins.error.whatsapp_proxy": {
+    "value": "WhatsApp didn't answer through the internet {{computer}}'s agents use: another computer's, or a proxy. Check that it can open web.whatsapp.com, then try again."
   },
   "plugins.error.signed_out": {
     "value": "The account signed out: sign in again."

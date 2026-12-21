@@ -9826,7 +9826,8 @@
         "pr_closed": "GitHub에서 PR이 병합되거나 닫혔을 때"
       },
       "issue": {
-        "created": "agentes에서 작업 생성됨"
+        "created": "agentes에서 작업 생성됨",
+        "updated": "agentes에서 작업 변경됨"
       },
       "deploy": {
         "succeeded": "배포 완료"
@@ -26077,6 +26078,8 @@
       "check_failed": "계정이 응답하지 않았어요. 키와 접근 권한을 확인하고 다시 시도하세요.",
       "signin_failed": "로그인이 완료되지 않았어요.",
       "signin_refused": "서비스 페이지에서 로그인이 거부됐어요.",
+      "whatsapp_unreachable": "{{computer}}에서 WhatsApp에 연결하지 못했습니다. web.whatsapp.com을 열 수 있는지 확인한 뒤 다시 시도하세요.",
+      "whatsapp_proxy": "{{computer}}의 에이전트가 사용하는 인터넷(다른 컴퓨터의 인터넷 또는 프록시)을 통해 WhatsApp이 응답하지 않았습니다. 그 연결로 web.whatsapp.com을 열 수 있는지 확인한 뒤 다시 시도하세요.",
       "signed_out": "계정이 로그아웃됐어요. 다시 로그인하세요.",
       "failed": "설치 중에 문제가 생겼어요."
     }

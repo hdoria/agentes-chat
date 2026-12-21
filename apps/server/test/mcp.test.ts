@@ -291,7 +291,28 @@ describe("protocol", () => {
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(res.headers.get("www-authenticate")).toBeNull();
-    expect(((await res.json()) as { id: number; error: { code: number } }).error.code).toBe(-32013);
+    const error = ((await res.json()) as { error: { code: number; message: string; data: Record<string, unknown> } })
+      .error;
+    expect(error.code).toBe(-32013);
+    expect(error.message).toContain("at most 120 in 1 min");
+    expect(error.data).toMatchObject({ limit: 120, window_seconds: 60, resets_at: expect.any(String) });
+  });
+
+  test("the workspace's own limit per 10 minutes: past it 429 says so, and waits 10 minutes at most", async () => {
+    const { b, orgId } = await setup();
+    const app = await connectApp(t, b, orgId);
+    await t.db.update(schema.organizations).set({ limitMcpCallsPer10Min: 2 }).where(eq(schema.organizations.id, orgId));
+    const list = () => mcp(t, app.access, { jsonrpc: "2.0", id: 9, method: "tools/list" });
+    expect((await list()).status).toBe(200);
+    expect((await list()).status).toBe(200);
+    const res = await list();
+    expect(res.status).toBe(429);
+    const retry = Number(res.headers.get("retry-after"));
+    expect(retry).toBeGreaterThan(0);
+    expect(retry).toBeLessThanOrEqual(600);
+    const error = ((await res.json()) as { error: { message: string; data: Record<string, unknown> } }).error;
+    expect(error.message).toContain("at most 2 in 10 min");
+    expect(error.data).toMatchObject({ retry_after: retry, limit: 2, window_seconds: 600 });
   });
 
   test("CORS on /mcp: any origin, Authorization allowed, x-agentes-client not", async () => {
@@ -609,9 +630,10 @@ describe("tools", () => {
     const { b, orgId, ownerId } = await setup();
     const app = await connectApp(t, b, orgId);
     for (let i = 0; i < 20; i++)
-      await t.adapters.rateLimiter.consume(`mcp:send:0:${ownerId}:${orgId}`, { limit: 20, windowMs: 60_000 });
+      await t.adapters.rateLimiter.consume(`mcp:send:${ownerId}:${orgId}:60000`, { limit: 20, windowMs: 60_000 });
     const res = await callTool(t, app.access, "send_to_agent", { agent: "dev", message: "x", wait_seconds: 0 });
     expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain("at most 20 in 1 min");
     expect(res.content[0]?.text).toContain("retry_after");
   });
 

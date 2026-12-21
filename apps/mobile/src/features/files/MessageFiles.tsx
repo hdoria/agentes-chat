@@ -573,12 +573,16 @@ function InlineVideo({
   const c = useColors();
   const link = useRemoteFile(orgId, file.id, undefined, { once: true });
   const [failed, setFailed] = useState(false);
-  // Its own shape from the first frame when the server read its size (its file's details, else its ref).
+  const source = useMemo(() => (link.data ? { uri: link.data.uri, headers: link.data.headers } : null), [link.data]);
+  // Its own shape: the size the server read (its file's details, else its ref), else its still's once read (a WebM, an
+  // older file), never a 16:9 box around a portrait video.
+  const still = useStill(pictureKey(file.id), source);
   const box = videoBox(
     width,
-    pictureRatio(detail?.content.kind === "file" ? detail.content : null) ?? pictureRatio(file),
+    pictureRatio(detail?.content.kind === "file" ? detail.content : null) ??
+      pictureRatio(file) ??
+      pictureRatio(still?.frame),
   );
-  const source = useMemo(() => (link.data ? { uri: link.data.uri, headers: link.data.headers } : null), [link.data]);
   const refetch = link.refetch;
   const renewLink = useCallback(async () => {
     const read = await refetch();

@@ -531,6 +531,22 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     recommended: true,
     tier: "medium",
   },
+  // MiniMax's flagship and its faster serving (platform.minimax.io/docs/guides/pricing-paygo, read 2026-12-16): no
+  // cache-write or long-context price listed, so the input's and none. Choosable; Automático's tiers stay as they are.
+  "MiniMax-M4": {
+    provider: "minimax",
+    label: "MiniMax M4",
+    prices: { input: 800, output: 3100, cacheRead: 50, cacheWrite: 800 },
+    contextWindow: 1_000_000,
+    serverSideFallback: false,
+  },
+  "MiniMax-M4-Highspeed": {
+    provider: "minimax",
+    label: "MiniMax M4 Highspeed",
+    prices: { input: 1600, output: 6200, cacheRead: 100, cacheWrite: 1600 },
+    contextWindow: 1_000_000,
+    serverSideFallback: false,
+  },
   "MiniMax-M3.1-Flash": {
     provider: "minimax",
     label: "MiniMax M3.1 Flash",
@@ -877,6 +893,7 @@ export const OLDER_MODEL_LINES: Partial<Record<ProviderId, readonly string[]>> =
   openai: ["gpt-3", "gpt-4", "gpt-4o", "gpt-5", "o1", "o3", "o4"],
   gemini: ["gemini-1", "gemini-2"],
   moonshot: ["kimi-k1", "kimi-k2"],
+  minimax: ["MiniMax-M1", "MiniMax-M2", "MiniMax-Text"],
 };
 
 export const isOlderModelLine = (provider: ProviderId, id: string) =>

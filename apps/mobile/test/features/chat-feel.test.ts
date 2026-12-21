@@ -66,7 +66,17 @@ describe("swiping a message to answer it", () => {
     // once a message is held (ADR 0310).
     const hold = src("features/chat/hold/useMessageHold.ts");
     expect(hold).toContain("activateAfterLongPress: HOLD_DELAY,");
-    expect(hold).toMatch(/const config = useMemo\(\s*\(\): PanGestureConfig => \(\{\s*enabled: on,/);
+    expect(hold).toMatch(
+      /const config = useMemo\(\s*\(\): PanGestureConfig => \(\{[^}]*?enabled: on \? holdFree : false,/,
+    );
+    // A finger on an approval's hold inside the row turns the row's hold off until it lifts, so the 700 ms hold
+    // finishes instead of the menu opening at 380 ms; a card that leaves under the finger turns it back on.
+    const button = src("ui/HoldButton.tsx");
+    expect(button).toMatch(/const start = \(\) => \{\s*held\.current = true;\s*holdFree\.value = false;/);
+    expect(button).toMatch(/const stop = useCallback\(\(\) => \{\s*if \(held\.current\) holdFree\.value = true;/);
+    expect(button).toContain(
+      "if (held.current) holdFree.value = true;\n      if (timer.current) clearTimeout(timer.current);",
+    );
     expect(hold).toContain("[on, lift],");
     const host = src("features/chat/hold/HoldMenu.tsx");
     expect(host).toContain('const { HoldView } = require("./HoldView") as typeof import("./HoldView");');

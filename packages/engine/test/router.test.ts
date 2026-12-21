@@ -3,6 +3,8 @@ import { typingTopic } from "@agenteschat/adapters";
 import { eq, schema, sql } from "@agenteschat/db";
 import { ProviderError, systemText, textOf } from "@agenteschat/providers";
 import {
+  ADMIN_LEAD,
+  adminLeadOf,
   buildRunContext,
   createAgent,
   createJobHandlers,
@@ -116,6 +118,28 @@ describe("selectAgents (policy)", () => {
       forEveryone: 0.9,
     };
     expect(selectAgents(candidates, result, { ...DEFAULT_ROUTER_POLICY, maxHops: 3 })).toHaveLength(4);
+  });
+
+  test("an admin's lead: the top agent over the floor and twice the next", () => {
+    const candidates = ["a", "b", "c"].map(cand);
+    const of = (a: number, b: number) =>
+      adminLeadOf(
+        candidates,
+        {
+          agents: [
+            { agentId: "a", score: a },
+            { agentId: "b", score: b },
+          ],
+        },
+        DEFAULT_ROUTER_POLICY,
+      );
+    expect(of(0.45, 0.18)).toBe("a");
+    expect(of(0.4, 0)).toBe("a");
+    expect(of(0.45, 0.3)).toBeNull();
+    expect(of(0.3, 0.05)).toBeNull();
+    expect(
+      adminLeadOf(candidates, { agents: [{ agentId: "intruder", score: 0.9 }] }, DEFAULT_ROUTER_POLICY),
+    ).toBeNull();
   });
 });
 
@@ -1401,6 +1425,86 @@ describe("a person alone with the team (R2, ADR 0137)", () => {
     const asked = await post("alguém viu o relatório?");
     // Nobody scored: the oldest agent here.
     expect(await route(failing, asked.id)).toMatchObject({ selected: [f.agent.id], decidedBy: DEFAULT });
+  });
+
+  describe("a workspace admin's instruction for one agent's area", () => {
+    /** Low need (it asks nothing), one agent far ahead: how a standing instruction scores. */
+    const instruction = scored({ ada: 0.45, theo: 0.18 }, { needsAgent: 0.1, reason: "an instruction" });
+    const room = async () => {
+      const agents = await team();
+      const bia = await addMember(f.db, f.org.id, "member", "Bia");
+      const walt = await addMember(f.db, f.org.id, "admin", "Walt");
+      await f.db.insert(schema.channelMembers).values([
+        { orgId: f.org.id, channelId: f.general.id, userId: bia.id },
+        { orgId: f.org.id, channelId: f.general.id, userId: walt.id },
+      ]);
+      const postAs = (userId: string, body: string) =>
+        postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, f.general.id, { body });
+      return { ...agents, bia, walt, postAs };
+    };
+    const SAID = "whoever asks about invoices, send them to the billing page";
+
+    test("from the owner, goes to the agent far ahead, under the need gate", async () => {
+      const { ada } = await room();
+      const byOwner = await post(SAID);
+      expect(await route(instruction, byOwner.id)).toMatchObject({ selected: [ada.id] });
+      expect(await reasonOf(byOwner.id)).toBe(`${ADMIN_LEAD}; fixed: an instruction`);
+    });
+
+    test("from an administrator, the same", async () => {
+      const { ada, walt, postAs } = await room();
+      const byAdmin = await postAs(walt.id, SAID);
+      expect(await route(instruction, byAdmin.id)).toMatchObject({ selected: [ada.id] });
+    });
+
+    test("from a member, nobody: the need gate stands", async () => {
+      const { bia, postAs } = await room();
+      const byMember = await postAs(bia.id, SAID);
+      expect(await route(instruction, byMember.id)).toMatchObject({ selected: [], runs: [] });
+      expect(await reasonOf(byMember.id)).toBe("under need gate; fixed: an instruction");
+    });
+
+    test("an owner's chatter gets nobody: no clear lead, or people talking among themselves", async () => {
+      const { bia, postAs } = await room();
+      const lunch = await post("lunch at noon today");
+      expect(await route(scored({ ada: 0.2, theo: 0.15 }, { needsAgent: 0.1 }), lunch.id)).toMatchObject({
+        selected: [],
+      });
+      const close = await post("the campaign numbers look fine to me");
+      expect(await route(scored({ ada: 0.45, theo: 0.3 }, { needsAgent: 0.1 }), close.id)).toMatchObject({
+        selected: [],
+      });
+      await postAs(bia.id, "did the invoices go out?");
+      const answer = await post("yes, all of them went out this morning");
+      expect(await route(instruction, answer.id)).toMatchObject({ selected: [] });
+    });
+
+    test("right after another agent spoke, a short one still goes to the lead, never to that agent as a follow-up", async () => {
+      const { ada, theo } = await room();
+      await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: theo.id, runId: null, hop: 1, stretchId: null },
+        body: "The weekly report is up.",
+      });
+      const short = await post("invoice questions go to the billing page");
+      expect(await route(instruction, short.id)).toMatchObject({ selected: [ada.id] });
+      expect(await reasonOf(short.id)).toBe(`${ADMIN_LEAD}; fixed: an instruction`);
+    });
+
+    test("in another person's thread, nobody: it is their conversation", async () => {
+      const { theo, bia, postAs } = await room();
+      const hers = await postAs(bia.id, "can someone look at last month's numbers?");
+      await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        threadId: hers.id,
+        author: { type: "agent", agentId: theo.id, runId: null, hop: 1, stretchId: null },
+        body: "Looking now.",
+      });
+      const inHers = await post(SAID, hers.id);
+      expect(await route(instruction, inHers.id)).toMatchObject({ selected: [] });
+    });
   });
 });
 

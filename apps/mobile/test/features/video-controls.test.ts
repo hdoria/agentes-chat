@@ -20,6 +20,7 @@ import {
   scrubTells,
   secondClock,
   steppedMoment,
+  tileAway,
   trackAt,
   unit,
   videoTap,
@@ -30,21 +31,20 @@ import { playableNow, TILE_LINK_MS } from "../../src/features/lightbox/link";
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 
 describe("our video player's rules, the web's on a touch screen", () => {
-  test("a tap in the viewer toggles the bars without changing playback, even at the end", () => {
-    for (const phase of ["idle", "playing", "paused", "ended"] as const) {
-      expect(videoTap("viewer", phase, true, false)).toBe("hide");
-      expect(videoTap("viewer", phase, false, false)).toBe("show");
-      expect(videoTap("viewer", phase, true, true)).toBe("show");
-    }
+  test("a tap in the viewer toggles the bars without changing playback; a screen reader keeps them", () => {
+    expect(videoTap(true, false)).toBe("hide");
+    expect(videoTap(false, false)).toBe("show");
+    expect(videoTap(true, true)).toBe("show");
   });
 
-  test("a tap on a playing tile brings its controls back first, the next one pauses", () => {
-    expect(videoTap("tile", "playing", false, false)).toBe("show");
-    expect(videoTap("tile", "playing", true, false)).toBe("pause");
-    // A new or paused video plays at once; an ended one plays again from the start.
-    expect(videoTap("tile", "idle", false, false)).toBe("play");
-    expect(videoTap("tile", "paused", true, false)).toBe("play");
-    expect(videoTap("tile", "ended", true, false)).toBe("replay");
+  test("a tile keeps its player under the system's full screen, which Android opens as an activity of its own", () => {
+    expect(tileAway("no", true, true)).toBe(false);
+    expect(tileAway("no", false, true)).toBe(true);
+    expect(tileAway("no", true, false)).toBe(true);
+    expect(tileAway("in", true, false)).toBe(false);
+    expect(tileAway("in", false, false)).toBe(false);
+    // Closed before the app reads as in front again.
+    expect(tileAway("leaving", true, false)).toBe(false);
   });
 
   test("the controls rest out of sight only while it plays, never under a finger or with a screen reader on", () => {
@@ -191,9 +191,14 @@ describe("our video player in the app", () => {
     expect(player).toContain("const timer = setTimeout(() => releaseTo.current?.(), ENDED_REST_MS);");
   });
 
-  test("never the system's controls, full screen or Now Playing entry; the time from the player's reports", () => {
-    expect(player).toContain("nativeControls={false}");
-    expect(player).toContain("fullscreenOptions={{ enable: false }}");
+  test("a tile plays with the system's own controls and full screen, the viewer with ours; never a Now Playing entry", () => {
+    expect(player).toContain("nativeControls={tile}");
+    expect(player).toContain("fullscreenOptions={{ enable: tile }}");
+    expect(player).toMatch(/onFullscreenEnter=\{\(\) => \{\s*setFull\(true\);\s*onFullscreen\?\.\(true\);/);
+    // Ended under the system's full screen, a tile keeps its player until that closes.
+    expect(player).toContain('if (!tile || phase !== "ended" || full) return;');
+    // Android's controls have no sound key: the tile's corner has ours there.
+    expect(player).toContain('Platform.OS === "android" ? (');
     expect(player).toContain("p.timeUpdateEventInterval = TIME_EVERY_S;");
     expect(player).not.toContain("showNowPlayingNotification");
     expect(player).not.toContain("enterFullscreen");
@@ -232,10 +237,5 @@ describe("our video player in the app", () => {
     expect(viewer).toContain("colors={VIDEO_SHADE}");
     expect(viewer).toContain("style={[styles.videoShade, { bottom: -bottom }]}");
     expect(viewer).toContain('videoShade: { position: "absolute", left: 0, right: 0, top: -VIDEO_SHADE_PAST },');
-    // On a tile: one shade over it, in the same fade as its bar and its corner.
-    const player = src("features/files/VideoPlayer.tsx");
-    expect(player).toContain("colors={TILE_SHADE}");
-    const bar = player.indexOf("<ControlsFade visible={shown} style={styles.tileBar}>");
-    expect(player.indexOf("colors={TILE_SHADE}")).toBeLessThan(bar);
   });
 });

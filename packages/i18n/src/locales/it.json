@@ -10558,7 +10558,8 @@
         "pr_closed": "PR unita o chiusa su GitHub"
       },
       "issue": {
-        "created": "Attività creata in agentes"
+        "created": "Attività creata in agentes",
+        "updated": "Attività modificata in agentes"
       },
       "deploy": {
         "succeeded": "Deploy completato"
@@ -27733,6 +27734,8 @@
       "check_failed": "L'account non ha risposto. Controlla la chiave e i suoi accessi e riprova.",
       "signin_failed": "L'accesso non è stato completato.",
       "signin_refused": "L'accesso è stato rifiutato nella pagina del servizio.",
+      "whatsapp_unreachable": "{{computer}} non è riuscito a raggiungere WhatsApp. Verifica che possa aprire web.whatsapp.com, poi riprova.",
+      "whatsapp_proxy": "WhatsApp non ha risposto tramite la connessione che usano gli agenti di {{computer}}: quella di un altro computer o un proxy. Verifica che possa aprire web.whatsapp.com, poi riprova.",
       "signed_out": "L'account si è disconnesso: accedi di nuovo.",
       "failed": "Qualcosa è andato storto durante l'installazione."
     }

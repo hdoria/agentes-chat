@@ -5,7 +5,6 @@ import {
   type GifProvider,
   type PubSub,
   type RateLimiter,
-  retryInSeconds,
 } from "@agenteschat/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@agenteschat/db";
 import {
@@ -48,7 +47,7 @@ import type { AppPrincipal } from "./grants";
 import { type APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
 import { type AppScope, appsUrls } from "./urls";
 import { type APP_WIKI_TOOL_NAMES, registerWikiTools } from "./wiki-tools";
-import { type AppsServices, CURSOR, ID, int, LIMIT, SEND_LIMITS, text } from "./writes";
+import { type AppsServices, CURSOR, ID, int, LIMIT, SEND_LIMITS, takeOrRefuse, text } from "./writes";
 
 const { agentGroups, agentRuns, appSends, approvals, messages, users, agents, channels } = schema;
 
@@ -729,13 +728,12 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       openWorld: true,
     },
     async (args, signal) => {
-      for (const [i, rule] of SEND_LIMITS.entries()) {
-        const r = await deps.rateLimiter.consume(`mcp:send:${i}:${p.userId}:${p.orgId}`, rule);
-        if (!r.allowed)
-          throw new AppToolError("Too many messages sent from apps. Try again later.", {
-            retry_after: retryInSeconds(r.resetAt),
-          });
-      }
+      await takeOrRefuse(
+        deps.rateLimiter,
+        `mcp:send:${p.userId}:${p.orgId}`,
+        SEND_LIMITS,
+        "Too many messages sent from apps",
+      );
       const agent = await resolveAgent(deps, p, args.agent);
       const membership = await getMembership(deps.db, p.userId, p.orgId);
       if (!canTalkTo(agent, p.userId, speakerOf(membership))) throw await audienceError(deps.db, agent, p.userId);

@@ -10542,7 +10542,8 @@
         "pr_closed": "PR fusionnée ou fermée sur GitHub"
       },
       "issue": {
-        "created": "Tâche créée dans agentes"
+        "created": "Tâche créée dans agentes",
+        "updated": "Tâche modifiée dans agentes"
       },
       "deploy": {
         "succeeded": "Déploiement terminé"
@@ -27713,6 +27714,8 @@
       "check_failed": "Le compte n'a pas répondu. Vérifiez la clé et ses accès, puis réessayez.",
       "signin_failed": "La connexion n'a pas abouti.",
       "signin_refused": "La connexion a été refusée sur la page du service.",
+      "whatsapp_unreachable": "{{computer}} n'a pas pu joindre WhatsApp. Vérifiez qu'il peut ouvrir web.whatsapp.com, puis réessayez.",
+      "whatsapp_proxy": "WhatsApp n'a pas répondu via la connexion qu'utilisent les agents de {{computer}} : celle d'un autre ordinateur ou un proxy. Vérifiez qu'elle peut ouvrir web.whatsapp.com, puis réessayez.",
       "signed_out": "Le compte s'est déconnecté : reconnectez-vous.",
       "failed": "Un problème est survenu pendant l'installation."
     }

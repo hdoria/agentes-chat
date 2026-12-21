@@ -3277,6 +3277,13 @@
       "when": 1797802326400,
       "tag": "0486_captcha_outcome_days",
       "breakpoints": true
+    },
+    {
+      "idx": 491,
+      "version": "7",
+      "when": 1797852644164,
+      "tag": "0491_mcp_calls_limit",
+      "breakpoints": true
     }
   ]
 }

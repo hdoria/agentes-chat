@@ -645,6 +645,12 @@ export const envVars = {
       "Calls a minute one workspace's incoming webhooks (its Telegram bots) may take, counted once the call's workspace is known, so one busy workspace can't take the whole server's share. 0 = no limit.",
     section: "Security",
   },
+  APPS_MCP_CALLS_PER_10_MIN: {
+    schema: z.coerce.number().int().min(1).default(1000),
+    description:
+      "Calls one connection of an AI app (Claude, ChatGPT…) may make to `/mcp` in 10 minutes, on top of 120 a minute; past it the call gets 429 with `Retry-After`. A workspace's own limit, set through the operator API (`mcpCallsPer10Min`), takes its place.",
+    section: "Security",
+  },
   SUMMARY_MODEL: {
     schema: modelId.default("claude-haiku-5-5"),
     description:

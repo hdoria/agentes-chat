@@ -10147,7 +10147,8 @@
         "pr_closed": "GitHub'da PR birleştirildi veya kapatıldı"
       },
       "issue": {
-        "created": "agentes'te görev oluşturuldu"
+        "created": "agentes'te görev oluşturuldu",
+        "updated": "agentes'te görev değiştirildi"
       },
       "deploy": {
         "succeeded": "Dağıtım tamamlandı"
@@ -26792,6 +26793,8 @@
       "check_failed": "Hesap yanıt vermedi. Anahtarı ve erişimini kontrol edip tekrar deneyin.",
       "signin_failed": "Giriş tamamlanmadı.",
       "signin_refused": "Giriş, hizmetin sayfasında reddedildi.",
+      "whatsapp_unreachable": "{{computer}} WhatsApp'a ulaşamadı. web.whatsapp.com adresini açabildiğini kontrol edip tekrar deneyin.",
+      "whatsapp_proxy": "WhatsApp, {{computer}} üzerindeki ajanların kullandığı internet üzerinden yanıt vermedi: başka bir bilgisayarın interneti ya da bir proxy. Bu bağlantının web.whatsapp.com adresini açabildiğini kontrol edip tekrar deneyin.",
       "signed_out": "Hesabın oturumu kapandı: tekrar giriş yapın.",
       "failed": "Kurulumda bir şeyler ters gitti."
     }

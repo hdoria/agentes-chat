@@ -84,6 +84,8 @@ export const organizations = pgTable("organizations", {
   limitBiggerComputer: jsonb().$type<{ cpus: number; memoryGb: number }>(),
   /** A bigger disk another plan gives, offered once its computer's disk is almost full (ADR 0079); null: none. */
   limitBiggerDisk: jsonb().$type<{ gb: number }>(),
+  /** Calls one connection of an AI app may make to `/mcp` in 10 minutes (ADR 0119); null: the server's default. */
+  limitMcpCallsPer10Min: integer(),
   /** When a limit last changed; null: never set. */
   limitsUpdatedAt: timestamp({ withTimezone: true }),
   /** The month (`YYYY-MM`) and highest share (50, 100) of the platform's AI already told (`platform_ai.threshold`). */

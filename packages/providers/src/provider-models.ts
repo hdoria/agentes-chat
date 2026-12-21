@@ -5,7 +5,7 @@ import { readModelList } from "./custom";
  * Providers whose models a workspace's own key lists live (`listProviderModels`): a model they add shows the same day,
  * priced by estimate until its catalog row lands (`estimatedModelInfo`).
  */
-export const LISTED_PROVIDERS = ["anthropic", "openai", "gemini", "deepseek", "moonshot"] as const;
+export const LISTED_PROVIDERS = ["anthropic", "openai", "gemini", "deepseek", "moonshot", "minimax"] as const;
 export type ListedProvider = (typeof LISTED_PROVIDERS)[number];
 export const isListedProvider = (p: string): p is ListedProvider => LISTED_PROVIDERS.includes(p as ListedProvider);
 
@@ -40,6 +40,8 @@ const CHAT: Record<ListedProvider, (id: string) => boolean> = {
   gemini: (id) => id.startsWith("gemini-") && !/(embedding|image|tts|audio|live)/.test(id),
   deepseek: (id) => id.startsWith("deepseek-"),
   moonshot: (id) => id.startsWith("kimi-") && !id.includes("vision"),
+  // Its list also has other makers' models it serves (`DeepSeek-Flash`), priced by none of its rows.
+  minimax: (id) => /^MiniMax-M\d/.test(id),
 };
 
 /** The listing provider whose ids look like `id`; undefined for none. */
@@ -68,6 +70,7 @@ const LIST: Record<ListedProvider, (key: ListKey) => { url: string; headers: Rec
   }),
   deepseek: (k) => ({ url: "https://api.deepseek.com/models", headers: { authorization: `Bearer ${k.apiKey}` } }),
   moonshot: (k) => ({ url: "https://api.moonshot.ai/v1/models", headers: { authorization: `Bearer ${k.apiKey}` } }),
+  minimax: (k) => ({ url: "https://api.minimax.io/v1/models", headers: { authorization: `Bearer ${k.apiKey}` } }),
 };
 
 type Raw = Record<string, unknown>;

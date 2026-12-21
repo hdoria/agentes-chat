@@ -1260,7 +1260,9 @@ textarea.ac-input:not(:hover, :focus-visible) {
    tile from its top, and the initials sit low. */
 .ac-avatar {
   display: inline-grid;
-  /* One row as tall as the face: a photo of any shape fills it instead of growing the row past the face. */
+  /* One cell the face's size: a photo of any shape fills it instead of growing it past the face. So does one still
+     loading or failed, whose box the browser sizes on its own: the face keeps one size whenever the photo settles. */
+  grid-template-columns: 100%;
   grid-template-rows: 100%;
   place-items: center;
   flex: none;

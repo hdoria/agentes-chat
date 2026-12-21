@@ -109,28 +109,28 @@ const GH = "https://github.com";
 
 const WACLI: PluginProgram = {
   name: "wacli",
-  version: "0.27.0",
+  version: "0.28.0",
   source: `${GH}/openclaw/wacli`,
   license: "MIT",
   builds: {
     "linux-x86_64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_linux_amd64.tar.gz`,
-      sha256: "5ef2b0553c590454acc233fb0cfcd58fb712ece4ed33186ae341d69db877302c",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_linux_amd64.tar.gz`,
+      sha256: "cda688e7381c047c7cb2d4ad1dcedb8f52c91ad3086ea8a5f3a7a2ba77f01e1d",
       archive: "tar.gz",
     },
     "linux-aarch64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_linux_arm64.tar.gz`,
-      sha256: "09de1740d88423f0d9efee61511b12b36416597da427edb8e0c77b1b3cf8b590",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_linux_arm64.tar.gz`,
+      sha256: "3cd1781b70980b78e0f1086b11fed28db6193311870ccf1118520a6d87ee1521",
       archive: "tar.gz",
     },
     "darwin-x86_64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_darwin_amd64.tar.gz`,
-      sha256: "a896dbd4c3e50c905732115f490a941debdd9258386f672547584a215e85fa9d",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_darwin_amd64.tar.gz`,
+      sha256: "0baa5e997cf5beb301379ec4423eacdfa9a70d383d4bc76ffb06301028cef60a",
       archive: "tar.gz",
     },
     "darwin-arm64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_darwin_arm64.tar.gz`,
-      sha256: "d15b4fdc8013a60202ca6e90c34a3768639c14dbb4c282d7a84400d0322327b5",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_darwin_arm64.tar.gz`,
+      sha256: "98ecb5ac8dfd7c12cc62d4ced25e15f43feac60df3b4e654646bd23b94eadec3",
       archive: "tar.gz",
     },
   },

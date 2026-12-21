@@ -1731,3 +1731,78 @@ describe("cards that must be read: inviting people and removing an API key", () 
     expect(await keys(f)).toHaveLength(2);
   });
 });
+
+describe("a channel card that can't be applied as written", () => {
+  test("applied after the channel already became that way, the card ends as stale with nothing done", async () => {
+    f = await setup({ rightHand: true });
+    const lodi = await lodiOf(f);
+    const id = await postCard(f, f.general.id, lodi.id, {
+      forUserId: f.owner.id,
+      params: {
+        action: "update_channel",
+        input: { channelId: f.general.id, topic: "Lançamentos da semana" },
+        words: { channel: "general" },
+        needs: "manage_channels",
+        why: "",
+      },
+      ...pending,
+    });
+    // Two cards for the same change, or done by hand first: the second tap has nothing to change.
+    await f.db
+      .update(schema.channels)
+      .set({ topic: "Lançamentos da semana" })
+      .where(eq(schema.channels.id, f.general.id));
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const card = await decideWorkspaceAction(deps, f.owner.id, f.org.id, id, "apply");
+    expect(card).toMatchObject({ state: "dismissed", decidedByUserId: f.owner.id, params: { stale: true } });
+    expect((await actionsFor(f.db, f.org.id, [id])).get(id) ?? []).toEqual([]);
+    await expect(decideWorkspaceAction(deps, f.owner.id, f.org.id, id, "apply")).rejects.toThrow("already decided");
+  });
+
+  test("a refusal at the tap carries the field's code the apps put in words", async () => {
+    f = await setup({ rightHand: true });
+    const lodi = await lodiOf(f);
+    const id = await postCard(f, f.general.id, lodi.id, {
+      forUserId: f.owner.id,
+      params: {
+        action: "update_channel",
+        input: { channelId: f.general.id, name: "anuncios" },
+        words: { channel: "general" },
+        needs: "manage_channels",
+        why: "",
+      },
+      ...pending,
+    });
+    await expect(
+      decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, id, "apply"),
+    ).rejects.toMatchObject({ code: "channel.general_rename" });
+  });
+
+  test("roles for a public channel make it private; everyone or an exception it already has never makes a card", async () => {
+    f = await setup({ rightHand: true });
+    const sales = await createRole(f.db, f.owner.id, f.org.id, { name: "Vendas" });
+    const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "vendas" });
+    const ctx = await lodiRun(f, f.owner.id, "deixa o canal vendas só pro time de vendas");
+    const everyone = await act(f, ctx, {
+      action: "update_channel",
+      input: { channel: "vendas", audience_roles: ["everyone"] },
+    });
+    expect(everyone.content).toContain("never everyone");
+    const limited = await act(f, ctx, {
+      action: "update_channel",
+      input: { channel: "vendas", audience_roles: ["Vendas"] },
+    });
+    expect(limited.content).toContain("Done at once");
+    const [row] = await f.db.select().from(schema.channels).where(eq(schema.channels.id, room.id));
+    expect(row).toMatchObject({ visibility: "private", audienceRoleIds: [sales.id] });
+    const both = await act(f, ctx, {
+      action: "set_channel_permissions",
+      input: { channel: "vendas", role: "Vendas", allow: ["post"], deny: ["post"] },
+    });
+    expect(both.content).toContain("never both");
+    const deny = { action: "set_channel_permissions", input: { channel: "vendas", role: "Vendas", deny: ["post"] } };
+    expect((await act(f, ctx, deny)).content).toContain("Done at once");
+    expect((await act(f, ctx, deny)).content).toContain("already has that exception");
+    expect(await lastCard(f)).toBeNull();
+  });
+});

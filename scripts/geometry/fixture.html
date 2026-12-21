@@ -224,6 +224,11 @@
 
 <div style="width: 240px; border-radius: 16px; overflow: hidden; background: #fff"><div class="bad-corner" style="height: 40px; box-shadow: inset 0 0 0 2px #000">Primeira</div><div style="height: 40px">Segunda</div></div>
 <div style="width: 240px; border-radius: 16px; overflow: hidden; background: #fff"><div class="good-corner" style="height: 40px; box-shadow: inset 0 0 0 2px #000; border-top-left-radius: 16px; border-top-right-radius: 16px">Primeira</div><div style="height: 40px">Segunda</div></div>
+<!-- A masked line along a rounded box's edge, an agent's aura on its call tile, follows the box's corner: rounder, the picture shows past it there. -->
+<div style="position: relative; width: 240px; height: 135px; border-radius: 10px; overflow: hidden; background: #d9b48a"><span class="bad-corner--mask" style="position: absolute; inset: 0; padding: 4px; border-radius: 16px; background: #e11; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude"></span></div>
+<div style="position: relative; width: 240px; height: 135px; border-radius: 10px; overflow: hidden; background: #d9b48a"><span class="good-corner--mask" style="position: absolute; inset: 0; padding: 4px; border-radius: 10px; background: #e11; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude"></span></div>
+<div style="display: grid; width: 240px; height: 135px; --call-tile-r: var(--radius-md)"><div class="ac-call-tile" data-state="working"><span class="ac-call-tile__aura"><span class="ac-aura good-corner--tile"><span class="ac-aura__light"></span></span></span></div></div>
+<div style="display: grid; width: 240px; height: 135px"><div class="ac-call-tile" data-state="working"><span class="ac-call-tile__aura"><span class="ac-aura good-corner--wide"><span class="ac-aura__light"></span></span></span></div></div>
 <div style="width: 240px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px #ddd; padding: 12px"><div class="bad-corner--plate is-selected" style="height: 32px; background: #eee">Escolhida</div></div>
 <div style="width: 240px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px #ddd; padding: 12px"><div class="good-corner--plate is-selected" style="height: 32px; background: #eee; border-radius: 6px">Escolhida</div></div>
 

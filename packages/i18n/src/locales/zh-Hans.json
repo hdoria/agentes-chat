@@ -2262,7 +2262,6 @@
     "otherServerAny": "agentes.chat 或你团队的服务器",
     "otherServerTeam": "通过地址登录你团队的服务器",
     "addAccount": "添加另一个账户",
-    "yourServer": "你的服务器",
     "serverHere": "这台 {{device}} 上的 agentes.chat",
     "serverStopped": "已停止",
     "serverOffline": "自 {{time}} 起离线",
@@ -2909,6 +2908,7 @@
     "linkCopied": "链接已复制。",
     "reply": "回复",
     "quoteOf": "回复 {{name}}：{{excerpt}}。查看消息",
+    "openProfile": "打开 {{name}} 的个人资料",
     "quoteGone": "原消息已删除",
     "quoteNoWords": "无文字消息",
     "replyingTo": "正在回复 {{name}}",
@@ -3294,6 +3294,7 @@
       "appliedByYou": "由你应用",
       "declinedBy": "由 {{name}} 拒绝",
       "declinedByYou": "由你拒绝",
+      "alreadySo": "已经是这样，无需更改",
       "undo": "撤销",
       "undone": "已撤销",
       "stale": "已过时",
@@ -5346,6 +5347,10 @@
       "removed": "已断开 {{name}}",
       "listOf": "与 {{name}} 的连接",
       "note": "你的智能体需要时会读取那里的内容。除名称和地址外，不会向 agentes.chat 复制任何内容。",
+      "leftOut": {
+        "organization_other": "这里有 {{count}} 个登录项属于尚未确认此账户的 {{name}} 组织，所以智能体看不到。请组织管理员确认此账户，然后同步。",
+        "unreadable_other": "这里有 {{count}} 个登录项使用了此连接无法读取的加密方式，所以智能体看不到。请在 {{name}} 中为每一项另存一份副本，然后同步。"
+      },
       "error": {
         "auth_failed": "登录被拒绝",
         "locked": "密码错误",
@@ -7173,6 +7178,7 @@
         "computer_failed": "电脑遇到问题，已停止。",
         "computer_timeout": "电脑响应时间过长。",
         "computer_recovering": "电脑出了问题，我们正在重启它。请几分钟后、等它恢复时再发送一次消息。",
+        "computer_tools": "电脑上的 AI 程序两次启动都没有 agentes.chat 的工具。请在那台电脑上重启（或更新）agentes.chat 程序，然后重新发送消息。",
         "disk_full": "这台电脑的磁盘已满。请删除上面不再需要的文件（腾出一点空间后，智能体也能帮你删除），或请管理员释放空间。",
         "cli_failed": "因为出错，{{brain}} 程序已停止：{{detail}}",
         "cli_stopped": "因为出错，{{brain}} 程序已停止。",
@@ -11964,7 +11970,6 @@
       "stale": "数据较旧，{{ago}}更新",
       "lastRead": "{{windows}}：上次读取 {{ago}}",
       "notShared": "{{maker}} 不在这里提供用量数据。",
-      "geminiNotShared": "Google 不在这里提供用量数据。请在 Antigravity 应用中查看。",
       "offer": {
         "use": "使用 {{label}}（{{pct}}%）",
         "useUnknown": "使用 {{label}}"
@@ -12516,6 +12521,11 @@
     "orcaSetup": "将智能体连接到安装了 Orca CLI 的电脑，并允许其运行代码。",
     "disconnected": "应用已断开连接",
     "openForDecision": "打开 {{app}} 查看请求。",
+    "launch": {
+      "worktree": "{{app}} 无法创建工作树。基准引用缺失或无效。",
+      "parameters": "{{app}} 拒绝了会话参数。请检查集成设置后再试。",
+      "unconfirmed": "{{app}} 未确认会话是否已启动。请先在应用中查看，再决定是否重试。"
+    },
     "pr": {
       "open": "PR 已打开",
       "merged": "PR 已合并",
@@ -17523,7 +17533,15 @@
       "nameTaken": "这个名称已被使用。请换一个。",
       "deleteName": "输入频道名称才能删除。",
       "generalKept": "#general 无法删除。",
+      "generalRename": "#general 无法重命名。",
       "generalStays": "所有人都留在 #general。",
+      "dmFixed": "私信不能像频道那样修改。",
+      "rolesPrivate": "只有私密频道才能限定给角色。请先将它设为私密。",
+      "rolesUnknown": "其中一个角色已不在工作区中。",
+      "rolesMax": "一个频道最多只能限定给 {{max}} 个角色。",
+      "personUnknown": "此人已不在工作区中。",
+      "permissionBoth": "一项权限只能允许或拒绝，不能两者都选。",
+      "overridesMax": "一个频道最多有 {{max}} 个例外。请先删除一个。",
       "leadChannelOnly": "只有频道才有负责的智能体。",
       "leadNotMember": "负责的智能体必须在该频道中。",
       "groupNameInvalid": "请起一个不超过 80 个字符的名字，写在一行内。",

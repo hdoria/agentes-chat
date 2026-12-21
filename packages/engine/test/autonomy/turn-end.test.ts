@@ -47,7 +47,8 @@ scenario("S17", "an unkept promise gets one nudge; a turn that set up its waker 
   await w.settle();
   await w.advance(31);
   expect(await nudges(w, "promise")).toBe(1);
-  expect(w.judgedAs("follow_through")).toHaveLength(2);
+  // The turn beside its follow-up is read too, only for a result no call produced: no second nudge.
+  expect(w.judgedAs("follow_through")).toHaveLength(3);
   expect((await w.posts("otto")).at(-1)?.body).toContain("pronto");
   await assertInvariants(w);
 });
@@ -553,9 +554,9 @@ scenario(
     await w.settle();
     expect(await nudges(w, "meanwhile")).toBe(1);
     expect((await w.calls("otto")).map((c) => c.name)).toEqual(["create_issue", "follow_up", "create_issue"]);
-    // Its reply waited for the rest of the work: one message for the run, never one per turn.
+    // Its reply waited for the rest of the work: one message for the run, with what the rest added, never one per turn.
     expect((await w.posts("otto")).map((p) => p.body)).toEqual([
-      "Fiz também o relatório Leste. O Sul sai quando a exportação terminar.",
+      "Fiz o relatório Norte. A exportação do Sul ainda está rodando no BI; volto quando terminar.\n\nFiz também o relatório Leste. O Sul sai quando a exportação terminar.",
     ]);
     // The return still waits on the export: the person sees it, and it brings the agent back.
     const [line] = (await w.db.select().from(schema.messages)).filter(

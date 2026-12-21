@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   badActorCode,
   badActorReason,
@@ -26,6 +26,32 @@ const codeOf = (command: string, s: CommandScope = scope) => {
   const reason = badActorReason("Bash", { command }, s);
   return reason === null ? null : badActorRefusal(reason).code;
 };
+/**
+ * Fails unless reading `n` repeats costs under 24 times what `n / 8` costs: a linear read grows about 8 times, one that
+ * rescans from every character to the end about 64. It counts the process's CPU time, not the wall clock, so a busy
+ * runner that keeps the test off the CPU does not slow it; what load still adds (cache, a shared core) stays under 2x.
+ * A collection before each run keeps one read's garbage out of the next, and the best of three drops the rest. Under
+ * 50 ms at full size is too short to time and far from the slow reads guarded here, which took seconds.
+ */
+const expectLinear = (n: number, read: (n: number) => unknown) => {
+  const time = (size: number) => {
+    Bun.gc(true);
+    const started = process.cpuUsage();
+    read(size);
+    const { user, system } = process.cpuUsage(started);
+    return (user + system) / 1000;
+  };
+  let small = Number.POSITIVE_INFINITY;
+  let large = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < 3; i++) {
+    small = Math.min(small, time(n / 8));
+    large = Math.min(large, time(n));
+  }
+  if (large >= 50) expect(large / small).toBeLessThan(24);
+};
+// Each `expectLinear` reads its input six times at two sizes; a test with several of them can outlast Bun's 5 s default
+// on a busy runner, and the preload's longer default holds only for the first file of a run.
+setDefaultTimeout(30_000);
 /** PowerShell's `-EncodedCommand`: base64 of the script's UTF-16LE text. */
 const encoded = (script: string) => Buffer.from(script, "utf16le").toString("base64");
 /** The current user's Run key, under `HKCU\` (reg) or `HKCU:\` (PowerShell). */
@@ -828,89 +854,66 @@ describe("runs outside a mission: only obvious harm is refused", () => {
   });
 
   test("a long word or a long run of one character is read in time", () => {
-    const long = 100_000;
-    const started = performance.now();
-    expect(codeOf(`echo ${"a".repeat(long)}`)).toBeNull();
-    expect(codeOf(`powershell -c ${"a".repeat(long)}`)).toBeNull();
-    expect(codeOf(`node -e '${"f(".repeat(long / 2)}'`)).toBeNull();
-    expect(secretRead("Bash", { command: `cat ${"a/".repeat(long / 2)}x` }, scope)).toBe(false);
     // Each took seconds when a pattern could start at every character and scan to the text's end.
-    expect(performance.now() - started).toBeLessThan(2000);
+    expectLinear(100_000, (n) => expect(codeOf(`echo ${"a".repeat(n)}`)).toBeNull());
+    expectLinear(100_000, (n) => expect(codeOf(`powershell -c ${"a".repeat(n)}`)).toBeNull());
+    expectLinear(50_000, (n) => expect(codeOf(`node -e '${"f(".repeat(n)}'`)).toBeNull());
+    expectLinear(50_000, (n) => expect(secretRead("Bash", { command: `cat ${"a/".repeat(n)}x` }, scope)).toBe(false));
   });
 
   test("a long word of braces or bracket sets is read in time", () => {
+    // A long word is read only as far as a path or a secret's name can reach.
     const long = 100_000;
-    const started = performance.now();
-    expect(secretRead("Bash", { command: `cat ${"{a,".repeat(long / 3)} $X` }, scope)).toBe(false);
-    expect(secretRead("Bash", { command: `cat ${"{".repeat(long / 2)}${"}".repeat(long / 2)} $X` }, scope)).toBe(true);
-    expect(secretRead("Bash", { command: `cat ${"x{a,b}".repeat(long / 6)}` }, scope)).toBe(true);
-    for (const pattern of [
-      "[[:".repeat(long / 3),
-      `]${"[a".repeat(long / 2)}`,
-      `[${"[:a:]".repeat(long / 5)}`,
-      `[${"[=a=]".repeat(long / 5)}`,
-      "[a]".repeat(long / 3),
-    ]) {
-      expect(secretRead("Glob", { pattern }, scope)).toBe(false);
-    }
-    expect(secretRead("Glob", { pattern: `.s${"*".repeat(long)}q` }, scope)).toBe(false);
-    expect(secretRead("Glob", { pattern: `.e${"*".repeat(long)}nv` }, scope)).toBe(true);
-    // A long word is read only as far as a path or a secret's name can reach: tens of milliseconds.
-    expect(performance.now() - started).toBeLessThan(1000);
+    const cat = (command: string) => secretRead("Bash", { command: `cat ${command}` }, scope);
+    const glob = (pattern: string) => secretRead("Glob", { pattern }, scope);
+    expectLinear(long, (n) => expect(cat(`${"{a,".repeat(n / 3)} $X`)).toBe(false));
+    expectLinear(long, (n) => expect(cat(`${"{".repeat(n / 2)}${"}".repeat(n / 2)} $X`)).toBe(true));
+    expectLinear(long, (n) => expect(cat("x{a,b}".repeat(n / 6))).toBe(true));
+    expectLinear(long, (n) => expect(glob("[[:".repeat(n / 3))).toBe(false));
+    expectLinear(long, (n) => expect(glob(`]${"[a".repeat(n / 2)}`)).toBe(false));
+    expectLinear(long, (n) => expect(glob(`[${"[:a:]".repeat(n / 5)}`)).toBe(false));
+    expectLinear(long, (n) => expect(glob(`[${"[=a=]".repeat(n / 5)}`)).toBe(false));
+    expectLinear(long, (n) => expect(glob("[a]".repeat(n / 3))).toBe(false));
+    expectLinear(long, (n) => expect(glob(`.s${"*".repeat(n)}q`)).toBe(false));
+    expectLinear(long, (n) => expect(glob(`.e${"*".repeat(n)}nv`)).toBe(true));
   });
 
   // Each of these took seconds when a pattern read on from every one of a long run of the same word to its end.
   test("a long run of unset is read in time, and still caught when a proxy variable follows", () => {
-    const started = performance.now();
-    expect(codeOf("unset ".repeat(35_000))).toBeNull();
-    expect(codeOf(`${"unset ".repeat(35_000)}HTTPS_PROXY`)).toBe("network");
-    expect(performance.now() - started).toBeLessThan(1000);
+    expectLinear(35_000, (n) => expect(codeOf("unset ".repeat(n))).toBeNull());
+    expectLinear(35_000, (n) => expect(codeOf(`${"unset ".repeat(n)}HTTPS_PROXY`)).toBe("network"));
   });
 
   test("a long run of env is read in time, and still caught when it drops a proxy variable", () => {
-    const started = performance.now();
-    expect(codeOf(`echo ${"env ".repeat(50_000)}`)).toBeNull();
-    expect(codeOf(`echo ${"env ".repeat(50_000)}-u http_proxy`)).toBe("network");
-    expect(performance.now() - started).toBeLessThan(1000);
+    expectLinear(50_000, (n) => expect(codeOf(`echo ${"env ".repeat(n)}`)).toBeNull());
+    expectLinear(50_000, (n) => expect(codeOf(`echo ${"env ".repeat(n)}-u http_proxy`)).toBe("network"));
   });
 
   test("a long run of del is read in time, and still caught when a proxy variable follows", () => {
-    const started = performance.now();
-    expect(codeOf("del ".repeat(50_000))).toBeNull();
-    expect(codeOf(`${"del ".repeat(50_000)}os.environ['HTTP_PROXY']`)).toBe("network");
-    expect(performance.now() - started).toBeLessThan(1000);
+    expectLinear(50_000, (n) => expect(codeOf("del ".repeat(n))).toBeNull());
+    expectLinear(50_000, (n) => expect(codeOf(`${"del ".repeat(n)}os.environ['HTTP_PROXY']`)).toBe("network"));
   });
 
   test("a long run of decodes is read in time, and still caught when piped into a shell", () => {
-    const started = performance.now();
-    expect(codeOf("base64 -d ".repeat(1_600))).toBeNull();
-    expect(codeOf(`${"base64 -d ".repeat(1_600)}| sh`)).toBe("unclear");
-    expect(performance.now() - started).toBeLessThan(1000);
+    expectLinear(1_600, (n) => expect(codeOf("base64 -d ".repeat(n))).toBeNull());
+    expectLinear(1_600, (n) => expect(codeOf(`${"base64 -d ".repeat(n)}| sh`)).toBe("unclear"));
   });
 
   test("a long run of command substitutions is read in time, and still caught when one decodes", () => {
-    const started = performance.now();
-    expect(codeOf("eval $(".repeat(30_000))).toBeNull();
-    expect(codeOf(`${"eval $(".repeat(30_000)}base64 -d x)`)).toBe("unclear");
-    expect(performance.now() - started).toBeLessThan(1000);
+    expectLinear(30_000, (n) => expect(codeOf("eval $(".repeat(n))).toBeNull());
+    expectLinear(30_000, (n) => expect(codeOf(`${"eval $(".repeat(n)}base64 -d x)`)).toBe("unclear"));
   });
 
   test("a line of many heredocs is read in time, and a body its shell runs is still read", () => {
-    const started = performance.now();
-    expect(codeOf("cat <<A ".repeat(15_000))).toBeNull();
-    expect(codeOf(`bash <<A ${"cat <<A ".repeat(15_000)}\nsudo id\nA`)).toBe("privilege");
-    expect(performance.now() - started).toBeLessThan(1000);
+    expectLinear(15_000, (n) => expect(codeOf("cat <<A ".repeat(n))).toBeNull());
+    expectLinear(15_000, (n) => expect(codeOf(`bash <<A ${"cat <<A ".repeat(n)}\nsudo id\nA`)).toBe("privilege"));
   });
 
   test("blank lines piped into crontab are read in time, and a schedule's command is still read", () => {
     const cron = (lines: string) => `echo '${lines}' | crontab -`;
-    const blank = Array.from({ length: 5 }, () => cron(" \n".repeat(10_000))).join("; ");
-    const started = performance.now();
-    expect(codeOf(blank)).toBeNull();
-    expect(codeOf(`${blank}; ${cron("* * * * * sudo id")}`)).toBe("privilege");
-    // Well under a second on a laptop and just over one on a busy CI runner; the slow read this guards against took
-    // seconds.
-    expect(performance.now() - started).toBeLessThan(3000);
+    const blank = (n: number) => Array.from({ length: 5 }, () => cron(" \n".repeat(n))).join("; ");
+    expectLinear(10_000, (n) => expect(codeOf(blank(n))).toBeNull());
+    expectLinear(10_000, (n) => expect(codeOf(`${blank(n)}; ${cron("* * * * * sudo id")}`)).toBe("privilege"));
   });
 
   test("a heredoc before its command is fed to that command, as the shell reads it", () => {

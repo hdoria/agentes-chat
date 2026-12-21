@@ -70,7 +70,6 @@ const HELP = "mobile.me.help";
 /** The person's own settings, in Você's order, with the rows Você shows only here and now. */
 function mine(reach: SettingsReach): SettingEntry[] {
   const org = reach.org;
-  const personal = isPersonal(org);
   const pref = [ME, PREFERENCES];
   const rows: (SettingEntry | false)[] = [
     {
@@ -125,16 +124,6 @@ function mine(reach: SettingsReach): SettingEntry[] {
       label: "settings.section.links",
       path: pref,
       href: "/me/linked-accounts",
-    },
-    // A personal workspace lists its approvals under Settings › Advanced (ADR 0159 §3).
-    {
-      id: "approvals",
-      scope: "me",
-      icon: "shield",
-      label: "settings.section.approvals",
-      path: personal ? [SETTINGS, ADVANCED] : pref,
-      href: "/me/approvals",
-      words: `${WORDS}.approvals`,
     },
     !!org && {
       id: "start",

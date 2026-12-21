@@ -37,7 +37,7 @@ import {
 import { PAGE_LAYOUT_LIMITS, type PageLayoutRequest } from "@agenteschat/adapters/page-layout";
 import { and, type Database, desc, type Executor, eq, isNull, schema, sql } from "@agenteschat/db";
 import { getAgentCached } from "../agents";
-import { ToolOffError, ValidationError } from "../errors";
+import { ConflictError, ToolOffError, ValidationError } from "../errors";
 import type { Judge } from "../judge";
 import type { ScreenRenderer } from "../live/screen-renderer";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
@@ -105,6 +105,14 @@ import { createCaptchaAttempt } from "./captcha";
 import { captchaFormOf } from "./captcha-decision";
 import { captchaPhaseOf, enqueueCaptchaAttempt } from "./captcha-jobs";
 import { CAPTCHA_MIN_SCORE } from "./captcha-policy";
+import {
+  type CaptchaFacts,
+  type CaptchaOperation,
+  type CaptchaReports,
+  captchaReason,
+  noCaptchaReports,
+  recordCaptchaOutcome,
+} from "./captcha-reports";
 import { captchaDisclosures } from "./captcha-runner";
 import {
   ASK_PERSON_TOOL,
@@ -351,6 +359,8 @@ export interface BrowserToolDeps {
     solvers: Record<string, import("@agenteschat/adapters").CaptchaSolver>;
     providerOrder(kind: import("@agenteschat/adapters").CaptchaKind): string[];
   };
+  /** Automatic verification's technical failures and unsupported challenges, to the error reports (`createCaptchaReports`). */
+  captchaReports?: CaptchaReports;
 }
 
 /** One report per computer and kind of Chrome failure this often, at most: an agent may try again and again. */
@@ -816,6 +826,7 @@ export function createBrowserToolSource(
   deps: BrowserToolDeps,
 ): ToolSource & { readPage: BrowserPageReader; screens: ScreenRenderer } {
   const hub = deps.machines?.hub;
+  const reports = deps.captchaReports ?? noCaptchaReports;
   const judge = deps.judge ?? NO_JUDGE;
   const targets = deps.targets ?? createTargetCache();
   const now = deps.now ?? Date.now;
@@ -1648,41 +1659,75 @@ export function createBrowserToolSource(
       // run again as approved where the agent never asks or someone kept "Aprovar sempre").
       whyAsks: true,
       execute: async (_input, ctx) => {
-        if (!hub) return { content: "Automatic verification is not available on this server.", isError: true };
+        // An end before any attempt exists: counted (`captcha_outcome_days`) and coded on the result, never an error.
+        const outcome = (reason: string, content: string, kind?: string | null): ToolOutput => {
+          void recordCaptchaOutcome(ctx.db, { orgId: ctx.orgId, agentId: ctx.agentId, reason, kind });
+          return { content, isError: true, data: { code: `captcha.${reason}` } };
+        };
+        if (!hub) return outcome("unavailable", "Automatic verification is not available on this server.");
         const linked = await linkFor(ctx);
         if (!linked.ok) return { content: linked.text, isError: true };
+        const at = { ...ids(ctx), machineId: linked.status.machineId, protocol: linked.status.protocol };
         // An older runner sends a form through a control nobody chose: it never gets an artifact.
         if (linked.status.protocol < BROWSER_CAPTCHA_SUBMIT_PROTOCOL) {
-          return {
-            content:
-              "This computer's browser needs an update for automatic verification. Use browser_ask_person instead.",
-            isError: true,
-          };
+          return outcome(
+            "runner_outdated",
+            "This computer's browser needs an update for automatic verification. Use browser_ask_person instead.",
+          );
         }
         if (!linked.link.detectCaptcha) {
-          return {
-            content: "This browser does not support automatic verification. Use browser_ask_person instead.",
-            isError: true,
-          };
+          return outcome(
+            "runner_unsupported",
+            "This browser does not support automatic verification. Use browser_ask_person instead.",
+          );
         }
-        const detected = await linked.link.detectCaptcha();
+        const failed = (operation: CaptchaOperation, error: unknown, more: Partial<CaptchaFacts> = {}): ToolOutput => {
+          const reason = captchaReason(error);
+          reports.failure({ ...at, ...more, operation, reason });
+          return {
+            content: `Automatic verification couldn't start (${reason}); nothing was solved, paid for or sent. Read the page with browser_read, then use browser_ask_person if the challenge is still there.`,
+            isError: true,
+            data: { code: `captcha.${operation}_failed` },
+          };
+        };
+        let detected: MachineReplies["browser.captcha.detect"];
+        try {
+          detected = await linked.link.detectCaptcha();
+        } catch (error) {
+          // The run stopping is no failure of the check.
+          if (error instanceof MachineRequestError && error.code === "canceled") throw error;
+          return failed("detect", error);
+        }
         if (detected.status !== "detected") {
-          return {
-            content:
-              detected.status === "ambiguous"
-                ? "The page has more than one possible verification challenge. Use browser_ask_person instead."
-                : "No supported active verification challenge was found. Read the page again before deciding what to do.",
-            isError: true,
-          };
+          const kind = detected.kind && detected.kind !== "unknown" ? detected.kind : null;
+          if (detected.error) return failed("detect", `runner_${detected.error}`);
+          if (detected.status === "ambiguous") {
+            return outcome(
+              "ambiguous",
+              "The page has more than one possible verification challenge. Use browser_ask_person instead.",
+              kind,
+            );
+          }
+          // A challenge the page shows that detection can't serve (a widget it can't bind): worth an operator's look.
+          if (detected.status === "unsupported") {
+            reports.warning({ ...at, operation: "detect", reason: `unsupported_${kind ?? "unknown"}`, kind });
+          }
+          return outcome(
+            detected.status === "none" ? "no_challenge" : detected.status,
+            "No supported active verification challenge was found. Read the page again before deciding what to do.",
+            kind,
+          );
         }
+        const descriptor = detected.descriptor;
+        const facts = { kind: descriptor.kind, origin: descriptor.origin };
         // Nothing is paid for when there is no form the solved artifact could be sent with.
         const form = captchaFormOf(detected.form);
         if (!form) {
-          return {
-            content:
-              "The verification on this page isn't part of a form the browser can send. Use browser_ask_person instead.",
-            isError: true,
-          };
+          return outcome(
+            "no_form",
+            "The verification on this page isn't part of a form the browser can send. Use browser_ask_person instead.",
+            descriptor.kind,
+          );
         }
         if (form.cardFields && !ctx.approved) {
           return {
@@ -1694,15 +1739,32 @@ export function createBrowserToolSource(
             data: { code: "command.approval_needed" },
           };
         }
-        const attempt = await requestCaptchaRecovery(ctx.db, {
-          orgId: ctx.orgId,
-          agentId: ctx.agentId,
-          runId: ctx.runId,
-          machineId: linked.status.machineId,
-          descriptor: detected.descriptor,
-          form,
-        });
-        await enqueueCaptchaAttempt(ctx.db, attempt);
+        let attempt: Awaited<ReturnType<typeof requestCaptchaRecovery>>;
+        try {
+          attempt = await requestCaptchaRecovery(ctx.db, {
+            orgId: ctx.orgId,
+            agentId: ctx.agentId,
+            runId: ctx.runId,
+            machineId: linked.status.machineId,
+            descriptor,
+            form,
+          });
+        } catch (error) {
+          // The workspace's policy saying no (switched off, a site not allowed, a limit) is its answer, not a fault.
+          if (
+            error instanceof ConflictError &&
+            error.code.startsWith("captcha_") &&
+            error.code !== "captcha_provider_unavailable"
+          ) {
+            return outcome(error.code.slice("captcha_".length), error.message, descriptor.kind);
+          }
+          return failed("attempt", error, facts);
+        }
+        try {
+          await enqueueCaptchaAttempt(ctx.db, attempt);
+        } catch (error) {
+          return failed("job", error, { ...facts, attemptId: attempt.id });
+        }
         await publishChannelEvent(deps.pubsub, {
           type: "browser.captcha.updated",
           channelId: ctx.channelId,

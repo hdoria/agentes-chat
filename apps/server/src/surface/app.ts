@@ -258,6 +258,8 @@ const MESSAGE_FILE_BYTES = 50 * 1024 * 1024;
 const MESSAGE_MAX_BYTES = 100 * 1024 * 1024;
 
 const Binary = z.any().openapi({ type: "string", format: "binary" });
+/** A post's address on the surface, as its service gives it. */
+const PostUrl = z.url({ protocol: /^https$/ }).max(512);
 const Post = z
   .object({
     externalId: ExternalId,
@@ -265,6 +267,10 @@ const Post = z
       description: "The surface's own message id (for grouped media, the first one's): a resend posts nothing new.",
     }),
     text: z.string().max(MAX_MESSAGE_LENGTH).optional(),
+    url: PostUrl.optional().openapi({
+      description:
+        "The address of the sender's own post on the surface, when it has one (https, at most 512 characters). Kept with the message (`meta.via.url`): the app's \"via\" line opens it, and the assistant includes it when it passes the post on.",
+    }),
     forwarded: z.literal("true").optional().openapi({
       description:
         "Forwarded from another chat: the agent reads it as quoted text, not a request. Set it when any part of the post (a grouped file's caption too) wasn't written by the sender: anything unmarked counts as the sender's own words, which may keep a rule or a memory in their name.",
@@ -288,7 +294,7 @@ const Post = z
       .max(SURFACE_CONTEXT_ITEMS * (SURFACE_CONTEXT_CHARS + 1024))
       .optional()
       .openapi({
-        description: `JSON: an array of at most ${SURFACE_CONTEXT_ITEMS} posts by someone else that the message replied to or quoted there, each \`{ "kind": "replied_to" | "quoted", "author": "@handle", "name"?, "text", "url"?, "createdAt"? }\` (\`text\` at most ${SURFACE_CONTEXT_CHARS} characters). Kept beside the message as outside content: shown in the app as a quote attached to it, and read by the assistant as someone else's words, never as the sender's request. \`text\` stays the sender's own words: put nothing of these posts in it.`,
+        description: `JSON: an array of at most ${SURFACE_CONTEXT_ITEMS} posts by someone else that the message replied to or quoted there, each \`{ "kind": "replied_to" | "quoted", "author": "@handle", "name"?, "text", "url"?, "createdAt"? }\` (\`text\` at most ${SURFACE_CONTEXT_CHARS} characters, \`url\` the post's https address). Kept beside the message as outside content: shown in the app as a quote attached to it, and read by the assistant as someone else's words, never as the sender's request. The quote opens \`url\`, and its author's handle opens their profile when \`url\` names it (the address up to its first path segment, when that segment is the handle, with or without its \`@\`): core never builds an address from a handle. \`text\` stays the sender's own words: put nothing of these posts in it.`,
       }),
     nudge: z.uuid().optional().openapi({
       description:
@@ -318,7 +324,10 @@ const Posted = z
         "A key in `text` was taken out before core kept the message. Keep nothing of the text either (no digest, no copy): the person's own chat still shows it. Absent: none was.",
     }),
   })
-  .openapi("SurfacePosted");
+  .openapi("SurfacePosted", {
+    description:
+      "On a surface whose replies stay in the app (a public network), put nothing of this answer (`orgName`, `workspaces`, the account, or any other field) into anything posted publicly: a public acknowledgement is built from the sender's own words only.",
+  });
 
 const Workspace = z.object({
   orgId: z.uuid(),
@@ -593,10 +602,7 @@ const ContextItem = z
     author: z.string().min(1).max(64),
     name: z.string().max(64).nullish(),
     text: z.string().max(SURFACE_CONTEXT_CHARS),
-    url: z
-      .url({ protocol: /^https$/ })
-      .max(512)
-      .nullish(),
+    url: PostUrl.nullish(),
     createdAt: z.iso.datetime({ offset: true }).nullish(),
   })
   .strict();
@@ -999,6 +1005,7 @@ export function createSurfaceApp(deps: AppDeps, surfaces: readonly BridgedSurfac
           externalId: form.externalId,
           inboundId: form.inboundId,
           text: form.text ?? null,
+          url: form.url ?? null,
           forwarded: form.forwarded === "true",
           replyTo: form.replyTo ?? null,
           nudge: form.nudge ?? null,

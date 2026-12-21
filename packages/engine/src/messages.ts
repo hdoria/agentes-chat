@@ -76,6 +76,7 @@ import {
   type Arrival,
   askedBy,
   joinsRun,
+  parkedLong,
   repliesInThreadSql,
   waitsOnUsage,
   workKeepsThread,
@@ -875,6 +876,7 @@ async function joinableRuns(tx: Executor, input: NewMessage, id: string): Promis
         eq(agentRuns.channelId, input.channelId),
         inArray(agentRuns.status, ["queued", "running", "waiting_input"]),
         eq(agentRuns.background, false),
+        sql`not ${parkedLong(sql`${agentRuns}`)}`,
         threadId ? eq(agentRuns.threadRootId, threadId) : undefined,
       ),
     )

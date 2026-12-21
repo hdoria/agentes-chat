@@ -153,9 +153,17 @@ test("a linked person's public post lands in their DM with the posts beside it, 
   form.append("externalId", "social-42");
   form.append("inboundId", "post-1001");
   form.append("text", "send it to Bea please");
+  form.append("url", "https://social.example.com/ana/status/1001");
   form.append(
     "context",
-    JSON.stringify([{ kind: "quoted", author: "@someone_else", text: "Our launch is on Friday." }]),
+    JSON.stringify([
+      {
+        kind: "quoted",
+        author: "@someone_else",
+        text: "Our launch is on Friday.",
+        url: "https://social.example.com/someone_else/status/900",
+      },
+    ]),
   );
   const posted = await call("/messages", SOCIAL_TOKEN, { form });
   expect(posted.status).toBe(201);
@@ -165,9 +173,19 @@ test("a linked person's public post lands in their DM with the posts beside it, 
     .select()
     .from(schema.messages)
     .where(and(eq(schema.messages.orgId, anaOrg), eq(schema.messages.id, String(posted.body.messageId))));
-  expect(m?.meta.via).toMatchObject({ kind: "surface", surface: "social", linkId });
+  expect(m?.meta.via).toMatchObject({
+    kind: "surface",
+    surface: "social",
+    linkId,
+    url: "https://social.example.com/ana/status/1001",
+  });
   expect(m?.meta.outsideContext).toEqual([
-    { kind: "quoted", author: "@someone_else", text: "Our launch is on Friday." },
+    {
+      kind: "quoted",
+      author: "@someone_else",
+      text: "Our launch is on Friday.",
+      url: "https://social.example.com/someone_else/status/900",
+    },
   ]);
   expect(await t.db.select().from(schema.surfaceDeliveries)).toEqual([]);
 
@@ -197,6 +215,15 @@ test("a linked person's public post lands in their DM with the posts beside it, 
   bad.append("text", "and this");
   bad.append("context", JSON.stringify([{ kind: "liked", author: "@x", text: "?" }]));
   expect((await call("/messages", SOCIAL_TOKEN, { form: bad })).status).toBe(400);
+  // The post's own address is an https one, and short.
+  for (const url of ["http://social.example.com/ana/status/1", `https://social.example.com/${"a".repeat(512)}`]) {
+    const plain = new FormData();
+    plain.append("externalId", "social-42");
+    plain.append("inboundId", "post-1003");
+    plain.append("text", "and this");
+    plain.append("url", url);
+    expect((await call("/messages", SOCIAL_TOKEN, { form: plain })).status).toBe(400);
+  }
 
   // The chat's service doesn't know this sender: links are per surface.
   const other = new FormData();

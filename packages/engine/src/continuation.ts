@@ -20,14 +20,14 @@ import {
 } from "./follow-through";
 import { cutText, cutTextEnd } from "./format";
 import { type Judge, JudgeBudgetError, type JudgeQuestion } from "./judge";
-import { isSelfWake, type NoticeKind } from "./notices";
+import { isSelfWake, type NoticeKind, selfWakeSql } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
 import { isPlatformCapError } from "./platform-cap";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSayNow } from "./say-now";
-import { runStretchOf } from "./stretch";
+import { runStretchOf, STRETCH } from "./stretch";
 import { handOverStep } from "./tools/directory";
 import { type PolicyTool, toolKind } from "./tools/run-policy";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
@@ -131,7 +131,7 @@ export type HeldReplyRead = "reply" | "both" | "held";
 
 /**
  * One judge call when a run that held a reply back writes again (kind `held_reply`): whether the new words stand on
- * their own, build on the held reply, or add nothing to it ("nothing to add", "see above").
+ * their own, build on the held reply, or add nothing to it ("nothing to add", "see above"). No choice keeps both.
  */
 export async function heldReplyRead(
   judge: Judge,
@@ -158,13 +158,13 @@ export async function heldReplyRead(
     },
   });
   const choice = answers.read?.choice;
-  return choice === "both" || choice === "held" ? choice : "reply";
+  return choice === "reply" || choice === "held" ? choice : "both";
 }
 
 /**
- * A run its own follow-up woke that only looked (reads) and set another follow-up, and whose `reply` adds nothing to
- * its last message here ("still running", "nothing changed"): nothing is posted, the new follow-up's line shows it is
- * still on it. Read with `held_reply` against that last message, which people already have; a judge error posts.
+ * A run its own follow-up woke that only looked (reads) and set another follow-up, and whose `reply` is no news next
+ * to the last reply of that follow-up's chain (`chainReply`): the same wait still going, a new time to check. Nothing
+ * is posted, the new follow-up's line shows it is still on it. One judge call (kind `no_news`); no answer posts.
  */
 export async function noNewsOnReturn(
   db: Database,
@@ -182,31 +182,64 @@ export async function noNewsOnReturn(
   const calls = await runCalls(db, run);
   if (!calls.some((c) => c.name === FOLLOW_UP_TOOL && c.result && !c.result.isError)) return false;
   if (!calls.every((c) => c.name === FOLLOW_UP_TOOL || kinds.get(c.name) === "read")) return false;
+  const setBy = (input.trigger.meta?.notice as { refs?: { runId?: unknown } } | undefined)?.refs?.runId;
+  const last = await chainReply(db, run, typeof setBy === "string" ? setBy : null, input.threadId);
+  if (!last?.trim()) return false;
+  const answers = await judge
+    .ask({
+      orgId: run.orgId,
+      agentId: run.agentId,
+      runId: run.id,
+      kind: "no_news",
+      state: { last: cutText(last, 2000), reply: cutText(input.reply, 2000) },
+      questions: {
+        read: {
+          type: "choice",
+          instructions:
+            "An AI agent in a team chat came back by itself to something it waits on. People already read `last`, its last reply about it. Is `reply`, which it is about to post, news to them?",
+          criteria: {
+            news: "It adds what they don't have yet: a result (passed, failed and what failed, approved, merged, deployed, finished with its numbers), a change (a new version, a conflict, an error, a blocker), or a decision or a question for someone.",
+            same_wait:
+              "The same wait still going: what is still running or pending (even if that list changed), how far along it is, a new time to check, what it will do once it ends. Also: it restates `last` or says nothing changed.",
+          },
+        },
+      },
+    })
+    .catch(() => null);
+  return answers?.read?.choice === "same_wait";
+}
+
+/**
+ * The last reply of a follow-up's chain where `run` answers: what `setBy`, the run that set the follow-up that woke
+ * `run`, posted there; or, when it posted nothing (an earlier wake of its own that had no news), what the run that set
+ * the follow-up that woke it posted, and so on back. Never another chain's or another request's reply posted in
+ * between. Its last message there when the chain has none.
+ */
+async function chainReply(db: Database, run: AgentRun, setBy: string | null, threadId: string | null) {
   const m = schema.messages;
-  const [last] = await db
-    .select({ body: m.body })
-    .from(m)
-    .where(
-      and(
-        eq(m.orgId, run.orgId),
-        eq(m.channelId, run.channelId),
-        eq(m.authorAgentId, run.agentId),
-        isNull(m.deletedAt),
-        sql`${m.meta}->'notice' is null`,
-        input.threadId ? or(eq(m.threadId, input.threadId), eq(m.id, input.threadId)) : isNull(m.threadId),
-      ),
-    )
-    .orderBy(desc(m.createdAt))
-    .limit(1);
-  if (!last?.body.trim()) return false;
-  const read = await heldReplyRead(judge, {
-    orgId: run.orgId,
-    agentId: run.agentId,
-    runId: run.id,
-    held: last.body,
-    reply: input.reply,
-  }).catch(() => "reply" as const);
-  return read === "held";
+  const here = and(
+    eq(m.orgId, run.orgId),
+    eq(m.channelId, run.channelId),
+    eq(m.authorAgentId, run.agentId),
+    isNull(m.deletedAt),
+    sql`${m.meta}->'notice' is null`,
+    threadId ? or(eq(m.threadId, threadId), eq(m.id, threadId)) : isNull(m.threadId),
+  );
+  // Back from `setBy` while each run posted nothing here, through the follow-up that woke it: the last run reached.
+  const chained = sql`${m.agentRunId} = (with recursive chain(run_id, depth) as (
+      select ${setBy}::uuid, 0
+      union
+      select (w.meta->'notice'->'refs'->>'runId')::uuid, c.depth + 1 from chain c
+      join ${schema.agentRuns} r on r.id = c.run_id and r.org_id = ${run.orgId}::uuid
+      join ${m} w on w.id = r.trigger_message_id and w.org_id = r.org_id
+      where c.depth < ${STRETCH.selfWakes} and ${selfWakeSql(sql`w`, sql`${run.agentId}::uuid`)}
+        and not exists (select 1 from ${m} where ${m.agentRunId} = c.run_id and ${here})
+    ) select run_id from chain order by depth desc limit 1)`;
+  for (const where of setBy ? [and(here, chained), here] : [here]) {
+    const [last] = await db.select({ body: m.body }).from(m).where(where).orderBy(desc(m.createdAt)).limit(1);
+    if (last) return last.body;
+  }
+  return undefined;
 }
 
 /**
@@ -957,22 +990,32 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (!t.judged || !t.verdict) return { outcome: "done", rule: t.verdict ? "nothing_to_judge" : "no_judge" };
   if (!canNudge && !progressed && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
-  // The judgment's evidence starts beside `wakes_later`; the judgment itself waits for it, which spares it. `comes_back`
-  // is read only after a continue, the rare verdict, so most turn ends pay nothing for it.
+  // The judgment's evidence starts beside `wakes_later`, the judgment once that is read. `comes_back` is read only after
+  // a continue, the rare verdict, so most turn ends pay nothing for it.
   t.prepare?.();
   const [wakes, returns] = await Promise.all([
     t.wakesLater().catch(() => false),
     t.returns ? t.returns().catch(() => []) : [],
   ]);
-  if (wakes) return { outcome: "waiting", rule: "wakes_later" };
-  if (returns.length > 0) {
+  if (wakes || returns.length > 0) {
     // A return to work it could do now is no wait: the work goes on in this run, never announced for later. A real
     // wait with other parts of the request left goes on with those meanwhile. A reply that ends asking waits for the
-    // answer.
-    const read =
-      (t.state.paused ?? 0) < CONTINUE.maxPerRun && !endsAsking(t.judged)
-        ? await t.readReturns?.(returns).catch(() => "wait" as const)
-        : "wait";
+    // answer. Read beside the judgment below, within the same wait.
+    const reading =
+      !wakes && (t.state.paused ?? 0) < CONTINUE.maxPerRun && !endsAsking(t.judged)
+        ? t.readReturns?.(returns).catch(() => "wait" as const)
+        : undefined;
+    // Whatever brings it back, a result it claims that no call produced is never posted (ADR 0167): judged while it may
+    // still be sent back once, never for a routine's record, which reaches nobody. A failed judgment leaves the wait.
+    if (
+      t.kind !== "routine" &&
+      canNudge &&
+      !t.state.unbackedNudged &&
+      (await t.verdict().catch(() => null)) === "unbacked"
+    )
+      return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: UNBACKED_NUDGE };
+    if (wakes) return { outcome: "waiting", rule: "wakes_later" };
+    const read = (await reading) ?? "wait";
     if (read === "pause") return { outcome: "continue", rule: "pause", nudge: RETURN_PAUSE_NUDGE };
     if (read === "meanwhile" && progressed)
       return { outcome: "continue", rule: "meanwhile", nudge: RETURN_MEANWHILE_NUDGE };

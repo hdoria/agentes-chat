@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
-import { APP_TOOL_NAMES, AREA_READ_TOOL_NAMES, areaToolNames, openWaits, sha256 } from "@agenteschat/engine";
+import {
+  APP_TOOL_NAMES,
+  AREA_READ_TOOL_NAMES,
+  areaToolNames,
+  insertMessage,
+  openWaits,
+  sha256,
+} from "@agenteschat/engine";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { callTool, connectApp, mcp, token } from "./ai-apps";
@@ -388,7 +395,7 @@ describe("tools", () => {
   });
 
   test("in a channel the agent is mentioned; read_conversation reads the task's conversation", async () => {
-    const { b, orgId, channelId } = await setup();
+    const { b, orgId, channelId, ownerId } = await setup();
     const app = await connectApp(t, b, orgId);
     const sent = (
       await callTool(t, app.access, "send_to_agent", {
@@ -401,9 +408,18 @@ describe("tools", () => {
     const [message] = await t.db.select().from(schema.messages).where(eq(schema.messages.id, sent.task_id));
     expect(message?.body).toBe("@dev summarize the week");
     await t.drain();
-    const read = (await callTool(t, app.access, "read_conversation", { task_id: sent.task_id })).structuredContent as {
-      messages: { author: { kind: string; name: string }; untrusted_text: string; via?: string }[];
+    type Read = {
+      messages: {
+        id: string;
+        author: { kind: string; name: string };
+        untrusted_text: string;
+        via?: string;
+        reply_count?: number;
+        last_reply_at?: string;
+      }[];
     };
+    const read = (await callTool(t, app.access, "read_conversation", { task_id: sent.task_id }))
+      .structuredContent as Read;
     expect(read.messages.map((m) => [m.author.kind, m.untrusted_text])).toContainEqual([
       "person",
       "@dev summarize the week",
@@ -412,6 +428,22 @@ describe("tools", () => {
     expect(
       read.messages.some((m) => m.author.kind === "agent" && m.untrusted_text === "Here is the launch copy."),
     ).toBe(true);
+    // A reply in the task message's thread: a read of the whole channel says how many replies it has, and when the last
+    // came.
+    const reply = await insertMessage(t.db, {
+      orgId,
+      channelId,
+      threadId: sent.task_id,
+      author: { type: "person", userId: ownerId },
+      body: "and the numbers?",
+    });
+    const channel = (await callTool(t, app.access, "read_conversation", { channel_id: channelId }))
+      .structuredContent as Read;
+    expect(channel.messages.find((m) => m.id === sent.task_id)).toMatchObject({
+      reply_count: 1,
+      last_reply_at: reply.createdAt.toISOString(),
+    });
+    expect(channel.messages.filter((m) => m.reply_count !== undefined)).toHaveLength(1);
     const both = await callTool(t, app.access, "read_conversation", { task_id: sent.task_id, channel_id: channelId });
     expect(both.isError).toBe(true);
   });

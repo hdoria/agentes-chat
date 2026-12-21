@@ -545,7 +545,8 @@
             "description": "A key in `text` was taken out before core kept the message. Keep nothing of the text either (no digest, no copy): the person's own chat still shows it. Absent: none was."
           }
         },
-        "required": ["status", "messageId", "voiceAsFile", "orgId", "orgName", "locale", "workspaces", "accounts"]
+        "required": ["status", "messageId", "voiceAsFile", "orgId", "orgName", "locale", "workspaces", "accounts"],
+        "description": "On a surface whose replies stay in the app (a public network), put nothing of this answer (`orgName`, `workspaces`, the account, or any other field) into anything posted publicly: a public acknowledgement is built from the sender's own words only."
       },
       "SurfaceMessage": {
         "type": "object",
@@ -565,6 +566,12 @@
           "text": {
             "type": "string",
             "maxLength": 100000
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 512,
+            "format": "uri",
+            "description": "The address of the sender's own post on the surface, when it has one (https, at most 512 characters). Kept with the message (`meta.via.url`): the app's \"via\" line opens it, and the assistant includes it when it passes the post on."
           },
           "forwarded": {
             "type": "string",
@@ -597,7 +604,7 @@
           "context": {
             "type": "string",
             "maxLength": 15072,
-            "description": "JSON: an array of at most 3 posts by someone else that the message replied to or quoted there, each `{ \"kind\": \"replied_to\" | \"quoted\", \"author\": \"@handle\", \"name\"?, \"text\", \"url\"?, \"createdAt\"? }` (`text` at most 4000 characters). Kept beside the message as outside content: shown in the app as a quote attached to it, and read by the assistant as someone else's words, never as the sender's request. `text` stays the sender's own words: put nothing of these posts in it."
+            "description": "JSON: an array of at most 3 posts by someone else that the message replied to or quoted there, each `{ \"kind\": \"replied_to\" | \"quoted\", \"author\": \"@handle\", \"name\"?, \"text\", \"url\"?, \"createdAt\"? }` (`text` at most 4000 characters, `url` the post's https address). Kept beside the message as outside content: shown in the app as a quote attached to it, and read by the assistant as someone else's words, never as the sender's request. The quote opens `url`, and its author's handle opens their profile when `url` names it (the address up to its first path segment, when that segment is the handle, with or without its `@`): core never builds an address from a handle. `text` stays the sender's own words: put nothing of these posts in it."
           },
           "nudge": {
             "type": "string",

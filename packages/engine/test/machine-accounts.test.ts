@@ -1875,7 +1875,7 @@ test("an OpenCode Go reading keeps the models at their own limits, and a refusal
   expect((await accountRow(CLAUDE_ID))?.usage?.limited).toBe(true);
 });
 
-test("a Gemini plan's usage an older runner still reports is never stored: Google's guidance keeps it unread", async () => {
+test("a Gemini plan's usage its runner reads is stored like any plan's", async () => {
   f = await setup();
   const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
   hubs.push(hub);
@@ -1887,7 +1887,8 @@ test("a Gemini plan's usage an older runner still reports is never stored: Googl
   await runner.changed([{ ...gemini, usage: usage(100, "2030-01-01T10:05:00.000Z") }]);
   const row = await accountRow(GEMINI_ID);
   expect(row?.status).toBe("active");
-  expect(row?.usage).toBeNull();
+  expect(row?.usage?.windows).toEqual(usage(100, "2030-01-01T10:05:00.000Z").windows);
+  expect(row?.usage?.at).toBe("2030-01-01T10:05:00.000Z");
 });
 
 test("the computer's own sign-ins' usage: by brain, kept across hello, in the agent's brain view", async () => {
@@ -1923,9 +1924,10 @@ test("refreshing usage: the caller's own accounts, and their computers' own sign
   await addAccount(machineId, GEMINI_ID, "antigravity", { label: "Gemini" });
   const live = fakeHub(machineId, () => ({ accounts: [] }), { protocol: PLAN_USAGE_PROTOCOL });
   await refreshAiAccounts(live.deps, f.owner.id, f.org.id);
-  // The person who connected it: their account and the computer's own sign-ins. Never a Gemini plan's, whose usage
-  // isn't read.
-  expect(live.calls).toEqual([{ op: "account", action: "list", fresh: [CLAUDE_ID, "own:claude_code", "own:codex"] }]);
+  // The person who connected it: their accounts (a Gemini plan's too) and the computer's own Claude and Codex sign-ins.
+  expect(live.calls).toEqual([
+    { op: "account", action: "list", fresh: [CLAUDE_ID, GEMINI_ID, "own:claude_code", "own:codex"] },
+  ]);
   await refreshAiAccounts(live.deps, member.id, f.org.id);
   expect(live.calls.at(-1)).toEqual({ op: "account", action: "list", fresh: [CODEX_ID] });
   // Nothing goes to a runner that doesn't know usage, nor to one that's offline.

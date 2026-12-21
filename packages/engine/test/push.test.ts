@@ -1168,6 +1168,44 @@ describe("web push delivery", () => {
     });
   });
 
+  test("a phone that refuses its push for good (FCM's 400) fails the job with the status, unless a browser took it", async () => {
+    f = await setup();
+    const { bia, webPush } = await withBrowser();
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "pt-BR" });
+    const [n] = await notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "dm",
+      groupKey: "dm:refused",
+      actor: { type: "user", id: f.owner.id },
+      source: { channelId: f.general.id },
+      latest: { text: "oi" },
+    });
+    const refusing: PushSender = {
+      id: "refusing",
+      send: async (messages) =>
+        messages.map((m) => ({
+          token: m.to,
+          ok: false,
+          unregistered: false,
+          retryable: false,
+          status: 400,
+          error: "FCM answered 400 INVALID_ARGUMENT",
+        })),
+    };
+    await expect(deliverPush({ db: f.db, push: refusing }, n?.id ?? "")).rejects.toMatchObject({
+      retryable: false,
+      status: 400,
+      message: expect.stringContaining("INVALID_ARGUMENT"),
+    });
+    expect((await listPushDevices(f.db, bia.id)).map((d) => d.token)).toContain(FCM_BIA);
+    expect(await deliverPush({ db: f.db, push: refusing, webPush }, n?.id ?? "")).toEqual({
+      sent: 1,
+      removed: 0,
+      failed: 1,
+    });
+  });
+
   test("a push not delivered carries its sender's status only when that is its one failure", async () => {
     f = await setup();
     const { bia, webPush } = await withBrowser({ failing: [BROWSER] });

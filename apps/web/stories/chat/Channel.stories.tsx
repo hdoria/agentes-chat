@@ -375,14 +375,15 @@ export const GroupedMessages: StoryObj = {
           words.selectNodeContents(p);
           for (const line of words.getClientRects()) await expect(overlaps(line, at)).toBe(false);
         }
-      }
-      for (const id of ["ready", "share", "done"]) {
-        const box = bubble(id);
-        const check = box.querySelector(":scope > .ac-msg__in-time .ac-receipt__check");
-        if (!check) throw new Error(`Missing the receipt of ${id}`);
+        if (!["ready", "share", "done"].includes(id)) continue;
+        const check = stamp.querySelector(".ac-receipt__check");
+        const icon = check?.querySelector(".ac-icon");
+        if (!check || !icon) throw new Error(`Missing the receipt of ${id}`);
         await expect(check).toBeVisible();
+        const ink = getComputedStyle(check.matches(":hover") ? box : time).color;
+        await expect(getComputedStyle(icon).stroke).toBe(ink);
         const mark = check.getBoundingClientRect();
-        await inside(mark, box.getBoundingClientRect());
+        await inside(mark, edge);
         const bar = box.closest("article")?.querySelector(".ac-msg__actions")?.getBoundingClientRect();
         if (bar) await expect(overlaps(bar, mark)).toBe(false);
       }

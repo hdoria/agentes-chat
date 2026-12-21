@@ -100,6 +100,8 @@ export function captchaRunnerOperations(deps: CaptchaRunnerDeps) {
           ? { status: "rejected", error: "challenge_remains" }
           : { status: "manual_required", error: "verification_unclear" };
       }
+      // The page couldn't be read: a technical failure (`captchaEndFailure`), not an unclear answer.
+      if (detected.error) return { status: "manual_required", error: `detect_${detected.error}` };
       if (detected.status !== "none" && detected.status !== "cleared") {
         return { status: "manual_required", error: "verification_unclear" };
       }

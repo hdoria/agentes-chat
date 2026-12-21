@@ -9,11 +9,20 @@ export interface CodingProject {
   name: string;
   /** Credential-free origin, e.g. github.com/owner/repo. */
   repository?: string;
+  /** Checkout remote used to resolve the worktree base. Kept out of public project listings. */
+  remoteName?: string;
   /** For exact, local matching only. Never put the checkout's path into tool output or chat. */
   path?: string;
 }
 
 export type CodingSession = schema.CodingTurn;
+
+/** Only a known refusal can be distinguished from a lost reply. Never relay an MCP error body. */
+export class CodingLaunchRejected extends Error {
+  constructor(readonly reason: "worktree" | "parameters") {
+    super("The coding app rejected the launch");
+  }
+}
 
 export interface CodingProvider {
   projects(): Promise<CodingProject[]>;

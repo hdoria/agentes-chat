@@ -3270,6 +3270,13 @@
       "when": 1797790987155,
       "tag": "0484_surface_link_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 486,
+      "version": "7",
+      "when": 1797802326400,
+      "tag": "0486_captcha_outcome_days",
+      "breakpoints": true
     }
   ]
 }

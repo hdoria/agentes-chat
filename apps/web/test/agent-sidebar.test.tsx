@@ -199,21 +199,21 @@ describe("coding in a DM", () => {
     expect(main.queryByText(/Which browser|Testing the PDF/)).toBeNull();
     await act(async () => fireEvent.click(within(list).getByRole("button", { name: /Cart discount/ })));
     await settle(10);
-    expect(screen().getByRole("button", { name: /Voltar para DM/ })).toBeTruthy();
-    expect(screen().getByRole("combobox", { name: "Responder na thread" })).toBeTruthy();
-    const thread = within(screen().getByRole("main"));
+    const thread = within(screen().getByRole("complementary", { name: "Thread" }));
+    expect(thread.getByRole("combobox", { name: "Responder na thread" })).toBeTruthy();
+    expect(main.getByText("Vou exportar os recibos.")).toBeTruthy();
     expect(thread.getByText("Which browser?")).toBeTruthy();
     const messageList = thread.getByText("Vou conferir o desconto.").closest(".channel__messages");
     expect(messageList?.hasAttribute("data-faces")).toBe(false);
     expect(messageList?.querySelector(".ac-msg__avatar")).toBeTruthy();
     expect(thread.queryByRole("button", { name: /Cart discount.*Responder na thread/ })).toBeNull();
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: /Voltar para DM/ })));
+    await act(async () => fireEvent.click(thread.getByRole("button", { name: "Fechar painel" })));
     await settle(10);
     await act(async () =>
       fireEvent.click(within(screen().getByRole("main")).getByRole("button", { name: /Export PDF.*Em andamento/ })),
     );
     await settle(10);
-    const pdf = within(screen().getByRole("main"));
+    const pdf = within(screen().getByRole("complementary", { name: "Thread" }));
     expect(pdf.getByText("Vou exportar os recibos.")).toBeTruthy();
     expect(pdf.getByText("Testing the PDF on mobile.")).toBeTruthy();
     expect(pdf.queryByText("Which browser?")).toBeNull();
@@ -281,7 +281,14 @@ describe("coding in a DM", () => {
         });
       },
     });
-    const back = () => screen().getByRole("button", { name: /Voltar para DM/ });
+    const thread = () => within(screen().getByRole("complementary", { name: "Thread" }));
+    const closeDetailsAndThread = async () => {
+      await act(async () => fireEvent.click(rail().getByRole("button", { name: "Fechar" })));
+      await settle(6);
+      expect(screen().queryByRole("complementary", { name: "Detalhes da programação" })).toBeNull();
+      await act(async () => fireEvent.click(thread().getByRole("button", { name: "Fechar painel" })));
+      await settle(10);
+    };
     const openDetails = async () => {
       expect(screen().queryByRole("complementary", { name: "Detalhes da programação" })).toBeNull();
       await act(async () => fireEvent.click(screen().getByRole("button", { name: "Detalhes da programação" })));
@@ -305,20 +312,18 @@ describe("coding in a DM", () => {
     expect(panel.getByRole("link", { name: /T3 Code/ }).getAttribute("href")).toBe(
       "https://app.t3.codes/threads/dev/launch%3Aabc",
     );
-    await act(async () => fireEvent.click(back()));
-    await settle(10);
+    await closeDetailsAndThread();
     await act(async () =>
       fireEvent.click(screen().getByRole("button", { name: /Ada via Orca.*Add tests.*Abrir thread/ })),
     );
     await settle(10);
-    expect(within(screen().getByRole("main")).getByText(/trabalhando no Orca/)).toBeTruthy();
+    expect(thread().getByText(/trabalhando no Orca/)).toBeTruthy();
     await openDetails();
     expect(rail().queryByRole("button", { name: "Copiar nome da branch" })).toBeNull();
     expect(rail().queryByText("fix/cart-coupon")).toBeNull();
     expect(rail().queryByText("+42")).toBeNull();
     expect(rail().queryAllByRole("link")).toHaveLength(0);
-    await act(async () => fireEvent.click(back()));
-    await settle(10);
+    await closeDetailsAndThread();
     expect(side()).toBeTruthy();
     expect(screen().queryByRole("complementary", { name: "Detalhes da programação" })).toBeNull();
   });

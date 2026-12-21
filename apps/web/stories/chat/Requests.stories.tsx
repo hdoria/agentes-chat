@@ -1,7 +1,7 @@
 import type { CodingTask } from "@agenteschat/client";
 import type { ChatStyle } from "@agenteschat/client/lib/chat-look";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { waitFor } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import { type FakeState, seedDm, withChatPrefs } from "../../test/fake-api";
 import { ADA_ID, NOW, ORG_ID, screen } from "../app";
 import { codingConversation } from "./coding-task";
@@ -18,7 +18,7 @@ const meta = {
         "components/ChatCards.tsx",
         "components/code/CodeSuggestionCard.tsx",
         "components/code/CodingTaskCard.tsx",
-        "components/code/CodingWorkspace.tsx",
+        "components/code/CodingThread.tsx",
         "components/code/CodingIndicator.tsx",
         "components/ChannelSideSections.tsx",
         "components/code/CodingSideSection.tsx",
@@ -437,6 +437,17 @@ export const CodingReview: StoryObj = codingTask({
   prState: "open",
   ci: "passed",
 });
+export const CodingLaunchFailed: StoryObj = {
+  ...codingTask({
+    state: "failed",
+    title: "Keep the checkout total visible when the order contains multiple discounts",
+    branch: null,
+    text: null,
+    url: null,
+    canControl: false,
+  }),
+  tags: ["mid-width", "narrow", "long-text"],
+};
 export const CodingOffline: StoryObj = codingTask({ state: "disconnected", text: null });
 export const CodingWorking: StoryObj = codingTask({
   state: "working",
@@ -453,7 +464,22 @@ export const CodingReader: StoryObj = codingTask({
   canControl: false,
 });
 
-export const CodingParallel: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, codingConversation({}, true));
+export const CodingParallel: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+  ...codingConversation({}, true),
+  play: async () => {
+    for (const app of ["t3", "orca"]) {
+      const { link, bubble } = await waitFor(() => {
+        const mark = document.querySelector(`.coding-thread-line [data-mark="${app}"]`);
+        const link = mark?.closest(".coding-thread-line");
+        const bubble = link?.closest(".ac-msg__body")?.querySelector(".ac-msg__text");
+        if (!bubble || !link) throw new Error(`Missing coding thread link for ${app}`);
+        return { link, bubble };
+      });
+      // The button's whole hit area lights up when the thread opens.
+      await expect(link.getBoundingClientRect().left).toBeCloseTo(bubble.getBoundingClientRect().left, 0);
+    }
+  },
+});
 export const CodingApproval: StoryObj = screen(
   `/org/${ORG_ID}/dm/agent/${ADA_ID}`,
   codingConversation({ provider: "orca", waitingFor: "approval", text: null, url: null, targetLabel: "devbox" }),

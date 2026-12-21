@@ -191,17 +191,19 @@ export function BrowserRow({ browser, list }: Details) {
     <>
       {/* biome-ignore lint/a11y/useSemanticElements: Matches the kit List and its other device rows. */}
       <div role="listitem" className="ac-list__row dv-row dv-row--browser">
-        <span className="dv-pic">
-          <Icon name="globe" size={20} />
-        </span>
-        <span className="dv-row__main">
-          <Button variant="bare" className="dv-row__name machine-row__name" onClick={() => setOpen(true)}>
-            {browser.name}
-          </Button>
-          <span className="dv-row__kind">{t("devices.browser.title")}</span>
-        </span>
-        <span className="dv-row__status">
-          <StatusPill status={browserStatus(browser)} />
+        <span className="dv-browser-identity ac-iconline">
+          <span className="dv-pic">
+            <Icon name="globe" size={20} />
+          </span>
+          <span className="dv-browser-line ac-actline ac-actline--middle">
+            <span className="dv-row__main">
+              <Button variant="bare" className="dv-row__name machine-row__name" onClick={() => setOpen(true)}>
+                {browser.name}
+              </Button>
+              <span className="dv-row__kind">{t("devices.browser.title")}</span>
+            </span>
+            <StatusPill status={browserStatus(browser)} />
+          </span>
         </span>
         <span className="dv-row__people">
           <AccessHint

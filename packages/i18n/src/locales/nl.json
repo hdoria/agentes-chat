@@ -2334,7 +2334,6 @@
     "otherServerAny": "agentes.chat of die van je team",
     "otherServerTeam": "Die van je team, via het adres",
     "addAccount": "Nog een account toevoegen",
-    "yourServer": "Je server",
     "serverHere": "agentes.chat op deze {{device}}",
     "serverStopped": "gestopt",
     "serverOffline": "offline sinds {{time}}",
@@ -3023,6 +3022,7 @@
     "linkCopied": "Link gekopieerd.",
     "reply": "Beantwoorden",
     "quoteOf": "Antwoord op {{name}}: {{excerpt}}. Bekijk het bericht",
+    "openProfile": "Profiel van {{name}} openen",
     "quoteGone": "Oorspronkelijk bericht verwijderd",
     "quoteNoWords": "Bericht zonder tekst",
     "replyingTo": "Antwoord aan {{name}}",
@@ -3430,6 +3430,7 @@
       "appliedByYou": "Toegepast door jou",
       "declinedBy": "Geweigerd door {{name}}",
       "declinedByYou": "Geweigerd door jou",
+      "alreadySo": "Was al zo, niets te veranderen",
       "undo": "Ongedaan maken",
       "undone": "Ongedaan gemaakt",
       "stale": "Verouderd",
@@ -5566,6 +5567,12 @@
       "removed": "{{name}} ontkoppeld",
       "listOf": "Koppelingen met {{name}}",
       "note": "Je agenten lezen wat daar staat als ze het nodig hebben. Naar agentes.chat wordt niets gekopieerd behalve namen en adressen.",
+      "leftOut": {
+        "organization_one": "{{count}} login hier hoort bij een {{name}}-organisatie die dit account nog niet heeft bevestigd, dus agents zien hem niet. Vraag de beheerder van de organisatie het account te bevestigen en synchroniseer daarna.",
+        "organization_other": "{{count}} logins hier horen bij een {{name}}-organisatie die dit account nog niet heeft bevestigd, dus agents zien ze niet. Vraag de beheerder van de organisatie het account te bevestigen en synchroniseer daarna.",
+        "unreadable_one": "{{count}} login hier gebruikt versleuteling die deze verbinding niet kan lezen, dus agents zien hem niet. Sla er in {{name}} een kopie van op en synchroniseer daarna.",
+        "unreadable_other": "{{count}} logins hier gebruiken versleuteling die deze verbinding niet kan lezen, dus agents zien ze niet. Sla in {{name}} van elk een kopie op en synchroniseer daarna."
+      },
       "error": {
         "auth_failed": "Inloggen geweigerd",
         "locked": "Verkeerd wachtwoord",
@@ -7469,6 +7476,7 @@
         "computer_failed": "De computer liep tegen een probleem aan en stopte.",
         "computer_timeout": "De computer deed er te lang over om te antwoorden.",
         "computer_recovering": "De computer had een probleem en we starten hem opnieuw op. Stuur het bericht over een paar minuten opnieuw, zodra hij terug is.",
+        "computer_tools": "Het AI-programma op de computer startte twee keer zonder de tools van agentes.chat. Start het agentes.chat-programma op die computer opnieuw (of werk het bij) en stuur het bericht daarna opnieuw.",
         "disk_full": "De schijf van deze computer is vol. Verwijder bestanden die je daar niet meer nodig hebt (een agent kan dat zodra er weer wat ruimte is), of vraag een beheerder om ruimte vrij te maken.",
         "cli_failed": "Het programma {{brain}} is gestopt met een fout: {{detail}}",
         "cli_stopped": "Het programma {{brain}} is gestopt met een fout.",
@@ -12459,7 +12467,6 @@
       "stale": "oude cijfers, {{ago}} bijgewerkt",
       "lastRead": "{{windows}}: laatst gelezen {{ago}}",
       "notShared": "{{maker}} deelt het gebruik hier niet.",
-      "geminiNotShared": "Google deelt het gebruik hier niet. Bekijk het in de Antigravity-app.",
       "offer": {
         "use": "{{label}} gebruiken ({{pct}}%)",
         "useUnknown": "{{label}} gebruiken"
@@ -13015,6 +13022,11 @@
     "orcaSetup": "Verbind de agent met een computer met de Orca-CLI en sta toe dat de agent code uitvoert.",
     "disconnected": "App losgekoppeld",
     "openForDecision": "Open {{app}} om het verzoek te beoordelen.",
+    "launch": {
+      "worktree": "{{app}} kon de worktree niet maken. De basisreferentie ontbreekt of is ongeldig.",
+      "parameters": "{{app}} heeft de sessieparameters geweigerd. Controleer de integratie voordat je het opnieuw probeert.",
+      "unconfirmed": "{{app}} heeft niet bevestigd of de sessie is gestart. Controleer dit in de app voordat je het opnieuw probeert."
+    },
     "pr": {
       "open": "Open PR",
       "merged": "PR samengevoegd",
@@ -18170,7 +18182,15 @@
       "nameTaken": "Die naam is al in gebruik. Kies een andere.",
       "deleteName": "Typ de naam van het kanaal om het te verwijderen.",
       "generalKept": "#general kan niet worden verwijderd.",
+      "generalRename": "#general kan niet worden hernoemd.",
       "generalStays": "Iedereen blijft in #general.",
+      "dmFixed": "Een direct gesprek verander je niet zoals een kanaal.",
+      "rolesPrivate": "Alleen een privékanaal kan tot rollen worden beperkt. Maak het eerst privé.",
+      "rolesUnknown": "Een van die rollen staat niet meer in de workspace.",
+      "rolesMax": "Een kanaal kan tot hoogstens {{max}} rollen worden beperkt.",
+      "personUnknown": "Die persoon zit niet meer in de workspace.",
+      "permissionBoth": "Een recht kan toegestaan of geweigerd zijn, niet allebei.",
+      "overridesMax": "Een kanaal kan hoogstens {{max}} uitzonderingen hebben. Verwijder er eerst een.",
       "leadChannelOnly": "Alleen kanalen hebben een verantwoordelijke agent.",
       "leadNotMember": "De verantwoordelijke agent moet in het kanaal zitten.",
       "groupNameInvalid": "Geef het een naam van maximaal 80 tekens, op één regel.",

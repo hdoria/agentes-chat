@@ -62,7 +62,7 @@ export interface Route {
 }
 
 /** How the follow-through (or continuation) judgment reads a turn's end, in the controller's words. */
-export type Verdict = "done" | "continue" | "ask" | "untried" | "secret";
+export type Verdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked";
 
 export interface JudgeTable {
   /**
@@ -94,6 +94,8 @@ export interface JudgeTable {
   triage?: (state: Record<string, unknown>) => "work" | "noise";
   /** `held_reply`: what goes out after a reply held back as untried (default: the new words alone). */
   heldReply?: (state: Record<string, unknown>) => "reply" | "both" | "held";
+  /** `no_news`: whether a reply back on its own follow-up is news next to its chain's last reply (default news). */
+  noNews?: (state: Record<string, unknown>) => "news" | "same_wait";
   /**
    * `hand_off_next` (ADR 0095): whether an agent whose hand-offs all posted their results to the people still has a
    * step of its own (default 0: a plain delegation wakes nobody).
@@ -218,6 +220,8 @@ export async function world(options: WorldOptions) {
         return table.triage?.(state) ?? "work";
       case "held_reply":
         return table.heldReply?.(state) ?? "reply";
+      case "no_news":
+        return table.noNews?.(state) ?? "news";
       case "note_reply":
       case "note_reply_matters":
         return table.noteReply ?? 0.9;

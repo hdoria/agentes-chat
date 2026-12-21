@@ -111,6 +111,9 @@ describe("run policy table", () => {
     // Rewriting a skill is a change, whatever its scope is called.
     expect(toolKind(builtIn("update_skill", "skills:read"))).toEqual({ kind: "internal", area: "skills" });
     expect(toolKind(builtIn("load_skill", "skills:read")).kind).toBe("read");
+    // Look-only git tools with no scope (#1590): reads, so a routine may call them.
+    expect(toolKind(builtIn("wait_for_code")).kind).toBe("read");
+    expect(toolKind(builtIn("list_repositories")).kind).toBe("read");
     // The help pages need no scope and only read: a routine may look something up too.
     expect(toolKind(builtIn("product_help")).kind).toBe("read");
     // The computer's own background task is code work; the mission's (no scope) is the mission's.
@@ -141,7 +144,15 @@ describe("run policy table", () => {
       expect(toolPolicy(r, builtIn("react"))).toEqual({ action: "refuse", reason: REFUSALS.routineReact });
       // Nobody is in its room to tell what it will do (ADR 0207).
       expect(toolPolicy(r, builtIn("say_now"))).toEqual({ action: "refuse", reason: REFUSALS.routineSayNow });
+      // The turn may wait for its checkouts' update; the tool is not refused as unknown.
+      expect(decide(r, builtIn("wait_for_code"))).toBe("allow");
+      expect(decide(r, builtIn("list_repositories"))).toBe("allow");
     }
+  });
+
+  test("a run a routine's report woke may also wait for its checkouts' update", () => {
+    expect(decide(reportWoke, builtIn("wait_for_code"))).toBe("allow");
+    expect(decide(reportWoke, builtIn("list_repositories"))).toBe("allow");
   });
 
   test("routine, act: internal changes run, connected apps ask a person, other agents and posts are reached, routines never", () => {

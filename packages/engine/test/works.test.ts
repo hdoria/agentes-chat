@@ -404,6 +404,53 @@ test("the conversation's run knows the work, passes a message on with steer_work
   expect(refused.result.content).toContain("Only who asked");
 });
 
+test("a work parked on usage: the brief and steer_work say until when, never that it reads it now", async () => {
+  f = await setup({ workTools: true });
+  const run = await working("@dev roda a migração");
+  const { work } = await moved(run);
+  const resetsAt = new Date(Date.now() + 90 * 60_000);
+  const until = `until ${resetsAt.toISOString().slice(11, 16)} UTC`;
+  const park = (code: string) =>
+    f.db
+      .update(schema.agentRuns)
+      .set({
+        status: "waiting_input",
+        transcript: { waitingForBrain: { code, waitId: "w1", machineId: "", resetsAt } },
+      })
+      .where(eq(schema.agentRuns.id, run.id));
+  const steer = (other: AgentRun) =>
+    invokeToolForRun(
+      { ...deps(), tools: f.tools ?? null },
+      { orgId: f.org.id, agentId: f.agent.id, runId: other.id, machineId: "" },
+      { id: "s1", name: STEER_WORK_TOOL, input: { work_id: work.id } },
+    );
+
+  // At its plan's limit: this run thinks with something that has room, so it may do it itself.
+  await park("plan_limit");
+  const other = await working("@dev aliás, usa o banco de staging");
+  const brief = await workBrief(f.db, other);
+  expect(brief).toContain(`"Migrar a cobrança" (paused at its plan's limit ${until})`);
+  expect(brief).toContain(`stop that work with ${STOP_WORK_TOOL}`);
+  const passed = await steer(other);
+  expect(passed.result.content).not.toContain("reads it now");
+  expect(passed.result.content).toContain(`paused at its plan's limit ${until}`);
+  expect(passed.result.content).toContain(`do it here in this run and stop that work with ${STOP_WORK_TOOL}`);
+  // Still passed on: it reads it when it goes on, unless that work is stopped first.
+  const [parked] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.id));
+  expect(parked?.pendingMessageIds).toContain(other.triggerMessageId);
+
+  // Near its plan's limit: replies go on there, but long work would pause the same, so nothing to take over.
+  await park("usage_pause");
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, other.id));
+  const third = await working("@dev e confere os índices depois");
+  const nearBrief = await workBrief(f.db, third);
+  expect(nearBrief).toContain(`(paused near its plan's limit ${until})`);
+  expect(nearBrief).not.toContain("do it here");
+  const near = await steer(third);
+  expect(near.result.content).toContain(`paused near its plan's limit ${until}`);
+  expect(near.result.content).not.toContain("do it here");
+});
+
 test("the safety net: a slow tool past the time moves the run by itself, and the brain hears it", async () => {
   const slow: ToolSource = {
     name: "slow",
@@ -2134,6 +2181,39 @@ test("an answer that comes after the work reported is read and answered home, no
   const said = (await messages()).find((m) => m.agentRunId === woken?.id);
   expect(said?.body).toBe("Chegou: aqui está o resultado.");
   expect(said?.threadId).toBeNull();
+});
+
+test("a turn its own timer wakes in the work's thread after the report closes home; a person there is answered there", async () => {
+  f = await setup({ reply: () => ({ chunks: ["Migração conferida: nada pendente."] }) });
+  const run = await working("@dev roda a migração da cobrança");
+  const { anchor } = await moved(run);
+  // A turn of the agent in the work's thread, with a timer set there: each time it fires, the agent wakes there.
+  const turn = await finishRun((await working("@dev confere as tabelas depois", anchor.id)).id);
+  const wake = async () => {
+    const { message } = await f.db.transaction((tx) =>
+      deliverNoticeToRun(tx, turn, {
+        kind: "follow_up",
+        text: "Conferir se a migração terminou.",
+        refs: { wake: "1" },
+      }),
+    );
+    expect(message.threadId).toBe(anchor.id);
+    return message.id;
+  };
+  const answerTo = async (messageId: string) => {
+    await drainOutbox(f.db, f.handlers);
+    const woken = (await runs()).find((r) => r.triggerMessageId === messageId);
+    return (await messages()).find((m) => m.agentRunId === woken?.id);
+  };
+
+  // While the work is on, its thread is where it reports.
+  await finishRun(run.id);
+  expect((await answerTo(await wake()))?.threadId).toBe(anchor.id);
+  // Once the work reported home, so does what goes on with it.
+  await endWork(deps(), await finishRun(run.id), "done");
+  expect(await answerTo(await wake())).toMatchObject({ body: "Migração conferida: nada pendente.", threadId: null });
+  const asked = await ask("@dev e os relatórios antigos?", anchor.id);
+  expect((await answerTo(asked.id))?.threadId).toBe(anchor.id);
 });
 
 /** Calls a tool in `runId`'s turn, as the gateway does. */

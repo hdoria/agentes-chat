@@ -13,6 +13,14 @@
   color: var(--ink2);
   font-weight: 550;
 }
+/* The pressed and hover backgrounds start at the bubble's edge. Keep the app mark
+   aligned with the words inside the bubble, including when the label wraps. */
+[data-look="bubbles"] .coding-thread-line {
+  margin-inline-start: 0;
+  padding-inline: var(--bubble-x);
+  min-height: var(--control-h-sm);
+  border-radius: var(--control-r-sm);
+}
 .coding-thread-line > :first-child {
   margin-inline-end: var(--space-1);
 }

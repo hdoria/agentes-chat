@@ -150,7 +150,7 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
       {devices.isError && !devices.data && <ErrorState error={devices.error} onRetry={() => void devices.refetch()} />}
       {devices.isSuccess &&
         (rows.length > 0 || browsers.length > 0 ? (
-          <List className="dv-list" role="list" aria-label={t("settings.section.devices")}>
+          <List className="dv-list" data-filter={filter} role="list" aria-label={t("settings.section.devices")}>
             {rows.map((row) => (
               <DeviceRowView
                 key={`${row.kind}-${row.device.id}`}

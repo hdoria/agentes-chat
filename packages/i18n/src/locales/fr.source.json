@@ -5703,9 +5703,6 @@
   "shell.addAccount": {
     "value": "Add another account"
   },
-  "shell.yourServer": {
-    "value": "Your server"
-  },
   "shell.serverHere": {
     "value": "The agentes.chat on this {{device}}"
   },
@@ -7368,6 +7365,9 @@
   "channel.quoteOf": {
     "value": "Reply to {{name}}: {{excerpt}}. See the message"
   },
+  "channel.openProfile": {
+    "value": "Open {{name}}'s profile"
+  },
   "channel.quoteGone": {
     "value": "Original message deleted"
   },
@@ -8438,6 +8438,9 @@
   },
   "rightHand.card.declinedByYou": {
     "value": "Declined by you"
+  },
+  "rightHand.card.alreadySo": {
+    "value": "Already like that, nothing to change"
   },
   "rightHand.card.undo": {
     "value": "Undo"
@@ -13661,6 +13664,18 @@
   "vault.connections.note": {
     "value": "Your agents read what is there when they need it. Nothing is copied into agentes.chat but names and addresses."
   },
+  "vault.connections.leftOut.organization": {
+    "value": {
+      "one": "{{count}} login here belongs to a {{name}} organization that hasn't confirmed this account yet, so agents don't see it. Ask the organization's admin to confirm the account, then sync.",
+      "other": "{{count}} logins here belong to a {{name}} organization that hasn't confirmed this account yet, so agents don't see them. Ask the organization's admin to confirm the account, then sync."
+    }
+  },
+  "vault.connections.leftOut.unreadable": {
+    "value": {
+      "one": "{{count}} login here uses encryption this connection can't read, so agents don't see it. Save a copy of it in {{name}}, then sync.",
+      "other": "{{count}} logins here use encryption this connection can't read, so agents don't see them. Save a copy of each in {{name}}, then sync."
+    }
+  },
   "vault.connections.error.auth_failed": {
     "value": "Sign-in refused"
   },
@@ -18358,6 +18373,9 @@
   },
   "agentPage.activity.errors.computer_recovering": {
     "value": "The computer ran into a problem and we're restarting it. Send the message again in a few minutes, once it's back."
+  },
+  "agentPage.activity.errors.computer_tools": {
+    "value": "The AI program on the computer started without agentes.chat's tools, twice. Restart the agentes.chat program on that computer (or update it), then send the message again."
   },
   "agentPage.activity.errors.disk_full": {
     "value": "This computer's disk is full. Delete files you no longer need on it (an agent can do it once there's a little room), or ask an admin to free space."
@@ -30139,9 +30157,6 @@
   "aiAccounts.usage.notShared": {
     "value": "{{maker}} doesn't share usage here."
   },
-  "aiAccounts.usage.geminiNotShared": {
-    "value": "Google doesn't share usage here. See it in the Antigravity app."
-  },
   "aiAccounts.usage.offer.use": {
     "value": "Use {{label}} ({{pct}}%)"
   },
@@ -31474,6 +31489,15 @@
   },
   "coding.openForDecision": {
     "value": "Open {{app}} to review the request."
+  },
+  "coding.launch.worktree": {
+    "value": "{{app}} couldn't create the worktree. The base reference is missing or invalid."
+  },
+  "coding.launch.parameters": {
+    "value": "{{app}} rejected the session parameters. Check the integration before trying again."
+  },
+  "coding.launch.unconfirmed": {
+    "value": "{{app}} didn't confirm whether the session started. Check the app before trying again."
   },
   "coding.pr.open": {
     "value": "PR open"
@@ -44081,8 +44105,32 @@
   "errors.said.generalKept": {
     "value": "#general can't be deleted."
   },
+  "errors.said.generalRename": {
+    "value": "#general can't be renamed."
+  },
   "errors.said.generalStays": {
     "value": "Everyone stays in #general."
+  },
+  "errors.said.dmFixed": {
+    "value": "A direct conversation can't be changed like a channel."
+  },
+  "errors.said.rolesPrivate": {
+    "value": "Only a private channel can be limited to roles. Make it private first."
+  },
+  "errors.said.rolesUnknown": {
+    "value": "One of those roles isn't in the workspace anymore."
+  },
+  "errors.said.rolesMax": {
+    "value": "A channel can be limited to at most {{max}} roles."
+  },
+  "errors.said.personUnknown": {
+    "value": "That person isn't in the workspace anymore."
+  },
+  "errors.said.permissionBoth": {
+    "value": "A permission can be allowed or denied, not both."
+  },
+  "errors.said.overridesMax": {
+    "value": "A channel can have at most {{max}} exceptions. Remove one first."
   },
   "errors.said.leadChannelOnly": {
     "value": "Only channels have a responsible agent."

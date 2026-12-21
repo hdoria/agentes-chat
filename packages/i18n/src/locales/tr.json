@@ -2333,7 +2333,6 @@
     "otherServerAny": "agentes.chat ya da ekibinizin sunucusu",
     "otherServerTeam": "Adresiyle ekibinizin sunucusu",
     "addAccount": "Başka bir hesap ekle",
-    "yourServer": "Sunucunuz",
     "serverHere": "Bu {{device}} üzerindeki agentes.chat",
     "serverStopped": "durduruldu",
     "serverOffline": "{{time}} saatinden beri çevrim dışı",
@@ -3022,6 +3021,7 @@
     "linkCopied": "Bağlantı kopyalandı.",
     "reply": "Yanıtla",
     "quoteOf": "{{name}} kişisine yanıt: {{excerpt}}. Mesajı gör",
+    "openProfile": "Profili aç: {{name}}",
     "quoteGone": "Orijinal mesaj silindi",
     "quoteNoWords": "Metinsiz mesaj",
     "replyingTo": "{{name}} yanıtlanıyor",
@@ -3426,6 +3426,7 @@
       "appliedByYou": "Sen uyguladın",
       "declinedBy": "{{name}} reddetti",
       "declinedByYou": "Sen reddettin",
+      "alreadySo": "Zaten öyle, değiştirilecek bir şey yok",
       "undo": "Geri al",
       "undone": "Geri alındı",
       "stale": "Güncel değil",
@@ -5542,6 +5543,12 @@
       "removed": "{{name}} bağlantısı kesildi",
       "listOf": "{{name}} bağlantıları",
       "note": "Ajanlarınız ihtiyaç duyduklarında oradakileri okur. agentes.chat'e adlar ve adresler dışında hiçbir şey kopyalanmaz.",
+      "leftOut": {
+        "organization_one": "Buradaki {{count}} giriş, bu hesabı henüz onaylamamış bir {{name}} kuruluşuna ait, bu yüzden ajanlar onu görmüyor. Kuruluşun yöneticisinden hesabı onaylamasını isteyin, sonra eşitleyin.",
+        "organization_other": "Buradaki {{count}} giriş, bu hesabı henüz onaylamamış bir {{name}} kuruluşuna ait, bu yüzden ajanlar onları görmüyor. Kuruluşun yöneticisinden hesabı onaylamasını isteyin, sonra eşitleyin.",
+        "unreadable_one": "Buradaki {{count}} giriş, bu bağlantının okuyamadığı bir şifreleme kullanıyor, bu yüzden ajanlar onu görmüyor. {{name}} içinde bir kopyasını kaydedin, sonra eşitleyin.",
+        "unreadable_other": "Buradaki {{count}} giriş, bu bağlantının okuyamadığı bir şifreleme kullanıyor, bu yüzden ajanlar onları görmüyor. {{name}} içinde her birinin kopyasını kaydedin, sonra eşitleyin."
+      },
       "error": {
         "auth_failed": "Giriş reddedildi",
         "locked": "Yanlış şifre",
@@ -7409,6 +7416,7 @@
         "computer_failed": "Bilgisayar bir sorunla karşılaştı ve durdu.",
         "computer_timeout": "Bilgisayarın yanıt vermesi çok uzun sürdü.",
         "computer_recovering": "Bilgisayarda bir sorun oluştu ve yeniden başlatıyoruz. Birkaç dakika sonra, geri geldiğinde mesajı tekrar gönder.",
+        "computer_tools": "Bilgisayardaki yapay zekâ programı iki kez agentes.chat araçları olmadan açıldı. O bilgisayarda agentes.chat programını yeniden başlat (ya da güncelle), sonra mesajı tekrar gönder.",
         "disk_full": "Bu bilgisayarın diski dolu. Orada artık ihtiyacınız olmayan dosyaları silin (biraz yer açılınca bunu bir ajan da yapabilir) ya da bir yöneticiden yer açmasını isteyin.",
         "cli_failed": "Bir hata {{brain}} programını durdurdu: {{detail}}",
         "cli_stopped": "Bir hata {{brain}} programını durdurdu.",
@@ -12343,7 +12351,6 @@
       "stale": "eski veriler, güncellendi: {{ago}}",
       "lastRead": "{{windows}}: son okuma {{ago}}",
       "notShared": "{{maker}} kullanımı burada paylaşmıyor.",
-      "geminiNotShared": "Google kullanımı burada paylaşmıyor. Antigravity uygulamasında görebilirsiniz.",
       "offer": {
         "use": "{{label}} kullan (%{{pct}})",
         "useUnknown": "{{label}} kullan"
@@ -12878,6 +12885,11 @@
     "orcaSetup": "Ajanı Orca CLI yüklü bir bilgisayara bağlayın ve kod çalıştırmasına izin verin.",
     "disconnected": "Uygulama bağlantısı kesildi",
     "openForDecision": "İsteği incelemek için {{app}} uygulamasını açın.",
+    "launch": {
+      "worktree": "{{app}} çalışma ağacını oluşturamadı. Temel referans eksik veya geçersiz.",
+      "parameters": "{{app}} oturum parametrelerini reddetti. Tekrar denemeden önce entegrasyonu kontrol edin.",
+      "unconfirmed": "{{app}} oturumun başlayıp başlamadığını doğrulamadı. Tekrar denemeden önce uygulamadan kontrol edin."
+    },
     "pr": {
       "open": "PR açık",
       "merged": "PR birleştirildi",
@@ -18030,7 +18042,15 @@
       "nameTaken": "Bu ad zaten kullanılıyor. Başka bir ad seçin.",
       "deleteName": "Silmek için kanalın adını yazın.",
       "generalKept": "#general silinemez.",
+      "generalRename": "#general yeniden adlandırılamaz.",
       "generalStays": "Herkes #general kanalında kalır.",
+      "dmFixed": "Doğrudan bir konuşma kanal gibi değiştirilemez.",
+      "rolesPrivate": "Yalnızca özel bir kanal rollerle sınırlandırılabilir. Önce kanalı özel yap.",
+      "rolesUnknown": "Bu rollerden biri artık workspace'te değil.",
+      "rolesMax": "Bir kanal en fazla {{max}} rolle sınırlandırılabilir.",
+      "personUnknown": "O kişi artık workspace'te değil.",
+      "permissionBoth": "Bir izin ya verilir ya da reddedilir, ikisi birden olmaz.",
+      "overridesMax": "Bir kanalın en fazla {{max}} istisnası olabilir. Önce birini kaldır.",
       "leadChannelOnly": "Yalnızca kanalların sorumlu ajanı olur.",
       "leadNotMember": "Sorumlu ajan kanalda olmalı.",
       "groupNameInvalid": "Tek satırda, en fazla 80 karakterlik bir ad verin.",

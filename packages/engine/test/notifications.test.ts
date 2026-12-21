@@ -172,6 +172,21 @@ test("an agent's answer reaches the person who asked, merged per conversation; r
   expect((await inbox(f.owner.id)).items).toEqual([]);
 });
 
+test("reading a DM leaves an agent's answer in one of its threads in the inbox until that thread is read", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const root = await post(f.owner.id, "Faz o relatório?", undefined, dm.id);
+  await post(f.owner.id, "E o gráfico?", root.id, dm.id);
+  const answers = async () =>
+    (await inbox(f.owner.id)).items.filter((n) => n.kind === "agent_reply").map((n) => n.source.threadId ?? "top");
+  expect((await answers()).sort()).toEqual([root.id, "top"].sort());
+
+  await markChannelRead(f.db, f.owner.id, f.org.id, dm.id, new Date(), f.pubsub);
+  expect(await answers()).toEqual([root.id]);
+  await markThreadRead(deps(), f.owner.id, f.org.id, root.id);
+  expect(await answers()).toEqual([]);
+});
+
 test("reading a channel or DM reads what was said to me there; it stays in the inbox, read", async () => {
   f = await setup();
   const { bia } = await people();

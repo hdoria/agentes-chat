@@ -1,15 +1,3 @@
-/* Keep the desktop inspector as tall as its rows. A floating phone panel still fills the screen. */
-@media (min-width: 761px) {
-  .shell__work > .shell__pages > .members-side.coding-side {
-    align-self: flex-start;
-    height: fit-content;
-    max-height: 100%;
-    border-radius: var(--radius-section);
-  }
-  .coding-side > .coding-side__scroll {
-    padding-bottom: 0;
-  }
-}
 .coding-side__head {
   --side-head-h: var(--control-h-lg);
   overflow-wrap: anywhere;

@@ -1024,9 +1024,9 @@ describe("ask_agent", () => {
     await post("@dev how do we deploy to staging?");
     await drainOutbox(f.db, f.handlers);
 
-    // The open question keeps the first promise, so it isn't judged (ADR 0097); the consulted run's answer and
-    // the relay are.
-    expect(judged).toBe(2);
+    // The open question keeps the first promise, so it is read only for a result no call produced, never nudged
+    // (ADR 0097); the consulted run's answer and the relay are judged as usual.
+    expect(judged).toBe(3);
     const steps = await f.db.select().from(schema.agentRunSteps);
     expect(steps.filter((s) => s.data.nudged === "promise")).toEqual([]);
     const timeline = await whereAsked();

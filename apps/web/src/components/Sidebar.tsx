@@ -103,6 +103,7 @@ import {
   SkeletonGroup,
   useScrollEdges,
 } from "@agenteschat/ui";
+import { addressParts } from "@agenteschat/ui/file-name";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -2823,13 +2824,21 @@ const placeName = (t: TFunction, g: WorkspaceGroup) => (g.thisComputer ? t("shel
 const serverIcon = (g: WorkspaceGroup): IconName => (g.cloud ? "cloud" : g.thisComputer ? "computer" : "globe");
 
 /**
- * A group's name over its workspaces in "Your workspaces": in the desktop app its server (ADR 0154), with whose account
- * it is where the server has several (ADR 0183) and its state as words in the line, never a pill (ADR 0158): stopped,
- * offline since. Outside the app there is one server, so each group is one of the browser's accounts.
+ * A group's name over its workspaces in "Your workspaces": in the desktop app its server (ADR 0154), by its address
+ * alone, with whose account it is where the server has several (ADR 0183) and its state as words in the line, never a
+ * pill (ADR 0158): stopped, offline since. One line: the address gives way first, the state never. Outside the app
+ * there is one server, so each group is one of the browser's accounts.
  */
 function GroupHeading({ group: g }: { group: WorkspaceGroup }) {
   const { t, i18n } = useTranslation();
-  if (!g.desktop) return <MenuHeading plain>{g.account?.email ?? g.name}</MenuHeading>;
+  if (!g.desktop)
+    return (
+      <MenuHeading plain title={g.account?.email ?? g.name}>
+        <span className="sidebar__menu-place">
+          <Address text={g.account?.email ?? g.name} />
+        </span>
+      </MenuHeading>
+    );
   const offline =
     g.state === "offline" &&
     (g.thisComputer
@@ -2837,18 +2846,66 @@ function GroupHeading({ group: g }: { group: WorkspaceGroup }) {
       : t("shell.serverOffline", {
           time: formatTime(i18n.language, new Date(g.offlineSince ?? Date.now()).toISOString()),
         }));
+  const email = g.several && g.account ? g.account.email : null;
   return (
-    <MenuHeading plain icon={serverIcon(g)}>
-      <span>
-        {placeName(t, g)}
-        {g.several && g.account && <span className="sidebar__menu-note"> · {g.account.email}</span>}
-        {offline ? (
-          <span className="sidebar__menu-note sidebar__menu-state"> · {offline}</span>
-        ) : (
-          !g.cloud && !g.thisComputer && <span className="sidebar__menu-note"> · {t("shell.yourServer")}</span>
-        )}
+    <MenuHeading plain icon={serverIcon(g)} title={[placeName(t, g), email, offline].filter(Boolean).join(" · ")}>
+      <span className="sidebar__menu-place">
+        <Address text={placeName(t, g)} />
+        {email && <Address text={email} lead=" · " className="sidebar__menu-note" />}
+        {offline && <span className="sidebar__menu-note sidebar__menu-state">{offline}</span>}
       </span>
     </MenuHeading>
+  );
+}
+
+/**
+ * An address on a heading's one line: whole when it fits, else cut in its middle with its end kept
+ * ("build-box.tail0…ts.net", `addressParts`). Fitted at the heading's width, again when that changes; with no layout to
+ * measure (a test), or no cut that fits, the CSS ellipsis at its end.
+ */
+function Address({ text, lead = "", className }: { text: string; lead?: string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(text);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const { head, tail } = addressParts(text);
+    setShown(text);
+    if (!el || !tail || typeof ResizeObserver === "undefined") return;
+    const letters = Array.from(head);
+    const range = document.createRange();
+    // A pixel to spare: a box that shrinks with its neighbours is a fraction of one short of its words.
+    const fits = (words: string) => {
+      el.textContent = lead + words;
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().width <= el.getBoundingClientRect().width + 1;
+    };
+    const fit = () => {
+      el.style.textOverflow = "clip";
+      let best = fits(text) ? text : null;
+      let lo = 1;
+      let hi = best === null ? letters.length - 1 : 0;
+      while (lo <= hi) {
+        const keep = (lo + hi) >> 1;
+        const words = `${letters.slice(0, keep).join("")}…${tail}`;
+        if (fits(words)) {
+          best = words;
+          lo = keep + 1;
+        } else hi = keep - 1;
+      }
+      // What fits is clipped, never ellipsized for the spare pixel; nothing fitting falls back to the end ellipsis.
+      el.style.textOverflow = best === null ? "" : "clip";
+      el.textContent = lead + (best ?? text);
+      setShown(best ?? text);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el.parentElement?.parentElement ?? el);
+    return () => watch.disconnect();
+  }, [text, lead]);
+  return (
+    <span ref={ref} className={cx("sidebar__menu-cut", className)}>
+      {lead + shown}
+    </span>
   );
 }
 

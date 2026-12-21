@@ -1245,6 +1245,20 @@ const STUCK_STEPS: Record<string, string> = {
 };
 /** A deadline that passed (`deadlined`): the server words it for the agent (`runnerFailureText`). */
 const STUCK_CODE = "browser_stuck";
+/**
+ * `agent-browser`'s CLI stops waiting for its daemon after a read timeout (30 s, or a wait's own timeout plus 10 s):
+ * the socket read fails with EAGAIN (os error 11 on Linux, 35 on macOS) or WSAETIMEDOUT (10060 on Windows), checked
+ * in 0.42.0's source. Its daemon is still held by Chrome (a page that hung), and every command after it waits behind
+ * that and fails the same way until that Chrome stops.
+ */
+const DAEMON_HELD = /\(os error (?:11|35|10060)\)|Resource temporarily unavailable|WouldBlock/;
+/** The answer to a command whose browser stopped answering (`DAEMON_HELD`): its Chrome was stopped. */
+const BROWSER_HUNG: BrowserAnswer = {
+  success: false,
+  data: null,
+  error:
+    "The browser stopped answering on that page for 30 seconds or more, so it was closed (its sign-ins stay). That step may or may not have happened. Your next browser command opens it again: open the page again and read it before going on. If the same page hangs again, tell the person it doesn't load in your browser.",
+};
 /** The answer to a command a person's taking control cut short (`stopInput`). */
 const TOOK_OVER: BrowserAnswer = {
   success: false,
@@ -3315,6 +3329,13 @@ export class BrowserManager {
         },
       ));
     const answer = taken?.aborted && !plain.success ? TOOK_OVER : plain;
+    if (!answer.success && DAEMON_HELD.test(answer.error ?? "")) {
+      // Asking the daemon anything (its page, `close`) waits behind the hung command: Chrome stopping lets go of it.
+      this.opts.log(`the browser of ${agent.handle} stopped answering on "${command}": its Chrome stops`);
+      await this.stopChrome(session);
+      this.noteAct(session, command, args, BROWSER_HUNG, link);
+      return BROWSER_HUNG;
+    }
     // agent-browser sizes the page for a full-page shot and leaves it at the window's pixel ratio after (measured on
     // Chrome for Testing 156): the emulated size goes back.
     if (session.viewport && command === "screenshot" && (args.includes("--full") || args.includes("-f"))) {

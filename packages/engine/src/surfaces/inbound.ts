@@ -53,6 +53,8 @@ export interface SurfacePost {
   externalId: string;
   inboundId: string;
   text?: string | null;
+  /** The address of the sender's own post on the surface (https, checked by the route): kept as `meta.via.url`. */
+  url?: string | null;
   /** Marked as forwarded from another chat: someone else's words, read as quoted text. */
   forwarded?: boolean;
   /** One of our message ids the sender quoted; dropped when it isn't in their DM. */
@@ -193,6 +195,7 @@ export async function postFromSurface(
     // What the service knows the person's chat message by, for a reaction to it either way (§14): a voice note's core
     // message comes later, from its job, so the service never learns its id.
     inboundId: input.inboundId,
+    ...(input.url ? { url: input.url } : {}),
     ...(input.forwarded ? { forwarded: true } : {}),
   };
   // Files this call stored that no message will show: a refused post, or a resend that lost the race to the first.

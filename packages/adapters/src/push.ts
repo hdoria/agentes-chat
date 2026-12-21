@@ -114,6 +114,8 @@ export interface PushResult {
    * that platform's credentials): not a failure, and the device stays for when it does.
    */
   skipped?: boolean;
+  /** The HTTP status the push service refused it with. */
+  status?: number;
   error?: string;
 }
 

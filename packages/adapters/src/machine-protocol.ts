@@ -8,7 +8,7 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 118;
+export const MACHINE_PROTOCOL_VERSION = 120;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -1067,6 +1067,12 @@ export const BROWSER_CAPTCHA_SUBMIT_PROTOCOL = 115;
  * `browser.captcha.sent` the moment its form goes, before it waits for the site's answer. An older server drops both.
  */
 export const CAPTCHA_SHOWN_PROTOCOL = 118;
+/**
+ * From this protocol on: a `browser.captcha.detect` that failed to read the page (its private DevTools connection broke
+ * or timed out) says so in `error` (`timeout` or `browser`) instead of answering a plain `unsupported`, so the server
+ * tells a technical failure from a challenge it doesn't support.
+ */
+export const BROWSER_CAPTCHA_ERROR_PROTOCOL = 120;
 /** A form summary's bounds: its fields, its submit controls and one label, in characters. */
 export const CAPTCHA_FORM_LIMITS = { fields: 24, submits: 8, label: 120 } as const;
 /** The most UTF-8 bytes one serialized CAPTCHA challenge takes. */
@@ -1695,10 +1701,10 @@ export const ACCOUNT_KINDS: readonly AccountKind[] = [
 ];
 export const isAccountKind = (v: unknown): v is AccountKind => ACCOUNT_KINDS.some((k) => k === v);
 /**
- * The kinds whose plan usage a computer looks up (`list.fresh`). Cursor, OpenCode, Grok Build and Devin have none their
- * CLIs report; Gemini's (Antigravity's `/usage`) is never read, following Google's guidance for third-party apps.
+ * The kinds whose plan usage a computer looks up (`list.fresh`); Gemini's is Antigravity's `/usage`. Cursor, OpenCode,
+ * Grok Build and Devin have none their CLIs report.
  */
-export const USAGE_PROBE_KINDS: readonly AccountKind[] = ["claude_code", "codex"];
+export const USAGE_PROBE_KINDS: readonly AccountKind[] = ["claude_code", "codex", "antigravity"];
 /** Account and sign-in ids: UUIDs (the server makes them; the desktop app's runner too). */
 export const isAccountId = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
@@ -4560,7 +4566,12 @@ export interface MachineReplies {
   /** Protocol 114: `unsupported` names only the kind when the page exposes one but its shape isn't supported. */
   "browser.captcha.detect":
     | { status: "detected"; descriptor: BrowserCaptchaDescriptor; form?: CaptchaFormSummary }
-    | { status: "none" | "cleared" | "unsupported" | "ambiguous"; kind?: BrowserCaptchaKind | "unknown" };
+    | {
+        status: "none" | "cleared" | "unsupported" | "ambiguous";
+        kind?: BrowserCaptchaKind | "unknown";
+        /** `BROWSER_CAPTCHA_ERROR_PROTOCOL`: the page couldn't be read (with `unsupported`), never its words. */
+        error?: "timeout" | "browser";
+      };
   /**
    * Protocol 114: an application reports no token or user-agent text. `applied`: the widget's one form was sent once,
    * and `submission` says what the target did within the runner's wait (absent from runners that sent nothing).

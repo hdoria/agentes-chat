@@ -69,7 +69,9 @@ test("returns it set itself are judged a pause, a wait or a wait beside other wo
     },
   });
   expect(await turnEndOf(pauseAt(0.9), byId("return-pause-named-time"))).toEqual({ got: "nudged", rule: "pause" });
-  expect(asked).toEqual([expect.objectContaining({ returns: ["in 3 min: Seguir a revisão: cláusulas 5 a 12."] })]);
+  // Beside the turn's own judgment, which reads it for a claim no call backs.
+  expect(asked).toHaveLength(2);
+  expect(asked).toContainEqual(expect.objectContaining({ returns: ["in 3 min: Seguir a revisão: cláusulas 5 a 12."] }));
   expect(await turnEndOf(pauseAt(0.1), byId("return-wait-ci"))).toEqual({ got: "answered", rule: "wakes_later" });
   const meanwhile: Judge = {
     name: "fake",

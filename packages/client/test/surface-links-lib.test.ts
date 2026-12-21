@@ -7,7 +7,7 @@ import { applyUnreadEvent } from "../src/api/queries";
 import type { SurfaceLink, SurfaceLinks } from "../src/api/types";
 import { ApiError } from "../src/index";
 import { errorText } from "../src/lib/errors";
-import { outsideQuotesOf } from "../src/lib/reply";
+import { outsideQuotesOf, postAuthorUrl } from "../src/lib/reply";
 import { type RightHandSentence, rightHandName, rightHandSays } from "../src/lib/right-hand";
 import {
   CODE_TTL_MS,
@@ -52,12 +52,22 @@ describe("a message that came through the outside chat surface", () => {
       surface: "example chat",
       linkId: "l1",
       forwarded: false,
+      url: null,
     });
     expect(surfaceVia({ via: { kind: "surface", surface: "example chat", linkId: "l1", forwarded: true } })).toEqual({
       surface: "example chat",
       linkId: "l1",
       forwarded: true,
+      url: null,
     });
+  });
+
+  test("keeps the person's own post's address when it is a web one", () => {
+    const via = (url: unknown) => surfaceVia({ via: { kind: "surface", surface: "social", linkId: "l1", url } })?.url;
+    expect(via("https://social.example.com/walter/status/1001")).toBe("https://social.example.com/walter/status/1001");
+    expect(via("javascript:alert(1)")).toBeNull();
+    expect(via("http://social.example.com/a/status/1")).toBeNull();
+    expect(via(7)).toBeNull();
   });
 
   test("anything else is no surface mark, and the app reader ignores it", () => {
@@ -255,6 +265,31 @@ test("the posts a message from a surface replied to or quoted read as quote line
     },
   ]);
   expect(outsideQuotesOf(undefined)).toEqual([]);
+});
+
+test("an outside post opens on its surface, and its author's profile is read off the post's own address", () => {
+  const [post, other, odd] = outsideQuotesOf({
+    outsideContext: [
+      { kind: "quoted", author: "@Someone_Else", text: "a", url: "https://social.example.com/someone_else/status/9" },
+      { kind: "quoted", author: "@bea", text: "b", url: "https://toots.example.com/@bea/112" },
+      { kind: "quoted", author: "@cy", text: "c", url: "https://social.example.com/i/web/status/9" },
+    ],
+  });
+  expect([post?.url, post?.authorUrl]).toEqual([
+    "https://social.example.com/someone_else/status/9",
+    "https://social.example.com/someone_else",
+  ]);
+  expect(other?.authorUrl).toBe("https://toots.example.com/@bea");
+  // An address that doesn't name the author: the post opens, the handle stays words.
+  expect([odd?.url, odd?.authorUrl]).toEqual(["https://social.example.com/i/web/status/9", undefined]);
+  const [bad] = outsideQuotesOf({ outsideContext: [{ kind: "quoted", author: "@x", text: "d", url: "data:x" }] });
+  expect([bad?.url, bad?.authorUrl]).toEqual([undefined, undefined]);
+  const [plain] = outsideQuotesOf({
+    outsideContext: [{ kind: "quoted", author: "@x", text: "e", url: "http://social.example.com/x/status/1" }],
+  });
+  expect([plain?.url, plain?.authorUrl]).toEqual([undefined, undefined]);
+  expect(postAuthorUrl("not a url", "@x")).toBeNull();
+  expect(postAuthorUrl("https://social.example.com/", "@")).toBeNull();
 });
 
 test("back from a surface's sign-in page: a confirm no longer waiting reads as expired, once the list is loaded", () => {

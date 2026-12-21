@@ -2337,7 +2337,6 @@
     "otherServerAny": "agentes.chat oder der deines Teams",
     "otherServerTeam": "Der deines Teams, über seine Adresse",
     "addAccount": "Weiteres Konto hinzufügen",
-    "yourServer": "Dein Server",
     "serverHere": "agentes.chat auf diesem {{device}}",
     "serverStopped": "gestoppt",
     "serverOffline": "offline seit {{time}}",
@@ -3026,6 +3025,7 @@
     "linkCopied": "Link kopiert.",
     "reply": "Antworten",
     "quoteOf": "Antwort an {{name}}: {{excerpt}}. Nachricht ansehen",
+    "openProfile": "Profil von {{name}} öffnen",
     "quoteGone": "Ursprüngliche Nachricht gelöscht",
     "quoteNoWords": "Nachricht ohne Text",
     "replyingTo": "Antwort an {{name}}",
@@ -3434,6 +3434,7 @@
       "appliedByYou": "Von dir angewendet",
       "declinedBy": "Abgelehnt von {{name}}",
       "declinedByYou": "Von dir abgelehnt",
+      "alreadySo": "Schon so, nichts zu ändern",
       "undo": "Rückgängig",
       "undone": "Rückgängig gemacht",
       "stale": "Veraltet",
@@ -5569,6 +5570,12 @@
       "removed": "{{name}} getrennt",
       "listOf": "Verbindungen zu {{name}}",
       "note": "Deine Agenten lesen, was dort liegt, wenn sie es brauchen. In agentes.chat wird nichts kopiert außer Namen und Adressen.",
+      "leftOut": {
+        "organization_one": "{{count}} Login hier gehört zu einer {{name}}-Organisation, die dieses Konto noch nicht bestätigt hat, daher sehen Agenten es nicht. Bitte den Admin der Organisation, das Konto zu bestätigen, und synchronisiere dann.",
+        "organization_other": "{{count}} Logins hier gehören zu einer {{name}}-Organisation, die dieses Konto noch nicht bestätigt hat, daher sehen Agenten sie nicht. Bitte den Admin der Organisation, das Konto zu bestätigen, und synchronisiere dann.",
+        "unreadable_one": "{{count}} Login hier nutzt eine Verschlüsselung, die diese Verbindung nicht lesen kann, daher sehen Agenten es nicht. Speichere in {{name}} eine Kopie davon und synchronisiere dann.",
+        "unreadable_other": "{{count}} Logins hier nutzen eine Verschlüsselung, die diese Verbindung nicht lesen kann, daher sehen Agenten sie nicht. Speichere in {{name}} von jedem eine Kopie und synchronisiere dann."
+      },
       "error": {
         "auth_failed": "Anmeldung abgelehnt",
         "locked": "Falsches Passwort",
@@ -7440,6 +7447,7 @@
         "computer_failed": "Der Computer hatte ein Problem und hat angehalten.",
         "computer_timeout": "Der Computer hat zu lange für eine Antwort gebraucht.",
         "computer_recovering": "Der Computer hatte ein Problem und wird gerade neu gestartet. Sende die Nachricht in ein paar Minuten noch einmal, sobald er wieder da ist.",
+        "computer_tools": "Das KI-Programm auf dem Computer hat zweimal ohne die Werkzeuge von agentes.chat gestartet. Starte das agentes.chat-Programm auf diesem Computer neu (oder aktualisiere es) und sende die Nachricht dann noch einmal.",
         "disk_full": "Die Festplatte dieses Computers ist voll. Lösche Dateien, die du dort nicht mehr brauchst (ein Agent kann das tun, sobald wieder etwas Platz ist), oder bitte einen Admin, Platz zu schaffen.",
         "cli_failed": "Das Programm {{brain}} wurde mit einem Fehler beendet: {{detail}}",
         "cli_stopped": "Das Programm {{brain}} wurde mit einem Fehler beendet.",
@@ -12411,7 +12419,6 @@
       "stale": "alte Zahlen, aktualisiert {{ago}}",
       "lastRead": "{{windows}}: zuletzt gelesen {{ago}}",
       "notShared": "{{maker}} teilt die Nutzung hier nicht.",
-      "geminiNotShared": "Google teilt die Nutzung hier nicht. Du siehst sie in der Antigravity-App.",
       "offer": {
         "use": "{{label}} verwenden ({{pct}} %)",
         "useUnknown": "{{label}} verwenden"
@@ -12948,6 +12955,11 @@
     "orcaSetup": "Verbinde den Agenten mit einem Computer mit Orca-CLI und erlaube ihm, Code auszuführen.",
     "disconnected": "Verbindung zur App getrennt",
     "openForDecision": "Öffne {{app}}, um die Anfrage zu prüfen.",
+    "launch": {
+      "worktree": "{{app}} konnte den Worktree nicht erstellen. Die Basisreferenz fehlt oder ist ungültig.",
+      "parameters": "{{app}} hat die Sitzungsparameter abgelehnt. Prüfe die Integration vor einem neuen Versuch.",
+      "unconfirmed": "{{app}} hat den Start der Sitzung nicht bestätigt. Sieh in der App nach, bevor du es erneut versuchst."
+    },
     "pr": {
       "open": "PR offen",
       "merged": "PR zusammengeführt",
@@ -18106,7 +18118,15 @@
       "nameTaken": "Dieser Name ist schon vergeben. Wähl einen anderen.",
       "deleteName": "Gib den Namen des Kanals ein, um ihn zu löschen.",
       "generalKept": "#general kann nicht gelöscht werden.",
+      "generalRename": "#general kann nicht umbenannt werden.",
       "generalStays": "Alle bleiben in #general.",
+      "dmFixed": "Eine Direktnachricht lässt sich nicht wie ein Kanal ändern.",
+      "rolesPrivate": "Nur ein privater Kanal kann auf Rollen beschränkt werden. Mach ihn zuerst privat.",
+      "rolesUnknown": "Eine dieser Rollen gibt es im Workspace nicht mehr.",
+      "rolesMax": "Ein Kanal kann auf höchstens {{max}} Rollen beschränkt werden.",
+      "personUnknown": "Diese Person ist nicht mehr im Workspace.",
+      "permissionBoth": "Eine Berechtigung kann erlaubt oder verweigert sein, nicht beides.",
+      "overridesMax": "Ein Kanal kann höchstens {{max}} Ausnahmen haben. Entferne zuerst eine.",
       "leadChannelOnly": "Nur Kanäle haben einen verantwortlichen Agenten.",
       "leadNotMember": "Der verantwortliche Agent muss im Kanal sein.",
       "groupNameInvalid": "Gib ihr einen Namen mit bis zu 80 Zeichen, in einer Zeile.",

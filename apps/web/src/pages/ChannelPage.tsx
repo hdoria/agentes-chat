@@ -6,6 +6,7 @@ import type {
   Agent,
   AgentQuestion,
   Channel,
+  CodingRoot,
   DirectMessage,
   HeldPlace,
   LiveSelection,
@@ -30,6 +31,7 @@ import {
   codeSessionNoticeOf,
   codeSuggestionOf,
   codingAcknowledged,
+  codingRoot,
   codingTaskId,
   codingUpdateLabel,
   consultsIn,
@@ -377,15 +379,9 @@ import { CorrectionAsk } from "@/components/CorrectionAsk";
 import { type ChannelActions, ChannelActionsContext, useChannelActions } from "@/components/channel-actions";
 import { CodeSessionLinkCard } from "@/components/code/CodeSessionLinkCard";
 import { CodeSuggestionCard } from "@/components/code/CodeSuggestionCard";
-import { CodingSideSection } from "@/components/code/CodingSideSection";
+import { CodingDetailsButton } from "@/components/code/CodingSideSection";
 import { CodingTaskCard } from "@/components/code/CodingTaskCard";
-import {
-  CodingNextAction,
-  CodingOrigin,
-  CodingSessionIdentity,
-  CodingWorkspace,
-  useCodingWorkspace,
-} from "@/components/code/CodingWorkspace";
+import { CodingNextAction, CodingOrigin, CodingSessionIdentity } from "@/components/code/CodingThread";
 import {
   isPhoneCapture,
   PhoneMediaLine,
@@ -439,7 +435,7 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { NavToggle, useMediaQuery } from "@/components/NavDrawer";
+import { NavToggle } from "@/components/NavDrawer";
 import { ChannelAccessChoice, channelNameError, toChannelName, toGroupName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { NoInternetFoot } from "@/components/NoInternet";
@@ -506,9 +502,8 @@ import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { MAX_ATTACHMENTS, type PendingFile, useComposerFiles } from "@/hooks/useComposerFiles";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useEscClose } from "@/hooks/useEscClose";
 import { useFileDrop } from "@/hooks/useFileDrop";
-import { DM_SIDE_NARROW_QUERY, useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
+import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useAgentLines } from "@/hooks/usePresence";
@@ -798,12 +793,26 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
   // A quoted GIF or sticker has no words: its word stands for it (ADR 0091).
   const excerpt = quoteText(t, reply);
   if (reply.deleted) return <span className="msg-quote msg-quote--gone">{t("channel.quoteGone")}</span>;
-  // Someone else's post from an outside surface (`outsideQuotesOf`): no message of ours to open.
+  // Someone else's post from an outside surface (`outsideQuotesOf`): no message of ours, but the post and its author's
+  // profile on the surface when the service gave the post's address.
   if (!reply.messageId) {
+    const away = { target: "_blank", rel: "noopener noreferrer" } as const;
     return (
       <span className="msg-quote msg-quote--outside">
-        <span className="msg-quote__who">@{name}</span>
-        <span className="msg-quote__excerpt">{excerpt}</span>
+        {reply.authorUrl ? (
+          <a className="msg-quote__who" href={reply.authorUrl} {...away}>
+            @{name}
+          </a>
+        ) : (
+          <span className="msg-quote__who">@{name}</span>
+        )}
+        {reply.url ? (
+          <a className="msg-quote__excerpt" href={reply.url} {...away}>
+            {excerpt}
+          </a>
+        ) : (
+          <span className="msg-quote__excerpt">{excerpt}</span>
+        )}
       </span>
     );
   }
@@ -907,26 +916,18 @@ export function ChannelPage({
       </main>
     );
   }
-  const conversation = (
-    <ChannelView
-      channel={channel}
-      chrome={chrome}
-      focusMessageId={focusMessageId}
-      adjustThreadId={adjustThreadId}
-      thread={thread}
-    />
-  );
-  const coding =
-    !thread &&
-    !adjustThreadId &&
-    (!chrome || chrome.dmAgentId || chrome.dmPersonId) &&
-    (channel.isMember || can(org, "administrator"));
   return (
     // "Arquivos", "Ver plano", "Ver no arquivo": any mission card here opens the same files panel.
     <MissionPanelProvider>
       {/* A routine or a task an agent names here opens in its dialog over the conversation; leaving it closes it. */}
       <InPlaceProvider key={`${channel.id}:${thread?.id ?? ""}:${adjustThreadId ?? ""}`}>
-        {coding ? <CodingWorkspace channelId={channel.id}>{conversation}</CodingWorkspace> : conversation}
+        <ChannelView
+          channel={channel}
+          chrome={chrome}
+          focusMessageId={focusMessageId}
+          adjustThreadId={adjustThreadId}
+          thread={thread}
+        />
       </InPlaceProvider>
     </MissionPanelProvider>
   );
@@ -1066,12 +1067,13 @@ function ChannelView({
   // Thread view: the thread's root and replies (the channel's page still holds my unsent replies).
   const threadMessages = useThreadMessages(org.id, thread && readable ? channel.id : undefined, thread?.id ?? "");
   const messages = thread ? threadMessages : channelMessages;
-  const workspace = useCodingWorkspace();
-  const session = thread && workspace?.reference.threadId === thread.id && !chrome?.panel ? workspace : null;
-  const [codeOpen, setCodeOpen] = useState(false);
-  const floatDetails = useMediaQuery(DM_SIDE_NARROW_QUERY);
-  const closeDetails = () => setCodeOpen(false);
-  useEscClose(session && floatDetails && codeOpen ? closeDetails : undefined);
+  // A coding task enriches its own thread in the normal panel. A task posted as a reply
+  // in an existing discussion must leave that discussion's header and root alone.
+  const session = useMemo(
+    () =>
+      thread && chrome?.openThread && readable ? codingRoot(threadMessages.data ?? [], channel.id, thread.id) : null,
+    [thread, chrome?.openThread, readable, threadMessages.data, channel.id],
+  );
   // Our notifications ask, under the message it follows in the channel's own list (never a thread's, never read only).
   const topLevel = useMemo(() => channelMessages.data?.filter((m) => !m.threadId), [channelMessages.data]);
   const pushAsk = usePushAsk(thread || !isMember ? undefined : topLevel);
@@ -1168,7 +1170,7 @@ function ChannelView({
     return search?.channelId === channel.id && !thread ? search : null;
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
-  const [panel, setPanel] = useThreadPanel(!thread && !workspace);
+  const [panel, setPanel] = useThreadPanel(!thread);
   // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`), and before the composer's, which stops
@@ -3332,23 +3334,18 @@ function ChannelView({
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
   const dmDocked = Boolean(side && dmAgent && side.docked && !dmSidebar.sheet);
   const membersDocked = !chrome && membersColumn.column;
-  const toggleCode = () => {
-    columnMoved.current = performance.now();
-    setCodeOpen((open) => !open);
-  };
-  const columnDocked = !filePlace && (dmDocked || membersDocked || Boolean(session && codeOpen && !floatDetails));
+  const columnDocked = !filePlace && (dmDocked || membersDocked);
   const codeReadOnly = Boolean(chrome?.composerReplacement || !isMember || channel.can?.post === false || org.deletion);
   // Attach the next action to the update that prompted it. With no update yet, keep it available below the history.
   const codingAction = useMemo(() => {
     if (!session || repliesPending) return null;
-    const { reference } = session;
     const messages = threadMessages.data;
     const last = messages?.at(-1);
     const attached =
-      last?.author.type === "agent" && (last.meta?.codingUpdate as { id?: unknown } | undefined)?.id === reference.id;
+      last?.author.type === "agent" && (last.meta?.codingUpdate as { id?: unknown } | undefined)?.id === session.id;
     return {
       messageId: attached ? last.id : null,
-      content: <CodingNextAction reference={reference} messages={messages} readOnly={codeReadOnly} />,
+      content: <CodingNextAction reference={session} messages={messages} readOnly={codeReadOnly} />,
     };
   }, [session, repliesPending, threadMessages.data, codeReadOnly]);
   // The work's sheet the page stands on, where the docked column goes beside it.
@@ -3363,21 +3360,20 @@ function ChannelView({
     lastColumnShown.current = columnShown;
     if (stick.current && Date.now() >= autoScrollUntil.current) follow();
   }, [columnShown]);
-  const sideColumn = session ? (
-    <CodingSideSection reference={session.reference} onClose={toggleCode} readOnly={codeReadOnly} />
-  ) : dmDocked && dmAgent ? (
-    <AgentSidebar agent={dmAgent} channelId={channel.id} onClose={side?.toggle} />
-  ) : (
-    <MembersColumn
-      channel={channel}
-      isMember={readable}
-      people={channelPeople}
-      agents={channelAgents}
-      pending={!members.data || dir.loading}
-      onClose={() => toggleColumn(membersColumn)}
-      {...(addsMembers ? { onAdd: addMembers } : {})}
-    />
-  );
+  const sideColumn =
+    dmDocked && dmAgent ? (
+      <AgentSidebar agent={dmAgent} channelId={channel.id} onClose={side?.toggle} />
+    ) : (
+      <MembersColumn
+        channel={channel}
+        isMember={readable}
+        people={channelPeople}
+        agents={channelAgents}
+        pending={!members.data || dir.loading}
+        onClose={() => toggleColumn(membersColumn)}
+        {...(addsMembers ? { onAdd: addMembers } : {})}
+      />
+    );
 
   return (
     <PushAskContext.Provider value={pushAsk}>
@@ -3405,25 +3401,8 @@ function ChannelView({
                             searching: searchOpen,
                             session: session
                               ? {
-                                  back: session.back,
-                                  identity: (title) => (
-                                    <CodingSessionIdentity reference={session.reference} readOnly={codeReadOnly}>
-                                      {title}
-                                    </CodingSessionIdentity>
-                                  ),
-                                  details: (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      iconOnly
-                                      icon="sidebar"
-                                      className="coding-details-toggle"
-                                      aria-pressed={codeOpen}
-                                      onClick={toggleCode}
-                                      aria-label={t("coding.details")}
-                                      title={t("coding.details")}
-                                    />
-                                  ),
+                                  identity: <CodingSessionIdentity reference={session} readOnly={codeReadOnly} />,
+                                  details: <CodingDetailsButton reference={session} readOnly={codeReadOnly} />,
                                 }
                               : undefined,
                           })
@@ -3444,7 +3423,7 @@ function ChannelView({
                   />
                 )}
                 {/* Under the header: the conversation. */}
-                <div className={cx("channel__body", session && "coding-conversation")}>
+                <div className="channel__body">
                   <div
                     ref={column}
                     className="channel__col"
@@ -3698,7 +3677,7 @@ function ChannelView({
                                   consultGroups={consultGroups}
                                   seenId={thread ? null : seenId}
                                   from={repliesPending || introPending || seeking ? 0 : firstRow}
-                                  codingRoot={session?.reference.threadId}
+                                  codingRoot={session}
                                   codingAction={codingAction}
                                   openThreadId={panel?.id ?? null}
                                 />
@@ -4085,16 +4064,6 @@ function ChannelView({
                   {columnDocked && page && !pages && sideColumn}
                 </div>
               </Tag>
-              {session && codeOpen && floatDetails && (
-                <SidePanel className="dm-side dm-side--float" label={t("coding.details")} onClose={closeDetails}>
-                  <CodingSideSection
-                    reference={session.reference}
-                    floating
-                    onClose={closeDetails}
-                    readOnly={codeReadOnly}
-                  />
-                </SidePanel>
-              )}
               {columnDocked && pages && (
                 <SideSheet pages={pages} moved={columnMoved}>
                   {sideColumn}
@@ -4241,7 +4210,7 @@ const Timeline = memo(function Timeline({
   seenId?: string | null;
   /** The first row drawn: a conversation opening at its end draws the rows above its last ones as the person nears them. */
   from?: number;
-  codingRoot?: string | undefined;
+  codingRoot?: CodingRoot | null;
   codingAction?: { messageId: string | null; content: ReactNode } | null;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
@@ -4524,8 +4493,8 @@ const Timeline = memo(function Timeline({
       continue;
     }
     // Keep the agent's acknowledgement in the conversation. Legacy roots only restate the header.
-    if (m.id === codingRoot) {
-      rows.push(<CodingOrigin key={`request-${item.key}`} root={m} />);
+    if (m.id === codingRoot?.threadId) {
+      rows.push(<CodingOrigin key={`request-${item.key}`} root={m} requestId={codingRoot.requestId} />);
       afterRelayed = true;
       if (!codingAcknowledged(m)) continue;
     }

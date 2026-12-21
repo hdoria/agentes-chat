@@ -27,6 +27,12 @@ export type AheadOutcome = { ok: true; approval: ApprovalRow; scheduled?: string
  */
 export const SCRIPT_RESULT_CHARS = 256_000;
 
+/**
+ * Why a connection listed no tools for a run: its sign-in stopped working, a GitHub App connection has no installation
+ * that gives a token, or its server failed to list them.
+ */
+export type UnlistedWhy = "sign_in" | "github_app" | "unreachable";
+
 /** Who is calling a tool: always an agent inside a run. */
 export interface ToolContext {
   db: Database;
@@ -35,6 +41,8 @@ export interface ToolContext {
   runId: string;
   /** A source of tools that took past `SLOW_TOOL_SOURCE_MS` to list them (a connected server listing its own). */
   slowSource?(source: string, ms: number): void;
+  /** A granted connection that gave the run no tools, and why (`pendingConnectors` names the switch). */
+  unlistedConnection?(connectionId: string, why: UnlistedWhy): void;
   channelId: string;
   threadRootId: string;
   triggerMessageId: string;

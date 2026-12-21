@@ -254,8 +254,19 @@ export interface Widget {
    * calls. Absent from an older server.
    */
   step?: WidgetStep | null;
+  /**
+   * Its routine's latest slot when it hasn't redone the widget since: in line, or passed without a run and why (the
+   * routine ledger's code, `routines.code.*`). Absent from an older server.
+   */
+  lastRun?: WidgetLastRun | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WidgetLastRun {
+  status: "queued" | "skipped" | "superseded" | "missed";
+  code: string | null;
+  at: string;
 }
 
 export interface Dashboard extends DashboardSummary {

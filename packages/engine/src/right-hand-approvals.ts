@@ -130,7 +130,7 @@ async function usage(db: Database, orgId: string, userId: string, now: Date) {
   return { calls: row?.calls ?? 0, newAgents: row?.newAgents ?? 0, month: Number(row?.month ?? 0) };
 }
 
-/** Configurações › Você › Aprovações: the right hand's part. */
+/** Configurações › Avançado › Aprovações: the right hand's part. */
 export async function getRightHandApprovals(
   db: Database,
   userId: string,

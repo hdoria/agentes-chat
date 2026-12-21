@@ -15,7 +15,7 @@ import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { OpenThread, OpenThreadContext } from "@/components/threads/ThreadLines";
 import { CodingDetails } from "./CodingSideSection";
-import { CodingStatus } from "./CodingWorkspace";
+import { CodingStatus } from "./CodingThread";
 import "./coding-task.css";
 
 /** A launch in the main chat is a thread link. Existing discussions can have multiple launches,

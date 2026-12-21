@@ -964,7 +964,13 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       }
       let list: MessageView[];
       try {
-        list = await listMessages(deps.db, p.userId, p.orgId, channelId, { threadId, before, limit: args.limit ?? 20 });
+        // A whole channel's: each thread's size and last reply, so news in an older thread shows.
+        list = await listMessages(deps.db, p.userId, p.orgId, channelId, {
+          threadId,
+          before,
+          limit: args.limit ?? 20,
+          includeReplies: !threadId,
+        });
         // `listMessages` reads as the person does, words included: what answers here is read by the app's model.
         list = list.map(stubOf);
       } catch (error) {
@@ -988,6 +994,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
           ...codingReference(m.meta),
           attachments: attachmentsOf(deps, p.orgId, { meta: m.meta, channelId: m.channelId, id: m.id }),
           ...(via && typeof via.name === "string" ? { via: via.name } : {}),
+          ...(m.replies?.count ? { reply_count: m.replies.count, last_reply_at: m.replies.lastAt } : {}),
         };
       });
       return { channel_id: channelId, thread_id: threadId ?? null, messages: out.reverse() };

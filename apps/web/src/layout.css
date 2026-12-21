@@ -6818,6 +6818,20 @@ html:not([data-pointer]) .msg-quote:focus-visible {
   color: var(--muted);
   cursor: default;
 }
+/* Its post and its author's profile on the surface: the quote's own colors, the house underline on hover alone. */
+.msg-quote--outside > a {
+  text-decoration: none;
+  cursor: pointer;
+}
+.msg-quote--outside > a:hover {
+  color: var(--ink2);
+  text-decoration: underline;
+}
+html:not([data-pointer]) .msg-quote--outside > a:focus-visible {
+  outline: none;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--focus-ring);
+}
 .msg-quote--gone {
   width: fit-content;
   font-style: italic;
@@ -8324,7 +8338,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   gap: var(--space-2);
   min-width: 0;
 }
-a.machine-row__name:hover {
+:is(a, button).machine-row__name:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -11743,12 +11757,29 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
 .agp-spent__stats .ac-icon {
   color: var(--faint);
 }
-/* The desktop app's "Your workspaces" by server (ADR 0154): what follows the server's name in its heading (whose account,
-   Your server) in the line's lighter weight, and its state as words (ADR 0158), stopped or offline in the waiting color. */
+/* The desktop app's "Your workspaces" by server (ADR 0154): what follows the server's address in its heading (whose
+   account) in the line's lighter weight, and its state as words (ADR 0158), stopped or offline in the waiting color,
+   set apart by space. One line: the address and the account give way in their middle (`Address`), the state never. */
+.sidebar__menu-place {
+  display: flex;
+}
+.sidebar__menu-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+/* The account gives way before the address, down to its first letters. */
+.sidebar__menu-cut + .sidebar__menu-cut {
+  flex-shrink: 100;
+  min-width: 4em;
+}
 .sidebar__menu-note {
   font-weight: 500;
 }
 .sidebar__menu-state {
+  flex: none;
+  margin-inline-start: var(--space-2);
   color: var(--warn);
 }
 .sidebar__menu-dim {

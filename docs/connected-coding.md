@@ -43,6 +43,10 @@ opens a chat with the selected agent.
 If you leave `t3_pending_request` off or require approval for it, answer in T3 Code. Native permission prompts and
 forms with several answers always stay there. Open the session from its details when T3 supplies a link.
 
+Each launch requests a separate worktree. For a project with a Git remote, the base is the remote's default
+branch as recorded in the checkout (usually `origin/HEAD`). For a local project, the base is `HEAD`. If T3 Code
+rejects the base, check that the reference resolves to a commit in the project on the connected computer.
+
 ## Connect Orca
 
 1. Open **App store → Development → Orca** and choose **Connect Orca** (**Connect** on mobile).
@@ -113,8 +117,9 @@ Manage which repositories the connection can access in the coding app.
 - For another change in parallel, return to the main conversation and ask there. Each task has a separate
   thread, history and draft. Use the usual thread list to find previous work. Requests made inside an
   existing discussion stay there. If several tasks share that discussion, mention the agent and name the task.
-- Open the thread's details to see the project, open a linked session, copy a branch name or review a pull
-  request. The web panel opens beside the conversation when there is room. On the phone, use the thread menu.
+- T3 Code and Orca threads open in the usual thread panel on the web. Closing the panel returns you to
+  the conversation and its draft. Open **Coding details** in the thread header to see the project, open a
+  linked session, copy a branch name or review a pull request. On the phone, use the thread menu.
   Each task in a shared discussion has its own details. Only available information appears. A requester
   with permission can see the connection or computer name.
 - Finishing a coding turn makes its result available in the thread. The discussion stays open for review.

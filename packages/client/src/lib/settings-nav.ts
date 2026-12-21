@@ -1,7 +1,7 @@
 /**
  * The settings list (web): a few entries, each a page whose tabs are the sections it holds, then Advanced with the
- * rest. Pure: which section is listed where, never who may open it. Ids are the settings sections'
- * (`/settings/{id}`), and every section keeps its own address, which opens its entry on that tab.
+ * rest. Pure: which section is listed where, never who may open it. Ids are the settings sections' (`/settings/{id}`),
+ * and every section keeps its own address, which opens its entry on that tab.
  */
 
 /** The section whose page shows each of these as a tab (billing: as a part under AI and usage's own tabs). */
@@ -10,7 +10,6 @@ export const SETTINGS_PARTS: Readonly<Record<string, string>> = {
   notifications: "account",
   links: "account",
   download: "account",
-  approvals: "account",
   apps: "account",
   media: "general",
   voice: "general",

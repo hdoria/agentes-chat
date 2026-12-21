@@ -57,6 +57,7 @@ import {
   RETURN_PAUSE_NUDGE,
   type TurnEnd,
   toolsNamed,
+  UNBACKED_NUDGE,
 } from "../src/continuation";
 import { createLlmJudge, JudgeBudgetError, withJudgeFallback } from "../src/judge";
 import { personCanPost } from "../src/routine-state";
@@ -264,8 +265,9 @@ test("follow_up: a line now; at its time the agent wakes in the same thread with
   const ahead = (job?.nextAttemptAt.getTime() ?? 0) - Date.now();
   expect(ahead).toBeGreaterThan(29 * 60_000);
   expect(ahead).toBeLessThanOrEqual(30 * 60_000);
-  // The follow-up keeps the promise: what the run set up brings it back, so the judge isn't asked.
-  expect(followThroughCalls(f).length).toBe(0);
+  // The follow-up keeps the promise: what the run set up brings it back, so no nudge. What goes out is still read once,
+  // for a result no call produced (ADR 0167).
+  expect(followThroughCalls(f).length).toBe(1);
   expect(f.provider.calls.length).toBe(2);
 
   // Its time comes.
@@ -733,7 +735,7 @@ test("in a channel's timeline the follow-ups are each person's: cancel_follow_up
   expect(await lineState(f, anaThird)).toBe("pending");
 });
 
-test("a reminder it set to do the work itself keeps the promise: no judgment, no nudge", async () => {
+test("a reminder it set to do the work itself keeps the promise: read once, no nudge", async () => {
   f = await setup({
     scheduleTools: true,
     judge: (kind) => (kind === "follow_through" ? "continue" : undefined),
@@ -752,7 +754,7 @@ test("a reminder it set to do the work itself keeps the promise: no judgment, no
   });
   await ask(f, "@dev daqui a 2 horas verifica o deploy");
   await drainOutbox(f.db, f.handlers);
-  expect(followThroughCalls(f).length).toBe(0);
+  expect(followThroughCalls(f).length).toBe(1);
   expect(f.provider.calls.length).toBe(2);
 });
 
@@ -845,11 +847,12 @@ test("a promise is kept by work handed off from this conversation still out, by 
   await drainOutbox(fx.db, fx.handlers);
   expect(await nudges()).toBe(1);
 
-  // Still out from here, handed off by an earlier run: what comes of it wakes the agent here, keeping "te aviso".
+  // Still out from here, handed off by an earlier run: what comes of it wakes the agent here, keeping "te aviso". Read
+  // once all the same, for a result no call produced.
   await handedOff(await earlier());
   await ask(fx, "@dev e agora?");
   await drainOutbox(fx.db, fx.handlers);
-  expect(followThroughCalls(fx).length).toBe(2);
+  expect(followThroughCalls(fx).length).toBe(3);
   expect(await nudges()).toBe(1);
 });
 
@@ -961,8 +964,8 @@ describe("between agents (ADR 0095)", () => {
     await addAgent(fx, "Ops");
     await ask(fx, "@dev pede ao infra para limpar a fila");
     await drainOutbox(fx.db, fx.handlers);
-    // What it handed on brings it back: not judged.
-    expect(infraJudged(fx)).toHaveLength(0);
+    // What it handed on brings it back: no nudge, its words read only for a result no call produced.
+    expect(infraJudged(fx)).toHaveLength(1);
     expect(dmNudges(fx)).toEqual([]);
     const [handed] = (await fx.db.select().from(schema.agentConsultations)).filter((c) => c.targetAgentId === infra.id);
     expect(handed).toMatchObject({
@@ -1742,13 +1745,32 @@ describe("a turn end's reads and judgment", () => {
     expect(ms).toBeLessThan(4 * WAIT);
   });
 
-  test("the rules keep their order, and something that brings it back still spares the judgment", async () => {
+  test("the rules keep their order, and beside something that brings it back only an unbacked claim is held", async () => {
     let judged = 0;
     const counted = () => {
       judged++;
       return slowly("continue" as const);
     };
     expect((await timed(turn({ wakesLater: () => slowly(true), verdict: counted }))).d).toMatchObject({
+      outcome: "waiting",
+      rule: "wakes_later",
+    });
+    expect(judged).toBe(1);
+    // A result no call produced is sent back once, whatever waits; told once already, it goes out and waits.
+    const claims = { wakesLater: () => slowly(true), verdict: () => slowly("unbacked" as const) };
+    expect(await decideTurnEnd(turn(claims))).toEqual({
+      outcome: "continue",
+      rule: "unbacked",
+      verdict: "unbacked",
+      nudge: UNBACKED_NUDGE,
+    });
+    expect(await decideTurnEnd(turn({ ...claims, state: { count: 1, unbackedNudged: true } }))).toEqual({
+      outcome: "waiting",
+      rule: "wakes_later",
+    });
+    // A routine's record reaches nobody: beside a wait it isn't judged.
+    judged = 0;
+    expect(await decideTurnEnd(turn({ kind: "routine", wakesLater: () => slowly(true), verdict: counted }))).toEqual({
       outcome: "waiting",
       rule: "wakes_later",
     });
@@ -1805,8 +1827,9 @@ describe("a turn end's reads and judgment", () => {
       asked++;
       return read;
     };
-    const notJudged = () => Promise.reject(new Error("the turn's own verdict isn't asked"));
-    const paused = await decideTurnEnd(turn({ returns, readReturns: pause("pause"), verdict: notJudged }));
+    // Beside a return the turn is judged only for a claim no call backs: a judgment that fails leaves the return's rules.
+    const judgeDown = () => Promise.reject(new Error("judge down"));
+    const paused = await decideTurnEnd(turn({ returns, readReturns: pause("pause"), verdict: judgeDown }));
     expect(paused).toEqual({ outcome: "continue", rule: "pause", nudge: RETURN_PAUSE_NUDGE });
     expect(advance({ count: 0 }, paused, 3)).toEqual({ count: 1, executedAtNudge: 3, paused: 1 });
     // Its reply announced the return: never held for its wording, it isn't posted at all.
@@ -1816,7 +1839,7 @@ describe("a turn end's reads and judgment", () => {
       rule: "pause",
     });
     // A wait on something outside it (a build, a reply, an hour) is what every return was.
-    expect(await decideTurnEnd(turn({ returns, readReturns: pause("wait"), verdict: notJudged }))).toEqual({
+    expect(await decideTurnEnd(turn({ returns, readReturns: pause("wait"), verdict: judgeDown }))).toEqual({
       outcome: "waiting",
       rule: "wakes_later",
     });

@@ -13,6 +13,8 @@ import { renderApp, screen, settle, showIn } from "./render";
 afterEach(() => cleanup());
 
 const title = "Fix totals in the cart";
+const threadPanel = () => within(screen().getByRole("complementary", { name: "Thread" }));
+
 async function openTask(overrides: Partial<CodingTask> = {}, update?: string) {
   const state = seedState();
   state.messages.push({
@@ -74,19 +76,21 @@ async function openTask(overrides: Partial<CodingTask> = {}, update?: string) {
   const app = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?thread=coding-m1`, { api });
   await settle(10);
   await showIn(app.services, "en");
-  const main = within(screen().getByRole("main"));
+  const thread = threadPanel();
   const details = async () => {
-    await click(main.getByRole("button", { name: "Coding details" }));
+    await click(thread.getByRole("button", { name: "Coding details" }));
     await settle(4);
     return within(screen().getByRole("complementary", { name: "Coding details" }));
   };
-  return { main, details, actions };
+  return { thread, details, actions };
 }
 
-test("a deep link shows the normal thread field with Git and controls tucked away", async () => {
-  const { main, details, actions } = await openTask({ state: "working", text: null, branch: "fix/past" });
-  expect(main.queryByText("fix/past")).toBeNull();
-  expect(main.queryByRole("button", { name: "Discuss in chat" })).toBeNull();
+test("a deep link opens the thread panel over the conversation with Git and controls tucked away", async () => {
+  const { thread, details, actions } = await openTask({ state: "working", text: null, branch: "fix/past" });
+  expect(screen().getByRole("main").querySelector(".channel__messages")).toBeTruthy();
+  expect(thread.getByRole("button", { name: "Close panel" })).toBeTruthy();
+  expect(thread.queryByText("fix/past")).toBeNull();
+  expect(thread.queryByRole("button", { name: "Discuss in chat" })).toBeNull();
   const panel = await details();
   expect(panel.getByRole("button", { name: "Copy branch name" })).toBeTruthy();
   await click(panel.getByRole("button", { name: "Refresh" }));
@@ -95,10 +99,14 @@ test("a deep link shows the normal thread field with Git and controls tucked awa
   expect(panel.getByText("Checks passed")).toBeTruthy();
   expect(panel.getByRole("link", { name: /PR open/ })).toBeTruthy();
   expect(panel.queryByRole("button", { name: "Stop" })).toBeNull();
+  await press(panel.getByRole("button", { name: "Close" }), "Escape");
+  await settle(5);
+  expect(screen().queryByRole("complementary", { name: "Coding details" })).toBeNull();
+  expect(threadPanel().getByRole("combobox")).toBeTruthy();
 });
 
 test("an Orca session with no branch or link offers only available actions", async () => {
-  const { main, details, actions } = await openTask({
+  const { thread, details, actions } = await openTask({
     provider: "orca",
     url: null,
     branch: null,
@@ -110,21 +118,21 @@ test("an Orca session with no branch or link offers only available actions", asy
   expect(panel.queryByRole("link")).toBeNull();
   await click(panel.getByRole("button", { name: "Stop" }));
   expect(actions).toEqual([{ action: "stop" }]);
-  expect(main.getByText(/Orca · Stopped/)).toBeTruthy();
+  expect(thread.getByText(/Orca · Stopped/)).toBeTruthy();
 });
 
 test("no controls or personal request to act for another reader", async () => {
-  const { main, details } = await openTask({ text: null, canControl: false });
-  expect(main.getByText(/Pending in app/)).toBeTruthy();
-  expect(main.queryByRole("link", { name: /Open in T3 Code/ })).toBeNull();
+  const { thread, details } = await openTask({ text: null, canControl: false });
+  expect(thread.getByText(/Pending in app/)).toBeTruthy();
+  expect(thread.queryByRole("link", { name: /Open in T3 Code/ })).toBeNull();
   const panel = await details();
   expect(panel.queryByRole("button", { name: "Stop" })).toBeNull();
   expect(panel.queryByRole("button", { name: "Refresh" })).toBeNull();
 });
 
 test("a native decision links the requester to the app, without replacing the chat field", async () => {
-  const { main } = await openTask({ text: null }, "Please authorize the test run.");
-  const update = main.getByText("Please authorize the test run.").closest("[data-message-id]");
+  const { thread } = await openTask({ text: null }, "Please authorize the test run.");
+  const update = thread.getByText("Please authorize the test run.").closest("[data-message-id]");
   if (!update) throw new Error("missing decision");
   expect(update.textContent).toContain("Forwarded from T3 Code");
   expect(
@@ -132,13 +140,13 @@ test("a native decision links the requester to the app, without replacing the ch
       .getByRole("link", { name: /Open in T3 Code/ })
       .getAttribute("href"),
   ).toBe("https://app.t3.codes/threads/env/mcp%3Alaunch%3A012abc");
-  expect(main.getByRole("combobox")).toBeTruthy();
+  expect(thread.getByRole("combobox")).toBeTruthy();
 });
 
 test("a dropped connection offers a read without repeating the launch or a message", async () => {
-  const { main, actions } = await openTask({ state: "disconnected", text: null });
-  expect(main.getByText(/Work may still be running/)).toBeTruthy();
-  await click(main.getByRole("button", { name: "Check connection" }));
+  const { thread, actions } = await openTask({ state: "disconnected", text: null });
+  expect(thread.getByText(/Work may still be running/)).toBeTruthy();
+  await click(thread.getByRole("button", { name: "Check connection" }));
   expect(actions).toEqual([{ action: "refresh" }]);
 });
 
@@ -424,16 +432,23 @@ test("two native coding threads keep their drafts, replies and destinations sepa
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(10);
   const main = () => within(screen().getByRole("main"));
-  const box = () => main().getByRole("combobox", { name: "Responder na thread" }) as HTMLTextAreaElement;
+  const conversation = screen().getByRole("main");
+  const draft = main().getByRole("combobox") as HTMLTextAreaElement;
+  await typeIn(draft, "A separate message for the channel");
+  const box = () => threadPanel().getByRole("combobox", { name: "Responder na thread" }) as HTMLTextAreaElement;
   const open = async (name: RegExp) => {
     await click(main().getByRole("button", { name }));
     await settle(10);
-    expect(main().queryByRole("button", { name: "Conversar no chat" })).toBeNull();
-    expect(main().queryByRole("button", { name: /Enviar para (Orca|T3 Code)/ })).toBeNull();
+    expect(screen().getByRole("main") === conversation).toBe(true);
+    expect(threadPanel().queryByRole("button", { name: "Conversar no chat" })).toBeNull();
+    expect(threadPanel().queryByRole("button", { name: /Enviar para (Orca|T3 Code)/ })).toBeNull();
   };
   const back = async () => {
-    await click(main().getByRole("button", { name: /Voltar para #eng/ }));
+    await click(threadPanel().getByRole("button", { name: "Fechar painel" }));
     await settle(10);
+    expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
+    expect(main().getByRole("combobox") === draft).toBe(true);
+    expect(draft.value).toBe("A separate message for the channel");
   };
   expect(
     main()
@@ -450,34 +465,34 @@ test("two native coding threads keep their drafts, replies and destinations sepa
     main().getByText("I will check the coupon.").closest("[data-message-id]")?.querySelectorAll(".thread-line"),
   ).toHaveLength(1);
   await open(/Ada via T3 Code.*Fix coupon.*Responder na thread/);
-  expect(main().getByText("I will check the coupon.")).toBeTruthy();
+  expect(threadPanel().getByText("I will check the coupon.")).toBeTruthy();
   expect(actions).toEqual([]);
-  expect(main().getByText("Encaminhada do T3 Code").closest("[data-message-id]")?.textContent).toContain(
+  expect(threadPanel().getByText("Encaminhada do T3 Code").closest("[data-message-id]")?.textContent).toContain(
     "Which coupon?",
   );
-  expect(main().getByText("I can explain this.").closest("[data-message-id]")?.textContent).not.toContain(
+  expect(threadPanel().getByText("I can explain this.").closest("[data-message-id]")?.textContent).not.toContain(
     "Encaminhada",
   );
-  expect(main().getByText("Can you fix coupon?")).toBeTruthy();
-  expect(main().getByText("Which coupon?")).toBeTruthy();
+  expect(threadPanel().getByText("Can you fix coupon?")).toBeTruthy();
+  expect(threadPanel().getByText("Which coupon?")).toBeTruthy();
   await typeIn(box(), "WINTER");
   await back();
   await open(/Fix receipt/);
-  expect(main().getByText("Encaminhada do Orca")).toBeTruthy();
-  expect(main().queryByText("Which coupon?")).toBeNull();
+  expect(threadPanel().getByText("Encaminhada do Orca")).toBeTruthy();
+  expect(threadPanel().queryByText("Which coupon?")).toBeNull();
   expect(box().value).toBe("");
   await typeIn(box(), "Add tests");
   await press(box(), "Enter");
   await settle(12);
-  expect(main().getByText("Add tests")).toBeTruthy();
+  expect(threadPanel().getByText("Add tests")).toBeTruthy();
   await back();
   await open(/Fix coupon/);
   expect(box().value).toBe("WINTER");
   await press(box(), "Enter");
   await settle(12);
   expect(box().value).toBe("");
-  expect(main().getByText("WINTER", { selector: "p" })).toBeTruthy();
-  expect(main().queryByText("Add tests")).toBeNull();
+  expect(threadPanel().getByText("WINTER", { selector: "p" })).toBeTruthy();
+  expect(threadPanel().queryByText("Add tests")).toBeNull();
   expect(actions).toEqual([]);
 });
 
@@ -551,7 +566,7 @@ test("the ordinary thread and its renamed title remain available when the app st
   const main = () => within(screen().getByRole("main"));
   await click(main().getByRole("button", { name: /Renamed task/ }));
   await settle(10);
-  expect(main().getByText("Prior response")).toBeTruthy();
-  expect(main().getByText("Atualização do app")).toBeTruthy();
-  expect(main().getByRole("combobox", { name: "Responder na thread" })).toBeTruthy();
+  expect(threadPanel().getByText("Prior response")).toBeTruthy();
+  expect(threadPanel().getByText("Atualização do app")).toBeTruthy();
+  expect(threadPanel().getByRole("combobox", { name: "Responder na thread" })).toBeTruthy();
 });

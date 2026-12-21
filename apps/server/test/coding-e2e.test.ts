@@ -45,7 +45,7 @@ function services(enabled: string[]) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const remote = {
     projects: [
-      { id: "store", title: "Shop" },
+      { id: "store", title: "Shop", repositoryIdentity: { canonicalKey: "github.com/demo/shop" } },
       { id: "admin", title: "Admin" },
     ],
     state: "running",
@@ -54,7 +54,7 @@ function services(enabled: string[]) {
     check: null as string | null,
     down: false,
     listingUnavailable: false,
-    failedLaunch: false,
+    failedLaunch: null as "lost" | "rejected" | null,
     githubDown: false,
     incompleteChecks: false,
     echoToken: false,
@@ -126,7 +126,17 @@ function services(enabled: string[]) {
       return ok(project);
     }
     if (name === T3_ACTIONS.start) {
-      if (remote.failedLaunch) throw new Error("Uncertain launch");
+      if (remote.failedLaunch === "lost") throw new Error("Uncertain launch");
+      if (remote.failedLaunch === "rejected")
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: 'Invalid parameters for tool \'t3_thread_launch\': Missing key at ["workspaceStrategy"]["baseRef"] /private/checkout',
+            },
+          ],
+        };
       const other = calls.filter((c) => c.name === T3_ACTIONS.start).length > 1;
       return ok({
         threadId: other ? secondId : threadId,
@@ -754,7 +764,7 @@ test("OAuth to chat, approval, asynchronous clarification, PR, failed and recove
   expect(calls.find((c) => c.name === T3_ACTIONS.start)?.args).toMatchObject({
     projectId: "store",
     message: brief,
-    workspaceStrategy: { type: "worktree" },
+    workspaceStrategy: { type: "worktree", baseRef: "origin/HEAD", startFromOrigin: true },
     runtimeMode: "approval-required",
   });
   expect(await (await member(base + task)).json()).toMatchObject({ canControl: false, targetLabel: null });
@@ -900,15 +910,34 @@ test("clearing a preference preserves the original session, and revoking access 
 });
 
 test("a lost launch is reported once and cannot be silently relaunched by a worker", async () => {
-  const { allow, remote, calls, tick } = await setup();
-  remote.failedLaunch = true;
+  const { allow, remote, calls, tick, prompt } = await setup();
+  remote.failedLaunch = "lost";
   const { view, history } = await allow();
   expect(await view()).toMatchObject({ state: "failed", canControl: false });
   await tick();
   const { messages } = JSON.parse(await history()) as { messages: MessageView[] };
   expect(messages.filter((m) => m.meta.codingUpdate)).toMatchObject([
-    { agentRunId: null, meta: { codingUpdate: { statusOnly: true } } },
+    {
+      agentRunId: null,
+      body: serverText("pt-BR", "coding.launch.unconfirmed", { app: "T3 Code" }),
+      meta: { codingUpdate: { statusOnly: true } },
+    },
   ]);
+  expect(prompt()).toContain("didn't confirm");
+  expect(prompt()).not.toContain("Uncertain launch");
+  expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(1);
+});
+
+test("a rejected worktree launch explains the problem in chat and to the agent without copying MCP details", async () => {
+  const { allow, remote, calls, tick, prompt } = await setup("dm");
+  remote.failedLaunch = "rejected";
+  const { view, history } = await allow();
+  expect(await view()).toMatchObject({ state: "failed", canControl: false, url: null, text: null });
+  await tick();
+  const transcript = await history();
+  expect(transcript).toContain(serverText("pt-BR", "coding.launch.worktree", { app: "T3 Code" }));
+  expect(prompt()).toContain("worktree");
+  expect(prompt() + transcript).not.toContain("/private/checkout");
   expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(1);
 });
 

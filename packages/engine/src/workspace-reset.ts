@@ -179,6 +179,7 @@ export const RESET_ERASES = [
   "browser_profiles",
   "budget_reservations",
   "captcha_attempts",
+  "captcha_outcome_days",
   "calendar_attendees",
   "calendar_events",
   "calendar_proposals",

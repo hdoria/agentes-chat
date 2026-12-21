@@ -343,6 +343,28 @@ describe("structured CAPTCHA detection", () => {
     });
   });
 
+  test("a page that can't be read is a failure with a code (protocol 120), not a plain unsupported challenge", async () => {
+    const broken = (error: Error) => ({
+      open: () => {
+        throw error;
+      },
+    });
+    expect(
+      await detectCaptcha({ bridge: broken(new Error("socket closed")), targetId: "tab-1", allowed: () => true }),
+    ).toEqual({
+      status: "unsupported",
+      kind: "unknown",
+      error: "browser",
+    });
+    expect(
+      await detectCaptcha({
+        bridge: broken(new DOMException("timed out", "TimeoutError")),
+        targetId: "tab-1",
+        allowed: () => true,
+      }),
+    ).toEqual({ status: "unsupported", kind: "unknown", error: "timeout" });
+  });
+
   test("a cross-origin frame or near-match host is not trusted as the live provider frame", async () => {
     fixture();
     frames[1] = { ...(frames[1] as Frame), url: "https://challenges.cloudflare.com.example.net/turnstile/v0/api" };

@@ -1,6 +1,6 @@
 import {
+  type CodingRoot,
   type CodingTask,
-  type ConversationCodingTask,
   codingAppLabel,
   codingApps,
   codingTaskView,
@@ -10,31 +10,58 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, CloseButton, Icon, type IconName, ProviderLogo } from "@agenteschat/ui";
 import { useIsMutating } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { SidePanel } from "@/components/SidePanel";
+import { useEscClose } from "@/hooks/useEscClose";
 import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import "./coding-side.css";
 
 interface CodingSideProps {
-  reference: ConversationCodingTask;
-  onClose: () => void;
-  readOnly?: boolean | undefined;
-  /** A floating SidePanel supplies its own aside and accessible name. */
-  floating?: boolean;
+  reference: CodingRoot;
+  readOnly: boolean;
 }
 
-/** Opened on demand, scoped to the session whose root owns this thread. */
-export function CodingSideSection({ reference, onClose, readOnly = false, floating }: CodingSideProps) {
+/** Details open above the thread so neither the conversation nor the reply field loses space. */
+export function CodingDetailsButton({ reference, readOnly }: CodingSideProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  useEscClose(open ? close : undefined);
+  const label = t("coding.details");
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        iconOnly
+        icon="sidebar"
+        className="coding-details-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+        aria-label={label}
+        title={label}
+      />
+      {open && (
+        <SidePanel className="dm-side dm-side--float" label={label} onClose={close}>
+          <CodingSideSection reference={reference} onClose={close} readOnly={readOnly} />
+        </SidePanel>
+      )}
+    </>
+  );
+}
+
+function CodingSideSection({ reference, onClose, readOnly }: CodingSideProps & { onClose: () => void }) {
   const { org } = useOrg();
   const { t } = useTranslation();
   const { task, act, data } = useCodingTask(org.id, reference.id);
   const current = data?.id === reference.id && data.threadId === reference.threadId ? data : undefined;
-  const provider = current?.provider ?? reference.provider;
+  const provider = current?.provider;
   const app = provider && codingAppLabel(provider);
-  const body = (
+  return (
     <>
       <header className="channel__header side-col__head coding-side__head">
         <h2 className="channel__title side-col__title" aria-label={app && t("coding.sessionIn", { app })}>
@@ -53,13 +80,6 @@ export function CodingSideSection({ reference, onClose, readOnly = false, floati
         )}
       </div>
     </>
-  );
-  return floating ? (
-    body
-  ) : (
-    <aside className="members-side coding-side" aria-label={t("coding.details")}>
-      {body}
-    </aside>
   );
 }
 

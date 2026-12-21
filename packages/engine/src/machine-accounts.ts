@@ -945,8 +945,7 @@ async function settleAccount(
   // The runner says it when it knows it; one that just started doesn't yet (the last stays). A reading belongs to the
   // plan and key it was read on: another plan or key with no reading of its own starts with none, so long work never
   // pauses on, nor a card quotes, a percentage the plan in force doesn't have.
-  // Gemini's never is (`USAGE_PROBE_KINDS`): an older runner may still hold one it read.
-  const reading = row.kind === "antigravity" ? undefined : info.usage;
+  const reading = info.usage;
   const replaced = Boolean(row.usage) && !reading && (plan !== row.plan || keyHint !== row.keyHint);
   const usage = reading
     ? { usage: withCreditsSwitch(accountReading(row.provider, row.usage, reading), row.kind, row.creditsOn) }
@@ -1363,7 +1362,8 @@ export async function refreshAiAccounts(deps: MachineAccountHubDeps, userId: str
     .where(and(eq(machines.orgId, orgId), eq(machines.pairedByUserId, userId), isNull(machines.deletedAt)));
   const fresh = new Map<string, string[]>();
   for (const a of mine) fresh.set(a.machineId, [...(fresh.get(a.machineId) ?? []), a.id]);
-  const own = USAGE_PROBE_KINDS.map((k) => OWN_USAGE_ID[k]);
+  // A computer's own Gemini sign-in isn't read: the runner reads Gemini's only in an account's folder.
+  const own = [OWN_USAGE_ID.claude_code, OWN_USAGE_ID.codex];
   for (const m of paired) fresh.set(m.id, [...(fresh.get(m.id) ?? []), ...own]);
   await Promise.all(
     [...fresh].map(async ([machineId, ids]) => {

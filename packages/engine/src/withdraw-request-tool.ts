@@ -1,7 +1,8 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
 import { withdrawHandoff } from "./browser/handoff";
-import { hasOpenRequest, openRequestsOf, WITHDRAW_REQUEST_TOOL, WITHDRAW_RULE } from "./open-requests";
+import { withdrawProposal } from "./context/proposals";
+import { hasOpenRequest, isAsk, openRequestsOf, WITHDRAW_REQUEST_TOOL, WITHDRAW_RULE } from "./open-requests";
 import { quietEnd, withdrawMoot } from "./parked-asks";
 import { withdrawQuestion } from "./questions";
 import { withdrawSecretRequest } from "./secrets";
@@ -18,7 +19,7 @@ const { agentRuns } = schema;
 export function createWithdrawRequestToolSource(deps: { pubsub?: PubSub } = {}): ToolSource {
   const tool: ToolDefinition = {
     name: WITHDRAW_REQUEST_TOOL,
-    description: `Withdraw one of your own open requests (help in your browser or desktop, a secret, a question) by its id from "# Your open requests". ${WITHDRAW_RULE}`,
+    description: `Withdraw one of your own open requests (help in your browser or desktop, a secret, a question, a change you proposed) by its id from "# Your open requests". ${WITHDRAW_RULE} A change you proposed that is wrong or no longer wanted: withdraw it too, never leave it waiting on a click.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -57,6 +58,7 @@ export function createWithdrawRequestToolSource(deps: { pubsub?: PubSub } = {}):
       }
       const moot =
         waiting &&
+        isAsk(open) &&
         (await withdrawMoot(
           d,
           waiting,
@@ -68,11 +70,13 @@ export function createWithdrawRequestToolSource(deps: { pubsub?: PubSub } = {}):
         ));
       const done =
         moot ||
-        (open.kind === "secret"
-          ? await withdrawSecretRequest(d, ctx.agentId, id)
-          : open.kind === "question"
-            ? await withdrawQuestion(d, ctx.agentId, id)
-            : await withdrawHandoff(d, id, ctx.runId, reason));
+        (open.kind === "change"
+          ? await withdrawProposal(d, ctx.agentId, id)
+          : open.kind === "secret"
+            ? await withdrawSecretRequest(d, ctx.agentId, id)
+            : open.kind === "question"
+              ? await withdrawQuestion(d, ctx.agentId, id)
+              : await withdrawHandoff(d, id, ctx.runId, reason));
       if (!done) return { content: "It just ended or a person took it over: nothing to withdraw." };
       return { content: "Withdrawn: its card says you no longer need it, and nobody waits on it." };
     },

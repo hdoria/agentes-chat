@@ -1,13 +1,6 @@
 .coding-identity {
   flex: 1;
   min-width: 0;
-  display: grid;
-  gap: var(--space-1);
-}
-.coding-identity .thread-title {
-  min-width: 0;
-}
-.coding-identity__state {
   color: var(--muted);
   font-size: var(--text-sm);
   line-height: 1.4;
@@ -27,6 +20,11 @@
 .thread-head__bar:has(.coding-identity) .thread-head__place {
   flex: none;
 }
+/* A coding title describes the task. Its full text needn't occur in the messages below. */
+.thread-head--rows:has(.coding-identity) :is(.thread-title__text, .thread-title__button) {
+  display: block;
+  white-space: normal;
+}
 @media (max-width: 640px) {
   .thread-head__bar:has(.coding-identity) {
     --thread-head-gap: var(--space-1);
@@ -34,14 +32,4 @@
   .thread-head__bar > .coding-identity__avatar {
     display: none;
   }
-  .thread-head--rows .coding-identity :is(.thread-title__text, .thread-title__button) {
-    -webkit-line-clamp: 2;
-    white-space: normal;
-  }
-}
-
-/* Keep both sides of the conversation and the field within one readable column on wide screens. */
-.coding-conversation .channel__col {
-  max-width: calc(var(--msg-card-w) + var(--msg-card-w) / 4);
-  margin-inline: auto;
 }

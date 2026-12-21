@@ -2262,7 +2262,6 @@
     "otherServerAny": "agentes.chat atau server timmu",
     "otherServerTeam": "Server timmu, lewat alamatnya",
     "addAccount": "Tambah akun lain",
-    "yourServer": "Servermu",
     "serverHere": "agentes.chat di {{device}} ini",
     "serverStopped": "berhenti",
     "serverOffline": "offline sejak {{time}}",
@@ -2909,6 +2908,7 @@
     "linkCopied": "Tautan disalin.",
     "reply": "Balas",
     "quoteOf": "Balasan untuk {{name}}: {{excerpt}}. Lihat pesannya",
+    "openProfile": "Buka profil {{name}}",
     "quoteGone": "Pesan asli dihapus",
     "quoteNoWords": "Pesan tanpa teks",
     "replyingTo": "Membalas {{name}}",
@@ -3295,6 +3295,7 @@
       "appliedByYou": "Diterapkan oleh Anda",
       "declinedBy": "Ditolak oleh {{name}}",
       "declinedByYou": "Ditolak oleh Anda",
+      "alreadySo": "Sudah begitu, tidak ada yang diubah",
       "undo": "Urungkan",
       "undone": "Diurungkan",
       "stale": "Kedaluwarsa",
@@ -5364,6 +5365,10 @@
       "removed": "{{name}} diputus",
       "listOf": "Koneksi ke {{name}}",
       "note": "Agenmu membaca isinya saat perlu. Tidak ada yang disalin ke agentes.chat selain nama dan alamat.",
+      "leftOut": {
+        "organization_other": "{{count}} login di sini milik organisasi {{name}} yang belum mengonfirmasi akun ini, jadi agen tidak melihatnya. Minta admin organisasi mengonfirmasi akun, lalu sinkronkan.",
+        "unreadable_other": "{{count}} login di sini memakai enkripsi yang tidak bisa dibaca koneksi ini, jadi agen tidak melihatnya. Simpan salinan masing-masing di {{name}}, lalu sinkronkan."
+      },
       "error": {
         "auth_failed": "Masuk ditolak",
         "locked": "Kata sandi salah",
@@ -7162,6 +7167,7 @@
         "computer_failed": "Komputer mengalami masalah dan berhenti.",
         "computer_timeout": "Komputer terlalu lama menjawab.",
         "computer_recovering": "Komputer mengalami masalah dan sedang kami mulai ulang. Kirim pesannya lagi dalam beberapa menit, setelah komputer kembali.",
+        "computer_tools": "Program AI di komputer dua kali terbuka tanpa alat agentes.chat. Mulai ulang program agentes.chat di komputer itu (atau perbarui), lalu kirim pesannya lagi.",
         "disk_full": "Disk komputer ini penuh. Hapus file yang tidak kamu perlukan lagi di sana (agen bisa melakukannya setelah ada sedikit ruang), atau minta admin mengosongkan ruang.",
         "cli_failed": "Program {{brain}} berhenti karena kesalahan: {{detail}}",
         "cli_stopped": "Program {{brain}} berhenti karena kesalahan.",
@@ -11965,7 +11971,6 @@
       "stale": "angka lama, diperbarui {{ago}}",
       "lastRead": "{{windows}}: terakhir dibaca {{ago}}",
       "notShared": "{{maker}} tidak membagikan pemakaian di sini.",
-      "geminiNotShared": "Google tidak membagikan pemakaian di sini. Lihat di aplikasi Antigravity.",
       "offer": {
         "use": "Pakai {{label}} ({{pct}}%)",
         "useUnknown": "Pakai {{label}}"
@@ -12500,6 +12505,11 @@
     "orcaSetup": "Hubungkan agen ke komputer dengan CLI Orca dan izinkan agen menjalankan kode.",
     "disconnected": "Aplikasi terputus",
     "openForDecision": "Buka {{app}} untuk meninjau permintaan.",
+    "launch": {
+      "worktree": "{{app}} tidak dapat membuat worktree. Referensi dasar tidak ada atau tidak valid.",
+      "parameters": "{{app}} menolak parameter sesi. Periksa integrasi sebelum mencoba lagi.",
+      "unconfirmed": "{{app}} belum mengonfirmasi apakah sesi sudah dimulai. Periksa di aplikasi sebelum mencoba lagi."
+    },
     "pr": {
       "open": "PR terbuka",
       "merged": "PR digabungkan",
@@ -17511,7 +17521,15 @@
       "nameTaken": "Nama itu sudah dipakai. Pilih yang lain.",
       "deleteName": "Ketik nama kanal untuk menghapusnya.",
       "generalKept": "#general tidak bisa dihapus.",
+      "generalRename": "#general tidak bisa diganti namanya.",
       "generalStays": "Semua orang tetap di #general.",
+      "dmFixed": "Percakapan langsung tidak bisa diubah seperti kanal.",
+      "rolesPrivate": "Hanya kanal privat yang bisa dibatasi ke peran. Jadikan privat dulu.",
+      "rolesUnknown": "Salah satu peran itu sudah tidak ada di workspace.",
+      "rolesMax": "Kanal bisa dibatasi ke paling banyak {{max}} peran.",
+      "personUnknown": "Orang itu sudah tidak ada di workspace.",
+      "permissionBoth": "Izin hanya bisa diizinkan atau ditolak, tidak keduanya.",
+      "overridesMax": "Kanal bisa punya paling banyak {{max}} pengecualian. Hapus satu dulu.",
       "leadChannelOnly": "Hanya kanal yang punya agen penanggung jawab.",
       "leadNotMember": "Agen penanggung jawab harus ada di kanal.",
       "groupNameInvalid": "Beri nama hingga 80 karakter, dalam satu baris.",

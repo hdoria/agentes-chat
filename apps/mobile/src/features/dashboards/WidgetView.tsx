@@ -7,6 +7,7 @@ import type {
   TextWidgetSpec,
   WidgetHeight,
   WidgetKind,
+  WidgetLastRun,
   WidgetSchedule,
   WidgetSpec,
   WidgetStatus,
@@ -14,7 +15,7 @@ import type {
   WidgetWait,
   WidgetWidth,
 } from "@agenteschat/client";
-import { widgetCardStatus, widgetStepActivity } from "@agenteschat/client";
+import { widgetCardStatus, widgetLastRunText, widgetStepActivity } from "@agenteschat/client";
 import type { ChartSpec } from "@agenteschat/client/lib/chart";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import {
@@ -1037,6 +1038,8 @@ export interface WidgetCardData {
   wait?: WidgetWait | null;
   /** While it builds or updates, the call its run is in ("reading GitHub"): the foot says it. */
   step?: WidgetStep | null;
+  /** Its latest slot when it didn't redo it (in line, or passed and why): said in the foot, as a wait is. */
+  lastRun?: WidgetLastRun | null;
 }
 
 /** The card's soft surface (no border, no shadow): its background, by theme. */
@@ -1394,10 +1397,27 @@ function RestFoot({
   time: string;
 }) {
   const { colors: c } = useTheme();
+  const { t } = useTranslation();
   const look = useAgentLook(w.agentId);
   const words = useWidgetWords();
   const box = [styles.rest, { paddingHorizontal: padX }];
   const lines = whole ? undefined : 1;
+  // Its latest slot didn't redo it: the foot says so (and when), so a widget that stops updating never only looks old.
+  if (!waits && w.lastRun && w.status === "ok") {
+    return (
+      <View style={box}>
+        <LineIcon
+          variant="caption"
+          name={w.lastRun.status === "queued" ? "clock" : "pause"}
+          size={13}
+          color={c.muted}
+        />
+        <Text variant="caption" tone="muted" numberOfLines={lines} style={styles.grow}>
+          {widgetLastRunText(t, w.lastRun)} · {words.ago(w.lastRun.at)}
+        </Text>
+      </View>
+    );
+  }
   if (waits) {
     return (
       <View style={box}>

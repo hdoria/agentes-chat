@@ -6,7 +6,6 @@ import {
   codingIndicator,
   codingProgressText,
   codingRequest,
-  codingRoot,
   codingStatus,
   codingTaskView,
   useCachedMessages,
@@ -15,61 +14,20 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime } from "@agenteschat/client/lib/format";
 import { Button, Icon, Message, MessageText, ProviderLogo } from "@agenteschat/ui";
-import { Activity, createContext, type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useThreadPanel } from "@/lib/open-param";
-import { useToast } from "@/lib/toast";
-import { ThreadPage } from "@/pages/ThreadPage";
 import { CodingIndicator } from "./CodingIndicator";
-import "./coding-workspace.css";
-
-interface Work {
-  reference: CodingRoot;
-  back: () => void;
-}
-const WorkContext = createContext<Work | null>(null);
-export const useCodingWorkspace = () => useContext(WorkContext);
-
-/** Only a thread rooted at an agent's launch gets its own work area. The normal message cache
- * also covers old links, without a separate session list or another request on every chat. */
-export function CodingWorkspace({ channelId, children }: { channelId: string; children: ReactNode }) {
-  const { org } = useOrg();
-  const { t } = useTranslation();
-  const toast = useToast();
-  const [panel, setPanel] = useThreadPanel(true);
-  const roots = useCachedMessages(org.id, channelId, panel?.id, panel ? [panel.id] : []);
-  const reference = panel ? codingRoot(roots, channelId, panel.id) : null;
-  const session = reference ? { reference, back: () => setPanel(null) } : null;
-  return (
-    <WorkContext.Provider value={session}>
-      <Activity mode={session ? "hidden" : "visible"}>{children}</Activity>
-      {session && panel && (
-        <ThreadPage
-          key={panel.id}
-          threadId={panel.id}
-          reply={panel.reply}
-          focusMessageId={panel.focus}
-          onGone={() => {
-            setPanel(null, { replace: true });
-            toast.show(t("threads.view.notFoundTitle"));
-          }}
-        />
-      )}
-    </WorkContext.Provider>
-  );
-}
+import "./coding-thread.css";
 
 /** The request remains the original person's message. Only show text already visible in this channel.
  * Neither the agent's private brief nor a second editable copy is part of the thread. */
-export function CodingOrigin({ root }: { root: ChatMessage }) {
+export function CodingOrigin({ root, requestId }: { root: ChatMessage; requestId: string | null }) {
   const { org, me } = useOrg();
   const { i18n } = useTranslation();
   const dir = useDirectory(org.id);
-  const requestId = useCodingWorkspace()?.reference.requestId ?? null;
   const [cached] = useCachedMessages(org.id, root.channelId, null, requestId ? [requestId] : []);
   const request = codingRequest(cached, root.channelId, requestId);
   if (!request?.author.id) return null;
@@ -104,15 +62,7 @@ export function CodingStatus({
   );
 }
 
-export function CodingSessionIdentity({
-  reference,
-  readOnly,
-  children,
-}: {
-  reference: CodingRoot;
-  readOnly: boolean;
-  children: ReactNode;
-}) {
+export function CodingSessionIdentity({ reference, readOnly }: { reference: CodingRoot; readOnly: boolean }) {
   const { org } = useOrg();
   const { t } = useTranslation();
   const agent = useDirectory(org.id).agentById.get(reference.agentId);
@@ -120,16 +70,13 @@ export function CodingSessionIdentity({
   return (
     <>
       {agent && <AgentAvatar className="coding-identity__avatar" agentId={agent.id} name={agent.name} />}
-      <div className="coding-identity">
-        {children}
-        <span role="status" className="coding-identity__state">
-          {data && !task.isError && data.id === reference.id && data.threadId === reference.threadId ? (
-            <CodingStatus task={data} readOnly={readOnly} agent={agent?.name} />
-          ) : (
-            (agent?.name ?? t("coding.section"))
-          )}
-        </span>
-      </div>
+      <span role="status" className="coding-identity">
+        {data && !task.isError && data.id === reference.id && data.threadId === reference.threadId ? (
+          <CodingStatus task={data} readOnly={readOnly} agent={agent?.name} />
+        ) : (
+          (agent?.name ?? t("coding.section"))
+        )}
+      </span>
     </>
   );
 }

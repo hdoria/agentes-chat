@@ -58,6 +58,7 @@ export * from "./browser/captcha-analytics";
 export * from "./browser/captcha-budget";
 export * from "./browser/captcha-jobs";
 export * from "./browser/captcha-policy";
+export * from "./browser/captcha-reports";
 export * from "./browser/captcha-runner";
 export * from "./browser/device-link";
 export * from "./browser/device-tool";

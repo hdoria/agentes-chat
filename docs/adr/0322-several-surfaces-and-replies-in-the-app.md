@@ -1,7 +1,7 @@
 # 0322. Several surfaces on one server, and a surface whose replies stay in the app
 
 - Status: Accepted
-- Date: 2026-12-20 (§6 to §8 added the same day)
+- Date: 2026-12-20 (§6 to §10 added the same day)
 - Extends: ADR 0187 (outside chat surfaces), ADR 0117 (outside content), ADR 0250 (whose words count)
 - Code: config `packages/config/src/schema.ts` (`SURFACES`) and its rules in `index.ts`; engine
   `packages/engine/src/surfaces/config.ts` (`setSurfaces`, `allSurfaces`, `surfaceById`, `surfaceOn`, `replyInApp`,
@@ -12,7 +12,7 @@
   (the token decides the surface, `APP_SURFACE_ROUTES`) and `operator/app.ts`, app routes
   `apps/server/src/routes/app/surfaces.ts` (`surfaces[]`, a code's `surface`); client `lib/surface-links.ts`
   (`surfacesOf`, `surfaceViaName`, `surfaceMarkUrl`, `SURFACE_LINK_RESULTS`, `linksShown`), `lib/reply.ts`
-  (`outsideQuotesOf`), `lib/settings-nav.ts` (`links` under `account`); web `components/SurfaceLink.tsx`
+  (`outsideQuotesOf`, `postAuthorUrl`), `lib/settings-nav.ts` (`links` under `account`); web `components/SurfaceLink.tsx`
   (`LinkedAccountsSection`), `routes/surface-link.tsx`, `pages/settings-sections.ts` (`links`), kit
   `packages/ui/src/components/Avatar.tsx`; phone `features/me/SurfaceLink.tsx` (`LinkedAccountsPage`),
   `app/(app)/(main,sheet)/me/linked-accounts.tsx`, `features/links/app-links.ts`; db `surface_links.avatar_url`
@@ -85,7 +85,8 @@ A server that already bridges a chat must keep it, with no change to its environ
   content), and a relay to the person's chat surface must be asked for by name. A narrower mark (the waking message
   alone) was rejected: those later runs still read the posts, and the marks exist for what a run reads.
 - The apps show each post as a quote line on the message (`@author` and an excerpt), with no message of ours to open.
-  The phone shows the first one in the reply quote's place.
+  The phone shows the first one in the reply quote's place. Each line opens its post on the surface and its author's
+  profile there when it has the post's address (§10).
 
 ### 5. The apps list every surface
 - `GET /api/app/me/surface-links` lists `surfaces[]` (`id`, `name`, `reply`, `allowed`, `links`, `workspaces`), and
@@ -151,6 +152,19 @@ person back to `${PUBLIC_URL}/surface-link?surface=<id>&result=<pending|denied|e
 the words themselves: a person may use the app in one language and post in another. Only when the words are too
 short or unclear to tell does it use `locale`, then English. A network's own language tag is never used: it can
 label a short post with a language it is not in.
+
+### 10. A post's address
+- `POST /messages` takes `url`, the sender's own post on the surface (https, at most 512 characters), kept as
+  `meta.via.url`. The apps' "via <surface>" mark opens it (a new tab on the web, the in-app browser on the phone),
+  and keeps its sentence in the tip (a long press) on the web and in the screen reader's hint on the phone.
+- A context post's `url` opens from its quote's words. Its author's handle opens their profile when the post's
+  address names it: the address up to its first path segment, when that segment is the handle with or without its
+  `@` (`postAuthorUrl`). Core never builds an address from a handle: the surface's address shapes are its service's,
+  and an address the service didn't give could lead anywhere. An address that doesn't name the author leaves the
+  handle as words.
+- The agent reads each address beside its message, the person's own post and each context post's, as quoted data,
+  and the turn line of a public post asks it to include a post's link whenever it passes the post on (a message, a
+  task, a note), so the teammate who gets it can open the original.
 
 ## Consequences
 

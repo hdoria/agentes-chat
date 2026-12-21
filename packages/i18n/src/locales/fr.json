@@ -2407,7 +2407,6 @@
     "otherServerAny": "agentes.chat ou celui de votre équipe",
     "otherServerTeam": "Celui de votre équipe, par son adresse",
     "addAccount": "Ajouter un autre compte",
-    "yourServer": "Votre serveur",
     "serverHere": "L’agentes.chat de ce {{device}}",
     "serverStopped": "arrêté",
     "serverOffline": "hors ligne depuis {{time}}",
@@ -3139,6 +3138,7 @@
     "linkCopied": "Lien copié.",
     "reply": "Répondre",
     "quoteOf": "Réponse à {{name}} : {{excerpt}}. Voir le message",
+    "openProfile": "Ouvrir le profil de {{name}}",
     "quoteGone": "Message d'origine supprimé",
     "quoteNoWords": "Message sans texte",
     "replyingTo": "Réponse à {{name}}",
@@ -3569,6 +3569,7 @@
       "appliedByYou": "Appliqué par vous",
       "declinedBy": "Refusé par {{name}}",
       "declinedByYou": "Refusé par vous",
+      "alreadySo": "Déjà comme ça, rien à changer",
       "undo": "Annuler",
       "undone": "Annulé",
       "stale": "Périmé",
@@ -5741,6 +5742,12 @@
       "removed": "{{name}} déconnecté",
       "listOf": "Connexions à {{name}}",
       "note": "Vos agents lisent ce qui s'y trouve quand ils en ont besoin. Rien n'est copié dans agentes.chat, sauf les noms et les adresses.",
+      "leftOut": {
+        "organization_one": "{{count}} identifiant ici appartient à une organisation {{name}} qui n'a pas encore confirmé ce compte, donc les agents ne le voient pas. Demandez à l'administrateur de l'organisation de confirmer le compte, puis synchronisez.",
+        "organization_other": "{{count}} identifiants ici appartiennent à une organisation {{name}} qui n'a pas encore confirmé ce compte, donc les agents ne les voient pas. Demandez à l'administrateur de l'organisation de confirmer le compte, puis synchronisez.",
+        "unreadable_one": "{{count}} identifiant ici utilise un chiffrement que cette connexion ne sait pas lire, donc les agents ne le voient pas. Enregistrez-en une copie dans {{name}}, puis synchronisez.",
+        "unreadable_other": "{{count}} identifiants ici utilisent un chiffrement que cette connexion ne sait pas lire, donc les agents ne les voient pas. Enregistrez une copie de chacun dans {{name}}, puis synchronisez."
+      },
       "error": {
         "auth_failed": "Connexion refusée",
         "locked": "Mot de passe incorrect",
@@ -7715,6 +7722,7 @@
         "computer_failed": "L'ordinateur a rencontré un problème et s'est arrêté.",
         "computer_timeout": "L'ordinateur a mis trop de temps à répondre.",
         "computer_recovering": "L'ordinateur a rencontré un problème et nous le redémarrons. Renvoie le message dans quelques minutes, une fois qu'il sera revenu.",
+        "computer_tools": "Le programme d'IA de l'ordinateur s'est ouvert deux fois sans les outils d'agentes.chat. Redémarre le programme d'agentes.chat sur cet ordinateur (ou mets-le à jour), puis renvoie le message.",
         "disk_full": "Le disque de cet ordinateur est plein. Supprimez-y les fichiers dont vous n'avez plus besoin (un agent peut le faire dès qu'il y a un peu de place), ou demandez à un admin de libérer de l'espace.",
         "cli_failed": "Le programme {{brain}} s'est arrêté sur une erreur : {{detail}}",
         "cli_stopped": "Le programme {{brain}} s'est arrêté sur une erreur.",
@@ -12860,7 +12868,6 @@
       "stale": "chiffres anciens, mis à jour {{ago}}",
       "lastRead": "{{windows}} : dernière lecture {{ago}}",
       "notShared": "{{maker}} ne partage pas l'utilisation ici.",
-      "geminiNotShared": "Google ne partage pas l'utilisation ici. Consultez-la dans l'app Antigravity.",
       "offer": {
         "use": "Utiliser {{label}} ({{pct}} %)",
         "useUnknown": "Utiliser {{label}}"
@@ -13418,6 +13425,11 @@
     "orcaSetup": "Connectez l’agent à un ordinateur avec la CLI Orca et autorisez-le à exécuter du code.",
     "disconnected": "Application déconnectée",
     "openForDecision": "Ouvrez {{app}} pour examiner la demande.",
+    "launch": {
+      "worktree": "{{app}} n’a pas pu créer l’arbre de travail. La référence de base est absente ou non valide.",
+      "parameters": "{{app}} a refusé les paramètres de la session. Vérifiez l’intégration avant de réessayer.",
+      "unconfirmed": "{{app}} n’a pas confirmé le démarrage de la session. Vérifiez dans l’application avant de réessayer."
+    },
     "pr": {
       "open": "PR ouverte",
       "merged": "PR fusionnée",
@@ -18697,7 +18709,15 @@
       "nameTaken": "Ce nom est déjà utilisé. Choisissez-en un autre.",
       "deleteName": "Saisissez le nom du canal pour le supprimer.",
       "generalKept": "#general ne peut pas être supprimé.",
+      "generalRename": "#general ne peut pas être renommé.",
       "generalStays": "Tout le monde reste dans #general.",
+      "dmFixed": "Une conversation directe ne se modifie pas comme un canal.",
+      "rolesPrivate": "Seul un canal privé peut être limité à des rôles. Rends-le privé d'abord.",
+      "rolesUnknown": "L'un de ces rôles n'est plus dans le workspace.",
+      "rolesMax": "Un canal peut être limité à {{max}} rôles au maximum.",
+      "personUnknown": "Cette personne n'est plus dans le workspace.",
+      "permissionBoth": "Une permission peut être accordée ou refusée, pas les deux.",
+      "overridesMax": "Un canal peut avoir {{max}} exceptions au maximum. Retires-en une d'abord.",
       "leadChannelOnly": "Seuls les canaux ont un agent responsable.",
       "leadNotMember": "L’agent responsable doit être dans le canal.",
       "groupNameInvalid": "Donnez-lui un nom de 80 caractères maximum, sur une seule ligne.",

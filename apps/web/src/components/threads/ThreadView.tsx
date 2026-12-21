@@ -116,8 +116,7 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
 }
 
 export interface ThreadSession {
-  back: () => void;
-  identity: (title: ReactNode) => ReactNode;
+  identity: ReactNode;
   details: ReactNode;
 }
 
@@ -174,9 +173,7 @@ export function ThreadHeader({
               icon="chevronLeft"
               aria-label={t("threads.view.backTo", { where })}
               title={t("threads.view.backTo", { where })}
-              onClick={
-                session?.back ?? (() => void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams }))
-              }
+              onClick={() => void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams })}
             />
           </>
         )}
@@ -192,7 +189,7 @@ export function ThreadHeader({
           />
         )}
         {session ? (
-          session.identity(title)
+          session.identity
         ) : (
           <span className="thread-head__who" aria-hidden="true">
             {people.length > 0 ? (
@@ -298,7 +295,7 @@ export function ThreadHeader({
           </>
         )}
       </div>
-      {!session && title}
+      {title}
       {controls.dialog}
     </header>
   );

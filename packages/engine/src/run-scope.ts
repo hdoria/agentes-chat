@@ -110,7 +110,30 @@ export const workTakesPersonMessage = (r: SQL, userId: string | null) =>
 
 /**
  * SQL: the run `r` waits on its plan's limit or its budget (a conversation's catch-up): like a run waiting for its
- * computer, it takes every new message of its conversation instead of a second run beside it.
+ * computer, it takes every new message of its conversation instead of a second run beside it, unless it goes on only
+ * later (`parkedLong`).
  */
 export const waitsOnUsage = (r: SQL) =>
   sql`(${r}.status = 'waiting_input' and coalesce(${r}.state, ${r}.transcript)->'waitingForBrain'->>'code' in ('plan_limit', 'budget'))`;
+
+/** A run parked on its plan's limit that goes on further away than this takes no new message (`parkedLong`). */
+export const PARKED_JOIN_MS = 10 * 60_000;
+
+/**
+ * SQL: the run `r` waits on its plan's limit with a turn the plan cut (`turnStaysOnItsComputer`: it never looked for
+ * another sign-in of the workspace's order, and never will), and goes on more than `PARKED_JOIN_MS` from now
+ * (`waitingForBrain.until`, else its `resetsAt`). A new message never joins it: a weekly limit would hold the ask for
+ * days while another sign-in has room. A run of its own starts instead and is routed like any new run; one that finds
+ * every sign-in at its limit parks with no cut turn, and the conversation's later asks join that one (ADR 0118's one
+ * catch-up per conversation). Waits that looked for another sign-in (or have none to look for) and budget waits, which
+ * a new run would meet just the same, still take new messages. `interruptedTurn` lives in the transcript alone: the
+ * case reads it only for such a wait.
+ */
+export const parkedLong = (r: SQL) => {
+  const wait = sql`coalesce(${r}.state, ${r}.transcript)->'waitingForBrain'`;
+  return sql`(case when ${r}.status = 'waiting_input' and ${wait}->>'code' = 'plan_limit'
+      and coalesce(${wait}->>'until', ${wait}->>'resetsAt')::timestamptz > ${new Date(Date.now() + PARKED_JOIN_MS).toISOString()}::timestamptz
+    then coalesce(${r}.transcript->'interruptedTurn'->>'cause' = 'plan_limit'
+      or jsonb_array_length(${r}.transcript->'interruptedTurn'->'executed') > 0, false)
+    else false end)`;
+};

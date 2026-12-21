@@ -201,7 +201,7 @@ test("no screen keeps a 20-point side of its own: screens read SCREEN_X and card
 
 test("a group's header can carry an ⓘ for the whole group, its text under the header", () => {
   const grouped = source("Grouped.tsx");
-  expect(grouped).toMatch(/export function GroupedHeader\(\{ children, aside, hint \}/);
+  expect(grouped).toMatch(/export function GroupedHeader\(\{ children, aside, hint, oneLine = false \}/);
   // On the header's own line: the footnote on iOS, Material's 14/20 title small on Android.
   expect(grouped).toContain("useInfoHint({ ...hint, variant: SMALL_TEXT.variant })");
   expect(grouped).toMatch(

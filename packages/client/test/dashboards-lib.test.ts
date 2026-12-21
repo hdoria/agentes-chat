@@ -32,6 +32,7 @@ import {
   widgetFailureCause,
   widgetFailureKey,
   widgetFailureText,
+  widgetLastRunText,
   widgetNeedsAi,
   widgetSizeHint,
   widgetStepWords,
@@ -295,6 +296,17 @@ describe("board layout", () => {
 });
 
 describe("words", () => {
+  test("a slot that didn't redo the widget, in the routines' own words; an unknown code by its status", () => {
+    const en = i18next.createInstance();
+    void en.init({ lng: "en", fallbackLng: "en", resources, initAsync: false });
+    const at = "2026-12-01T10:00:00Z";
+    expect(widgetLastRunText(en.t, { status: "queued", code: null, at })).toBe("Queued");
+    expect(widgetLastRunText(en.t, { status: "skipped", code: "previous_running", at })).toBe(
+      "Skipped: the previous one was still running",
+    );
+    expect(widgetLastRunText(en.t, { status: "skipped", code: "some_new_code", at })).toBe("Didn't run");
+  });
+
   test("a failure code with its own words, or the general one", () => {
     expect(widgetFailureKey("no_update")).toBe("widgets.failure.no_update");
     expect(widgetFailureKey("budget_exceeded")).toBe("widgets.failure.budget_exceeded");

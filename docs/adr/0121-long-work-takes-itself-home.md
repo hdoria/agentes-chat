@@ -190,3 +190,16 @@ another agent handed it) was never heard by it, and the agent went on with the o
 - **News about a work's own item** (ADR 0156's events): a merge or a comment on the pull request a live work opened
   reaches that work's run at its next step (`deliverNoticeToRun`), not a second run beside it. A work held on a decision
   (its own merge's approval) still gets one: that run reads nothing new until the decision comes.
+
+## Addendum 2026-12-20: what goes on in the work's thread after its report closes home
+
+After a work reported home, its agent could keep going in the work's own thread: a timer a turn set there
+(`follow_up`), an answer a turn there waited on. Each result landed under the anchor, where nobody looks once the
+report says the work ended.
+
+- **The closing message goes home.** A run its trigger's notice woke (`meta.notice`), whose closing message would go in
+  the own thread of an ended work of its agent (`endedWorkThread`), posts that message where the report went
+  (`workThread` in the executor). What it says on the way, its cards and lines stay in the thread.
+- **A person in the thread is answered there.** A run a person's message started keeps answering where they wrote.
+- Tests: `works.test.ts` (in the thread while the work is on; home once it ended; a person's question in the thread
+  answered there).

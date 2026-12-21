@@ -243,6 +243,8 @@ const READS = new Set([
   "team_status",
   "phone_screenshot",
   "phone_logs",
+  "list_repositories",
+  "wait_for_code",
 ]);
 
 /**
@@ -434,6 +436,8 @@ export const REFUSALS = {
   missionOnly:
     "A routine's background work doesn't start a mission's tasks or upload its files: put what you'd do in hand_off; the people decide.",
   unknownTool: "A routine's background work can't use this tool: put what you'd do in hand_off; the people decide.",
+  widgetGrant:
+    'This run keeps a widget up to date with nobody here to approve anything, and this app\'s tool isn\'t marked as a read, so it runs here only once people let you use it without asking ("Aprovar sempre" on its approval card in a conversation). Read the data another way, or call update_widget with `failed`: say that this tool needs "Aprovar sempre" once, in a conversation, for the widget to update by itself.',
   widgetOnly:
     "This run keeps a widget up to date: it reads (your tools' reads, the web, your browser, a command on your computer with run_code) and answers with update_widget. Nothing else here: no posting, handing off, changing or asking anyone. If you can't get the data, call update_widget with `failed`: why, in the person's words and language, and what would fix it.",
   outsideWrite:
@@ -538,11 +542,13 @@ export function toolPolicy(
   level: ApprovalsLevel = DEFAULT_APPROVALS_LEVEL,
   /** A routine's own run whose creator still decides its agent's approvals (the gateway reads it fresh). */
   creatorDecides = false,
+  /** People let the agent run this tool without asking (`widgetGranted`): a widget's refresh may use it too. */
+  granted = false,
 ): PolicyDecision {
   const what = toolKind(tool);
   const asks = level === "always" && asksAtAlways(what, tool);
   // A widget's refresh (ADR 0135 §5): reads and `update_widget`, nothing else (and its own script, ADR 0317).
-  if (authority.kind === "routine" && authority.brief?.widget) return widgetRunPolicy(what, asks, tool);
+  if (authority.kind === "routine" && authority.brief?.widget) return widgetRunPolicy(what, asks, tool, granted);
   // The asker's DM copy of a held answer: only the run where they asked acts, so one request never runs twice.
   if (authority.kind === "person" && authority.answerOnly) return answerOnlyPolicy(what, tool);
   if (what.kind === "widget") return refuse(REFUSALS.widgetToolOnly);
@@ -600,13 +606,18 @@ export function toolPolicy(
  * but that script. Anything else is refused with why, `hand_off` and `pass` included: it ends by calling
  * `update_widget`. `asks`: its agent always asks and this tool acts (a click in the browser, a command).
  */
-function widgetRunPolicy(what: ToolKind, asks: boolean, tool: PolicyTool): PolicyDecision {
+function widgetRunPolicy(what: ToolKind, asks: boolean, tool: PolicyTool, granted = false): PolicyDecision {
   switch (what.kind) {
     case "directory":
     case "computer":
     case "read":
     case "widget":
       return ALLOW;
+    // A connected app's tool its server doesn't mark as a read: what the conversation that built the widget was let
+    // use without asking (an "Aprovar sempre" rule, or an agent that never asks) its refresh uses too; else nobody is
+    // here to ask.
+    case "external":
+      return granted && tool.connectionId ? ALLOW : refuse(REFUSALS.widgetGrant);
     case "self":
       return tool.name === "propose_routine_script" && tool.scope === "" ? ALLOW : refuse(REFUSALS.widgetOnly);
     case "internal":

@@ -44,6 +44,14 @@ Phone push changes (sending straight to Firebase and Apple, a push relay for sel
 ADR 0162: the web's dialog of examples is gone. Our ask is a card under the first answer from an agent the person
 wrote to, then once more under the first request waiting on them, never on arrival and never on a billing hold.
 
+## Amendment (2026-12-20): an answer in a thread waits for that thread (§7)
+
+Reading a channel or DM (`markChannelRead`) resolves only the agent's answers outside its threads (`source.threadId`
+null), as `readConversationNotifications` already reads only what was said there outside threads. An answer in a
+thread stays in the inbox until that thread is opened (`markThreadRead`): the conversation's view doesn't show a
+thread's replies, and the web marks the conversation read again on each reply in one of its threads, which closed the
+answer before anyone saw it.
+
 ## Amendment (2026-12-07): what rings on an iPhone, and how pushes group
 
 Every push to an iPhone played the default sound and lit the screen, a routine's failure the same as a question

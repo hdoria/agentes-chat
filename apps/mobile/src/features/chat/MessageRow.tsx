@@ -133,6 +133,7 @@ import { localFilesOf } from "../files/local-files";
 import { photoCaption } from "../files/logic";
 import { LocalFiles, MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
+import { openLink } from "../links/open-link";
 import { MessageAbout, ResolvedLine } from "../live-files/talk/AboutLine";
 import { surfaceTagText } from "../me/surface";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
@@ -802,6 +803,7 @@ function RowBody({
           ),
           label: surfaceTag.label,
           hint: surfaceTag.hint,
+          href: surfaceTag.href,
         }
       : null;
   const viaFoot = viaText && (!via || lastOfRun) ? viaText : null;
@@ -1897,17 +1899,23 @@ interface ViaText {
   lead: ReactNode;
   label: string;
   hint: string;
+  /** The page it came from (a public post), which a tap opens in place of the sentence. */
+  href?: string | null;
 }
 
 /**
  * "via Claude Code" beside a message's time, quiet as the time; a tap says the whole sentence ("Sent by Ana through
- * Claude Code"), which a screen reader hears too. `dot`: the time follows on its line.
+ * Claude Code"), which a screen reader hears too, or opens the post it came from. `dot`: the time follows on its line.
  */
 function ViaLine({ via, dot }: { via: ViaText; dot?: boolean }) {
   const toast = useToast();
+  const { href } = via;
   return (
     <Pressable
-      onPress={() => toast({ title: via.hint })}
+      onPress={() => (href ? openLink(href) : toast({ title: via.hint }))}
+      // A tap opens the post: the whole sentence stays on a long press, as the web's tip.
+      onLongPress={href ? () => toast({ title: via.hint }) : undefined}
+      accessibilityRole={href ? "link" : undefined}
       accessibilityLabel={via.label}
       accessibilityHint={via.hint}
       hitSlop={NAME_LINE_SLOP}

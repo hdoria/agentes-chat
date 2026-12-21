@@ -205,9 +205,14 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       const kept = out.kept.length
         ? `${andList(out.kept)} didn't ask for this work, so it doesn't take it: what they asked runs once it ends or is stopped, as them, with their own access, and a correction to it becomes their own step after it. Tell them so in one short line.`
         : "";
-      return {
-        content: [out.delivered > 0 ? "Passed on: the work reads it now." : "", kept].filter(Boolean).join(" "),
-      };
+      const pause = out.paused;
+      const passed =
+        out.delivered === 0
+          ? ""
+          : !pause
+            ? "Passed on: the work reads it now."
+            : `Passed on, but that work is ${pause.words}: it reads this only when it goes on. ${pause.room ? `You have room now: if it can't wait, do it here in this run and stop that work with ${STOP_WORK_TOOL}; otherwise tell them it waits until then.` : "Tell them it waits until then."}`;
+      return { content: [passed, kept].filter(Boolean).join(" ") };
     },
   };
   const stop: ToolDefinition = {

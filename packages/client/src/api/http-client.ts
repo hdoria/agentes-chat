@@ -24,6 +24,7 @@ import type {
   ViewTask,
 } from "../lib/surface-view";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread";
+import { sampleVital } from "../lib/vitals";
 import { createLiveApi } from "../live/api";
 import type { PluginCatalog, PluginInstall } from "../plugins/types";
 import { consultSeeds } from "../realtime/consults";
@@ -1440,7 +1441,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const path = `${org(orgId)}/channels/${enc(channelId)}/messages`;
         const { threadId, before, after, around, limit, onCards } = options;
         const query = { threadId, before, after, around, limit, include: onCards ? "cards" : undefined };
+        const asked = performance.now();
         const { messages, cards } = await request<{ messages: Message[]; cards?: MessageCards }>(path, { query });
+        if (before && !threadId) sampleVital("historyPageMs", performance.now() - asked);
         steerStore.seed(channelId, messages);
         if (cards) onCards?.(cards);
         return messages;

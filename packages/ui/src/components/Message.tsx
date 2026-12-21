@@ -607,10 +607,30 @@ export function MessageBarTime() {
 /**
  * What a message came through ("via Claude Code", "via WhatsApp"), for `Message`'s `mark`: a glyph and the words, quiet
  * as the time it stands before ("via Claude Code · 14:02"), the whole sentence in the kit's tip on hover, focus or a
- * tap. In a grouped row's gutter the glyph alone shows; the words stay in its tip.
+ * tap. In a grouped row's gutter the glyph alone shows; the words stay in its tip. `href`: what it came through has a
+ * page of its own (the post on a public network), which the words open in a new tab; a long press shows the tip.
  */
-export function MessageVia({ glyph, label, tip }: { glyph: ReactNode; label: string; tip: string }) {
+export function MessageVia({
+  glyph,
+  label,
+  tip,
+  href,
+}: {
+  glyph: ReactNode;
+  label: string;
+  tip: string;
+  href?: string;
+}) {
   const id = useId();
+  if (href)
+    return (
+      <Tip button tip={tip} look="ac-msg__tip">
+        <a className="ac-msg__via" href={href} target="_blank" rel="noopener noreferrer">
+          {glyph}
+          <span className="ac-msg__via-label">{label}</span>
+        </a>
+      </Tip>
+    );
   return (
     <Tip className="ac-msg__via" tip={tip} look="ac-msg__tip" tabIndex={0} aria-describedby={id}>
       {glyph}

@@ -338,8 +338,6 @@ export const ANYWHERE: readonly string[] = [
   "desktop.connect.",
   "desktop.link.",
   "desktop.servers.",
-  // The desktop app's workspaces by server: the line under a server that isn't agentes.chat, whichever server this is.
-  "shell.yourServer",
   // "Onde fica o seu workspace?": the Cloud and one's own server compared side by side, each named, whichever this is.
   "hosting.",
   // The billing wall's ⓘ on what the plan brings, shown only on a hold: a computer connected here against one's own

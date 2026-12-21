@@ -2267,6 +2267,36 @@ test.if(posix)("stop closes the agent's browser and its Chrome; a second stop fi
   expect(t.chromes[2]?.profile).toBe(t.chromes[0]?.profile);
 });
 
+test.if(posix)(
+  "a command the daemon held past its read timeout (EAGAIN) stops that Chrome, and the next command starts a new one",
+  async () => {
+    const t = setup();
+    await t.act("open", ["https://a.example"]);
+    t.page({
+      fail: {
+        command: "press",
+        code: "outcome_unknown",
+        error:
+          "Failed to read: Resource temporarily unavailable (os error 11) (the command reached the daemon but no response came back; it may or may not have run, so it was not retried)",
+      },
+    });
+    const hung = await t.act("press", ["Enter"]);
+    expect(hung).toMatchObject({ success: false });
+    expect(hung.error).toContain("stopped answering");
+    expect(hung.error).not.toContain("os error");
+    expect(t.chromes[0]?.killed).toBe(true);
+    // A refused connection (os error 111) is not the held daemon: Chrome stays.
+    t.page({ fail: { command: "press", error: "Failed to connect: Connection refused (os error 111)" } });
+    await t.act("open", ["https://a.example"]);
+    expect(t.chromes).toHaveLength(2);
+    expect(await t.act("press", ["Enter"])).toMatchObject({
+      success: false,
+      error: expect.stringContaining("os error 111"),
+    });
+    expect(t.chromes[1]?.killed).toBe(false);
+  },
+);
+
 test.if(posix)("an idle browser's Chrome stops, but not while someone watches or a help request is open", async () => {
   let now = 1_000_000;
   const t = setup({ now: () => now, idleMs: 60_000 });

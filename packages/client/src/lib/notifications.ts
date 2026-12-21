@@ -507,7 +507,7 @@ export function openTarget(n: AppNotification): OpenTarget | null {
     return { to: "/org/$orgId/notifications", search: { filter: "proposals" } };
   // A sign-in on another device: Your account, where a new password ends every other session.
   if (n.kind === "new_sign_in") return { to: "/org/$orgId/settings/$section", params: { section: "account" } };
-  // Who approves for whom (ADR 0139) is set, seen and declined in Configurações › Sua conta › Aprovações.
+  // Who approves for whom (ADR 0139) is set, seen and declined in Configurações › Avançado › Aprovações.
   if (n.kind === "approval_cover") return { to: "/org/$orgId/settings/$section", params: { section: "approvals" } };
   // What the right hand does without asking is on its own page, which its old settings address opens.
   if (n.kind === "right_hand_paused") return { to: "/org/$orgId/settings/$section", params: { section: "right_hand" } };

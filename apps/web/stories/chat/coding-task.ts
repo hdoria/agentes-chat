@@ -1,4 +1,5 @@
 import { type ApiClient, type CodingTask, codingAppLabel } from "@agenteschat/client";
+import { en } from "@agenteschat/i18n/en";
 import { ADA_ID, type FakeState, fakeBrowserOf, fakeMachinesOf, NOW, ORG_ID, seedDm } from "../../test/fake-api";
 import { said } from "./said";
 
@@ -69,13 +70,25 @@ export function codingConversation(over: Partial<CodingTask> = {}, parallel = fa
       );
       const local = { threadId: "coding" };
       const decision = task.state === "waiting" && !task.text;
+      const rejected = task.state === "failed" && !task.url && !task.text;
       const update = {
         ...local,
         meta: {
           readOutside: true,
-          codingUpdate: { id: task.id, provider: task.provider, ...(decision ? { statusOnly: true } : {}) },
+          codingUpdate: { id: task.id, provider: task.provider, ...(decision || rejected ? { statusOnly: true } : {}) },
         },
       };
+      if (rejected)
+        s.messages.push(
+          said(
+            "coding-refused",
+            ada,
+            en.coding.launch.worktree.replace("{{app}}", codingAppLabel(task.provider)),
+            10,
+            update,
+            dm,
+          ),
+        );
       if (task.branch || task.state === "waiting")
         s.messages.push(
           said(

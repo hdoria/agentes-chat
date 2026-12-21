@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { systemText, textOf } from "@agenteschat/providers";
+import { heldReplyRead } from "../src/continuation";
 import { deliverNotice } from "../src/delivery";
+import type { Judge } from "../src/judge";
 import { closeWorlds, type World, world } from "./autonomy/harness";
 import { assertInvariants } from "./autonomy/invariants";
 
@@ -278,23 +280,62 @@ describe("a final answer beside a follow-up of its own", () => {
     await assertInvariants(w);
   });
 
-  test("a near copy of the answer after the nudge goes out in its place, never as a second message", async () => {
+  test("a near copy of the answer after the nudge adds nothing: the answer goes out once, never twice", async () => {
+    const COPY = "Relatório Norte feito. A exportação do Sul segue rodando; volto quando terminar.";
     const w = await world({
       agents: ["otto"],
-      judge: { followThrough: () => "done", meanwhile: (s) => (s.reply === ANSWER ? 0.9 : 0) },
-      script: {
-        otto: [
-          { calls: [followUp] },
-          { text: ANSWER },
-          { text: "Relatório Norte feito. A exportação do Sul segue rodando; volto quando terminar." },
-        ],
+      judge: {
+        followThrough: () => "done",
+        meanwhile: (s) => (s.reply === ANSWER ? 0.9 : 0),
+        heldReply: (s) => (s.reply === COPY ? "held" : "reply"),
       },
+      script: { otto: [{ calls: [followUp] }, { text: ANSWER }, { text: COPY }] },
     });
     await w.say("@otto faz os relatórios Norte e Sul");
     await w.settle();
-    expect(await w.posts("otto")).toHaveLength(1);
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([ANSWER]);
     await assertInvariants(w);
   });
+
+  test("what the extra turn adds about another item goes out with the answer it held, as one message", async () => {
+    const MORE = "Revisei também o relatório Leste: aprovado.";
+    const w = await world({
+      agents: ["otto"],
+      judge: {
+        followThrough: () => "done",
+        meanwhile: (s) => (s.reply === ANSWER ? 0.9 : 0),
+        // Read as standing on its own, it still never replaces the answer held beside the return.
+        heldReply: () => "reply",
+      },
+      script: { otto: [{ calls: [followUp] }, { text: ANSWER }, { text: MORE }] },
+    });
+    await w.say("@otto faz os relatórios Norte, Sul e Leste");
+    await w.settle();
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([`${ANSWER}\n\n${MORE}`]);
+    // Its own return pending, what goes out is still judged.
+    expect(w.judgedAs("follow_through").at(-1)?.state).toMatchObject({ reply: `${ANSWER}\n\n${MORE}` });
+    await assertInvariants(w);
+  });
+
+  test("a result no call produced is never posted beside its own return either", async () => {
+    const CLAIMED = "Mandei o relatório Norte por email. A exportação do Sul segue rodando; volto quando terminar.";
+    const HONEST = "Não mandei o relatório Norte: não tenho email aqui. A exportação do Sul segue rodando.";
+    const w = await world({
+      agents: ["otto"],
+      judge: { followThrough: (s) => (s.reply === CLAIMED ? "unbacked" : "done") },
+      script: { otto: [{ calls: [followUp] }, { text: CLAIMED }, { text: HONEST }] },
+    });
+    await w.say("@otto manda o relatório Norte e faz o Sul");
+    await w.settle();
+    expect(await nudges(w, "unbacked")).toBe(1);
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([HONEST]);
+    await assertInvariants(w);
+  });
+});
+
+test("a held reply's judgment that gives no choice keeps both", async () => {
+  const judge: Judge = { name: "fake", ask: async () => ({}) };
+  expect(await heldReplyRead(judge, { orgId: "o", agentId: "a", runId: "r", held: "A", reply: "B" })).toBe("both");
 });
 
 describe("a promise it is sent to keep", () => {
@@ -332,31 +373,64 @@ describe("a run its own follow-up woke", () => {
   const STILL = "A exportação do Sul ainda está rodando; volto a olhar daqui a pouco.";
   const NEWS = "A exportação do Sul terminou: 1.240 linhas, e a planilha já está no Drive.";
   const followUp = { name: "follow_up", input: { minutes: 15, note: "Ver a exportação do Sul.", about: "o Sul" } };
-  const run = (back: string, heldReply: "held" | "reply") =>
+  const run = (back: string, noNews: "news" | "same_wait") =>
     world({
       agents: ["otto"],
-      judge: { followThrough: () => "done", heldReply: (s) => (s.reply === back ? heldReply : "reply") },
+      judge: { followThrough: () => "done", noNews: (s) => (s.reply === back ? noNews : "news") },
       script: { otto: [{ calls: [followUp] }, { text: STARTED }, { calls: [followUp] }, { text: back }] },
     });
 
   test("only setting another follow-up and saying it is still running posts nothing", async () => {
-    const w = await run(STILL, "held");
+    const w = await run(STILL, "same_wait");
     await w.say("@otto roda a exportação do Sul");
     await w.settle();
     await w.advance(16);
     expect((await w.runs("otto")).length).toBe(2);
     expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED]);
-    // Read against what people already have: its last message here.
-    expect(w.judgedAs("held_reply").at(-1)?.state).toMatchObject({ held: STARTED, reply: STILL });
+    // Read against what people already have: the reply of the run that set the follow-up.
+    expect(w.judgedAs("no_news").at(-1)?.state).toMatchObject({ last: STARTED, reply: STILL });
     await assertInvariants(w);
   });
 
   test("with real news it still posts, even beside another follow-up", async () => {
-    const w = await run(NEWS, "reply");
+    const w = await run(NEWS, "news");
     await w.say("@otto roda a exportação do Sul");
     await w.settle();
     await w.advance(16);
     expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED, NEWS]);
+    await assertInvariants(w);
+  });
+
+  test("read against its own chain's last reply: never a reply about something else posted in between", async () => {
+    const OTHER = "O relatório Norte já está no Drive.";
+    const w = await world({
+      agents: ["otto"],
+      judge: {
+        followThrough: () => "done",
+        noNews: (s) => (s.last === STARTED && s.reply === STILL ? "same_wait" : "news"),
+      },
+      script: {
+        otto: [
+          { calls: [followUp] },
+          { text: STARTED },
+          { text: OTHER },
+          { calls: [followUp] },
+          { text: STILL },
+          { calls: [followUp] },
+          { text: STILL },
+        ],
+      },
+    });
+    await w.say("@otto roda a exportação do Sul");
+    await w.settle();
+    await w.say("@otto e o relatório Norte?");
+    await w.settle();
+    // Two wakes: the second walks back past the first, which posted nothing.
+    await w.advance(16);
+    await w.advance(16);
+    expect((await w.runs("otto")).length).toBe(4);
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED, OTHER]);
+    expect(w.judgedAs("no_news").map((j) => j.state.last)).toEqual([STARTED, STARTED]);
     await assertInvariants(w);
   });
 });

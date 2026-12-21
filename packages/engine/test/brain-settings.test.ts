@@ -14,7 +14,7 @@ import {
   OPENCODE_ACP_PROTOCOL,
   SPEED_PROTOCOL,
 } from "@agenteschat/adapters";
-import { eq, schema } from "@agenteschat/db";
+import { and, eq, schema } from "@agenteschat/db";
 import { MODEL_CATALOG } from "@agenteschat/providers";
 import { CODING_PLANS, claudeCodeModel, learnPlanModels, planOf } from "@agenteschat/providers/plans";
 import {
@@ -954,7 +954,7 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
   });
 
   test("an agent a role answers for, or nobody: whoever holds the role and the admins give it a plan", async () => {
-    const { fx, deps, bia, caio, account, row } = await world();
+    const { fx, deps, machineId, bia, caio, account, row } = await world();
     await account(ANAS, fx.owner.id);
     const [role] = await fx.db.insert(schema.orgRoles).values({ orgId: fx.org.id, name: "Suporte" }).returning();
     if (!role) throw new Error("no role");
@@ -967,6 +967,25 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
     expect((await getAgentBrain(deps, bia.id, fx.org.id, fx.agent.id)).canUsePlans).toBe(true);
     await setAgentBrain(deps, bia.id, fx.org.id, fx.agent.id, { brain: "claude_code", account: ANAS });
     expect(await row()).toMatchObject({ brain: "claude_code", brainAccountId: ANAS });
+    // Its turns think with it too (no run waits forever on `plan_not_owner`): a plan everyone uses, else one that
+    // serves someone holding the role.
+    const agent = await row();
+    expect(await planIsOwners(fx.db, agent, machineId, { id: ANAS })).toBe(true);
+    const anas = eq(schema.machineAccounts.id, ANAS);
+    await fx.db.update(schema.machineAccounts).set({ useMode: "owner" }).where(anas);
+    expect(await planIsOwners(fx.db, agent, machineId, { id: ANAS })).toBe(false);
+    const anaInRole = { orgId: fx.org.id, userId: fx.owner.id, roleId: role.id };
+    await fx.db.insert(schema.organizationMemberRoles).values(anaInRole);
+    expect(await planIsOwners(fx.db, agent, machineId, { id: ANAS })).toBe(true);
+    // The computer's own sign-in thinks for it while its pairer (Ana) holds the role.
+    expect(await planIsOwners(fx.db, agent, machineId, undefined)).toBe(true);
+    await fx.db
+      .delete(schema.organizationMemberRoles)
+      .where(
+        and(eq(schema.organizationMemberRoles.userId, fx.owner.id), eq(schema.organizationMemberRoles.roleId, role.id)),
+      );
+    expect(await planIsOwners(fx.db, agent, machineId, undefined)).toBe(false);
+    await fx.db.update(schema.machineAccounts).set({ useMode: "everyone" }).where(anas);
     // An admin who doesn't hold it chooses too, their own plans included, and so on an agent nobody answers for.
     expect((await getAgentBrain(deps, caio.id, fx.org.id, fx.agent.id)).canUsePlans).toBe(true);
     await setAgentBrain(deps, caio.id, fx.org.id, fx.agent.id, { brain: "model" });

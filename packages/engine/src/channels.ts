@@ -177,15 +177,18 @@ export async function channelRoleIds(
 ): Promise<string[]> {
   const wanted = [...new Set(roleIds ?? [])];
   if (wanted.length === 0) return [];
-  if (visibility === "public") throw new ValidationError("Only a private channel is limited to roles");
-  if (wanted.length > CHANNEL_ROLES_MAX) throw new ValidationError(`At most ${CHANNEL_ROLES_MAX} roles`);
+  if (visibility === "public")
+    throw new ValidationError("Only a private channel is limited to roles", "channel.roles_private");
+  if (wanted.length > CHANNEL_ROLES_MAX)
+    throw new ValidationError(`At most ${CHANNEL_ROLES_MAX} roles`, "channel.roles_max", { max: CHANNEL_ROLES_MAX });
   const known = await db
     .select({ id: schema.orgRoles.id })
     .from(schema.orgRoles)
     .where(
       and(eq(schema.orgRoles.orgId, orgId), eq(schema.orgRoles.kind, "custom"), inArray(schema.orgRoles.id, wanted)),
     );
-  if (known.length !== wanted.length) throw new ValidationError("Every role must be one of the workspace's");
+  if (known.length !== wanted.length)
+    throw new ValidationError("Every role must be one of the workspace's", "channel.roles_unknown");
   return wanted;
 }
 

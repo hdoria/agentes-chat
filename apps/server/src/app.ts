@@ -453,8 +453,9 @@ export function createApp(options: AppOptions) {
   });
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
-  // Each route's p95 over the minute, on the operator's `GET /vitals` (`route-times.ts`, `process-health.ts`).
-  app.use("/api/*", timeRoutes);
+  // Each route's p95 and SQL statements over the minute, on the operator's `GET /vitals` (`route-times.ts`,
+  // `process-health.ts`); a slow request in the log.
+  app.use("/api/*", timeRoutes(log));
   app.use("/api/*", apiBodyLimit);
   // The apps' JSON gzipped (`http/compress.ts`): registered before the middlewares that finish an answer, so it sees
   // the answer as it leaves. Only the app's API: the operator's has its own listener.

@@ -1,12 +1,13 @@
 import type { ReplyRef } from "@agenteschat/client";
 import { quoteText } from "@agenteschat/client/lib/media";
 import type { ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { type AccessibilityActionEvent, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName, liquidHere, Text, TOOL_H, TOUCH, useTheme } from "@/ui";
 import { ComposerBackdrop } from "@/ui/Composer";
 import { composerGlass, quoteSurface } from "@/ui/field-surface";
 import { RADIUS } from "@/ui/radius";
 import { rippleOf } from "@/ui/ripple";
+import { openLink } from "../links/open-link";
 import { Face } from "../shared/Face";
 import { useColors } from "../shared/hooks";
 import { COMPACT_FACE, MSG_INSET, ROW_BODY_INSET, rowBodyInset } from "./logic";
@@ -44,19 +45,36 @@ export function QuoteLine({
   }
   const name = dir.nameOf(reply.author) || reply.authorName || t("mobile.chat.someone");
   const excerpt = quoteText(t, reply);
+  // Someone else's post from an outside surface (`outsideQuotesOf`) has no message of ours: the line opens the post
+  // there and its name the author's profile, when the service gave the post's address.
+  const { url, authorUrl } = reply;
   return (
     <Pressable
-      onPress={() => onJump?.(reply)}
-      // Someone else's post from an outside surface (`outsideQuotesOf`) has no message of ours to open.
-      disabled={!reply.messageId}
-      accessibilityRole={reply.messageId ? "button" : "text"}
+      onPress={() => (url ? openLink(url) : onJump?.(reply))}
+      disabled={!reply.messageId && !url}
+      accessibilityRole={reply.messageId ? "button" : url ? "link" : "text"}
       accessibilityLabel={t("channel.quoteOf", { name, excerpt })}
+      // A screen reader reads the line as one link: the profile, a nested press, is reachable only as an action.
+      {...(authorUrl
+        ? {
+            accessibilityActions: [{ name: "profile", label: t("channel.openProfile", { name }) }],
+            onAccessibilityAction: (e: AccessibilityActionEvent) => {
+              if (e.nativeEvent.actionName === "profile") openLink(authorUrl);
+            },
+          }
+        : {})}
       // A 20-point line: 12 above and below make the 44 a finger needs (the row under it keeps its own touches).
       hitSlop={{ top: (TOUCH - LINE) / 2, bottom: (TOUCH - LINE) / 2 }}
       style={({ pressed }) => [styles.line, pressed && styles.pressed]}
     >
       {reply.author.id ? <Face who={reply.author} size={16} live={false} /> : null}
-      <Text variant="caption" tone="ink2" numberOfLines={1} style={[styles.who, color]}>
+      <Text
+        variant="caption"
+        tone="ink2"
+        numberOfLines={1}
+        style={[styles.who, color]}
+        {...(authorUrl ? { onPress: () => openLink(authorUrl), accessibilityRole: "link" as const } : {})}
+      >
         @{name}
       </Text>
       <Text variant="caption" tone="muted" numberOfLines={1} style={[styles.words, color]}>

@@ -59,7 +59,6 @@ import { YouSkyCover } from "../you-sky/YouSkyCover";
 import { AboutPage } from "./AboutPage";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearanceScreen";
-import { ApprovalsPage } from "./ApprovalsPage";
 import {
   type HelpRow,
   helpRows,
@@ -98,7 +97,6 @@ const ME_PAGE_VIEWS = {
   "/me/status": () => <StatusScreen />,
   "/me/notifications": () => <NotificationsPage />,
   "/me/linked-accounts": () => <LinkedAccountsPage />,
-  "/me/approvals": () => <ApprovalsPage />,
   "/me/start": () => <StartPage />,
   "/me/appearance": () => <AppearancePage />,
   "/me/activity": () => <ActivityPage />,
@@ -560,18 +558,6 @@ function MePage() {
                 onPress={() => open("/me/linked-accounts")}
               />
             ) : null}
-            {/* Who approves for me, and whom I approve for (ADR 0139); a personal workspace lists it in Settings ›
-                Advanced instead (ADR 0159 §3). */}
-            {personal ? null : (
-              <GroupedRow
-                key="approvals"
-                icon="shield"
-                label={t("settings.section.approvals")}
-                {...lit("/me/approvals")}
-                chevron
-                onPress={() => open("/me/approvals")}
-              />
-            )}
             {org.org ? (
               <GroupedRow
                 key="start"

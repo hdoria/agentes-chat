@@ -25,6 +25,7 @@ import { Dimensions, type LayoutChangeEvent, Platform, ScrollView, StyleSheet, V
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { startChatOpen } from "@/lib/perf";
 import { markChatOpening, markChatOpeningAfter, noteChatScreen, PERF_BENCH } from "@/lib/perf-bench";
 import { holdOpenConversation } from "@/lib/push";
 import { hydrateSavedChat } from "@/lib/snapshot";
@@ -137,9 +138,13 @@ export function ChatScreen({
   /** A full-screen iPhone push, excluding native previews and in-place launches. */
   pushed?: boolean;
 }) {
-  // Measuring builds only: the screen's first render starts the opening's moments, and its first commit is one of them,
-  // as are the end of the task that made it (its views handed to the system: the push can start) and the next frame.
-  useState(() => noteChatScreen(channelId));
+  // The screen's first render starts the opening's timing (`chatOpenMs`). Measuring builds only: it starts the opening's
+  // moments too, and its first commit is one of them, as are the end of the task that made it (its views handed to the
+  // system: the push can start) and the next frame.
+  useState(() => {
+    startChatOpen();
+    noteChatScreen(channelId);
+  });
   // Synchronously hydrate this chat's tier-2 snapshot before children read queries (covers deep links & notifications).
   const orgId = useOrgId();
   useMemo(() => hydrateSavedChat(orgId, channelId), [orgId, channelId]);

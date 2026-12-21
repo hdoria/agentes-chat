@@ -5,6 +5,7 @@ import { activityVerb, toolActivity } from "../lib/activity";
 import { capitalize } from "../lib/format";
 import { can } from "../lib/permissions";
 import { modelLimitWords, usageWhen } from "../lib/plan-usage";
+import { runOutcome } from "../lib/routine-view";
 import { waitFix } from "../lib/usage-pause";
 import type {
   DashboardAudience,
@@ -18,6 +19,7 @@ import type {
   WidgetCostEstimate,
   WidgetFailure,
   WidgetHeight,
+  WidgetLastRun,
   WidgetSchedule,
   WidgetSize,
   WidgetStatus,
@@ -398,6 +400,17 @@ export function widgetWaiting(w: Pick<Widget, "status" | "wait">, now = Date.now
   if (!wait || (w.status !== "building" && w.status !== "updating")) return null;
   if (wait.code === "busy") return wait.since && now - Date.parse(wait.since) >= WIDGET_LINE_NOTE_MS ? wait : null;
   return wait.resetsAt && Date.parse(wait.resetsAt) <= now ? null : wait;
+}
+
+/**
+ * What became of a widget's latest slot when nothing on the card shows it (`Widget.lastRun`), in the routines' own words:
+ * "Queued", "Skipped: the previous one was still running", "Gave way to the next run".
+ */
+export function widgetLastRunText(t: TFunction, last: WidgetLastRun): string {
+  const words = runOutcome({ status: last.status, code: last.code, approvalId: null });
+  const say = t as unknown as (key: string, values?: Record<string, string | number>) => string;
+  const said = say(words.key, words.values);
+  return said === words.key && words.fallback ? say(words.fallback) : said;
 }
 
 /** The status a widget's card draws: one whose refresh waits (`widgetWaiting`) stands still, its data as it was. */

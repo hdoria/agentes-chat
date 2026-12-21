@@ -34,7 +34,7 @@ import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { notifyCatchUpClosed, notifyCatchUpClosedAsker } from "./notification-producers";
-import { openRequestsOf } from "./open-requests";
+import { isAsk, openRequestsOf } from "./open-requests";
 import { withdrawQuestion } from "./questions";
 import { releaseInbox } from "./run-inbox";
 import { resumeRunWithResult } from "./run-resume";
@@ -520,9 +520,9 @@ async function checkRequests(deps: ParkedDeps, judge: Judge, run: AgentRun, trig
     ),
   );
   if (waiting.size === 0) return;
-  const open = (await openRequestsOf(db, run.orgId, run.agentId, run.channelId)).filter(
-    (r) => r.runId === run.id && waiting.has(r.id),
-  );
+  const open = (await openRequestsOf(db, run.orgId, run.agentId, run.channelId))
+    .filter(isAsk)
+    .filter((r) => r.runId === run.id && waiting.has(r.id));
   if (open.length === 0) return;
   const prior = t.requestTriage;
   if (prior && prior.calls >= TRIAGE_MAX_CALLS) return;

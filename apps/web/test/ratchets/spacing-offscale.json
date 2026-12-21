@@ -33,7 +33,7 @@
   "apps/web/src/components/computer-queue.css": 11,
   "apps/web/src/components/computer/computer.css": 9,
   "apps/web/src/components/desktop/desktop.css": 3,
-  "apps/web/src/components/devices/devices.css": 11,
+  "apps/web/src/components/devices/devices.css": 8,
   "apps/web/src/components/email-letter.css": 5,
   "apps/web/src/components/group-conversation.css": 2,
   "apps/web/src/components/import-flow.css": 21,

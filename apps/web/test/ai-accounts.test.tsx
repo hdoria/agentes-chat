@@ -111,7 +111,7 @@ async function actions(detail: HTMLElement) {
 }
 
 describe("IA e uso: the viewer's own accounts", () => {
-  test("a Gemini account's detail says Google doesn't share its usage and where to see it", async () => {
+  test("a Gemini account's detail not read yet says its limits weren't read, never that Google doesn't share them", async () => {
     const gemini: AiAccounts["accounts"][number] = {
       ...base,
       kind: "antigravity",
@@ -122,8 +122,8 @@ describe("IA e uso: the viewer's own accounts", () => {
     };
     await page([gemini]);
     const detail = await opened(rows()[0]);
-    expect(detail.textContent).toContain("O Google não mostra o uso por aqui. Veja no app do Antigravity.");
-    expect(detail.textContent).not.toContain("Os limites ainda não foram lidos.");
+    expect(detail.textContent).toContain("Os limites ainda não foram lidos.");
+    expect(detail.textContent).not.toContain("não mostra o uso");
   });
 
   test("the old address opens IA e uso; Add account is on the page's header (or in its empty state), and opens one more account", async () => {

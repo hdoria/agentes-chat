@@ -40,7 +40,8 @@ export type SettingsSection =
 
 /**
  * Every settings section with who can open it on this server, in the order the list and each entry's tabs show them:
- * an entry, then the sections its page holds (`SETTINGS_PARTS`), then what goes under Advanced.
+ * an entry, then the sections its page holds (`SETTINGS_PARTS`), then what goes under Advanced (in this order, so a
+ * section no entry holds that sits among an entry's leads Advanced, as Approvals does).
  */
 export const SETTINGS_SECTIONS: {
   id: SettingsSection;
@@ -59,7 +60,8 @@ export const SETTINGS_SECTIONS: {
   { id: "links", icon: "link", allowed: (_o, server) => server?.surface === true },
   // The desktop app for this computer and the phone apps, for everyone: a tab of Your account.
   { id: "download", icon: "download", allowed: () => true },
-  // Who approves for me, and whom I approve for (ADR 0139).
+  // Who approves for me, and whom I approve for (ADR 0139): set once and rarely, so no tab of Your account. Its place
+  // here, ahead of every other section Advanced lists, makes it Advanced's first line.
   { id: "approvals", icon: "approve", allowed: () => true },
   // AI apps (ADR 0119): each person connects their own, in this workspace.
   { id: "apps", icon: "link", allowed: () => true },

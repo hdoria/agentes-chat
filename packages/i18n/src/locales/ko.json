@@ -2262,7 +2262,6 @@
     "otherServerAny": "agentes.chat 또는 팀의 서버",
     "otherServerTeam": "주소로 팀의 서버에 연결",
     "addAccount": "다른 계정 추가",
-    "yourServer": "내 서버",
     "serverHere": "이 {{device}}의 agentes.chat",
     "serverStopped": "중지됨",
     "serverOffline": "{{time}}부터 오프라인",
@@ -2909,6 +2908,7 @@
     "linkCopied": "링크를 복사했어요.",
     "reply": "답장",
     "quoteOf": "{{name}}에게 답장: {{excerpt}}. 메시지 보기",
+    "openProfile": "{{name}} 프로필 열기",
     "quoteGone": "원본 메시지가 삭제되었습니다",
     "quoteNoWords": "텍스트 없는 메시지",
     "replyingTo": "{{name}}님에게 답장 중",
@@ -3295,6 +3295,7 @@
       "appliedByYou": "내가 적용함",
       "declinedBy": "{{name}}님이 거절함",
       "declinedByYou": "내가 거절함",
+      "alreadySo": "이미 그렇게 되어 있어서 바꿀 것이 없어요",
       "undo": "실행 취소",
       "undone": "취소됨",
       "stale": "오래됨",
@@ -5344,6 +5345,10 @@
       "removed": "{{name}} 연결 해제됨",
       "listOf": "{{name}} 연결 목록",
       "note": "에이전트는 필요할 때 거기 있는 것을 읽어요. agentes.chat에는 이름과 주소만 복사돼요.",
+      "leftOut": {
+        "organization_other": "여기 있는 로그인 {{count}}개는 아직 이 계정을 승인하지 않은 {{name}} 조직의 것이라 에이전트에게 보이지 않습니다. 조직 관리자에게 계정 승인을 요청한 뒤 동기화하세요.",
+        "unreadable_other": "여기 있는 로그인 {{count}}개는 이 연결이 읽을 수 없는 암호화를 사용해 에이전트에게 보이지 않습니다. {{name}}에서 각각의 사본을 저장한 뒤 동기화하세요."
+      },
       "error": {
         "auth_failed": "로그인 거부됨",
         "locked": "비밀번호 틀림",
@@ -7138,6 +7143,7 @@
         "computer_failed": "컴퓨터에 문제가 생겨 멈췄어요.",
         "computer_timeout": "컴퓨터가 응답하는 데 너무 오래 걸렸어요.",
         "computer_recovering": "컴퓨터에 문제가 생겨 다시 시작하는 중입니다. 몇 분 뒤 컴퓨터가 돌아오면 메시지를 다시 보내 주세요.",
+        "computer_tools": "컴퓨터의 AI 프로그램이 agentes.chat 도구 없이 두 번 실행됐어요. 그 컴퓨터에서 agentes.chat 프로그램을 다시 시작(또는 업데이트)한 뒤 메시지를 다시 보내 주세요.",
         "disk_full": "이 컴퓨터의 디스크가 가득 찼어요. 더 이상 필요 없는 파일을 지우거나(공간이 조금 생기면 에이전트가 지울 수 있어요) 관리자에게 공간을 비워 달라고 요청하세요.",
         "cli_failed": "오류로 {{brain}} 프로그램이 멈췄어요: {{detail}}",
         "cli_stopped": "오류로 {{brain}} 프로그램이 멈췄어요.",
@@ -11906,7 +11912,6 @@
       "stale": "오래된 수치, {{ago}} 업데이트됨",
       "lastRead": "{{windows}}: 마지막 확인 {{ago}}",
       "notShared": "{{maker}}은(는) 여기에 사용량을 공유하지 않아요.",
-      "geminiNotShared": "Google은 여기에 사용량을 공유하지 않아요. Antigravity 앱에서 확인하세요.",
       "offer": {
         "use": "{{label}} 사용({{pct}}%)",
         "useUnknown": "{{label}} 사용"
@@ -12438,6 +12443,11 @@
     "orcaSetup": "Orca CLI가 설치된 컴퓨터에 에이전트를 연결하고 코드 실행을 허용하세요.",
     "disconnected": "앱 연결 끊김",
     "openForDecision": "{{app}}에서 요청을 검토하세요.",
+    "launch": {
+      "worktree": "{{app}}에서 작업 트리를 만들 수 없습니다. 기준 참조가 없거나 유효하지 않습니다.",
+      "parameters": "{{app}}에서 세션 매개변수를 거부했습니다. 다시 시도하기 전에 연동 설정을 확인하세요.",
+      "unconfirmed": "{{app}}에서 세션 시작 여부를 확인해 주지 않았습니다. 다시 시도하기 전에 앱에서 확인하세요."
+    },
     "pr": {
       "open": "PR 열림",
       "merged": "PR 병합됨",
@@ -17448,7 +17458,15 @@
       "nameTaken": "이미 쓰고 있는 이름이에요. 다른 이름을 골라 주세요.",
       "deleteName": "삭제하려면 채널 이름을 입력해 주세요.",
       "generalKept": "#general은 삭제할 수 없어요.",
+      "generalRename": "#general은 이름을 바꿀 수 없어요.",
       "generalStays": "모두가 #general에 남아요.",
+      "dmFixed": "다이렉트 대화는 채널처럼 바꿀 수 없어요.",
+      "rolesPrivate": "비공개 채널만 역할로 제한할 수 있어요. 먼저 비공개로 바꿔 주세요.",
+      "rolesUnknown": "그 역할 중 하나가 더 이상 워크스페이스에 없어요.",
+      "rolesMax": "채널은 최대 {{max}}개 역할로 제한할 수 있어요.",
+      "personUnknown": "그 사람은 더 이상 워크스페이스에 없어요.",
+      "permissionBoth": "권한은 허용 또는 거부 중 하나만 될 수 있어요.",
+      "overridesMax": "채널의 예외는 최대 {{max}}개예요. 먼저 하나를 지워 주세요.",
       "leadChannelOnly": "책임 에이전트는 채널에만 둘 수 있어요.",
       "leadNotMember": "책임 에이전트는 채널에 있어야 해요.",
       "groupNameInvalid": "80자 이내로, 한 줄에 이름을 지어 주세요.",

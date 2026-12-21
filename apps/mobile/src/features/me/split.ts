@@ -14,7 +14,6 @@ export const ME_PAGES = [
   "/me/status",
   "/me/notifications",
   "/me/linked-accounts",
-  "/me/approvals",
   "/me/start",
   "/me/appearance",
   "/me/activity",

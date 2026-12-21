@@ -541,9 +541,10 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
 
 /**
  * Marks a channel (or DM) read up to now for me. In a DM between people the other one hears it
- * (`channel.read`): their app says "Visto" under the last message I read. An agent's answers there
+ * (`channel.read`): their app says "Visto" under the last message I read. An agent's answers outside its threads
  * (`agent_reply`) and what the right hand wrote there by itself are seen, so they leave the inbox and never push
- * (ADR 0071); what else was said to me there is read (`readConversationNotifications`).
+ * (ADR 0071); what else was said to me there is read (`readConversationNotifications`). An answer in a thread waits
+ * for that thread to be opened (`markThreadRead`): the conversation's own view doesn't show it.
  */
 export async function markChannelRead(
   db: Database,
@@ -566,7 +567,11 @@ export async function markChannelRead(
     .values({ orgId, channelId, userId: actorId, lastReadAt: at })
     .onConflictDoUpdate({ target: [channelReads.channelId, channelReads.userId], set: { lastReadAt: at } });
   // By place, not group key: a long work's end files its reply under `work_end:<id>`.
-  await resolveNotifications({ db, pubsub }, orgId, { place: { channelId }, userIds: [actorId], kind: "agent_reply" });
+  await resolveNotifications({ db, pubsub }, orgId, {
+    place: { channelId, threadId: null },
+    userIds: [actorId],
+    kind: "agent_reply",
+  });
   await resolveNotifications({ db, pubsub }, orgId, { groupKeyPrefix: unaskedGroup(channelId), userIds: [actorId] });
   await readConversationNotifications({ db, pubsub }, orgId, actorId, { channelId }, at);
   const read = { type: "channel.read" as const, channelId, userId: actorId, lastReadAt: at.toISOString() };

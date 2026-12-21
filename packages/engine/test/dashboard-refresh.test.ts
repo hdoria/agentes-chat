@@ -1085,6 +1085,13 @@ describe("changes, Resolve and the routine's life", () => {
       { name: "post_message", scope: "" },
     ])
       expect(widgetRefreshCantUse(fine)).toBe(false);
+    // An app's tool its server doesn't mark as a read: only what people let the agent run without asking.
+    const appTool = { name: "crm_list_deals", scope: "crm:write", connectionId: "x" };
+    expect(toolPolicy(widgetRun, appTool)).toEqual({ action: "refuse", reason: REFUSALS.widgetGrant });
+    expect(toolPolicy(widgetRun, appTool, "risky", false, true).action).toBe("allow");
+    expect(
+      toolPolicy(widgetRun, { name: "fetch_ledger", scope: "", sensitive: true }, "risky", false, true).action,
+    ).toBe("refuse");
     expect(toolPolicy(plain, { name: "update_widget", scope: "" }).action).toBe("refuse");
     expect(toolPolicy(person, { name: "update_widget", scope: "" }).action).toBe("refuse");
     expect(toolPolicy(person, { name: "create_dashboard", scope: "" }).action).toBe("allow");
@@ -1177,5 +1184,36 @@ describe("changes, Resolve and the routine's life", () => {
     await f.db.update(schema.dashboardWidgets).set({ status: "ok" }).where(eq(schema.dashboardWidgets.id, draft.id));
     expect(await stepOf()).toBeNull();
     expect(await listed()).toBeNull();
+  });
+});
+
+describe("a widget whose latest slot didn't redo it says so (ADR 0135)", () => {
+  test("in line, then skipped and why, until an update redoes it", async () => {
+    await setupWidgets(() => ({ chunks: ["Ok."] }));
+    const b = await board();
+    const w = await shownWidget(b.id, { schedule: "hour" });
+    const routineId = (await widgetOf(w.id)).routineId ?? "";
+    expect(routineId).not.toBe("");
+    const viewer = { userId: f.owner.id, roleIds: [], admin: true, mayPublish: true };
+    const lastRun = async () => (await widgetViews(f.db, [await widgetOf(w.id)], viewer))[0]?.lastRun ?? null;
+    expect(await lastRun()).toBeNull();
+    const slot = (at: Date, status: string, code: string | null) =>
+      f.db
+        .insert(schema.routineRuns)
+        .values({ orgId: f.org.id, routineId, at, trigger: "schedule", status, code, createdAt: at })
+        .returning();
+    const [queued] = await slot(new Date(Date.now() - 60_000), "queued", null);
+    expect(await lastRun()).toMatchObject({ status: "queued", code: null });
+    await f.db
+      .update(schema.routineRuns)
+      .set({ status: "skipped", code: "previous_running", finishedAt: new Date() })
+      .where(eq(schema.routineRuns.id, queued?.id ?? ""));
+    expect(await lastRun()).toMatchObject({ status: "skipped", code: "previous_running" });
+    // Redone since: nothing to say.
+    await f.db
+      .update(schema.dashboardWidgets)
+      .set({ refreshedAt: new Date(Date.now() + 1000) })
+      .where(eq(schema.dashboardWidgets.id, w.id));
+    expect(await lastRun()).toBeNull();
   });
 });

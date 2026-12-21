@@ -48,7 +48,7 @@ import {
 import { readChecks } from "./github";
 import { codingRequestTexts, requestedApp } from "./project-request";
 import { mayReferenceProject, projectName, requestedProject, resolveLaunch, resolveProject } from "./projects";
-import type { CodingSession } from "./provider";
+import { CodingLaunchRejected, type CodingSession } from "./provider";
 import { visibleCodingTask } from "./visibility";
 
 const { codingTasks: tasks } = schema;
@@ -243,10 +243,12 @@ function acknowledgement(raw: string | undefined, prompt: string) {
   return text;
 }
 
+type LaunchFailure = CodingLaunchRejected["reason"] | "unconfirmed";
+
 async function announce(
   tx: Executor,
   row: CodingTask,
-  cause: { before: CodingTask } | { trigger: string; message?: string },
+  cause: { before: CodingTask; launchFailure?: LaunchFailure | undefined } | { trigger: string; message?: string },
 ) {
   const { orgId, channelId, threadId, agentId, title, session, prState, ci, state } = row;
   const before = "before" in cause ? cause.before : undefined;
@@ -257,7 +259,11 @@ async function announce(
   if (!started && !(changed && state !== "working") && !pr) return;
   const locale = await lineLocale(tx, orgId, row.createdBy, row.runId);
   const app = codingApps[row.provider].label;
-  const stateText = serverText(locale, stateKey[state]);
+  const launchFailure =
+    state === "failed" && !session && "before" in cause ? (cause.launchFailure ?? "unconfirmed") : null;
+  const stateText = launchFailure
+    ? serverText(locale, `coding.launch.${launchFailure}`, { app })
+    : serverText(locale, stateKey[state]);
   const detail =
     changed && (state === "waiting" || state === "completed" || state === "failed")
       ? session?.text || (state === "waiting" ? serverText(locale, "coding.openForDecision", { app }) : "")
@@ -267,7 +273,7 @@ async function announce(
   const dedicated = (root?.meta.codingTask as { id?: unknown } | undefined)?.id === row.id;
   const acknowledged = !threadId && "trigger" in cause;
   const status = [
-    !dedicated && app,
+    !dedicated && !launchFailure && app,
     !dedicated && title,
     (!dedicated || (changed && (!detail || state === "failed"))) && stateText,
     pr && prState && serverText(locale, `coding.pr.${prState}`),
@@ -325,7 +331,7 @@ type Change = Pick<CodingTask, "state" | "session"> & Partial<Pick<CodingTask, "
 async function settle(
   deps: CodingDeps,
   prev: CodingTask,
-  change: Change,
+  { launchFailure, ...change }: Change & { launchFailure?: LaunchFailure },
   actor?: { type: "agent" | "person"; id: string; action: string },
   prompt?: string,
 ) {
@@ -371,7 +377,7 @@ async function settle(
             { startRuns: false, deliver: false, handled: true },
           )
         : null;
-    return { row, reply, message: await announce(tx, row, { before: prev }) };
+    return { row, reply, message: await announce(tx, row, { before: prev, launchFailure }) };
   });
   if (result.reply) {
     await publishMessageCreated(deps.pubsub, messageView(result.reply.message)).catch(() => {});
@@ -411,7 +417,7 @@ export async function startCodingTask(
   dest: Destination,
   access: CodingAccess,
   input: { title: string; prompt: string; message?: string; projectId?: string; project?: string },
-) {
+): Promise<{ row: CodingTask; posted?: { messageId: string; text: string }; error?: string }> {
   const { orgId, agentId, channelId, runId } = ctx;
   const createdBy = await personBehindCall(ctx);
   if (!createdBy || !UUID.test(runId) || ctx.confidential || ctx.background || ctx.codeSession)
@@ -543,14 +549,23 @@ export async function startCodingTask(
   // Never replay a launch after an uncertain result. Some providers cannot deduplicate across connections.
   const fresh = await accessOrDisconnect(deps, row);
   if (!fresh) throw new ForbiddenError();
-  const session = await fresh.provider
-    .start({ requestId: row.id, title: row.title, projectId: project.id, project, prompt: input.prompt })
-    .catch(() => null);
-  const updated = await settle(
-    deps,
-    row,
-    session ? await withChecks(deps, row, session, true) : { state: "failed", session: null },
-  );
+  let session: CodingSession;
+  try {
+    session = await fresh.provider.start({
+      requestId: row.id,
+      title: row.title,
+      projectId: project.id,
+      project,
+      prompt: input.prompt,
+    });
+  } catch (error) {
+    const launchFailure = error instanceof CodingLaunchRejected ? error.reason : "unconfirmed";
+    return {
+      row: await settle(deps, row, { state: "failed", session: null, launchFailure }),
+      error: serverText("en", `coding.launch.${launchFailure}`, { app: codingApps[row.provider].label }),
+    };
+  }
+  const updated = await settle(deps, row, await withChecks(deps, row, session, true));
   return {
     row: updated,
     ...(!existingThread && updated.state === "working"

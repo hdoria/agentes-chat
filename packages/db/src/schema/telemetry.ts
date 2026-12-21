@@ -83,7 +83,18 @@ export const serverProcesses = pgTable("server_processes", {
    * The HTTP routes that took it the most time over its last minute (`route-times.ts`), each with its count, p95,
    * slowest and total in ms; null: a worker, which serves none, or a row from before.
    */
-  routes: jsonb().$type<{ route: string; count: number; p95Ms: number; maxMs: number; totalMs: number }[]>(),
+  routes:
+    jsonb().$type<
+      {
+        route: string;
+        count: number;
+        p95Ms: number;
+        maxMs: number;
+        totalMs: number;
+        queries?: number;
+        maxQueries?: number;
+      }[]
+    >(),
   /** What the apps that reported to this process over its last minute measured (`client-vitals.ts`); null: none did. */
   clientVitals: jsonb().$type<ClientVitalsSummary>(),
   /**
@@ -151,6 +162,10 @@ export const CLIENT_VITAL_MEASURES = [
   "webviewBytes",
   "getsPerReturn",
   "reconnects",
+  "chatOpenMs",
+  "chatOpenFetchMs",
+  "historyPageMs",
+  "mediaFirstPaintMs",
 ] as const;
 export type ClientVitalMeasure = (typeof CLIENT_VITAL_MEASURES)[number];
 

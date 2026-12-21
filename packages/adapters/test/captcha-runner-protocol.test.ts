@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import {
+  BROWSER_CAPTCHA_ERROR_PROTOCOL,
   BROWSER_CAPTCHA_PROTOCOL,
   BROWSER_CAPTCHA_SUBMIT_PROTOCOL,
   CAPTCHA_DESCRIPTOR_MAX_BYTES,
   CAPTCHA_SHOWN_PROTOCOL,
   MACHINE_OPS,
   MACHINE_PROTOCOL_VERSION,
+  type MachineReplies,
   parseBrowserInfo,
   parseRunnerFrame,
   parseServerFrame,
@@ -84,4 +86,11 @@ test("protocol 118 shows the verification as it goes: the cursor on its widget, 
   });
   expect(parseRunnerFrame(JSON.stringify({ type: "browser.captcha.sent", attemptId: 7 }))).toBeNull();
   expect(parseRunnerFrame(JSON.stringify({ type: "browser.captcha.sent", attemptId: "a".repeat(129) }))).toBeNull();
+});
+
+test("protocol 120: a detection that couldn't read the page says so, with a code and never the page's words", () => {
+  expect(BROWSER_CAPTCHA_ERROR_PROTOCOL).toBe(120);
+  expect(MACHINE_PROTOCOL_VERSION).toBe(BROWSER_CAPTCHA_ERROR_PROTOCOL);
+  const reply: MachineReplies["browser.captcha.detect"] = { status: "unsupported", kind: "unknown", error: "timeout" };
+  expect(Object.keys(reply).sort()).toEqual(["error", "kind", "status"]);
 });

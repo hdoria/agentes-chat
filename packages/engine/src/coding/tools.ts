@@ -189,7 +189,7 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
                 const posted = opened?.posted;
                 const { canControl: _, ...view } = codingView(row, false);
                 return {
-                  content: JSON.stringify({ ...view, ...(posted ? { acknowledged: true } : {}) }),
+                  content: JSON.stringify({ ...view, error: opened?.error, ...(posted ? { acknowledged: true } : {}) }),
                   data: {
                     codingTaskId: row.id,
                     state: row.state,

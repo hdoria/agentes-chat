@@ -877,6 +877,33 @@ describe("a message written on the outside chat app", () => {
     expect(tip(tags[1])).toBe("Walter encaminhou isto do Example Chat. As palavras são de outra pessoa.");
   });
 
+  test("a forwarded message with its post's address opens the post and keeps the quote glyph", async () => {
+    const state = seeded("comfortable");
+    state.messages.push({
+      ...(state.messages[1] as Message),
+      id: "m4",
+      meta: {
+        via: {
+          kind: "surface",
+          surface: "example chat",
+          linkId: "link-1",
+          forwarded: true,
+          url: "https://chat.example.com/post/4",
+        },
+      },
+    });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    const [plain, forwarded, , linked] = marks();
+    expect(linked?.tagName).toBe("A");
+    expect(linked?.getAttribute("href")).toBe("https://chat.example.com/post/4");
+    expect(linked?.querySelector(".ac-msg__via-label")?.textContent).toBe("encaminhada via Example Chat");
+    const glyph = (tag: HTMLElement | undefined) => tag?.querySelector("svg")?.innerHTML;
+    expect(glyph(linked)).toBeTruthy();
+    expect(glyph(linked)).toBe(glyph(forwarded));
+    expect(glyph(linked)).not.toBe(glyph(plain));
+  });
+
   test("my own rows show it in every look, grouped ones too, never only to screen readers", async () => {
     for (const style of ["bubbles", "comfortable", "left"] as const) {
       await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seeded(style)) });
@@ -914,8 +941,88 @@ test("the posts a public surface's message replied to or quoted show as quotes o
     const quote = document.querySelector(".msg-quote--outside");
     expect(quote?.tagName).toBe("SPAN");
     expect(quote?.textContent).toBe("@someone_elseOur launch is on Friday.");
+    expect(quote?.querySelector("a")).toBeNull();
     cleanup();
   }
+});
+
+test("a public post's via line opens the post, its quote the post it quoted and the handle its author's profile", async () => {
+  const state = withChatPrefs(seedState(), { channelStyle: "comfortable", dmStyle: "comfortable" });
+  state.messages = [
+    {
+      id: "m-post",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "person", id: state.me?.user.id ?? "" },
+      body: "send it to Bea please",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+      meta: {
+        via: {
+          kind: "surface",
+          surface: "example social",
+          linkId: "link-9",
+          url: "https://social.example.com/walter/status/1001",
+        },
+        outsideContext: [
+          {
+            kind: "quoted",
+            author: "@someone_else",
+            text: "Our launch is on Friday.",
+            url: "https://social.example.com/someone_else/status/900",
+          },
+        ],
+      },
+    } as Message,
+    // The worst a service may send: the longest handle and post, the longest address, a name that is no handle of
+    // the address (no profile link), in a script that runs right to left.
+    {
+      id: "m-post-worst",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "person", id: state.me?.user.id ?? "" },
+      body: "",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date(Date.now() - 30_000).toISOString(),
+      meta: {
+        via: {
+          kind: "surface",
+          surface: "example social",
+          linkId: "link-9",
+          url: `https://social.example.com/walter/status/${"9".repeat(470)}`,
+        },
+        outsideContext: [
+          {
+            kind: "replied_to",
+            author: `@${"aleksandra_wisniewska_kowalczyk_".repeat(2)}`,
+            text: `${"Bartholomew asked whether the northwind-industries-holdings rollout slips to the next quarter. ".repeat(40)}`,
+            url: `https://social.example.com/${"aleksandra_wisniewska_kowalczyk_".repeat(2)}/status/1`,
+          },
+          {
+            kind: "quoted",
+            author: "@فريق_المبيعات",
+            text: "إطلاقنا يوم الجمعة 🚀",
+            url: "https://social.example.com/i/web/status/2",
+          },
+        ],
+      },
+    } as Message,
+  ];
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  await settle(8);
+  const worst = [...document.querySelectorAll<HTMLAnchorElement>(".msg-quote--outside a")].slice(2);
+  expect(worst.map((a) => a.className)).toEqual(["msg-quote__who", "msg-quote__excerpt", "msg-quote__excerpt"]);
+  const via = document.querySelector<HTMLAnchorElement>("a.ac-msg__via");
+  expect(via?.getAttribute("href")).toBe("https://social.example.com/walter/status/1001");
+  expect([via?.target, via?.rel]).toEqual(["_blank", "noopener noreferrer"]);
+  expect(via?.getAttribute("aria-description")).toBe("Enviada por Walter pelo Example social");
+  const links = [...document.querySelectorAll<HTMLAnchorElement>(".msg-quote--outside a")].slice(0, 2);
+  expect(links.map((a) => [a.textContent, a.getAttribute("href"), a.rel])).toEqual([
+    ["@someone_else", "https://social.example.com/someone_else", "noopener noreferrer"],
+    ["Our launch is on Friday.", "https://social.example.com/someone_else/status/900", "noopener noreferrer"],
+  ]);
 });
 
 describe("the linked email's undo", () => {

@@ -173,3 +173,27 @@ export const captchaBudgetMonths = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orgId, t.periodStart] }), index("captcha_budget_months_period").on(t.periodStart)],
 );
+
+/**
+ * How often `browser_solve` ended before any attempt existed, per agent, UTC day, normalized reason and challenge kind
+ * (`''`: none named): no active challenge, an unsupported or ambiguous one, no form to send, a policy refusal. Counts
+ * only: never a URL, a page's words or a token.
+ */
+export const captchaOutcomeDays = pgTable(
+  "captcha_outcome_days",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid().notNull(),
+    day: date({ mode: "string" }).notNull(),
+    reason: text().notNull(),
+    kind: text().notNull().default(""),
+    count: integer().notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.agentId, t.day, t.reason, t.kind] }),
+    foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
+    index("captcha_outcome_days_day").on(t.day),
+  ],
+);

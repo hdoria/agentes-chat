@@ -111,6 +111,10 @@ const Vitals = z
                 p95Ms: z.number().int(),
                 maxMs: z.number().int(),
                 totalMs: z.number().int(),
+                queries: z.number().optional().openapi({
+                  description: "SQL statements per request, on average. Absent: recorded before they were counted.",
+                }),
+                maxQueries: z.number().int().optional(),
               }),
             )
             .openapi({
@@ -130,12 +134,16 @@ const Vitals = z
                 webviewBytes: ClientVitalStat.optional(),
                 getsPerReturn: ClientVitalStat.optional(),
                 reconnects: ClientVitalStat.optional(),
+                chatOpenMs: ClientVitalStat.optional(),
+                chatOpenFetchMs: ClientVitalStat.optional(),
+                historyPageMs: ClientVitalStat.optional(),
+                mediaFirstPaintMs: ClientVitalStat.optional(),
               }),
             )
             .nullable()
             .openapi({
               description:
-                "What the apps that reported to it over its last minute measured, by platform (`ios`, `android`, `web`, and the desktop app on each system: `macos`, `windows`, `linux`): cold start to the first screen and to the first rows, JavaScript stalls, heap, the desktop's web view memory (`webviewBytes`), reads after each return to the app, socket reconnects. Null: no report.",
+                "What the apps that reported to it over its last minute measured, by platform (`ios`, `android`, `web`, and the desktop app on each system: `macos`, `windows`, `linux`): cold start to the first screen and to the first rows, JavaScript stalls, heap, the desktop's web view memory (`webviewBytes`), reads after each return to the app, socket reconnects, and each conversation opened, older page read and picture or video shown (`chatOpenMs`, `chatOpenFetchMs`, `historyPageMs`, `mediaFirstPaintMs`). Null: no report.",
             }),
           machineHellosBusy: z.number().int().openapi({
             description:

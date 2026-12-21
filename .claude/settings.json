@@ -29,7 +29,7 @@
             "command": "bash",
             "args": [
               "-c",
-              "cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || exit 0; g() { git -c core.fsmonitor=false \"$@\"; }; h=.claude/hooks/on-stop.sh; f=\"$(g check-attr filter -- \"$h\" 2>/dev/null)\"; f=\"${f##*: }\"; b=\"$(g rev-parse -q --verify \"HEAD:./$h\" 2>/dev/null)\"; if [ ! -L \"$h\" ] && [ -n \"$b\" ] && ! { g config --get \"filter.$f.clean\" || g config --get \"filter.$f.smudge\" || g config --get \"filter.$f.process\"; } >/dev/null 2>&1 && [ \"$(g hash-object -- \"$h\" 2>/dev/null)\" = \"$b\" ]; then exec bash \"$h\"; fi; echo '{\"systemMessage\": \"on-stop.sh fora do commit ou alterado: o hook de Stop nao rodou\"}'"
+              "cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || exit 0; g() { git -c core.fsmonitor=false \"$@\"; }; h=.claude/hooks/on-stop.sh; f=\"$(g check-attr filter -- \"$h\" 2>/dev/null)\"; f=\"${f##*: }\"; read -r m _ b _ < <(g ls-tree HEAD -- \"$h\" 2>/dev/null); if [ ! -L \"$h\" ] && { [ \"$m\" = 100644 ] || [ \"$m\" = 100755 ]; } && ! { g config --get \"filter.$f.clean\" || g config --get \"filter.$f.smudge\" || g config --get \"filter.$f.process\"; } >/dev/null 2>&1 && [ \"$(g hash-object -- \"$h\" 2>/dev/null)\" = \"$b\" ] && s=\"$(g cat-file blob \"$b\")\"; then exec bash -c \"$s\" \"$h\"; fi; echo '{\"systemMessage\": \"on-stop.sh fora do commit ou alterado: o hook de Stop nao rodou\"}'"
             ],
             "timeout": 300
           }

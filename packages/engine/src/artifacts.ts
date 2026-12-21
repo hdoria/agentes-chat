@@ -2322,7 +2322,15 @@ async function contentOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow): Pro
   if (a.kind === "file") return fileContent(v, wantsFileText(v) ? (await readVersion(deps, a, v)).body : null);
   // A live file's version is a snapshot of its document: its preview, as the head's (ADR 0196 §7).
   if (isLiveArtifactKind(a.kind)) return snapshotContent(a.kind, (await readVersion(deps, a, v)).body, v.contentType);
-  return decode(a.kind, (await readVersion(deps, a, v)).body);
+  const body = (await readVersion(deps, a, v)).body;
+  try {
+    return decode(a.kind, body);
+  } catch (err) {
+    // Bytes that no longer parse (a write a crash cut short leaves zeros) read as a missing file: a conversation's cards
+    // leave this one out instead of the whole page failing.
+    if (err instanceof SyntaxError) throw new NotFoundError("The stored file can't be read");
+    throw err;
+  }
 }
 
 /**

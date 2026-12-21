@@ -178,7 +178,7 @@ export async function setWorkThread(
   if (closed) throw closed;
   if (!can(membership, "post")) throw postRefusal(workspace);
   if (channel.archivedAt || (channel.kind !== "dm" && channel.kind !== "channel")) throw cannotMove();
-  await requireDmWriter(db, orgId, membership, channel);
+  await requireDmWriter(db, orgId, membership, channel, userId);
 
   const moved = await db.transaction(async (tx) => {
     // Lock the run before the work, as when posting an answer. A finished run cannot be moved by a late tap.

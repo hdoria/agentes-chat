@@ -725,8 +725,8 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
 .sidebar[data-rail="true"] .sidebar__item:is([data-status="active"], [data-unread="true"]) .sidebar__channel-abbr {
   color: var(--ink);
 }
-/* A personal workspace's Settings gear (a tile, as under Agora in a team's column) on a line of its own at the bottom,
-   after the microphone and the sound, the call over them while in one. */
+/* A personal workspace's Help and Settings (tiles, as in a team's column) on a line of their own at the bottom, the call
+   over them while in one. */
 .sidebar__gearline {
   flex: none;
   display: flex;
@@ -734,8 +734,7 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
   gap: var(--space-2);
   margin-top: auto;
 }
-/* The voice panel's controls (VoicePanel.tsx): the microphone and the sound, each with its chevron, then Settings, all
-   32 tall beside the person's name. */
+/* That line's tiles, 32 tall. */
 .sidebar__voice-row {
   flex: none;
   display: flex;
@@ -747,80 +746,8 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
   height: var(--control-h-sm);
   border-radius: var(--control-r-sm);
 }
-/* A team's full sidebar (ADR 0260): the foot spans the tool column and the list, as wide as the sidebar, the column's
-   tiles ending over it. */
-.sidebar[data-layout="column"]:not([data-rail="true"]) {
-  display: grid;
-  grid-template-columns: var(--sidebar-tool-width) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-.sidebar[data-layout="column"]:not([data-rail="true"]) > :is(.sidebar__col, .sidebar__main) {
-  min-height: 0;
-}
-.sidebar[data-layout="column"] > .sidebar__foot {
-  grid-column: 1 / -1;
-  position: relative;
-  z-index: 1;
-  margin-top: 0;
-  padding: 0 var(--space-3) var(--space-4);
-}
-.sidebar[data-layout="column"] > .sidebar__foot > .sidebar__horizon {
-  inset: 0;
-}
 
-.sidebar__foot {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  flex: none;
-  isolation: isolate;
-}
-/* The account button, and its look on the menu that opens over it (Menu `head`), laid out by the same rules so the face
-   and the words lie on the button's own. */
-.sidebar__user,
-.profile-menu__face {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-  padding: 4px 8px 4px 4px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
 /* A name alone centres on the face; with your line under it the card is an `.ac-faceline`. */
-[data-account-row="name-only"] {
-  align-items: center;
-}
-.sidebar__user:hover {
-  background: var(--surface);
-}
-html:not([data-pointer]) .sidebar__user:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-/* Two lines: the name, on the page's 22px line, then your line. */
-.sidebar__user-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-/* One line in the sidebar, as your line under it and a personal workspace's top row are. The open menu has room
-   for the whole name. */
-.sidebar__user-name {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 22px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* Page container */
 .page {
@@ -3543,11 +3470,6 @@ html:not([data-pointer]) .table-card__more:focus-visible {
   background: var(--plate);
   color: var(--ink-muted);
 }
-/* Words in quotation marks inside a sentence (`splitQuoted`): italics between typographic marks, the rest of the line's
-   color, so a caption or a title an agent quotes reads apart from its own words. */
-.md-quoted {
-  font-style: italic;
-}
 /* A message's list has no indent to pull a task back into: its box starts on the text's edge. `.md` too, so this
    outranks the wiki's `.md .md__task` pull-back further down, which a message (`md md--message`) also matches. */
 .md.md--message .md__task {
@@ -3657,14 +3579,14 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
   flex-wrap: wrap;
   gap: 8px;
 }
-/* The account card's menu opens up over the card at the foot of the sidebar, as wide as it (Menu `onCard`).
-   The workspace header's menu, and a personal workspace's account menu, open down over the header. */
+/* The account menu opens on the right of your face at a team's tool column's foot. The workspace header's menu, and a
+   personal workspace's account menu, open down over the header. */
 .profile-menu,
 .workspace-menu {
   width: 280px;
 }
-/* Both menus fill the drawer's content, with the same inset at either edge as the account card. The workspace
-   menu opens from its right edge and reaches over the tools, giving long names the whole column on a phone. */
+/* On a phone the account menu keeps inside the drawer beside the tool column. The workspace menu opens from its right
+   edge and reaches over the tools, giving long names the whole column. */
 @media (max-width: 760px) {
   .profile-menu {
     width: min(280px, calc(100vw - 80px));
@@ -4403,49 +4325,18 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
   align-self: flex-start;
   translate: 0 calc(var(--sidebar-name-line) / 2 - var(--cap-mid) - 50%);
 }
-[data-account-row="with-status"] .sidebar__menu-name > svg {
-  align-self: flex-start;
-  translate: 0 calc(var(--cap-top) - var(--cap-mid) - 50%);
-}
 /* The menu can show the name the closed sidebar had to shorten. */
 .workspace-menu__face > .sidebar__org-mark {
   align-self: flex-start;
   margin-block-start: var(--space-1);
 }
-.workspace-menu__face .sidebar__org-name,
-.profile-menu__face .sidebar__user-name {
+.workspace-menu__face .sidebar__org-name {
   white-space: normal;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-/*
- * You and the bell in one raised card, each with its own plate: the card's corner less its padding, so the plates
- * follow its curve. The rail sets them apart again as two of its tiles.
- */
-.sidebar__me {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 14px;
-  background: var(--raised);
-  box-shadow: var(--e1);
-}
-/*
- * The face 6 from its plate's edges, as an option keeps it from its highlight (so 10 from the card's), and as much
- * room over the face and the name's capitals as under the face and the last line's baseline.
- */
-.sidebar__me > .sidebar__user,
-.profile-menu__face {
-  flex: 1;
-  min-width: 0;
-  gap: var(--space-2);
-  padding: 6px 8px 6px 6px;
-  border-radius: 10px;
-}
-/* Your face beside your name (the card at a team's foot, a personal workspace's top row, the menu over either) as tall
-   as the two lines from the name's capitals to the last baseline (28px, as the workspace's mark), so the face and the
-   words fill the card's middle together. */
+/* Your face as big as the workspace's mark (28px): beside your name on a personal workspace's top row, alone in its tile
+   at a team's tool column's foot. */
 .sidebar__me-face {
   width: 28px;
   height: 28px;
@@ -5990,8 +5881,11 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
  * grows down over what is read. A row never skipped (below) is always at its height: `:where` lets that rule win. The
  * message the person is taken to (`highlightMessage`) keeps the place though never drawn: the list lands there before
  * any row around it is drawn, and with no row on screen to hold it, those drawn above would push it away for a frame.
+ * Only a message row is ever skipped: a row of the conversation's own (a call's recap, a recording) is always drawn,
+ * never marked, and keeps the place, or a tall one filling the screen left nothing to hold it while rows above grew.
+ * `.ac-msg` stays in `:where` too: any more weight and this rule would beat the never-skipped rows' `overflow-anchor: auto`.
  */
-:where(.channel__messages[data-anchor-drawn]) [data-message-id]:not([data-sized], [data-message-focus]) {
+:where(.channel__messages[data-anchor-drawn]) :where(.ac-msg)[data-message-id]:not([data-sized], [data-message-focus]) {
   overflow-anchor: none;
 }
 /* A shift held back while a touch scroll runs (`listMover`, chat/anchor.ts): writing scrollTop would stop it. */
@@ -6919,6 +6813,11 @@ html:not([data-pointer]) .msg-quote:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.msg-quote--outside,
+.msg-quote--outside:hover {
+  color: var(--muted);
+  cursor: default;
+}
 .msg-quote--gone {
   width: fit-content;
   font-style: italic;
@@ -7073,9 +6972,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
 }
 /* Editing a routine still read in UTC: a quiet hint under the zone. */
 .routine-utc-hint {
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: -4px 0 0;
   color: var(--ink2);
 }
 /* The activity bar while someone works: one bare line as wide as the composer under it, its edges on the composer's
@@ -7475,8 +7371,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
   margin-left: var(--sidebar-rail-width);
 }
 .sidebar[data-rail="true"] .sidebar__org-text,
-.sidebar[data-rail="true"] .sidebar__item-meta,
-.sidebar[data-rail="true"] .sidebar__user-text {
+.sidebar[data-rail="true"] .sidebar__item-meta {
   display: none;
 }
 /* Names stay for screen readers; the title shows them on hover. */
@@ -7522,8 +7417,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
   font-size: 10px;
 }
 .sidebar[data-rail="true"] .sidebar__top,
-.sidebar[data-rail="true"] .sidebar__scroll,
-.sidebar[data-rail="true"] .sidebar__foot {
+.sidebar[data-rail="true"] .sidebar__scroll {
   align-items: center;
   width: 100%;
 }
@@ -7556,44 +7450,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
   width: var(--control-h-md);
   padding: 0;
   justify-content: center;
-}
-.sidebar[data-rail="true"] .sidebar__me {
-  flex-direction: column;
-  gap: 6px;
-  padding: 0;
-}
-/* As tall as the workspace's button above it: the face as big as its mark, the same room around. */
-.sidebar[data-rail="true"] .sidebar__user {
-  justify-content: center;
-  padding: 6px;
-  border-radius: var(--control-r-md);
-}
-/* A routine's "when": Horário / Evento / Email, then one quiet panel with the
-   sentence, "Ajustar" and the next runs; the picker opens inside it. */
-.routine-when {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 12px 12px 14px;
-  border-radius: var(--radius-md);
-  background: var(--sunken);
-  box-shadow: var(--sunken-edge, none);
-}
-.routine-when__head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.routine-when__sentence {
-  flex: 1;
-  min-width: 0;
-  padding-top: 4px;
-  font-weight: 600;
-  color: var(--ink);
-  text-wrap: pretty;
-}
-.routine-when__head .ac-btn {
-  flex-shrink: 0;
 }
 /* Channel details: the description under the name, edited in place (saves on blur, Enter or close). */
 .channel-topic {
@@ -7826,8 +7682,7 @@ html:not([data-pointer]) .sidebar__org:not(.sidebar__org--person) .sidebar__org-
  * and down into the first options. The account card's menu at a team's foot has the card as its last row, under a
  * line: there the sky rises from the menu's foot and stays under the line.
  */
-.workspace-menu__face,
-.profile-menu__face {
+.workspace-menu__face {
   position: relative;
 }
 .menu-sky {
@@ -7839,15 +7694,6 @@ html:not([data-pointer]) .sidebar__org:not(.sidebar__org--person) .sidebar__org-
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-}
-/* The account card's row is inside the menu's padding (Menu `onCard`): its sky reaches the menu's foot and sides, the
-   card's own box under the line, and rises from the foot. */
-.profile-menu__face > .menu-sky {
-  top: auto;
-  bottom: calc(-1 * var(--menu-pad));
-  left: calc(-1 * var(--menu-pad));
-  width: calc(100% + 2 * var(--menu-pad));
-  height: calc(100% + var(--menu-pad));
 }
 /* How far the sky has come (the sky reads it on each frame): it dawns once the menu has begun to open, slower than the
    menu, and sets faster than the menu folds. Whole with reduced motion. */
@@ -7876,13 +7722,6 @@ html:not([data-pointer]) .sidebar__org:not(.sidebar__org--person) .sidebar__org-
     --menu-dawn: 0;
   }
 }
-.sidebar__horizon {
-  position: absolute;
-  inset: 0 -12px -16px;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-}
 /*
  * The workspace's sky (Sky.tsx WorkspaceSky): behind the header, from the sidebar's top edge to the header's
  * foot (16px of the sidebar's padding + the 44px header), edge to edge but for the hairline against the page.
@@ -7908,9 +7747,6 @@ html:not([data-pointer]) .sidebar__org:not(.sidebar__org--person) .sidebar__org-
   -webkit-mask-image: linear-gradient(to right, #000 55%, transparent);
   mask-image: linear-gradient(to right, #000 55%, transparent);
 }
-.sidebar__me > .sidebar__user:hover {
-  background: var(--plate);
-}
 /* "Criar agente": a plain row (a ghost button), not a raised one. */
 .sidebar__create.ac-btn {
   justify-content: flex-start;
@@ -7927,10 +7763,6 @@ html:not([data-pointer]) .sidebar__org:not(.sidebar__org--person) .sidebar__org-
 .sidebar[data-rail="true"] .sidebar__org .sidebar__org-button,
 .workspace-menu__face--rail {
   padding: 6px;
-}
-.sidebar[data-rail="true"] .sidebar__me {
-  background: transparent;
-  box-shadow: none;
 }
 
 /* Uploaded files in the Drive (ADR 0025): name + size, preview, read-only text. */
@@ -11944,9 +11776,6 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   gap: 8px;
   font-size: 14px;
 }
-.sidebar:not([data-rail="true"]) .sidebar__foot {
-  gap: 4px;
-}
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-icon {
   width: 16px;
   height: 16px;
@@ -14683,6 +14512,7 @@ html:not([data-pointer]) .store-back:focus-visible {
   display: none;
 }
 .sidebar__main {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -14693,6 +14523,15 @@ html:not([data-pointer]) .store-back:focus-visible {
 .sidebar__main > * {
   position: relative;
   z-index: 1;
+}
+/* A team's horizon (Sky.tsx SidebarHorizon): behind the list's last rows, rising from the column's foot. */
+.sidebar__main > .sidebar__horizon {
+  position: absolute;
+  inset: auto 0 0;
+  height: 88px;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 .sidebar__col-line {
   flex: none;

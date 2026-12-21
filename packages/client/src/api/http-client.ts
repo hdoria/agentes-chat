@@ -854,7 +854,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     surfaces: {
       list: () => request<SurfaceLinks>("/api/app/me/surface-links"),
-      mintCode: (orgId) => request<SurfaceLinkCode>(`${org(orgId)}/surface-link/code`, { json: {} }),
+      mintCode: (orgId, surface) =>
+        request<SurfaceLinkCode>(`${org(orgId)}/surface-link/code`, { json: surface ? { surface } : {} }),
       confirm: (linkId, digits) =>
         request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/confirm`, { json: digits ? { digits } : {} }),
       remove: (linkId) => request<void>(`/api/app/me/surface-links/${enc(linkId)}`, { method: "DELETE" }),

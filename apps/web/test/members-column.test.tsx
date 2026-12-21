@@ -69,6 +69,21 @@ const open = async (state: FakeState = seedState()) => {
 };
 
 describe("the members column", () => {
+  test("no extra coding list or polling on the main conversation", async () => {
+    widthIs(DESKTOP_QUERY);
+    const api = createFakeApi(seedState());
+    let reads = 0;
+    api.code.conversationTasks = async () => {
+      reads++;
+      return [];
+    };
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(12);
+    expect(column()).toBeTruthy();
+    expect(screen().queryByRole("button", { name: "Sessões de código" })).toBeNull();
+    expect(reads).toBe(0);
+  });
+
   test("open by default on a desktop; the toggle closes it and the choice outlives a remount", async () => {
     widthIs(DESKTOP_QUERY);
     await open();

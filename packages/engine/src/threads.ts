@@ -18,6 +18,7 @@ import { askedOfSql } from "./approvals";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { type Channel, requireChannelAccess } from "./channels";
+import { visibleCodingTask } from "./coding/visibility";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated, publishPlaceVisited, publishUserEvent } from "./events";
 import { pendingReturns } from "./follow-through";
@@ -1078,6 +1079,12 @@ function decodeCursor(cursor: string): { at: string; id: string } {
   return { at, id };
 }
 
+const code = schema.codingTasks;
+const codingInThread = (orgId: string, root: SQL, channel: SQL) => sql`
+  ${code.orgId} = ${orgId}::uuid and ${code.channelId} = ${channel} and ${code.threadId} = ${root}
+  and ${visibleCodingTask}`;
+const waitingOn = (userId: string) => sql`${code.state} = 'waiting' and ${code.createdBy} = ${userId}`;
+
 const ACTIVE_RUN = sql`('queued', 'running', 'waiting_approval', 'waiting_input')`;
 
 /** A run still on for a thread: its own, or one a run of it handed work to. Times as ISO strings. */
@@ -1117,6 +1124,14 @@ const threadWorkRunsSql = (orgId: string) => sql`(select coalesce(json_agg(json_
     join ${schema.agentConsultations} hc on hc.org_id = ${orgId}::uuid and hc.asker_run_id = ar.id and hc.status = 'open'
     join ${schema.agentRuns} hr on hr.id = hc.target_run_id and hr.status in ${ACTIVE_RUN}
     where ar.org_id = ${orgId}::uuid and ${inThread(sql`ar`, sql`l.id`)}
+    union all
+    -- A connected coding session keeps working after its agent's initial turn has ended.
+    select ${code.agentId}, (case when ${code.state} <> 'waiting' then 'running'
+      when ${code.session}->>'approvalRequired' = 'true' then 'waiting_approval'
+      else 'waiting_input' end)::agent_run_status,
+      false, false, null, ${code.createdAt}, ${code.updatedAt}
+    from ${code}
+    where ${codingInThread(orgId, sql`l.id`, sql`l.channel_id`)} and ${code.state} in ('starting', 'working', 'waiting')
   ) x)`;
 
 const WAIT_OF: Partial<Record<NonNullable<ReturnType<typeof workStateOf>>, ThreadWait>> = {
@@ -1250,7 +1265,9 @@ async function queryThreads(
               and (cx.thread_id is null or cx.id = any(t.context_moved_message_ids))
               and not (cx.id = any(t.context_excluded_message_ids))
           ) end as context_count,
-          exists (select 1 from ${schema.agentRuns} ar where ar.org_id = ${orgId}::uuid
+          exists (select 1 from ${code} where ${codingInThread(orgId, sql`root.id`, sql`root.channel_id`)}
+            and ${code.state} in ('starting', 'working'))
+          or exists (select 1 from ${schema.agentRuns} ar where ar.org_id = ${orgId}::uuid
             and ${inThread(sql`ar`, sql`root.id`)} and (ar.status in ('queued', 'running')
               or exists (select 1 from ${schema.agentConsultations} hc
                 join ${schema.agentRuns} hr on hr.id = hc.target_run_id and hr.status in ('queued', 'running')
@@ -1260,6 +1277,9 @@ async function queryThreads(
               and aq.channel_id = root.channel_id and aq.thread_id = root.id and aq.status = 'open'
               and aq.expires_at > now()
               and (aq.requested_for_user_id = ${userId} or (aq.requested_for_user_id is null and ${participated}))
+            union all
+            select ${code.updatedAt} from ${code}
+            where ${codingInThread(orgId, sql`root.id`, sql`root.channel_id`)} and ${waitingOn(userId)}
             union all
             -- Whom it was asked of, as its inbox item (askedOfSql): the people it names, the agent's owner, a cover;
             -- the admins only for an agent nobody answers for.
@@ -1667,6 +1687,10 @@ export async function countWaitingThreads(db: Database, userId: string, orgId: s
         select ${schema.approvals.threadRootId} from ${schema.approvals}
         where ${schema.approvals.orgId} = ${orgId}::uuid and ${schema.approvals.status} = 'pending'
           and ${schema.approvals.threadRootId} is not null and ${askedOfSql(userId)}
+        union
+        select ${code.threadId} from ${code}
+        where ${code.orgId} = ${orgId}::uuid and ${waitingOn(userId)}
+          and ${code.threadId} is not null and ${code.channelId} in (select id from visible) and ${visibleCodingTask}
         union
         select ur.thread_id from visible v
         join ${messages} ur on ur.channel_id = v.id and ${userId} = any(ur.mentioned_user_ids)

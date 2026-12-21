@@ -910,7 +910,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Dökümü alan sürüme ya da daha yeni bir sürüme geri yükleyin.",
+          "Dökümü alan sürüme ya da daha yeni bir sürüme geri yükleyin. Herhangi bir ana geri dönebilen sürekli yedekler (`BACKUP_MODE=pitr`, WAL-G ile) için aşağıdaki tam kılavuza bakın.",
         ],
       },
       {

@@ -1585,6 +1585,8 @@ describe("tools on a connected machine", () => {
         id: f.agent.id,
         handle: "dev",
         name: "Dev",
+        // Its person's language, which its browser speaks to sites.
+        lang: "pt-BR",
         ...(r.op === "exec" ? { coAuthors: ["Co-Authored-By: Dev <noreply@agentes.chat>"] } : {}),
       });
     }
@@ -1592,7 +1594,7 @@ describe("tools on a connected machine", () => {
     await setAgentCoAuthor(f.db, f.org.id, false);
     await call(ctx, "run_code", { language: "python", code: "print(1)" });
     const last = runner.sent.filter((s) => s.type === "request" && s.op === "exec").at(-1);
-    expect(last?.agent).toEqual({ id: f.agent.id, handle: "dev", name: "Dev" });
+    expect(last?.agent).toEqual({ id: f.agent.id, handle: "dev", name: "Dev", lang: "pt-BR" });
     await setAgentCoAuthor(f.db, f.org.id, true);
 
     const status = await call(ctx, "computer_status", {});

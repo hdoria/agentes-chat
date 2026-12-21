@@ -142,8 +142,6 @@ describe("rows and notes on the groups' edges", () => {
   });
 
   test("what sits in a grouped row keeps the rows' 16-point sides; a list without a header gets the settings' gap", () => {
-    // A change said under the accounts sits on the rows' sides.
-    expect(source("ai/AgentAiScreen.tsx")).toContain("change: { paddingHorizontal: GROUPED_ROW.padX,");
     // The effort dock floats on the screen's own sides.
     expect(source("ai/AgentAiScreen.tsx")).toContain('dock: { position: "absolute", left: SCREEN_X, right: SCREEN_X,');
     for (const file of ["ai/AgentAiScreen.tsx", "ai/AgentAdvancedScreen.tsx", "ai/AgentSetupScreen.tsx"])

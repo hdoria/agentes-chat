@@ -1,4 +1,13 @@
 import { bestLayer, type SfuPeer } from "@agenteschat/client";
+import {
+  LINK_EVERY_MS,
+  LINK_WARNING_START,
+  type LinkReading,
+  linkReading,
+  linkWarningStep,
+  STUCK_READINGS,
+  stuckStep,
+} from "@agenteschat/client/lib/call-audio";
 import { MediaStream, mediaDevices, RTCPeerConnection, registerGlobals } from "@livekit/react-native-webrtc";
 import { routeToSpeaker, startCallAudioSession, stopCallAudioSession } from "./audio-route";
 import {
@@ -79,6 +88,8 @@ export async function connectSfuRoom(o: SfuRoomInput, h: RoomHandlers): Promise<
   let sfu: Awaited<ReturnType<OpenSfu>>;
   const refresh = o.refresh;
   try {
+    // The phone's own voice processing (echo cancellation, noise suppression, gain) is always on in its call audio,
+    // with nothing to ask for: the library's constraints have no such keys.
     if (o.mic)
       micTrack = ((await mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0] as unknown as Track) ?? null;
     sfu = await (o.open ?? openSfu)(
@@ -214,6 +225,54 @@ export async function connectSfuRoom(o: SfuRoomInput, h: RoomHandlers): Promise<
       });
   }, LEVEL_EVERY_MS);
 
+  /**
+   * The connection read every couple of seconds: a lasting bad link warns, my camera that sends nothing says so to me,
+   * and someone's camera that stopped bringing frames is asked for again once.
+   */
+  let linkAt: LinkReading | null = null;
+  let readFrom: RTCPeerConnection | null = null;
+  let warning = LINK_WARNING_START;
+  let sentStuck: Record<string, number> = {};
+  let seenStuck: Record<string, number> = {};
+  const askedAgain = new Set<string>();
+  let told = { poor: false, cameraStuck: false };
+  const link = setInterval(() => {
+    const peer = pc;
+    if (!peer) return;
+    void peer
+      .getStats()
+      .then((report: { forEach(cb: (s: Record<string, unknown>) => void): void }) => {
+        if (closed) return;
+        if (peer !== readFrom) {
+          readFrom = peer;
+          linkAt = null;
+        }
+        const all: Record<string, unknown>[] = [];
+        report.forEach((s) => {
+          all.push(s);
+        });
+        const next = linkReading(all);
+        warning = linkWarningStep(warning, linkAt, next);
+        sentStuck = stuckStep(sentStuck, linkAt, next, "sent");
+        seenStuck = stuckStep(seenStuck, linkAt, next, "decoded");
+        linkAt = next;
+        const cameraStuck = !!camera && (sentStuck[camera.id] ?? 0) >= STUCK_READINGS;
+        if (warning.poor !== told.poor || cameraStuck !== told.cameraStuck) {
+          told = { poor: warning.poor, cameraStuck };
+          h.onLink(told);
+        }
+        for (const [key, track] of remote) {
+          const [identity, name] = key.split("/") as [string, string];
+          const live = list.tracks.some((t) => t.identity === identity && t.name === name && !t.muted);
+          if (name !== "camera" || !live || askedAgain.has(track.id) || (seenStuck[track.id] ?? 0) < STUCK_READINGS)
+            continue;
+          askedAgain.add(track.id);
+          sfu.resubscribe(identity, "camera");
+        }
+      })
+      .catch(() => undefined);
+  }, LINK_EVERY_MS);
+
   h.onStatus("connected");
   state();
   members();
@@ -295,6 +354,7 @@ export async function connectSfuRoom(o: SfuRoomInput, h: RoomHandlers): Promise<
     disconnect: async () => {
       closed = true;
       clearInterval(levels);
+      clearInterval(link);
       for (const off of offs) off();
       await sfu.close().catch(() => undefined);
       micTrack?.stop();

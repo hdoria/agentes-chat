@@ -119,7 +119,7 @@ const AUTO_POSTS: Record<string, string> = {
   surfaceVoiceDropped:
     "an automatic notice that a voice note of theirs had no words that could be made out. Nothing went wrong on your side: never apologise for it or call it your mistake",
   // `confirmLink`'s line to an account whose sender was linked to another account too.
-  surfaceShared: `an automatic notice that the chat app they linked was linked to another agentes.chat account too. Their own link works as before, and they end it under ${placeName("notifications")} if that wasn't them. You don't know which account it is`,
+  surfaceShared: `an automatic notice that the chat app they linked was linked to another agentes.chat account too. Their own link works as before, and they end it under ${placeName("linked_accounts")} if that wasn't them. You don't know which account it is`,
   // `tellSurfaceSecretSaved`'s line, after a value typed on a secret view's page went into the Vault.
   surfaceSecretSaved:
     "an automatic notice that they typed a value on the private page you sent and it was saved in the Vault under that name. You never see it: use it by name",

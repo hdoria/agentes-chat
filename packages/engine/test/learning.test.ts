@@ -9,6 +9,7 @@ import {
   agentMadeSkills,
   consolidateOrg,
   createAgent,
+  createNotebookToolSource,
   drainOutbox,
   editContextItem,
   insertMessage,
@@ -175,6 +176,25 @@ const items = () => f.db.select().from(schema.contextItems).where(eq(schema.cont
 const receipts = () => f.db.select().from(schema.agentActions).where(eq(schema.agentActions.orgId, f.org.id));
 
 describe("agents learn on their own (ADR 0120)", () => {
+  test("the agent is told to apply lasting corrections to the source", async () => {
+    f = await setup();
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev a voz é a do HeyGen, não a do outro serviço",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const request = f.provider.calls.find((c) => !isLearn(systemText(c.request.system)))?.request;
+    // Its instructions outweigh a memory or a note: the correction goes where the old words are written.
+    const system = systemText(request?.system ?? "");
+    expect(system).toContain("For lasting corrections from a person, fix the source now");
+    expect(system).toContain("propose_instruction_change (exact old text in replaces) or update_skill");
+    expect(request?.tools?.map((t) => t.name)).toContain("propose_instruction_change");
+    // Where the agent reached for instead: its notebook says where the correction goes.
+    const tools = await createNotebookToolSource().tools({} as ToolContext);
+    expect(tools.find((t) => t.name === "notebook_write")?.description).toContain(
+      "Apply lasting corrections to the instructions or skill they change.",
+    );
+  });
+
   test("a task it figured out becomes a how-to through the turn-end judgment, quietly", async () => {
     let step = 0;
     f = await setup({

@@ -88,6 +88,7 @@ export const ICONS = {
   ],
   out: [p("M14 4.5h3.5A1.5 1.5 0 0 1 19 6v12a1.5 1.5 0 0 1-1.5 1.5H14"), p("M10 16l-4-4 4-4M6 12h9")],
   code: [p("m8.5 8-4 4 4 4M15.5 8l4 4-4 4")],
+  terminal: [r(3, 4.5, 18, 15, 3), p("m7 9 3 3-3 3M13 15h4")],
   // The composer's formatting, the web's glyphs on this grid.
   bold: [p("M7.5 5h5.5a3.5 3.5 0 0 1 0 7H7.5zM7.5 12h6.5a3.5 3.5 0 0 1 0 7H7.5z")],
   italic: [p("M10.5 5h7M6.5 19h7M14 5l-4 14")],

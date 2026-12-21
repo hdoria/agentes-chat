@@ -80,7 +80,7 @@ export const Grouped: Story = {
   render: (args) => (
     <>
       <Message {...args} />
-      <Message {...args} grouped avatar={undefined} time="9:42 AM" gutterTime="9:42">
+      <Message {...args} grouped avatar={undefined} time="9:42 AM">
         <MessageText>Also the Acme Labs ones, if you have a minute.</MessageText>
       </Message>
     </>

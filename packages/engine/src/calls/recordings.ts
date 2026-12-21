@@ -647,6 +647,29 @@ export async function recorderAuth(deps: Pick<CallsDeps, "db" | "now">, token: s
   return { recording: row, call };
 }
 
+/**
+ * The recording view's look at the computer of an agent in the call, watch only, as the person who started the
+ * recording: their own right to watch that computer still decides what the film shows.
+ */
+export async function recorderAgentViewer(deps: Pick<CallsDeps, "db" | "now">, token: string, agentId: string) {
+  const { recording, call } = await recorderAuth(deps, token);
+  const refuse = () =>
+    new ForbiddenError("This recording can't show that agent's computer", "recording.agent_not_in_call");
+  if (!/^[0-9a-f-]{36}$/i.test(agentId)) throw refuse();
+  const [inCall] = await deps.db
+    .select({ id: callParticipants.id })
+    .from(callParticipants)
+    .where(
+      and(
+        eq(callParticipants.callId, call.id),
+        eq(callParticipants.agentId, agentId),
+        eq(callParticipants.state, "in"),
+      ),
+    );
+  if (!inCall || !recording.startedByUserId) throw refuse();
+  return { userId: recording.startedByUserId, orgId: call.orgId };
+}
+
 /** What the recording view loads: the call as everyone sees it, how to draw it, and a hidden, receive-only join. */
 export async function recorderSession(deps: Deps, token: string) {
   const { recording, call } = await recorderAuth(deps, token);

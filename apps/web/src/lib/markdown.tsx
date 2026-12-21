@@ -41,8 +41,8 @@ export type EmbedRenderer = (target: string, key: string, block: boolean) => Rea
 export type IdRenderer = (id: string, text: string, key: string, shown?: ReactNode) => ReactNode;
 
 /**
- * Quotes first (`splitQuoted`: in italics between typographic marks, their words read as the rest), then internal ids
- * (`idRef`), `#channel` references and @mentions.
+ * Quotes keep the surrounding emphasis. Read references inside the marks so a leading @mention or
+ * `#channel` still works.
  */
 function withRefs(
   text: string,
@@ -52,22 +52,14 @@ function withRefs(
   idRef?: IdRenderer,
 ): ReactNode[] {
   const quoted = splitQuoted(text);
-  if (quoted.length === 1) return refsIn(text, key, mention, channel, idRef);
+  if (quoted.length === 1 && !quoted[0]?.quoted) return refsIn(text, key, mention, channel, idRef);
   const out: ReactNode[] = [];
   let n = 0;
   for (const part of quoted) {
     const at = `${key}-q${n++}`;
-    if (!part.quoted) {
-      out.push(...refsIn(part.text, at, mention, channel, idRef));
-      continue;
-    }
-    out.push(
-      <span key={at} className="md-quoted">
-        {OPEN_QUOTE}
-        {refsIn(part.text, at, mention, channel, idRef)}
-        {CLOSE_QUOTE}
-      </span>,
-    );
+    if (part.quoted) out.push(OPEN_QUOTE);
+    out.push(...refsIn(part.text, at, mention, channel, idRef));
+    if (part.quoted) out.push(CLOSE_QUOTE);
   }
   return out;
 }

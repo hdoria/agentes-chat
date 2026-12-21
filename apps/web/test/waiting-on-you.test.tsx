@@ -243,6 +243,30 @@ describe("Esperando você", () => {
     expect(conversationBar().getByRole("link", { name: /Abrir thread/ })).toBeTruthy();
   });
 
+  test("granting access shows what the agent plans to do and how long access lasts, in the dock and the review", async () => {
+    const { api, approval } = await inThread(true);
+    const why = "Vou abrir a página da loja para conferir o preço do produto que você pediu.";
+    const lasts = "O acesso fica ativo até ser revogado.";
+    Object.assign(approval, {
+      tool: "request_permission",
+      scope: "",
+      title: "Turn on: Use a browser",
+      detail: "",
+      params: { permission: "browser:use" },
+      why,
+    });
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+    await settle(8);
+    const review = conversationBar().getByRole("link", { name: /Usar um navegador/ });
+    const card = review.closest(".rq--docked");
+    expect(card?.textContent).toContain(lasts);
+    expect(card?.querySelector(".rq__why--whole")?.textContent).toBe(why);
+    await act(async () => fireEvent.click(review));
+    await waitFor(() => expect(document.querySelector(".ap-dialog")?.textContent).toContain(lasts));
+    expect(document.querySelector(".ap-dialog .ap-review__why:not(.is-folded)")?.textContent).toBe(why);
+    expect(approval.status).toBe("pending");
+  });
+
   test("a review in another channel names the source without repeating the notification", async () => {
     const { api, state } = await inThread(true);
     state.channelMembers[GENERAL_ID]?.push({ type: "agent", id: ADA_ID });

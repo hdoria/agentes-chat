@@ -847,8 +847,7 @@ export function managementRoutes(deps: AppDeps) {
               description: "Open proposals the viewer can see and decide (`GET …/proposals`, `canDecide`).",
             }),
             code: z.boolean().openapi({
-              description:
-                "Whether Code has anything for the viewer (ADR 0215): an agent that programs on a computer, or an open session they take part in. The apps offer Code only then.",
+              description: "Whether the viewer takes part in an open legacy code session (ADR 0320).",
             }),
           }),
         ),

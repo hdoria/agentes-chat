@@ -28,6 +28,7 @@ export const MessageText = memo(function MessageText({
   ink,
   small = false,
   card = false,
+  stamp,
 }: {
   body: string;
   muted?: boolean;
@@ -51,6 +52,11 @@ export const MessageText = memo(function MessageText({
    * conversation's size; its headings only bolder.
    */
   card?: boolean;
+  /**
+   * The bubble's time, which stands at its end after the words (`MessageRow`): its words, unseen, end the last line
+   * (with room for a receipt's mark when `marks`), so that line breaks before the time rather than under it.
+   */
+  stamp?: { time: string; marks: boolean };
 }) {
   const c = useColors();
   const look = useRowLook();
@@ -84,6 +90,14 @@ export const MessageText = memo(function MessageText({
     sized ? headingOf(sized) : card ? null : small ? styles.headingSmall : styles.headingBody,
     styles.heading,
   ];
+  // Nested Text is part of its parent's spoken text (accessibility props on it are ignored): the room is what a screen
+  // reader reads as the time, and the time drawn over it is hidden from them (`MessageRow`'s `stampOf`).
+  const room = (i: number) =>
+    stamp && i === blocks.length - 1 ? (
+      <Text variant="caption" style={styles.room}>
+        {`\u2002${stamp.time}${stamp.marks ? "\u2003\u2002" : ""}`}
+      </Text>
+    ) : null;
   return (
     <View style={styles.wrap}>
       {blocks.map((b, i) => {
@@ -136,6 +150,7 @@ export const MessageText = memo(function MessageText({
                 )}
                 <Text variant={variant} tone={tone} style={[line, styles.item, inked]} {...fit}>
                   {spans(b.inline)}
+                  {room(i)}
                 </Text>
               </View>
             );
@@ -162,6 +177,7 @@ export const MessageText = memo(function MessageText({
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} selectable={selectable} {...fit}>
                 {spans(b.inline)}
+                {room(i)}
               </Text>
             );
         }
@@ -300,4 +316,5 @@ const styles = StyleSheet.create({
   chev: { marginTop: 4 },
   pressed: { opacity: 0.6 },
   flip: { transform: [{ rotate: "180deg" }] },
+  room: { color: "transparent" },
 });

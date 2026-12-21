@@ -147,11 +147,13 @@ describe("the conversation's rows", () => {
     const messages = between(chat, "const messageRows = useMemo<Row[]>(() => {", "const liveRows");
     expect(messages).not.toContain("browsing");
     expect(messages).not.toContain("waits");
-    // Nor the DM and channel lists, read again with each message: only the thread head's words and count, and the
-    // consulted agents' words folded into their askers' quotes, kept until a fold changes (`relaysKey`).
-    expect(messages).toContain("}, [isThread, threadId, list, replyCount, superseded, style, relays, t]);");
+    // Only the thread head's words and count, the session's own request and the consulted agents' quotes.
+    // The parent chat's messages and threads change independently.
+    expect(messages).toContain(
+      "}, [isThread, threadId, list, replyCount, superseded, style, relays, t, coding, request]);",
+    );
     expect(chat).toContain("const relays = useMemo(() => relaysNow, [relaysKey]);");
-    expect(chat).toContain("[browsing, held, making, waits],");
+    expect(chat).toContain("[browsing, held, captchas, making, waits, progress, task?.provider],");
     expect(chat).toContain('() => messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : [])),');
     expect(chat).toContain("shownRef.current = keepSameRows(shownRef.current, next);");
   });
@@ -383,10 +385,7 @@ describe("small targets", () => {
     expect(quote).toContain("hitSlop={{ top: (TOUCH - LINE) / 2, bottom: (TOUCH - LINE) / 2 }}");
     expect(quote).toContain("const LINE = 20;");
     expect(quote).toContain("const X = 16;");
-    // Android: slop past the bar never reached the ×, so the bar is a finger's target tall and the × a square of it at
-    // the bar's end, pressed with Material's round ripple instead of a fade.
-    expect(quote).toContain("<View style={[styles.bar, ANDROID && styles.barTall, { backgroundColor: c.sunken }]}>");
-    expect(quote).toContain("barTall: { minHeight: TOUCH },");
+    // Android: the × fills a finger's square at the bar's end and sets the bar's minimum height.
     expect(quote).toContain(
       'xBox: { width: TOUCH, height: TOUCH, marginRight: -BAR_X, alignItems: "center", justifyContent: "center" },',
     );

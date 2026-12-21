@@ -655,12 +655,14 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
             ...(input.go_on === true ? { goOn: true } : {}),
           },
         });
+        const goOn = a.content.kind === "choices" && a.content.goOn;
         return {
-          content:
-            a.content.kind === "choices" && a.content.goOn
-              ? "The card is in your reply, your recommendation marked as what you went with. Go on with it now, in this turn, and say in one line that another pick redoes it. A different pick reaches you as their next message: redo the work from there."
-              : "The card is in your reply. Their pick reaches you as their next message: end your turn now.",
-          data: { artifact: { id: a.id, version: a.version, title: a.title } },
+          content: goOn
+            ? "The card is in your reply, your recommendation marked as what you went with. Go on with it now, in this turn, and say in one line that another pick redoes it. A different pick reaches you as their next message: redo the work from there."
+            : "The card is in your reply. Their pick reaches you as their next message: end your turn now.",
+          data: {
+            artifact: { id: a.id, version: a.version, title: a.title, ...(goOn ? {} : { waitsForChoice: true }) },
+          },
         };
       } catch (error) {
         return failed(error);

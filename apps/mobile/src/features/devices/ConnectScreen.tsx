@@ -33,11 +33,19 @@ const finishOn = (machineId: string) => {
  * (or a computer without the app) with a one-line link, which works once for 10 minutes and grants nothing by itself:
  * the computer that runs it asks to join, live here.
  */
-export function ConnectScreen({ kind, profile }: { kind: ConnectKind | null; profile?: string }) {
+export function ConnectScreen({
+  kind,
+  profile,
+  orca = false,
+}: {
+  kind: ConnectKind | null;
+  profile?: string;
+  orca?: boolean;
+}) {
   const { t } = useTranslation();
   const browsers = useDevices().data?.browsers;
   if (kind === "browser") return <BrowserScreen profile={profile} />;
-  if (kind === "app") return <AppFlow />;
+  if (kind === "app") return <AppFlow orca={orca} />;
   if (kind) return <LinkFlow kind={kind} />;
   const ios = Platform.OS === "ios";
   return (
@@ -88,7 +96,7 @@ export function ConnectScreen({ kind, profile }: { kind: ConnectKind | null; pro
  * itself (the devices list stays live). A phone can't open the app for another computer, so there's no button for
  * it: the steps say what to do there, and a computer without the app gets one line instead.
  */
-function AppFlow() {
+function AppFlow({ orca }: { orca: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const meId = useMeId();
@@ -109,6 +117,7 @@ function AppFlow() {
           }
         : {})}
     >
+      {orca ? <GroupedFooter>{t("coding.storeOrcaSetup")}</GroupedFooter> : null}
       <View style={styles.steps}>
         <StepsCard>
           <Step n={1} title={t("mobile.devices.connect.appStep1")} state={state} />

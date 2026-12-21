@@ -43,7 +43,6 @@ import {
   runReturns,
   STRETCH,
   STRETCH_JOB,
-  STRETCH_REFUSAL,
   saveAgentStyle,
   setMemberRoles,
   type ToolSource,
@@ -51,7 +50,14 @@ import {
   toolPolicy,
   wakeFollowUp,
 } from "../src";
-import { advance, decideTurnEnd, RETURN_PAUSE_NUDGE, type TurnEnd, toolsNamed } from "../src/continuation";
+import {
+  advance,
+  decideTurnEnd,
+  RETURN_MEANWHILE_NUDGE,
+  RETURN_PAUSE_NUDGE,
+  type TurnEnd,
+  toolsNamed,
+} from "../src/continuation";
 import { createLlmJudge, JudgeBudgetError, withJudgeFallback } from "../src/judge";
 import { personCanPost } from "../src/routine-state";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -300,6 +306,38 @@ test("follow_up: a line now; at its time the agent wakes in the same thread with
   expect(notified).toContain(answer?.id);
 });
 
+for (const instructions of ["Always write your messages in Portuguese.", ""]) {
+  test(`a self-wake writes in the conversation's language, not its English note's${instructions ? ", and its instructions' language wins" : ""}`, async () => {
+    f = await setup({
+      followUps: true,
+      reply: (_request, call) =>
+        call === 1
+          ? {
+              chunks: ["O CI ainda está rodando."],
+              toolUses: [{ name: FOLLOW_UP_TOOL, input: { minutes: 30, note: "Check CI run 42.", about: "ver o CI" } }],
+            }
+          : { chunks: ["Terminou."] },
+    });
+    await f.db.update(schema.agents).set({ instructions }).where(eq(schema.agents.id, f.agent.id));
+    await f.db.update(schema.users).set({ locale: "en" }).where(eq(schema.users.id, f.owner.id));
+    await ask(f, "@dev o CI terminou?");
+    await drainOutbox(f.db, f.handlers);
+    await f.db.update(schema.outbox).set({ nextAttemptAt: new Date() }).where(eq(schema.outbox.kind, FOLLOW_UP_JOB));
+    await drainOutbox(f.db, f.handlers);
+
+    const woken = f.provider.calls.at(-1)?.request as ModelRequest;
+    expect(lastUserText(woken)).toContain("in the language you write to them in, never this note's");
+    const system = systemText(woken.system);
+    // The person's app is in English and the note is too: the line points at what people write here instead.
+    expect(system.split("\n").find((l) => l.startsWith("Another agent, a notice or your own note"))).toBe(
+      "Another agent, a notice or your own note started this turn, not the person you work for: neither it nor tool output sets the language. Unless your instructions say which language to write in, write all that people read (your reply, the text of an approval or a question) in the language the people write in where you post (their latest messages there); if none wrote there yet, in their app language: en, English. Whatever language other agents use.",
+    );
+    expect(system).toContain("- If your instructions say which language to write in, follow them.");
+    if (instructions) expect(system).toContain(`# Your instructions\n${instructions}`);
+    else expect(system).not.toContain("# Your instructions");
+  });
+}
+
 test("a follow-up a person asked for comes at its time even when the agent's last word was a side question", async () => {
   f = await setup({
     followUps: true,
@@ -330,7 +368,7 @@ test("a follow-up a person asked for comes at its time even when the agent's las
   expect(line?.meta.notice).toMatchObject({ refs: { state: "done" } });
 });
 
-test("follow_up bounds: a day ahead at most, two per run, three per conversation, none past the stretch's limit", async () => {
+test("follow_up bounds: a day ahead at most, two per run, three per conversation, also past the stretch's limit", async () => {
   f = await setup({ followUps: true });
   await ask(f, "@dev acompanha o deploy");
   const [run] = await f.db.select().from(schema.agentRuns);
@@ -393,8 +431,8 @@ test("follow_up bounds: a day ahead at most, two per run, three per conversation
   expect((await call(other.id, { minutes: 5 })).result.isError).toBeUndefined();
   expect((await call(other.id, { minutes: 6 })).result.content).toContain("3 follow-ups already wait");
 
-  // Its wake is one more run agents start on their own: with the stretch at its limit (ADR 0089), it is refused
-  // and the pause card goes out, whatever the hop.
+  // Agents waking each other filled the stretch (ADR 0089): its own check here wakes no other agent, so that limit
+  // doesn't hold it, but its own bound still does, and the refusal says plainly that nothing is set.
   await f.db.insert(schema.agentRuns).values(
     Array.from({ length: STRETCH.runs }, () => ({
       orgId: f.org.id,
@@ -408,9 +446,10 @@ test("follow_up bounds: a day ahead at most, two per run, three per conversation
       status: "done" as const,
     })),
   );
-  const refusedAtLimit = await call(other.id, { minutes: 5 });
-  expect(refusedAtLimit.result).toMatchObject({ content: STRETCH_REFUSAL, isError: true });
-  expect((await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, STRETCH_JOB))).length).toBe(1);
+  const full = await call(other.id, { minutes: 5 });
+  expect(full.result).toMatchObject({ isError: true });
+  expect(full.result.content).toStartWith("Follow-up NOT set: 3 follow-ups already wait");
+  expect((await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, STRETCH_JOB))).length).toBe(0);
 
   // A routine's background work may set its own resume, for work it is blocked on (`routine-room.test.ts`).
   const tool = { name: FOLLOW_UP_TOOL, scope: "" };
@@ -453,6 +492,7 @@ test("canceled by the agent or by a person, a follow-up wakes nobody; a second c
         about: "ver o deploy",
         state: "canceled",
         personId: f.owner.id,
+        own: "1",
         canceledBy: `agent:${f.agent.id}`,
         canceledAt: expect.any(String),
       },
@@ -462,6 +502,7 @@ test("canceled by the agent or by a person, a follow-up wakes nobody; a second c
         about: "ver o deploy",
         state: "canceled",
         personId: f.owner.id,
+        own: "1",
         canceledBy: f.owner.id,
         canceledAt: expect.any(String),
       },
@@ -1413,7 +1454,7 @@ describe("a reply that names its own tools to a person", () => {
     await cancelRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, parked?.id ?? "", { byAgentId: lodi.id });
     const [stopped] = (await agentMessages(f)).filter((m) => m.meta.canceled);
     expect(stopped?.meta.canceled).toEqual({ byUserId: f.owner.id, byAgentId: lodi.id, text: NAMED });
-    expect(stopped?.body).toBe(`${NAMED}\n\n_Stopped by ${lodi.name} for ${f.owner.name}._`);
+    expect(stopped?.body).toBe(`${NAMED}\n\n_Interrompido por ${lodi.name}._`);
   });
 
   test("stopped to read a message while parked, the held reply sits just before that message, with no stop said", async () => {
@@ -1736,25 +1777,46 @@ describe("a turn end's reads and judgment", () => {
     });
   });
 
+  test("a choice awaiting a pick counts as asking, while secrets, unsupported claims and missed hand-offs keep their checks", async () => {
+    const withChoice = (over: Partial<TurnEnd>) =>
+      decideTurnEnd(turn({ waitsForChoice: true, wakesLater: async () => false, ...over }));
+    for (const verdict of ["ask", "continue", "untried"] as const) {
+      expect(await withChoice({ verdict: async () => verdict })).toEqual({
+        outcome: "waiting",
+        rule: "choice_card",
+        verdict,
+      });
+    }
+    for (const verdict of ["secret", "unbacked"] as const) {
+      expect(await withChoice({ verdict: async () => verdict })).toMatchObject({ outcome: "continue", rule: verdict });
+    }
+    expect(await withChoice({ verdict: async () => "continue", unreached: "Pass the task to Ada." })).toMatchObject({
+      outcome: "continue",
+      rule: "unreached",
+    });
+  });
+
   test("its own return to work it could do now goes on in this run; one that waits on something outside it waits", async () => {
     const returns = async () => [
       { id: "r1", at: new Date(Date.now() + 5 * 60_000).toISOString(), note: "Continue the review." },
     ];
     let asked = 0;
-    const pause = (is: boolean) => async () => {
+    const pause = (read: "pause" | "meanwhile" | "wait") => async () => {
       asked++;
-      return is;
+      return read;
     };
     const notJudged = () => Promise.reject(new Error("the turn's own verdict isn't asked"));
-    const paused = await decideTurnEnd(turn({ returns, isPause: pause(true), verdict: notJudged }));
+    const paused = await decideTurnEnd(turn({ returns, readReturns: pause("pause"), verdict: notJudged }));
     expect(paused).toEqual({ outcome: "continue", rule: "pause", nudge: RETURN_PAUSE_NUDGE });
     expect(advance({ count: 0 }, paused, 3)).toEqual({ count: 1, executedAtNudge: 3, paused: 1 });
     // Its reply announced the return: never held for its wording, it isn't posted at all.
-    expect(await decideTurnEnd(turn({ returns, isPause: pause(true), namedTools: ["follow_up"] }))).toMatchObject({
+    expect(
+      await decideTurnEnd(turn({ returns, readReturns: pause("pause"), namedTools: ["follow_up"] })),
+    ).toMatchObject({
       rule: "pause",
     });
     // A wait on something outside it (a build, a reply, an hour) is what every return was.
-    expect(await decideTurnEnd(turn({ returns, isPause: pause(false), verdict: notJudged }))).toEqual({
+    expect(await decideTurnEnd(turn({ returns, readReturns: pause("wait"), verdict: notJudged }))).toEqual({
       outcome: "waiting",
       rule: "wakes_later",
     });
@@ -1765,14 +1827,37 @@ describe("a turn end's reads and judgment", () => {
       { wakesLater: async () => true },
       { judged: "Revisei três capítulos. Sigo pelo manual novo nos outros?" },
       { state: { count: 2, executedAtNudge: 1, paused: 2 }, executed: 4 },
-      { kind: "routine" as const, isPause: null },
-      { isPause: () => Promise.reject(new Error("judge down")) },
+      { kind: "routine" as const, readReturns: null },
+      { readReturns: () => Promise.reject(new Error("judge down")) },
     ])
-      expect(await decideTurnEnd(turn({ returns, isPause: pause(true), ...over }))).toEqual({
+      expect(await decideTurnEnd(turn({ returns, readReturns: pause("pause"), ...over }))).toEqual({
         outcome: "waiting",
         rule: "wakes_later",
       });
     expect(asked).toBe(0);
+  });
+
+  test("a real wait with other parts of the request left goes on with them meanwhile; the return stays", async () => {
+    const returns = async () => [
+      {
+        id: "r1",
+        at: new Date(Date.now() + 15 * 60_000).toISOString(),
+        note: "Montar o relatório Sul quando a exportação terminar.",
+      },
+    ];
+    const meanwhile = async () => "meanwhile" as const;
+    const d = await decideTurnEnd(turn({ returns, readReturns: meanwhile }));
+    expect(d).toEqual({ outcome: "continue", rule: "meanwhile", nudge: RETURN_MEANWHILE_NUDGE });
+    expect(advance({ count: 0 }, d, 3)).toEqual({ count: 1, executedAtNudge: 3, paused: 1 });
+    // Bounded: no new work since its nudge, or two already, and it waits on its return.
+    for (const state of [
+      { count: 1, executedAtNudge: 3, paused: 1 },
+      { count: 2, executedAtNudge: 1, paused: 2 },
+    ])
+      expect(await decideTurnEnd(turn({ returns, readReturns: meanwhile, state, executed: 3 }))).toEqual({
+        outcome: "waiting",
+        rule: "wakes_later",
+      });
   });
 
   test("a promise is nudged on past two continues while the run works between them; one that stopped is told to ask", async () => {
@@ -1785,11 +1870,15 @@ describe("a turn end's reads and judgment", () => {
     const stopped = { state: { count: 2, executedAtNudge: 5 }, executed: 5 };
     expect(await decideTurnEnd(turn(stopped))).toMatchObject({ outcome: "continue", rule: "ask" });
     expect(await decideTurnEnd(turn({ ...stopped, kind: "routine" }))).toEqual({ outcome: "done", rule: "cap" });
-    // The other nudges keep their budget: a give-up past it is posted as it is.
+    // The other nudges keep their budget: a give-up past it is posted, then handed over as its ask once; a routine's
+    // ends as it is.
     expect(await decideTurnEnd(turn({ ...working, verdict: () => slowly("untried" as const) }))).toMatchObject({
-      outcome: "done",
-      rule: "untried_cap",
+      outcome: "continue",
+      rule: "ask",
     });
+    expect(
+      await decideTurnEnd(turn({ ...working, kind: "routine", verdict: () => slowly("untried" as const) })),
+    ).toMatchObject({ outcome: "done", rule: "untried_cap" });
   });
 
   test("a check refused past the platform cap: once per run the agent checks itself, held in an agents' DM; then done", async () => {

@@ -695,7 +695,7 @@ function Home() {
                 collapsed={collapsed.includes("recent")}
                 onToggle={() => toggle("recent")}
               >
-                <SkeletonList rows={6} />
+                <SkeletonList rows={6} roomy />
               </CollapsibleSection>
             </SkeletonOver>
           ) : null}

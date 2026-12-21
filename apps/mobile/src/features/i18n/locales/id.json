@@ -1022,9 +1022,11 @@
       "apps": "aplikasi AI, MCP",
       "computers": "perangkat, mesin, komputer, ponsel",
       "storage": "file, S3, penyimpanan",
+      "captcha": "captcha, verifikasi, browser, HTTPS, kuota",
       "import": "ekspor, impor, migrasi",
       "audit": "log, riwayat",
-      "captcha": "captcha, verifikasi, browser, HTTPS, kuota"
+      "contact": "bantuan, dukungan, kontak, pertanyaan, chat",
+      "feedback": "bug, masalah, ide, saran, laporkan"
     }
   },
   "homeLayout": {
@@ -1092,6 +1094,9 @@
     "edit": "Ubah",
     "status": "Status",
     "workspace": "Ruang kerja",
+    "help": "Bantuan",
+    "helpCenter": "Pusat bantuan",
+    "whatsNew": "Yang baru",
     "workspaceMore_other": "{{count}} lainnya",
     "workspaceMoreElsewhere_other": "{{count}} lainnya, di server lain",
     "workspaceMoreServers_other": "{{count}} lainnya, di beberapa server lain",
@@ -3148,7 +3153,9 @@
     "on": "Aktif",
     "codeText": "Kirim pesan yang terbuka di sana, lalu kembali ke sini.",
     "openFailed": "Tidak bisa membuka {{surface}} di ponsel ini. Kirim kode di bawah ke sana.",
-    "orType": "Atau kirim kode ini di sana"
+    "orType": "Atau kirim kode ini di sana",
+    "appCodeText": "Masuk dengan {{surface}} di halaman yang terbuka, lalu kembali ke sini.",
+    "appOpenFailed": "Halamannya tidak bisa dibuka di ponsel ini. Coba lagi, atau tautkan dari komputer."
   },
   "arrival": {
     "ai": {

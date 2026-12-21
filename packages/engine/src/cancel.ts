@@ -18,6 +18,7 @@ import { resolveQuestionNotifications } from "./notification-producers";
 import { can, type Membership, requireActiveMembership } from "./organizations";
 import { enqueue, jobsOfRun } from "./outbox";
 import { type AgentQuestionRow, publishQuestion, syncQuestionMessage } from "./questions";
+import { lineLocale } from "./requester";
 import { isRightHandId } from "./right-hand";
 import { seatScopes } from "./right-hand-seats";
 import { closeRoutineRun } from "./routine-ledger";
@@ -383,7 +384,7 @@ export async function stopRun(
           ...(sent
             ? { body: held, createdAt: new Date(sent.createdAt.getTime() - 1) }
             : {
-                body: `${held}\n\n${stopNote(person?.name, stopper?.name)}`,
+                body: `${held}\n\n${stopNote(await lineLocale(tx, orgId, null, moved.id), person?.name, stopper?.name)}`,
                 meta: {
                   canceled: {
                     byUserId: actor.id,

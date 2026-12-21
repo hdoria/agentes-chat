@@ -245,6 +245,51 @@ describe("create_widget", () => {
     expect(results.some((r) => r.includes("It shows your data now"))).toBe(true);
   });
 
+  test("a source its updates can't use is said when the widget is added; one they can use says nothing", async () => {
+    const ledger = {
+      name: "ledger",
+      async tools() {
+        return [
+          {
+            name: "fetch_ledger",
+            description: "Read the ledger",
+            scope: "",
+            inputSchema: { type: "object", properties: {} },
+            execute: async () => ({ content: "Saldo: 120" }),
+          },
+        ];
+      },
+    };
+    const results: string[] = [];
+    const deps = { db: undefined as unknown as Database, pubsub: undefined as unknown as PubSub } as DashboardDeps;
+    let source = "fetch_ledger";
+    f = await setup({
+      toolSources: [createDashboardToolSource(deps), ledger],
+      reply: (req): FakeReply => {
+        const last = JSON.stringify(req.messages.at(-1)?.content);
+        if (last.includes("Added widget")) {
+          results.push(last);
+          return { chunks: ["Pronto."] };
+        }
+        if (last.includes("tool_result")) {
+          const input = { title: "Saldo", prompt: "Saldo do caixa", schedule: "day", data: KPI };
+          return { chunks: [], toolUses: [{ name: "create_widget", input }] };
+        }
+        return { chunks: [], toolUses: [{ name: source, input: {} }] };
+      },
+    });
+    deps.db = f.db;
+    deps.pubsub = f.pubsub;
+    await ask("acompanha o saldo do caixa na minha Home");
+    expect(results.at(-1)).toContain("they can't use fetch_ledger");
+    expect(results.at(-1)).toContain("edit_widget");
+
+    source = "list_dashboards";
+    await ask("acompanha o saldo do caixa de novo");
+    expect(results).toHaveLength(2);
+    expect(results.at(-1)).not.toContain("can't use");
+  });
+
   test("a note is one line of its card: a small card's shorter limit is said and the agent writes again", async () => {
     const results: string[] = [];
     const note = "Duas assinaturas anuais viraram mensais na quinta";

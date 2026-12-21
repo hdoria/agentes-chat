@@ -393,6 +393,8 @@ const AGENT_PICTURE =
   "an agent's picture is chosen by a person looking at it in the agent's popover (ADR 0314): an upload, or a picture made there and kept";
 const WORKSPACE_SWITCH = "the workspace's own CAPTCHA switch and cancellation controls, not a general agent action";
 const BILLING = "payment and plan changes stay on the billing pages; workspace_admin billing_link opens them";
+const CODING =
+  "a connected coding app can read a task, but choosing a destination and directly steering its sessions stay in chat (ADR 0320)";
 const EDITOR_HELP =
   "the editor's own help while typing: agentes.chat's model drafts, or links are checked as they are typed; an app writes the text itself and saves it with the same tools";
 const EMAIL_CODE = "needs a code sent by email to the person";
@@ -447,6 +449,10 @@ const APP_ONLY: Record<string, string> = {
   "DELETE /apps/:grantId": APPS_AND_TOKENS,
   "POST /tokens": APPS_AND_TOKENS,
   "DELETE /tokens/:grantId": APPS_AND_TOKENS,
+  // CODING
+  "PUT /agents/:agentId/coding": CODING,
+  "POST /agents/:agentId/coding/projects": CODING,
+  "POST /coding-tasks/:id": CODING,
   // AT_THE_DEVICE
   "POST /agents/:agentId/browser/takeover": AT_THE_DEVICE,
   "POST /agents/:agentId/desktop/takeover": AT_THE_DEVICE,

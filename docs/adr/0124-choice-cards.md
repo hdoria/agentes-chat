@@ -51,3 +51,10 @@ Approved as recommended:
 - **Extend `ask_user`.** It would hold the run up to a day for what is really the end of a reply, and its answer isn't a message in the conversation.
 - **A live block with `<ac-choice>`.** A page in a frame could make the pick itself, and every brain would pay for the kit manual to draw buttons.
 - **The answer in the message's meta instead of a table.** Two people clicking at once both win, and the card would need its message id to answer.
+
+## Addendum 2026-12-19 — a choice already asks the question
+
+The turn controller sees a pending choice on the reply after a successful `ask_choices`. The words around the
+card may sound like a question or a promise to continue. In a conversation the controller lets the card wait for
+the person's reply instead of prompting the agent to ask again or to start the work. A card with `go_on` lets the
+agent act on the recommendation. The marker belongs to the pending reply and stays out of the posted artifact.

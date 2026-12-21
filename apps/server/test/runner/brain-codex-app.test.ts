@@ -11,6 +11,7 @@ import {
   CodexThreads,
   codexThreadKey,
   codexThreadsFile,
+  codexUsageFile,
   handleCodexBrainTurn,
   runCodexTurn,
 } from "../../runner/brain-codex";
@@ -840,6 +841,7 @@ test.skipIf(!posix)("Windows: the app-server a turn starts names the sandbox cho
     },
     {
       threads: new CodexThreads(codexThreadsFile(t.home)),
+      usage: new CodexThreads(codexUsageFile(t.home)),
       workDir: path.join(t.home, "brain", "turns", run(1)),
       emit: (e) => events.push(e),
       signal: new AbortController().signal,

@@ -26,6 +26,8 @@ export interface CallControlsProps {
   words: CallControlsWords;
   muted: boolean;
   onMute: () => void;
+  /** The microphone's chevron, the app's own control (its panel of devices, level and noise suppression). */
+  afterMic?: ReactNode;
   /** Left out: no camera button (a call where cameras are off). */
   cameraOff?: boolean;
   onCamera?: () => void;
@@ -68,6 +70,7 @@ export function CallControls({
   words,
   muted,
   onMute,
+  afterMic,
   cameraOff,
   onCamera,
   afterCamera,
@@ -89,6 +92,16 @@ export function CallControls({
 }: CallControlsProps) {
   const toggle = { size, iconOnly: true, disabled: leaving } as const;
   const compact = size === "sm";
+  /** A toggle and its chevron joined as one split control, as a desktop meeting app's microphone and camera. */
+  const split = (toggle: ReactNode, after: ReactNode) =>
+    after ? (
+      <div className="ac-split ac-call-controls__split">
+        {toggle}
+        {after}
+      </div>
+    ) : (
+      toggle
+    );
   const camera = onCamera && (
     <Button
       {...toggle}
@@ -106,23 +119,19 @@ export function CallControls({
         {start !== undefined && <div className="ac-call-controls__start">{start}</div>}
         {/* biome-ignore lint/a11y/useSemanticElements: a group of the call's controls, not a form's fieldset */}
         <div className="ac-call-controls__main" role="group">
-          <Button
-            {...toggle}
-            icon={muted ? "micOff" : "mic"}
-            aria-pressed={muted}
-            aria-label={words.mute}
-            title={words.mute}
-            data-off={muted ? "" : undefined}
-            onClick={onMute}
-          />
-          {onCamera && afterCamera ? (
-            <div className="ac-split ac-call-controls__split">
-              {camera}
-              {afterCamera}
-            </div>
-          ) : (
-            camera
+          {split(
+            <Button
+              {...toggle}
+              icon={muted ? "micOff" : "mic"}
+              aria-pressed={muted}
+              aria-label={words.mute}
+              title={words.mute}
+              data-off={muted ? "" : undefined}
+              onClick={onMute}
+            />,
+            afterMic,
           )}
+          {camera && split(camera, afterCamera)}
           {onShare && (
             <Button
               {...toggle}

@@ -2,7 +2,7 @@ import { type Message, usePinMessage } from "@agenteschat/client";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
 import { listedText } from "@agenteschat/client/lib/voice";
-import { Button, EmojiPickerPopover, MoreMenu } from "@agenteschat/ui";
+import { Button, EmojiPickerPopover, MessageBarTime, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -78,6 +78,7 @@ export function PersonMessageActions({
   const { t } = useTranslation();
   return (
     <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
+      <MessageBarTime />
       <ReactButton reactions={reactions} />
       <ReplyButton message={message} />
       <ResolveButton message={message} />

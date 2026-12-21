@@ -79,6 +79,8 @@ export interface JudgeTable {
   stuck?: number;
   /** `return_pause`: probability the returns a turn ended with only pause work it could do now (default 0: a wait). */
   returnPause?: (state: Record<string, unknown>) => number;
+  /** `return_pause`'s `meanwhile`: probability part of the request is left that needs nothing from the wait (default 0). */
+  meanwhile?: (state: Record<string, unknown>) => number;
   /** `note_reply`: whether a note's reply matters to its sender (default 0.9). */
   noteReply?: number;
   /**
@@ -179,7 +181,7 @@ export async function world(options: WorldOptions) {
 
   const judge = (
     kind: string,
-    _id: string,
+    id: string,
     state: Record<string, unknown>,
     q: JudgeQuestion,
     request: object,
@@ -206,7 +208,7 @@ export async function world(options: WorldOptions) {
       case "stuck_run":
         return table.stuck ?? 0;
       case "return_pause":
-        return table.returnPause?.(state) ?? 0;
+        return id === "meanwhile" ? (table.meanwhile?.(state) ?? 0) : (table.returnPause?.(state) ?? 0);
       case "ask_check": {
         const v = table.ask?.(state) ?? "person";
         if (v === "fail") throw new Error("judge unavailable");

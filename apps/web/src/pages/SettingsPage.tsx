@@ -12,6 +12,7 @@ import {
   useServerTelemetry,
   useSetServerTelemetry,
   useSettings,
+  useSurfaceLinks,
   useUpdateSettings,
   useUsageReport,
   useWorkspaceUsesApi,
@@ -39,6 +40,7 @@ import {
 } from "@agenteschat/client/lib/providers";
 import type { RoleTab } from "@agenteschat/client/lib/roles";
 import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
+import { linksShown } from "@agenteschat/client/lib/surface-links";
 import { parseAmount } from "@agenteschat/client/lib/text";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
@@ -112,6 +114,7 @@ import { RolesSection } from "@/components/roles/RolesSection";
 import { SettingsHeadActions, SettingsHeadSlot } from "@/components/SettingsHead";
 import { SidePanelHost } from "@/components/SidePanel";
 import { StorageSection } from "@/components/StorageSettings";
+import { LinkedAccountsSection } from "@/components/SurfaceLink";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenThisMacButton, ThisDeviceSettingsGroup, useLocalServerHere } from "@/components/ThisMac";
 import { VoiceSettingsSection } from "@/components/VoiceSettings";
@@ -216,7 +219,10 @@ function Settings({
   const { t } = useTranslation();
   const { org } = useOrg();
   const server = useAuthConfig().data;
-  const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server));
+  // Linked accounts, for an account some bridged surface lets link: while its list loads, only when it is the one open.
+  const links = useSurfaceLinks().data;
+  const linksOpen = links ? linksShown(links) : section === "links";
+  const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server) && (s.id !== "links" || linksOpen));
   // A section a link names that this person can't open: their first one, their account, saying why. Opening the
   // settings with no section named has nothing to explain. Billing where no billing service runs, or Sobre and Voz on
   // agentes.chat Cloud, isn't about their role.
@@ -225,7 +231,8 @@ function Settings({
   const serverLacks =
     (section === "billing" && !server?.billingUrl) ||
     (section === "about" && !showsAbout(server)) ||
-    (section === "voice" && !selfHosted(server));
+    (section === "voice" && !selfHosted(server)) ||
+    section === "links";
   const refused = section && current !== section && !serverLacks ? section : null;
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
   // (a personal workspace's own short list, ADR 0159 §3). A section's own address marks its entry.
@@ -313,6 +320,7 @@ function Settings({
       {current === "account" && <AccountSection />}
       {current === "appearance" && <AppearanceSection />}
       {current === "notifications" && <NoticePrefsSection />}
+      {current === "links" && <LinkedAccountsSection />}
       {current === "download" && <AppsDownloadSection />}
       {current === "approvals" && <ApprovalsSection />}
       {current === "apps" && <AiAppsSection />}

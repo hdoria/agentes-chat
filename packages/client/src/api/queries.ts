@@ -685,10 +685,16 @@ export function useSurfaceLinks() {
   return useQuery({ queryKey: keys.surfaceLinks, queryFn: () => api.surfaces.list(), enabled: bridged });
 }
 
-/** A code to type on the surface, answering in `orgId` once confirmed. Changes no link, so nothing reads again. */
+/**
+ * A code to type on the surface (`surface`, an id; left out, the chat surface), answering in `orgId` once confirmed.
+ * Changes no link, so nothing reads again.
+ */
 export function useMintSurfaceCode() {
   const api = useApi();
-  return useMutation({ mutationFn: (orgId: string) => api.surfaces.mintCode(orgId), meta: { silent: true } });
+  return useMutation({
+    mutationFn: (input: { orgId: string; surface?: string }) => api.surfaces.mintCode(input.orgId, input.surface),
+    meta: { silent: true },
+  });
 }
 
 /** A refusal often means the link changed elsewhere, so the list reads again whatever the answer. */
@@ -2623,6 +2629,14 @@ export function useAddChannelMember(orgId: string) {
  * from there too, or it would stay "sending…" next to the real one.
  */
 export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: string, landed: Message) {
+  // A status line can follow a completed task, whose card has already stopped polling.
+  const coding = (landed.meta?.codingTask ?? landed.meta?.codingUpdate) as { id?: unknown } | undefined;
+  const reply = landed.meta?.codingReply as { id?: unknown } | undefined;
+  const codingId = landed.author.type === "agent" ? coding?.id : landed.author.type === "person" ? reply?.id : null;
+  if (typeof codingId === "string") {
+    void qc.invalidateQueries({ queryKey: keys.codingTask(orgId, codingId) });
+    void qc.invalidateQueries({ queryKey: keys.conversationCoding(orgId, landed.channelId) });
+  }
   // A run that handed work over before this message of it came: its lines go under it.
   const handed = landed.agentRunId ? handedByRun.get(`${orgId}:${landed.agentRunId}`) : undefined;
   const message = handed && !landed.handedWorks ? { ...landed, handedWorks: handed } : landed;
@@ -8902,6 +8916,7 @@ export function useThreadRange(orgId: string, thread: ThreadInfo | undefined, en
  * the work in it (closing may have stopped it).
  */
 function refreshThread(qc: ReturnType<typeof useQueryClient>, orgId: string, thread: ThreadInfo, gone = false) {
+  void qc.invalidateQueries({ queryKey: keys.conversationCoding(orgId, thread.channelId) });
   if (gone) qc.removeQueries({ queryKey: keys.threadInfo(orgId, thread.id) });
   else qc.setQueryData(keys.threadInfo(orgId, thread.id), thread);
   void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });

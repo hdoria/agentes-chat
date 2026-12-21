@@ -207,8 +207,9 @@ function useBulkClose() {
   const mutation = useThreadMutation(orgId);
   return (threads: ThreadInfo[], done: () => void) => {
     const close = async (stop: boolean) => {
+      if (stop && !(await stopThreadWork(api, orgId, threads)))
+        return toast({ title: t("agentComputer.kept.stopFailed"), icon: "x" });
       done();
-      if (stop) await stopThreadWork(api, orgId, threads);
       const closed = await Promise.all(
         threads.map((thread) =>
           mutation.mutateAsync({ type: "action", thread, action: "close" }).then(

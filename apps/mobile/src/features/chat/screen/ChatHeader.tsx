@@ -355,10 +355,14 @@ export function ChatHeader({
   // Reading far up, a DM's pill closes to the face (the screen is the messages); a new reply opens it again.
   const quietBelow = unseen.messages === 0;
   const pillInView = focused || peeking;
+  const coding = options.kind === "thread" ? options.coding : null;
+  const readOnly = options.kind === "thread" && !!options.readOnly;
   const pill = useMemo(
     () =>
       pillKind === "thread" ? (
         <ThreadPill
+          coding={coding}
+          readOnly={readOnly}
           title={pillTitle}
           subtitle={pillSubtitle}
           onPress={codeId ? pressCode : pressOptions}
@@ -417,6 +421,8 @@ export function ChatHeader({
       subtitle,
       pillTitle,
       pillSubtitle,
+      coding,
+      readOnly,
       codeId,
       pressCode,
       threadExtra,

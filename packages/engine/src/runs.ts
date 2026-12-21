@@ -1,4 +1,6 @@
 import { and, type Executor, eq, notInArray, type SQL, schema, sql } from "@agenteschat/db";
+import { serverText } from "@agenteschat/i18n";
+import type { AppLocale } from "@agenteschat/i18n/locale";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@agenteschat/providers";
 import { wakeLineOfRun } from "./approval-order";
 import { emptyAnswer } from "./brains/failure-causes";
@@ -512,9 +514,14 @@ export type StopActor = { type: "person"; id: string; agentId?: string } | { typ
 export const stopError = (actor: StopActor) =>
   actor.type === "system" ? actor.reason : `${CANCELED_BY}${actor.id}${actor.agentId ? `|agent:${actor.agentId}` : ""}`;
 
-/** The stop written under what the agent wrote, in the message's body; the apps say it from `meta.canceled`. */
-export const stopNote = (person?: string | null, stopper?: string | null) =>
-  `_Stopped${person ? ` by ${stopper ? `${stopper} for ` : ""}${person}` : ""}._`;
+/**
+ * The stop written under what the agent wrote, in the message's body (what a linked chat and the agent read later), in
+ * `locale`; the apps say it from `meta.canceled`. Named by the agent that stopped it, as the apps name it, else the person.
+ */
+export const stopNote = (locale: AppLocale, person?: string | null, stopper?: string | null) => {
+  const name = stopper || person;
+  return `_${name ? serverText(locale, "run.canceledBy", { name }) : serverText(locale, "run.canceled")}._`;
+};
 
 /** A person's stop read back from its run's error (`stopError`); null for any other error. */
 export function personStopOf(error: string | null | undefined) {

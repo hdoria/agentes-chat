@@ -3,7 +3,7 @@ import { setupDom } from "../testing/dom";
 
 setupDom();
 
-import { act, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { useState } from "react";
 import {
   ApprovalCard,
@@ -33,6 +33,7 @@ import {
   MenuReactions,
   MenuSub,
   Message,
+  MessageBarTime,
   MessageText,
   Meter,
   RunMark,
@@ -810,10 +811,10 @@ describe("Message", () => {
       "card",
     ]);
     expect(Array.from(second?.children ?? []).map((c) => c.className)).toEqual(["ac-msg__gutter", "ac-msg__body"]);
-    // The gutter shows the time on hover; screen readers get it from the hidden header.
+    // The gutter only keeps the edge: the row's bar says its time, screen readers get it from the hidden header.
     const gutter = second?.querySelector(".ac-msg__gutter");
     expect(gutter?.getAttribute("aria-hidden")).toBe("true");
-    expect(gutter?.textContent).toBe("10:03");
+    expect(gutter?.textContent).toBe("");
     // CSS: top-aligned row, and the avatar column and the gutter have the same fixed width.
     const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
     const rule = (selector: string) => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
@@ -1474,13 +1475,13 @@ describe("Message aside and foot", () => {
     );
     const [first, second] = Array.from(container.querySelectorAll("article"));
     expect(first?.querySelector(".ac-msg__head .ac-msg__aside")?.textContent).toBe("✓");
-    // In the gutter, after its hover time, out of the text's line: the row's bar at the right end never covers it.
+    // In the gutter, out of the text's line: the row's bar at the right end never covers it.
     const gutter = second?.querySelector(".ac-msg__gutter.ac-msg__gutter--aside");
     expect(gutter?.lastElementChild?.className).toBe("ac-msg__aside");
     expect(gutter?.querySelector(".ac-msg__aside")?.textContent).toBe("✓✓");
-    // Its button stays reachable: only the time is hidden from screen readers (the hidden header says it).
+    // Its button stays reachable. The time is no longer there: the row's bar says it, the hidden header too.
     expect(gutter?.getAttribute("aria-hidden")).toBeNull();
-    expect(gutter?.querySelector(".ac-msg__gutter-time")?.getAttribute("aria-hidden")).toBe("true");
+    expect(gutter?.textContent).toBe("✓✓");
     expect(second?.querySelector(".ac-msg__body .ac-msg__aside")).toBeNull();
     // The same line under the text on both: the text follows the name, and words that come and go never move it.
     for (const row of [first, second]) {
@@ -1627,34 +1628,37 @@ describe("Message aside and foot", () => {
     expect(value(`.ac-msg--grouped:not([data-look="compact"]) ${groupedCheck}`, "opacity")).toBe("0");
     expect(value(`.ac-msg--grouped:hover ${groupedCheck}`, "opacity")).toBe("1");
     expect(value(`html:not([data-pointer]) .ac-msg--grouped:focus-within ${groupedCheck}`, "opacity")).toBe("1");
-    expect(value(".ac-msg__gutter--aside > .ac-msg__gutter-time", "font-size")).toBe(
-      "min(12px, max(11px, calc(var(--msg-text) - 3px)))",
-    );
     expect(value(".ac-msg--grouped > .ac-msg__body > .ac-msg__actions", "top")).toBe(value(bar, "top"));
     expect(value(".ac-receipt__check", "padding")).toBe("0 2px");
     expect(value(".ac-receipt__check .ac-icon", "width")).toBe("16px");
   });
 
-  test("a grouped row's time in its gutter is the short clock, on one line in every gutter", async () => {
+  test("a grouped row's whole time is first in its hover bar, never a bare clock in its gutter", () => {
     const { container } = render(
-      <Message author="João" time="11:43 PM" gutterTime="11:43" grouped aside={<span>✓✓</span>}>
+      <Message author="João" time="11:43 PM" grouped aside={<span>✓✓</span>}>
         <MessageText>de novo</MessageText>
+        <div className="ac-msg__actions">
+          <MessageBarTime />
+          <button type="button">React</button>
+        </div>
       </Message>,
     );
-    expect(container.querySelector(".ac-msg__gutter-time")?.textContent).toBe("11:43");
-    // The hidden header, read by screen readers, keeps the whole time.
+    expect(container.querySelector(".ac-msg__gutter")?.textContent).toBe("✓✓");
+    expect(container.querySelector(".ac-msg__actions > .ac-msg__bar-time")?.textContent).toBe("11:43 PM");
+    // The hidden header, read by screen readers, keeps the whole time; the bar's copy is for the eye.
     expect(container.querySelector(".ac-msg__body > .ac-visually-hidden")?.textContent).toContain("11:43 PM");
-    const css = (await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text()).replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
+    expect(container.querySelector(".ac-msg__bar-time")?.getAttribute("aria-hidden")).toBe("true");
+    cleanup();
+    // A first row says its time beside its name: its bar has none.
+    const first = render(
+      <Message author="João" time="11:43 PM">
+        <MessageText>oi</MessageText>
+        <div className="ac-msg__actions">
+          <MessageBarTime />
+        </div>
+      </Message>,
     );
-    // A time allowed to wrap in a face-wide gutter broke where the browser found a break ("13:" over "32").
-    const gutterTimes = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, s = ""]) => s.includes("gutter-time"));
-    expect(
-      gutterTimes.some(([, s = "", b = ""]) => s.trim() === ".ac-msg__gutter-time" && /white-space:\s*nowrap/.test(b)),
-    ).toBe(true);
-    for (const [, , body = ""] of gutterTimes)
-      expect(body).not.toMatch(/white-space:(?!\s*nowrap)|min-content|word-break/);
+    expect(first.container.querySelector(".ac-msg__actions")?.textContent).toBe("");
   });
 
   test("an aside or a foot with nothing in it takes no room, in a stacked body too", async () => {
@@ -1669,6 +1673,27 @@ describe("Message aside and foot", () => {
     }
     const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
     expect(css).toContain(".ac-msg__aside:empty,\n.ac-msg__foot:empty {\n  display: none;\n}");
+  });
+
+  test("a failed send's mark in a bubble's time stays red, over the bubble's quiet ink", async () => {
+    const css = (await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text()).replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const color = (selector: string) =>
+      [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter((m) => (m[1] ?? "").split(/,(?![^(]*\))/).some((s) => s.trim() === selector))
+        .map((m) => /(?:^|;)\s*color:\s*([^;]+)/.exec(m[2] ?? "")?.[1]?.trim())
+        .at(-1);
+    const failed = '.ac-msg__in-time .ac-receipt__check[data-state-kind="failed"]';
+    // More specific than the stamp's `color: inherit`, so the failed mark keeps a red of its own wherever the stamp sits.
+    expect(color(".ac-msg__in-time .ac-receipt__check")).toBe("inherit");
+    for (const selector of [
+      failed,
+      `.ac-msg--own:is([data-tone="strong"], [data-tone="ink"]) ${failed}`,
+      `[data-theme="dark"] .ac-msg--own[data-tone="ink"] ${failed}`,
+    ])
+      expect(color(selector) ?? "inherit").not.toBe("inherit");
   });
 });
 

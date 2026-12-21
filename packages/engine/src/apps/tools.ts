@@ -23,6 +23,7 @@ import type { ArtifactDeps } from "../artifacts";
 import { audienceError, canTalkTo, listsAgentTo, speakerOf } from "../audience";
 import { recordAudit } from "../audit";
 import { listArchivedChannels, listChannels, requireChannelAccess } from "../channels";
+import { visibleCodingTask } from "../coding/visibility";
 import { stubOf, threadIsConfidential } from "../confidential";
 import { consultationWait } from "../consultations";
 import type { ContextDeps } from "../context/summaries";
@@ -275,6 +276,12 @@ async function agentMessage(db: Database, orgId: string, run: RunRow) {
   return last ?? null;
 }
 
+/** The local card id, after stubOf has removed every field of a confidential message. */
+function codingReference(meta: Record<string, unknown>) {
+  const id = ((meta.codingTask ?? meta.codingUpdate ?? meta.codingReply) as { id?: unknown } | undefined)?.id;
+  return typeof id === "string" && ID.safeParse(id).success ? { coding_task_id: id } : {};
+}
+
 function replyOf(deps: AppsToolDeps, orgId: string, stored: Message) {
   const m = stubOf(stored);
   const { text, truncated } = cleanUntrusted(m.body, REPLY_CHARS);
@@ -282,6 +289,7 @@ function replyOf(deps: AppsToolDeps, orgId: string, stored: Message) {
     id: m.id,
     untrusted_text: text,
     truncated,
+    ...codingReference(m.meta),
     attachments: attachmentsOf(deps, orgId, m),
     url: linkTo(deps, orgId, m.channelId, m.id),
   };
@@ -310,8 +318,33 @@ async function taskState(deps: AppsToolDeps, p: AppPrincipal, message: Message, 
     case "running":
       return { status: "still_running" as TaskStatus, run };
     case "done": {
-      const reply = await agentMessage(deps.db, p.orgId, run);
-      return { status: "done" as TaskStatus, run, ...(reply ? { reply: replyOf(deps, p.orgId, reply) } : {}) };
+      // A follow-up answer can be separate from the message opening the coding thread. Keep its reference.
+      const { codingTasks } = schema;
+      const [reply, [coding]] = await Promise.all([
+        agentMessage(deps.db, p.orgId, run),
+        deps.db
+          .select({ id: codingTasks.id })
+          .from(codingTasks)
+          .where(
+            and(
+              eq(codingTasks.orgId, p.orgId),
+              eq(codingTasks.channelId, message.channelId),
+              eq(codingTasks.runId, run.id),
+              visibleCodingTask,
+            ),
+          )
+          .orderBy(desc(codingTasks.createdAt))
+          .limit(1),
+      ]);
+      const associated =
+        coding && !(await threadIsConfidential(deps.db, p.orgId, run.threadRootId))
+          ? { coding_task_id: coding.id }
+          : {};
+      return {
+        status: "done" as TaskStatus,
+        run,
+        ...(reply ? { reply: { ...replyOf(deps, p.orgId, reply), ...associated } } : associated),
+      };
     }
     case "waiting_input": {
       // Also held, with nobody to answer, while its computer is away, its AI isn't answering, its plan or budget
@@ -897,7 +930,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       scope: "read",
       title: "Read a conversation",
       description:
-        "Recent messages of a channel, a thread or a task's conversation (one of channel_id, thread_id, task_id), newest last: the newest whole, older ones cut to 2,000 characters (truncated true), 48,000 in all.",
+        "Messages by channel_id, thread_id or task_id, newest last. Older messages capped at 2,000 characters, 48,000 total. Coding cards include coding_task_id.",
       input: readInput,
       readOnly: true,
       destructive: false,
@@ -952,6 +985,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
           sent_at: m.createdAt,
           untrusted_text: text,
           truncated: truncated || (i > 0 && m.body.length > OLDER_MESSAGE_CHARS),
+          ...codingReference(m.meta),
           attachments: attachmentsOf(deps, p.orgId, { meta: m.meta, channelId: m.channelId, id: m.id }),
           ...(via && typeof via.name === "string" ? { via: via.name } : {}),
         };

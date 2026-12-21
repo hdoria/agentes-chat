@@ -1270,6 +1270,10 @@
     "requests": "접근 요청",
     "bringAllToFront": "모두 앞으로 가져오기",
     "help": "도움말",
+    "contactUs": "문의하기",
+    "helpCenter": "도움말 센터",
+    "sendFeedback": "피드백 보내기",
+    "whatsNew": "새로운 기능",
     "downloaded": "다운로드 완료"
   },
   "programs": {

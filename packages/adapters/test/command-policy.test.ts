@@ -1678,6 +1678,9 @@ describe("plugins (ADR 0280)", () => {
       ["heygen video-agent send session_1 --message 'Shorter'", heygen],
       ["heygen webhook endpoints rotate-secret ep_1", heygen],
       ["heygen feedback --message 'Great'", heygen],
+      // Speech alone, as the plugin teaches it: it spends the account's credits too.
+      [`${run}/heygen model audio tts create --voice-id v1 --text "Olá, Nico" --language pt`, heygen],
+      [`heygen model audio tts create -d '{"output_format":{"encoding":"mp3"}}' --voice-id v1 --text Hi`, heygen],
       // Its own update would replace the pinned build.
       ["heygen update", heygen],
       [`${run}/heygen auth login --api-key`, heygen],
@@ -1711,6 +1714,7 @@ describe("plugins (ADR 0280)", () => {
       "heygen avatar looks list --limit 20",
       "heygen video get 7f3c2a",
       "~/.local/share/agentes-plugins/run/heygen video download 7f3c2a --output-path launch.mp4",
+      "heygen model audio voices list --type public --language pt",
     ]) {
       expect([command, named(command)]).toEqual([command, null]);
       expect([command, onDenyList(command)]).toEqual([command, false]);

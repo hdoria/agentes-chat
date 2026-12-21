@@ -1,9 +1,17 @@
-import type { MessagePin, ThreadInfo } from "@agenteschat/client";
-import { useChannelThreads, usePins } from "@agenteschat/client";
+import type { MessagePin, OpenConversationThread, ThreadInfo } from "@agenteschat/client";
+import {
+  codingAppLabel,
+  codingIndicator,
+  openConversationThreads,
+  useChannelThreads,
+  useConversationCoding,
+  usePins,
+} from "@agenteschat/client";
+import { threadWorkWord } from "@agenteschat/client/lib/agent-work";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { pinPreview } from "@agenteschat/client/lib/pins";
 import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
-import { Avatar, Button } from "@agenteschat/ui";
+import { Avatar, Button, Icon, ProviderLogo } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,25 +30,49 @@ const THREADS = 3;
  * What a channel's right column reads for its threads and pins, once: the column waits on both (with its files) before
  * it shows, so no section comes in over another one already showing.
  */
-export interface ChannelSideRead {
-  threads: ThreadInfo[];
+interface ThreadSideRead {
+  threads: OpenConversationThread[];
+  openOnly: boolean;
   /** More threads than the first page holds. */
   moreThreads: boolean;
-  pins: MessagePin[];
   pending: boolean;
+}
+
+export interface ChannelSideRead extends ThreadSideRead {
+  pins: MessagePin[];
+}
+
+/** Reuse the timeline's native threads. Only one summary read for the conversation,
+ * including sessions above the chat's scrollback. No request per row. */
+export function useThreadSideRead(channelId: string, place: "dm" | "channel", member = true): ThreadSideRead {
+  const { org } = useOrg();
+  const list = useChannelThreads(org.id, channelId, "all", member);
+  const native = member && !list.isError ? (list.data?.threads ?? []) : [];
+  const moreThreads = Boolean(member && list.data?.nextCursor);
+  const enrich = member && !list.isError && (moreThreads || native.some((thread) => thread.state === "open"));
+  const coding = useConversationCoding(org.id, channelId, enrich);
+  const tasks = enrich && !coding.isError ? (coding.data ?? []) : [];
+  const threads = openConversationThreads(native, tasks, channelId);
+  // The channel column also lists closed discussions. Agent DMs show only open threads.
+  if (place === "channel") {
+    for (const thread of native) {
+      if (thread.state === "closed") threads.push({ id: thread.id, thread, task: undefined });
+    }
+  }
+  // App status is optional. It never blocks the computer or ordinary conversations.
+  return { threads, moreThreads, openOnly: place === "dm", pending: list.isLoading };
 }
 
 /** The channel's threads (its newest activity first) and pins, for a member; nothing for anyone else. */
 export function useChannelSideRead(channelId: string, member: boolean): ChannelSideRead {
   const { org } = useOrg();
-  const threads = useChannelThreads(org.id, channelId, "all", member);
+  const read = useThreadSideRead(channelId, "channel", member);
   const pins = usePins(org.id, channelId, member);
   return {
-    threads: threads.data?.threads ?? [],
-    moreThreads: Boolean(threads.data?.nextCursor),
+    ...read,
     pins: pins.data ?? [],
     // Loading, not pending: a read that never runs (not a member, no pins here) waits on nothing.
-    pending: threads.isLoading || pins.isLoading,
+    pending: read.pending || pins.isLoading,
   };
 }
 
@@ -48,27 +80,35 @@ export function useChannelSideRead(channelId: string, member: boolean): ChannelS
  * The channel's threads, the newest activity first: each opens beside the conversation, as from its line in it; "See
  * all" opens Threads on this channel. None: no section.
  */
-export function ChannelThreadsSection({ channelId, read }: { channelId: string; read: ChannelSideRead }) {
+export function ChannelThreadsSection({
+  channelId,
+  read,
+  onOpen,
+}: {
+  channelId: string;
+  read: ThreadSideRead;
+  onOpen?: (() => void) | undefined;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
   const actions = useChannelActions();
   const now = useNow(60_000);
-  const { threads } = read;
-  const starter = (thread: ThreadInfo) => dir.authorName(thread.rootAuthor as Parameters<typeof dir.authorName>[0]);
-  // No title and a first message with no words (a file, a GIF, a card): named by who started it.
-  const titleOf = (thread: ThreadInfo) => threadTitle(thread) || t("sideColumn.threadBy", { name: starter(thread) });
-  if (threads.length === 0) return null;
+  const { threads, openOnly } = read;
+  if (threads.length === 0 && !read.moreThreads) return null;
   const go = (threadId: string) => {
+    onOpen?.();
     if (actions?.openThread) actions.openThread(threadId);
     else void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId } });
   };
   return (
     <SideSection
-      id="threads"
-      title={t("threads.popover.title")}
-      count={read.moreThreads ? t("threads.popover.many", { count: threads.length }) : threads.length}
+      id={openOnly ? "open-threads" : "threads"}
+      title={t(openOnly ? "coding.openThreads" : "threads.popover.title")}
+      {...(threads.length
+        ? { count: read.moreThreads ? t("threads.popover.many", { count: threads.length }) : threads.length }
+        : {})}
       action={
         <Link
           to="/org/$orgId/threads"
@@ -80,21 +120,51 @@ export function ChannelThreadsSection({ channelId, read }: { channelId: string; 
         </Link>
       }
     >
-      <ul className="side-rows">
-        {threads.slice(0, THREADS).map((thread) => (
-          <SideLine
-            key={thread.id}
-            thread={thread}
-            author={thread.rootAuthor}
-            authorName={starter(thread)}
-            title={titleOf(thread)}
-            at={thread.lastActivityAt}
-            when={relativeTime(t, i18n.language, thread.lastActivityAt, new Date(now))}
-            sub={t("threads.messages", { count: threadMessageCount(thread) })}
-            onOpen={() => go(thread.id)}
-          />
-        ))}
-      </ul>
+      {threads.length > 0 && (
+        <ul className="side-rows side-rows--threads">
+          {threads.slice(0, THREADS).map(({ id, task, thread }) => {
+            const authorName = thread ? dir.authorName(thread.rootAuthor as Parameters<typeof dir.authorName>[0]) : "";
+            const title =
+              thread?.title?.trim() ||
+              task?.title?.trim() ||
+              (thread && threadTitle(thread)) ||
+              t("sideColumn.threadBy", { name: authorName });
+            if (task?.provider && task.state) {
+              const status = codingIndicator({ ...task, state: task.state }, true);
+              return (
+                <li key={id}>
+                  <Button variant="ghost" className="side-row side-row--press" title={title} onClick={() => go(id)}>
+                    <ProviderLogo id={task.provider} size="md" />
+                    <span className="side-row__text">
+                      <span className="side-row__title ac-captop">{title}</span>
+                      <span className="side-row__sub">
+                        {codingAppLabel(task.provider)}
+                        {" · "}
+                        <span data-tone={status.tone}>{t(status.key)}</span>
+                      </span>
+                    </span>
+                  </Button>
+                </li>
+              );
+            }
+            return (
+              thread && (
+                <SideLine
+                  key={id}
+                  thread={thread}
+                  author={thread.rootAuthor}
+                  authorName={authorName}
+                  title={title}
+                  at={thread.lastActivityAt}
+                  when={relativeTime(t, i18n.language, thread.lastActivityAt, new Date(now))}
+                  sub={t("threads.messages", { count: threadMessageCount(thread) })}
+                  onOpen={() => go(id)}
+                />
+              )
+            );
+          })}
+        </ul>
+      )}
     </SideSection>
   );
 }
@@ -137,8 +207,7 @@ export function ChannelPinsSection({ read }: { read: ChannelSideRead }) {
 }
 
 /**
- * One row of the column, as a file's (`SideColumn`) and a member's: the face of who started it (or wrote the pinned
- * message) in the faces' place, its one line cut with "…" and when, a line under it.
+ * In DM details ordinary threads use the same tile as the coding apps. Channel threads and pins keep the author.
  */
 function SideLine({
   thread,
@@ -160,27 +229,44 @@ function SideLine({
   onOpen: () => void;
 }) {
   const work = useThreadWork(thread);
+  const { t, i18n } = useTranslation();
+  const face = thread ? ({ size: "md" } as const) : ({ size: "sm", className: "side-row__pin-face" } as const);
+  const time = (
+    <time className="side-row__time" dateTime={at}>
+      {when}
+    </time>
+  );
   return (
     <li>
       <Button variant="ghost" className="side-row side-row--press" title={title} onClick={onOpen}>
-        {(author.type === "person" || author.type === "agent") && author.id ? (
+        {thread?.channelKind === "dm" ? (
+          <span className="ac-brand ac-brand--md ac-brand--mono" aria-hidden="true">
+            <Icon name="thread" />
+          </span>
+        ) : (author.type === "person" || author.type === "agent") && author.id ? (
           <ActorAvatar
             actor={{ type: author.type, id: author.id }}
             name={authorName}
-            size="sm"
+            {...face}
             running={work?.agentId === author.id}
           />
         ) : (
-          <Avatar size="sm" name={authorName} />
+          <Avatar {...face} name={authorName} />
         )}
         <span className="side-row__text">
           <span className="side-row__line ac-captop">
             <span className="side-row__title">{title}</span>
-            <time className="side-row__time" dateTime={at}>
-              {when}
-            </time>
+            {!thread && time}
           </span>
-          <span className="side-row__sub">{sub}</span>
+          <span className="side-row__sub">
+            {work ? threadWorkWord(t, work.state, { at: work.laterAt, locale: i18n.language }) : sub}
+            {thread && !work && (
+              <>
+                {" · "}
+                {time}
+              </>
+            )}
+          </span>
         </span>
       </Button>
     </li>

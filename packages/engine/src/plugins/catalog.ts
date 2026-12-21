@@ -11,6 +11,16 @@ export const PLUGIN_IDS = ["whatsapp", "x-api", "telegram", "app-store-connect",
 export type PluginId = (typeof PLUGIN_IDS)[number];
 export const isPluginId = (v: unknown): v is PluginId => PLUGIN_IDS.some((id) => id === v);
 
+/** Service names for the agent's prompt and searches, including the name people use for X. */
+export const PLUGIN_NAMES: Record<PluginId, string> = {
+  whatsapp: "WhatsApp",
+  "x-api": "X API (Twitter)",
+  telegram: "Telegram",
+  "app-store-connect": "App Store Connect",
+  "google-play": "Google Play",
+  heygen: "HeyGen",
+};
+
 /** The computers a program has a build for, as `uname -s`-`uname -m` reads them (normalized). */
 export const PLUGIN_PLATFORMS = ["linux-x86_64", "linux-aarch64", "darwin-x86_64", "darwin-arm64"] as const;
 export type PluginPlatform = (typeof PLUGIN_PLATFORMS)[number];
@@ -307,6 +317,7 @@ export const PLUGIN_RECIPES: Record<PluginId, PluginRecipe> = {
     private: [".xurl", pluginDir("x-api")],
     teach: [
       "The X API, through `xurl` (run it as `{cmd}`; below it's written `xurl`), signed in to the person's account with their team's own X app. Every request is paid from that app's X credits: read what you need, no more.",
+      "- Use this program when asked for the X or Twitter plugin. Check that the requested feed is available. If it isn't, explain that limit and ask before spending credits on a different feed. Never ask for session cookies.",
       '- Read: `xurl /2/users/me`, `xurl "/2/tweets/search/recent?query=<words>&max_results=10"`, `xurl "/2/users/<id>/mentions?max_results=10"`, `xurl "/2/users/by/username/<handle>"`.',
       '- Write: `xurl -X POST /2/tweets -d \'{"text":"…"}\'` (a reply adds `"reply":{"in_reply_to_tweet_id":"…"}`), `xurl -X DELETE /2/tweets/<id>`, `xurl media upload <file>`. Every write asks a person first.',
       "- X only lets an app reply where the post's author mentioned the account, and never allows automated likes or unsolicited mentions.",
@@ -391,11 +402,15 @@ export const PLUGIN_RECIPES: Record<PluginId, PluginRecipe> = {
       clear: [...HEYGEN_CLEARED],
     },
     private: [".heygen", pluginDir("heygen")],
+    // Speech without a video is HeyGen's too (`model audio tts create` in the pinned build): taught here, so an agent
+    // asked for a narration or a voice uses the account it has instead of proposing another voice service.
     teach: [
-      "HeyGen, through `heygen` (run it as `{cmd}`; below it's written `heygen`), signed in to the person's HeyGen account. Every video it makes uses that account's credits: make what was asked, never drafts of your own. Its output is JSON.",
-      "- Read: `heygen user me get` (the account and its credits), `heygen avatar list`, `heygen avatar looks list`, `heygen model audio voices list`, `heygen video-agent styles list`, `heygen template list`, `heygen video list --limit 10`, `heygen video get <video id>` (its `status`, `video_url` and `video_page_url`).",
-      '- Make: `heygen video-agent create --prompt "<what the video says and shows>" --wait --timeout 8m` (HeyGen\'s agent picks the avatar, voice and scenes; `--avatar-id`, `--voice-id`, `--style-id` and `--orientation` pin them), or `heygen video create -d \'{"type":"avatar","avatar_id":"…","voice_id":"…","script":"…"}\' --wait --timeout 8m` for a given avatar, voice and script. Most videos take 1 to 5 minutes; past the timeout it prints where the video is, and `heygen video get <video id>` follows it. Every command that makes, changes or deletes something asks a person first.',
-      "- Deliver: `heygen video download <video id> --output-path <file>`, then share the file or the `video_page_url`.",
+      "HeyGen, through `heygen` (run it as `{cmd}`; below it's written `heygen`), signed in to the person's HeyGen account for video and speech. What it makes uses that account's credits: make what was asked, never drafts of your own. Its output is JSON.",
+      "- Read: `heygen user me get` (the account and its credits), `heygen avatar list`, `heygen avatar looks list`, `heygen model audio voices list` (the account's own voices; `--type public --language pt` lists HeyGen's), `heygen video-agent styles list`, `heygen template list`, `heygen video list --limit 10`, `heygen video get <video id>` (its `status`, `video_url` and `video_page_url`).",
+      '- Make a video: `heygen video-agent create --prompt "<what the video says and shows>" --wait --timeout 8m` (HeyGen\'s agent picks the avatar, voice and scenes; `--avatar-id`, `--voice-id`, `--style-id` and `--orientation` pin them), or `heygen video create -d \'{"type":"avatar","avatar_id":"…","voice_id":"…","script":"…"}\' --wait --timeout 8m` for a given avatar, voice and script. Most videos take 1 to 5 minutes; past the timeout it prints where the video is, and `heygen video get <video id>` follows it.',
+      '- Make a voice alone (a narration, a voiceover, any speech without a video): `heygen model audio tts create --voice-id <voice id> --text "<what it says>" --language pt` (the text\'s language) answers with a WAV at `data.audio_url` (`-d \'{"output_format":{"encoding":"mp3"}}\'` makes an MP3); `heygen model audio --help` has the rest (voice clones, speech to speech). For narration, follow the team\'s choice of voice service.',
+      "- Every command that makes, changes or deletes something asks a person first.",
+      "- Deliver: `heygen video download <video id> --output-path <file>`, or a voice's `audio_url` with `curl -sSL -o <file> \"<audio_url>\"`; then share the file, or a video's `video_page_url`.",
       "- Never sign it in or out yourself (the person does that from the plugin), never run `heygen update`, and never set a `HEYGEN_` variable.",
     ].join("\n"),
   },

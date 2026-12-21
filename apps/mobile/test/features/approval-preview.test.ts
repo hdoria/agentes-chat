@@ -22,7 +22,7 @@ import { translator } from "./fixtures";
 const app = (path: string) => readFileSync(join(import.meta.dir, "../../app", path), "utf8");
 
 describe("the approval card's preview (preview/kit/approval)", () => {
-  test("nine states in the order asked: three waiting, approved, refused, canceled, a long one, another's, several", () => {
+  test("a message for every state, from a single command to ongoing connector access", () => {
     expect(APPROVAL_STATES.map((s) => [s.name, s.approval.status])).toEqual([
       ["1-waiting-own-tool", "pending"],
       ["2-waiting-connector", "pending"],
@@ -33,6 +33,7 @@ describe("the approval card's preview (preview/kit/approval)", () => {
       ["7-long", "pending"],
       ["8-waiting-someone-else", "pending"],
       ["9-several", "pending"],
+      ["10-connector-access", "pending"],
     ]);
     // Each its own message, with no words: the card is the whole message, as an agent's request comes.
     for (const { approval, also } of APPROVAL_STATES) {
@@ -50,7 +51,7 @@ describe("the approval card's preview (preview/kit/approval)", () => {
         expect(later.createdAt > approval.createdAt).toBe(true);
       }
     }
-    expect(PREVIEW_APPROVALS).toHaveLength(11);
+    expect(PREVIEW_APPROVALS).toHaveLength(12);
     // Another agent's, decided by someone else: the reader can't decide it, and it says who does.
     const other = APPROVAL_STATES.find((s) => s.name === "8-waiting-someone-else")?.approval;
     expect([other?.agentId, other?.canDecide]).toEqual([PREVIEW_AGENT_LONG, false]);
@@ -79,8 +80,8 @@ describe("the approval card's preview (preview/kit/approval)", () => {
     expect(names("4-7")).toEqual(["4", "5", "6", "7"]);
     expect(names("8-9")).toEqual(["8", "9"]);
     expect(names("6")).toEqual(["6"]);
-    expect(names("5-12")).toEqual(["5", "6", "7", "8", "9"]);
-    for (const all of [undefined, "", "x", "12", "3-1"]) expect(names(all)).toHaveLength(9);
+    expect(names("5-12")).toEqual(["5", "6", "7", "8", "9", "10"]);
+    for (const all of [undefined, "", "x", "12", "3-1"]) expect(names(all)).toHaveLength(10);
   });
 
   test("drawn by the conversation's own rows, on a cache of its own, walking a step per card", () => {

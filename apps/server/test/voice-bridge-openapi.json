@@ -204,6 +204,29 @@
                     "lang": {
                       "type": ["string", "null"],
                       "maxLength": 16
+                    },
+                    "mark": {
+                      "type": "string",
+                      "enum": ["cut", "hand", "hand_down"],
+                      "description": "`cut`: an agent's line cut short by someone talking (its text is what played); `hand`, `hand_down`: a raised hand going up or down (no text)."
+                    },
+                    "stats": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "description": "How the line was spoken and carried, logged by core with the call: an agent's voice, model, first audio and playout gaps; the media path's packets, loss, jitter and round trip."
                     }
                   },
                   "required": ["speaker", "startMs", "endMs", "text", "lang"]
@@ -737,6 +760,10 @@
                 "type": "boolean",
                 "description": "It has a computer whose screen it may show in the call."
               },
+              "screen": {
+                "type": "boolean",
+                "description": "Its browser runs on its desktop, which its tile shows: what it does on its computer can show in the call."
+              },
               "camera": {
                 "type": "object",
                 "properties": {
@@ -766,7 +793,7 @@
                 "description": "What links it to other agents in a shared office on camera: another agent of the call with one in common sits there with it, when both rooms are offices."
               }
             },
-            "required": ["name", "role", "persona", "computer"]
+            "required": ["name", "role", "persona", "computer", "screen"]
           },
           "org": {
             "type": "object",
@@ -913,6 +940,16 @@
           "screen": {
             "$ref": "#/components/schemas/VoiceScreen"
           },
+          "camera": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VoiceScreen"
+              },
+              {
+                "description": "The speaker's camera as they started speaking, while it is on: the answer to them sees it."
+              }
+            ]
+          },
           "speaker": {
             "type": "string",
             "pattern": "^u:[A-Za-z0-9_-]{1,64}$",
@@ -950,6 +987,10 @@
               "format": "uuid"
             },
             "description": "The agents that answer, in order; empty: nobody."
+          },
+          "aside": {
+            "type": "boolean",
+            "description": "True: the turn keeps the agents out (told to stop, or people talking among themselves). Nobody answers it, and the service holds no agent answers until one is called by name."
           },
           "reason": {
             "type": "string"

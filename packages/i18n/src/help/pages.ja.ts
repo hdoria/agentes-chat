@@ -908,7 +908,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "復元先は、ダンプを作ったバージョンかそれより新しいバージョンにします。",
+          "復元先は、ダンプを作ったバージョンかそれより新しいバージョンにします。任意の時点に復元できる継続的なバックアップ（`BACKUP_MODE=pitr`、WAL-G を使用）は、下の完全なガイドを参照してください。",
         ],
       },
       {

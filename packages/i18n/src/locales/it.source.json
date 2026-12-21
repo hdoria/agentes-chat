@@ -6561,6 +6561,51 @@
   "surface.row.unlinked": {
     "value": "{{surface}} unlinked"
   },
+  "surface.app.consent": {
+    "value": "When you mention our account in a post on {{surface}}, {{assistant}} by agentes.chat gets it here and acts in your workspace. Its answers stay in agentes.chat. On {{surface}} our account only replies to your post with a short line that it got it, never with anything from your workspace."
+  },
+  "surface.app.title": {
+    "value": "Reach {{assistant}} from {{surface}}"
+  },
+  "surface.app.stepOpen": {
+    "value": "Open the page and sign in with {{surface}}"
+  },
+  "surface.app.stepSignIn": {
+    "value": "Allow it to read your {{surface}} name"
+  },
+  "surface.app.stepSignInText": {
+    "value": "This moves on by itself once you're signed in."
+  },
+  "surface.app.stepConfirm": {
+    "value": "Check the account and confirm here"
+  },
+  "surface.app.sentBy": {
+    "value": "This account signed in with your code"
+  },
+  "surface.app.doneText": {
+    "value": "Mention our account in a post on {{surface}} and {{assistant}} takes it from there."
+  },
+  "surface.app.hint": {
+    "value": "Posts that mention our account on {{surface}} reach {{assistant}} here. Its answers stay in agentes.chat."
+  },
+  "surface.app.none": {
+    "value": "{{assistant}} can take requests from your posts on {{surface}}"
+  },
+  "surface.app.pending": {
+    "value": "An account is waiting for you to confirm"
+  },
+  "surface.app.unlinkText": {
+    "value": "{{assistant}} stops taking your posts on {{surface}}. You can link it again any time."
+  },
+  "surface.app.result.denied": {
+    "value": "You didn't allow it on {{surface}}, so nothing was linked. Open it again when you're ready."
+  },
+  "surface.app.result.expired": {
+    "value": "That sign-in ran out before it finished. Open {{surface}} again to start over."
+  },
+  "surface.app.result.failed": {
+    "value": "{{surface}} didn't finish the sign-in. Open it again to try once more."
+  },
   "surface.workspace.title": {
     "value": "Answering in"
   },
@@ -14174,6 +14219,12 @@
   "approval.askPlainOther": {
     "value": "I need an OK to go on:"
   },
+  "approval.permissionLasts": {
+    "value": "The agent keeps this access until someone revokes it."
+  },
+  "approval.connectorPermission": {
+    "value": "The agent gets access to every tool on this connector until someone revokes access. Approval rules still apply."
+  },
   "approval.seeDetails": {
     "value": "See details"
   },
@@ -14584,6 +14635,9 @@
   },
   "approval.titles.run_code": {
     "value": "Run a command"
+  },
+  "approval.titles.clone_coding_project": {
+    "value": "Clone and add a project"
   },
   "approval.titles.upload_file": {
     "value": "Send {{path}} to the Drive"
@@ -23854,7 +23908,7 @@
     "value": "Saved. Paste a new one to replace it"
   },
   "routines.setup.sentry.save": {
-    "value": "Save"
+    "value": "Save Client Secret"
   },
   "routines.setup.sentry.saved": {
     "value": "Client Secret saved."
@@ -24741,6 +24795,30 @@
   "routines.form.kind.connector": {
     "value": "MillionSend email"
   },
+  "routines.form.start.schedule": {
+    "value": "On a schedule"
+  },
+  "routines.form.start.event": {
+    "value": "When an event happens"
+  },
+  "routines.form.start.email": {
+    "value": "When an email arrives"
+  },
+  "routines.form.example.schedule": {
+    "value": "For example, every Monday at 9 AM."
+  },
+  "routines.form.example.event": {
+    "value": "For example, when someone opens a pull request on GitHub."
+  },
+  "routines.form.example.email": {
+    "value": "Filter by folder, sender or subject."
+  },
+  "routines.form.example.connector": {
+    "value": "Filter by recipient, sender or subject."
+  },
+  "routines.form.example.webhook": {
+    "value": "Another service sends data to the routine’s URL."
+  },
   "routines.form.frequency": {
     "value": "Frequency"
   },
@@ -25014,6 +25092,12 @@
   },
   "routines.code.stoppedBy": {
     "value": "Stopped by {{name}}"
+  },
+  "routines.code.declined": {
+    "value": "Not run this time: the plan's owner said no"
+  },
+  "routines.code.declinedBy": {
+    "value": "Not run this time: {{name}} said no"
   },
   "routines.code.stalled": {
     "value": "Let go: nothing moved in it for 20 minutes"
@@ -25296,6 +25380,12 @@
   },
   "routines.script.allow": {
     "value": "Can become a habit"
+  },
+  "routines.script.allowShort": {
+    "value": "Let {{name}} automate repetitive tasks."
+  },
+  "routines.script.stopWhenOff": {
+    "value": "Turning this off stops the habit. {{name}} takes over every run."
   },
   "routines.script.allowLine": {
     "value": "When the work repeats the same way, {{name}} can write code to automate the routine."
@@ -31210,6 +31300,210 @@
   },
   "recents.open": {
     "value": "Open"
+  },
+  "coding.app": {
+    "value": "Coding app"
+  },
+  "coding.details": {
+    "value": "Coding details"
+  },
+  "coding.branch": {
+    "value": "Branch"
+  },
+  "coding.changes": {
+    "value": "Changes"
+  },
+  "coding.computer": {
+    "value": "Computer"
+  },
+  "coding.projectName": {
+    "value": "Project"
+  },
+  "coding.section": {
+    "value": "Coding"
+  },
+  "coding.copyBranch": {
+    "value": "Copy branch name"
+  },
+  "coding.openThread": {
+    "value": "Open thread"
+  },
+  "coding.followThread": {
+    "value": "Follow progress"
+  },
+  "coding.viewResult": {
+    "value": "View result"
+  },
+  "coding.openThreads": {
+    "value": "Open threads"
+  },
+  "coding.noOpenThreads": {
+    "value": "No open threads."
+  },
+  "coding.acknowledge": {
+    "value": "I’ll take a look and follow up in the thread."
+  },
+  "coding.sessions": {
+    "value": "Coding sessions"
+  },
+  "coding.sessionIn": {
+    "value": "Session in {{app}}"
+  },
+  "coding.workingIn": {
+    "value": "{{agent}} is working in {{app}}"
+  },
+  "coding.waiting": {
+    "value": "Waiting for a reply"
+  },
+  "coding.needsApp": {
+    "value": "Action needed in {{app}}"
+  },
+  "coding.inApp": {
+    "value": "Pending in app"
+  },
+  "coding.reviewInApp": {
+    "value": "Review in app"
+  },
+  "coding.connectionLost": {
+    "value": "Connection lost. Work may still be running in {{app}}."
+  },
+  "coding.checkConnection": {
+    "value": "Check connection"
+  },
+  "coding.retiring": {
+    "value": "Code mode is being retired."
+  },
+  "coding.chat": {
+    "value": "Use T3 Code or Orca in chat."
+  },
+  "coding.project": {
+    "value": "Default project"
+  },
+  "coding.automatic": {
+    "value": "Let the agent choose"
+  },
+  "coding.autoApp": {
+    "value": "Automatic"
+  },
+  "coding.autoHint": {
+    "value": "{{agent}} chooses from authorized apps. To use a specific one, ask in chat."
+  },
+  "coding.preference": {
+    "value": "Preferred app"
+  },
+  "coding.storeT3": {
+    "value": "Ask an agent to work on your T3 Code projects from chat."
+  },
+  "coding.storeOrca": {
+    "value": "Work on local repositories in Orca from chat."
+  },
+  "coding.storeOrcaSetup": {
+    "value": "Open the repository in Orca on a Mac or Linux computer. Connect that computer here and allow commands. The Orca CLI must support Orchestration."
+  },
+  "coding.storeAfter": {
+    "value": "Ask for a change in chat. Your agent will open a thread for questions and results."
+  },
+  "coding.storeManage": {
+    "value": "Manage connection"
+  },
+  "coding.storeDevices": {
+    "value": "Manage computers"
+  },
+  "coding.storeViaMcp": {
+    "value": "MCP address"
+  },
+  "coding.storeViaComputer": {
+    "value": "Paired computer"
+  },
+  "coding.storeWho": {
+    "value": "Authorized agents"
+  },
+  "coding.storeCanT3": {
+    "value": "List T3 Code projects"
+  },
+  "coding.storeCanOrca": {
+    "value": "List repositories open in Orca"
+  },
+  "coding.storeCanCode": {
+    "value": "Request code changes and run tests"
+  },
+  "coding.storeCanFollow": {
+    "value": "Track progress and send instructions"
+  },
+  "coding.t3Setup": {
+    "value": "In T3 Code, open Settings → Sharing & access and copy the MCP URL. If your computer is on a private network, turn on T3 Connect."
+  },
+  "coding.t3Access": {
+    "value": "Connect the app for your team and approve supervised access in T3 Code. Check which agents can use the connection and which tools they can use."
+  },
+  "coding.askExample": {
+    "value": "Use {{app}} to fix the cart total and test the change."
+  },
+  "coding.askHint": {
+    "value": "Example request in chat"
+  },
+  "coding.agentReply": {
+    "value": "You're chatting with {{agent}}, who sends your requests to {{app}} and brings questions and results back to this thread."
+  },
+  "coding.relayed": {
+    "value": "Forwarded from {{app}}"
+  },
+  "coding.via": {
+    "value": "{{agent}} via {{app}}"
+  },
+  "coding.update": {
+    "value": "App update"
+  },
+  "coding.setupAdmin": {
+    "value": "Ask whoever manages apps to add a connection for your team."
+  },
+  "coding.reviewAccess": {
+    "value": "Review access"
+  },
+  "coding.startChat": {
+    "value": "Open chat"
+  },
+  "coding.setupNoProjects": {
+    "value": "No projects available. Open a project in the app and try again."
+  },
+  "coding.orcaSetup": {
+    "value": "Connect the agent to a computer with the Orca CLI and allow it to run code."
+  },
+  "coding.disconnected": {
+    "value": "App disconnected"
+  },
+  "coding.openForDecision": {
+    "value": "Open {{app}} to review the request."
+  },
+  "coding.pr.open": {
+    "value": "PR open"
+  },
+  "coding.pr.merged": {
+    "value": "PR merged"
+  },
+  "coding.pr.closed": {
+    "value": "PR closed"
+  },
+  "coding.ci.pending": {
+    "value": "Checks pending"
+  },
+  "coding.ci.passed": {
+    "value": "Checks passed"
+  },
+  "coding.ci.failed": {
+    "value": "Checks failed"
+  },
+  "coding.audit.destination_changed": {
+    "value": "Changed the agent's coding app or project"
+  },
+  "coding.audit.started": {
+    "value": "Started a coding task"
+  },
+  "coding.audit.sent": {
+    "value": "Sent instructions to a coding task"
+  },
+  "coding.audit.stopped": {
+    "value": "Stopped a coding task"
   },
   "codeSessions.beta.title": {
     "value": "Coding mode is in beta"
@@ -40886,6 +41180,24 @@
   "toolNames.label.run_code": {
     "value": "Run code"
   },
+  "toolNames.label.coding_projects": {
+    "value": "List coding projects"
+  },
+  "toolNames.label.import_coding_project": {
+    "value": "Add a project"
+  },
+  "toolNames.label.start_coding_task": {
+    "value": "Start a coding task"
+  },
+  "toolNames.label.coding_task_status": {
+    "value": "Check coding task status"
+  },
+  "toolNames.label.send_coding_message": {
+    "value": "Send instructions for a coding task"
+  },
+  "toolNames.label.stop_coding_task": {
+    "value": "Stop a coding task"
+  },
   "toolNames.label.run_skill_script": {
     "value": "Run skill script"
   },
@@ -43537,6 +43849,9 @@
   },
   "errors.call.unavailable": {
     "value": "Calls aren't turned on in this workspace right now. Reload to see it as it is now."
+  },
+  "errors.call.updateApp": {
+    "value": "Update the agentes.chat app on this phone to join calls."
   },
   "errors.call.agentNotHere": {
     "value": "Only this conversation's own agent joins its call. Call other agents from their own conversations."
@@ -49321,6 +49636,9 @@
   "settings.section.notifications": {
     "value": "Notifications"
   },
+  "settings.section.links": {
+    "value": "Linked accounts"
+  },
   "settings.section.download": {
     "value": "agentes.chat apps"
   },
@@ -49413,6 +49731,9 @@
   },
   "settings.sectionText.notifications": {
     "value": "What reaches you as an alert here. The inbox keeps everything."
+  },
+  "settings.sectionText.links": {
+    "value": "Your accounts on other apps that reach your assistant."
   },
   "settings.sectionText.download": {
     "value": "The same workspace on your computer and your phone, with your account."
@@ -52539,6 +52860,15 @@
   "chat.work.step.cancelingTask": {
     "value": "Canceled a task"
   },
+  "chat.work.step.listingProjects": {
+    "value": "Listed projects"
+  },
+  "chat.work.step.addingProject": {
+    "value": "Added a project"
+  },
+  "chat.work.step.sendingInstructions": {
+    "value": "Sent instructions"
+  },
   "chat.work.step.keepingRunning": {
     "value": "Kept a program running"
   },
@@ -52725,6 +53055,9 @@
   "chat.work.step.settingVoice": {
     "value": "Changed its voice"
   },
+  "chat.work.step.sharingScreen": {
+    "value": "Changed its screen sharing in the call"
+  },
   "chat.work.step.settingCommitLine": {
     "value": "Adjusted the agents' line on commits"
   },
@@ -52733,6 +53066,9 @@
   },
   "chat.work.step.offeringFeedback": {
     "value": "Offered to report a problem"
+  },
+  "chat.work.step.offeringContact": {
+    "value": "Offered Contact us"
   },
   "chat.work.step.deletingRoutine": {
     "value": "Deleted a routine"
@@ -52913,6 +53249,15 @@
   },
   "chat.activity.cancelingTask": {
     "value": "canceling a task"
+  },
+  "chat.activity.listingProjects": {
+    "value": "listing projects"
+  },
+  "chat.activity.addingProject": {
+    "value": "adding a project"
+  },
+  "chat.activity.sendingInstructions": {
+    "value": "sending instructions"
   },
   "chat.activity.keepingRunning": {
     "value": "keeping a program running"
@@ -53103,6 +53448,9 @@
   "chat.activity.settingVoice": {
     "value": "changing its voice"
   },
+  "chat.activity.sharingScreen": {
+    "value": "changing its screen sharing in the call"
+  },
   "chat.activity.settingCommitLine": {
     "value": "adjusting the agents' line on commits"
   },
@@ -53111,6 +53459,9 @@
   },
   "chat.activity.offeringFeedback": {
     "value": "preparing a report"
+  },
+  "chat.activity.offeringContact": {
+    "value": "offering Contact us"
   },
   "chat.activity.deletingRoutine": {
     "value": "deleting a routine"
@@ -53285,6 +53636,12 @@
   },
   "chat.body.call_voice_capped": {
     "value": "Voice time for this month is used up. Agents in this call still listen, take notes and answer here in the chat. Voice comes back on {{date}}."
+  },
+  "chat.body.routine_declined": {
+    "value": "Ok, I won't run it this time. It runs again {{when}}."
+  },
+  "chat.body.routine_declinedNoNext": {
+    "value": "Ok, I won't run it this time."
   },
   "chat.body.lodi_slowed": {
     "value": "I noticed the daily summaries aren't helping, so I'll write less often. When something needs you, I'll still tell you that day."
@@ -55363,6 +55720,9 @@
   "browser.cursor.open": {
     "value": "Opening a site"
   },
+  "browser.cursor.solve": {
+    "value": "Verifying"
+  },
   "browser.watch.title": {
     "value": "In the browser"
   },
@@ -55371,6 +55731,9 @@
   },
   "browser.watch.takeover": {
     "value": "Take over"
+  },
+  "browser.watch.captcha.sent": {
+    "value": "Form sent. Checking the site's answer…"
   },
   "browser.watch.stop": {
     "value": "Stop"
@@ -55994,7 +56357,7 @@
     "value": "Upgrade the plan to bring more people in."
   },
   "limits.members.fullTeam": {
-    "value": "This workspace's plan was set up by the agentes.chat team. To bring more people in, chat with us."
+    "value": "This workspace's plan was set up by the agentes.chat team. To bring more people in, contact us."
   },
   "limits.members.upgrade": {
     "value": "Upgrade plan"
@@ -60039,7 +60402,7 @@
     "value": "{{name}} has no AI to think with yet. Connect one so its first delivery can start."
   },
   "arrival.welcome.ready.feedback": {
-    "value": "Tell us what's missing in {{where}}, in the menu that opens from your name."
+    "value": "Tell us what's missing in {{where}}, in the Help menu (?) at the bottom left."
   },
   "arrival.welcome.ready.delivery.done": {
     "value": "{{name}}'s first delivery is ready"
@@ -60148,10 +60511,25 @@
     "value": "Not now"
   },
   "supportChat.open": {
-    "value": "Chat with us"
+    "value": "Contact us"
   },
   "supportChat.failed": {
     "value": "The chat didn't open"
+  },
+  "supportChat.offer": {
+    "value": "A person on the support team can help with this"
+  },
+  "help.title": {
+    "value": "Help"
+  },
+  "help.center": {
+    "value": "Help center"
+  },
+  "help.whatsNew": {
+    "value": "What's new"
+  },
+  "help.keywords": {
+    "value": "help support contact question docs guide"
   },
   "feedback.open": {
     "value": "Send feedback"
@@ -65043,6 +65421,9 @@
   "call.voice.micOptions": {
     "value": "Microphone options"
   },
+  "call.voice.micSettings": {
+    "value": "Microphone settings"
+  },
   "call.voice.soundOptions": {
     "value": "Sound options"
   },
@@ -65066,6 +65447,33 @@
   },
   "call.voice.deviceFailed": {
     "value": "That device didn't start. The call stays on the one before."
+  },
+  "call.voice.deviceFellBack": {
+    "value": "That microphone didn't start. The call uses the system's microphone."
+  },
+  "call.voice.noiseFailed": {
+    "value": "Strong noise suppression can't run here. The call uses standard."
+  },
+  "call.voice.level": {
+    "value": "Microphone level"
+  },
+  "call.voice.mutedSpeech": {
+    "value": "You're talking with your microphone off."
+  },
+  "call.voice.unmute": {
+    "value": "Unmute"
+  },
+  "call.voice.noise.title": {
+    "value": "Noise suppression"
+  },
+  "call.voice.noise.standard": {
+    "value": "Standard"
+  },
+  "call.voice.noise.strong": {
+    "value": "Strong"
+  },
+  "call.voice.noise.off": {
+    "value": "Off"
   },
   "call.voice.camera": {
     "value": "Camera"
@@ -65168,6 +65576,12 @@
   },
   "call.tile.mutedForYou": {
     "value": "Muted for you"
+  },
+  "call.tile.poorLink": {
+    "value": "Weak connection"
+  },
+  "call.tile.cameraStuck": {
+    "value": "Others can't see your camera"
   },
   "call.tile.remove": {
     "value": "Remove from the call"
@@ -65492,5 +65906,11 @@
   },
   "callRecap.watch": {
     "value": "Watch"
+  },
+  "callRecap.handUp": {
+    "value": "(raised a hand)"
+  },
+  "callRecap.handDown": {
+    "value": "(lowered their hand)"
   }
 }

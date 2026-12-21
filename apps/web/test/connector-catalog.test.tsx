@@ -46,7 +46,8 @@ import {
   whoChosen,
 } from "./catalog";
 import { ADA_ID, ATLAS_ID, CATALOG, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settingsTitle, settle, topDialog } from "./render";
+import { acmeDevices, MAC } from "./fixtures/devices";
+import { renderApp, screen, settingsPath, settingsTitle, settle, topDialog } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -57,10 +58,10 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
 /** Settings › Apps, then "Open the app store": the store, a dialog over it (ADR 0016, addendum of 2026-12-13). */
 const open = async (state = seedState({ connections: [] }), api = createFakeApi(state)) => {
-  await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
+  const { router } = await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
   await settle(8);
   const store = await openStore();
-  return { state, store };
+  return { state, store, router };
 };
 /** The app store's dialog while it is open (the features, the sections and the lines), else Settings › Apps' list. */
 const storeRoot = () => (document.querySelector(".app-store") ?? document.querySelector(".store")) as HTMLElement;
@@ -172,6 +173,152 @@ const withElevenLabs = (api: ReturnType<typeof createFakeApi>) => {
   };
   api.connectors.catalog = async () => ({ ...CATALOG, connectors: [...CATALOG.connectors, elevenlabs] });
 };
+
+describe("coding apps in the store", () => {
+  function expectConnector(detail: HTMLElement, method: string, capability: string) {
+    expect(detail.querySelector(".brand-art canvas")).toBeTruthy();
+    expect(detail.querySelector(".connector-icon__mark")).toBeTruthy();
+    expect([...detail.querySelectorAll(".store-strip > div")].map((row) => row.textContent)).toEqual([
+      `Como conecta${method}`,
+      "Quem usaAgentes autorizados",
+    ]);
+    expect([...detail.querySelectorAll(".store-caps li")].map((l) => l.textContent)).toEqual([
+      capability,
+      "Pedir alterações no código e executar testes",
+      "Acompanhar o progresso e enviar instruções",
+    ]);
+    expect(within(detail).getByText("Depois de conectar")).toBeTruthy();
+  }
+
+  test("Development lists both logos and T3 Code starts a team connection that returns to the store", async () => {
+    const { store, state } = await open();
+    await click(tab(store, "Desenvolvimento"));
+    expect(line(store, "T3 Code").querySelector(".connector-icon__mark")).toBeTruthy();
+    expect(line(store, "Orca").querySelector(".connector-icon__mark")).toBeTruthy();
+    await searchStore(store, "t3code");
+    expect(names(store)).toContain("T3 Code");
+    const detail = await openService(store, "T3 Code");
+    expectConnector(detail, "Endereço MCP", "Listar projetos do T3 Code");
+    expect(detail.querySelector(".store-kind__text")?.textContent).toBe("MCP");
+    expect(detail.textContent).not.toContain("Sharing & access");
+    await click(within(detail).getByRole("button", { name: "Conectar T3 Code" }));
+    await settle(4);
+    expect(flow().textContent).toContain("Sharing & access");
+    expect(flow().querySelector(".brand-art canvas")).toBeTruthy();
+    await type(within(flow()).getByLabelText("Endereço do servidor MCP"), "https://t3.example.com/mcp");
+    await advanced();
+    expect(within(flow()).queryByRole("radio", { name: /Para mim/ })).toBeNull();
+    await click(within(flow()).getByRole("button", { name: "Conectar" }));
+    await settle(6);
+    const input = state.calls.find((c) => c.method === "customConnectors.connect")?.args[1];
+    expect(input).toMatchObject({
+      serverUrl: "https://t3.example.com/mcp",
+      label: "T3 Code",
+      returnTo: `/org/${ORG_ID}/home?settings=connectors&apps=back`,
+    });
+    expect(input).not.toHaveProperty("personal");
+    expect(input).not.toHaveProperty("initialAgentIds");
+  });
+
+  test("Orca explains the required CLI and opens computer pairing", async () => {
+    const { store } = await open();
+    const detail = await openService(store, "Orca");
+    expectConnector(detail, "Computador pareado", "Listar repositórios abertos no Orca");
+    expect(detail.querySelector(".store-kind__text")?.textContent).toBe("Computador");
+    expect(detail.textContent).not.toContain("Orchestration");
+    expect(detail.textContent).not.toContain("MCP");
+    await click(within(detail).getByRole("button", { name: "Conectar Orca" }));
+    await settle(8);
+    expect(within(flow()).getByText("Conectar um computador")).toBeTruthy();
+    expect(flow().textContent).toContain("Orchestration");
+    expect(flow().querySelector("#dv-ch-computers")).toBeTruthy();
+    expect(flow().querySelector("#dv-ch-phones")).toBeNull();
+  });
+
+  test("a renamed T3 Code account opens in place and an expired one has no connected check", async () => {
+    const state = seedState({ connections: [] });
+    const api = createFakeApi(state);
+    await api.customConnectors.connect(ORG_ID, {
+      serverUrl: "https://oauth.t3.example.com/mcp",
+      label: "Projetos Acme",
+      returnTo: "/",
+    });
+    const list = api.customConnectors.list;
+    api.customConnectors.list = async (orgId) =>
+      (await list(orgId)).map((s) => ({
+        ...s,
+        status: "needs_reconnect",
+        tools: [
+          {
+            name: "t3_thread_launch",
+            label: "Launch",
+            description: "",
+            access: null,
+            readOnlyHint: false,
+            firstSeenAt: "2026-01-01T12:00:00.000Z",
+          },
+        ],
+      }));
+    const { store } = await open(state, api);
+    const detail = await openService(store, "T3 Code");
+    expect(line(store, "T3 Code").querySelector(".store-state")).toBeNull();
+    expect(detail.textContent).toContain("Precisa reconectar");
+    expect(detail.textContent).not.toContain("Sharing & access");
+    await click(within(detail).getByRole("button", { name: "Gerenciar conexão" }));
+    await settle(4);
+    expect(conn().textContent).toContain("Projetos Acme");
+    expect(state.calls.filter((c) => c.method === "customConnectors.connect")).toHaveLength(1);
+  });
+
+  test("the Orca computer is listed by name in Apps and can be managed from the store", async () => {
+    const state = seedState({ connections: [] });
+    const api = createFakeApi(state);
+    const devices = acmeDevices();
+    const mac = devices.devices.find((d) => d.id === MAC);
+    if (!mac) throw new Error("Mac missing from fixture");
+    mac.toolchains.orca = "1.0";
+    mac.commandsAllowed = true;
+    mac.mayUse = true;
+    api.devices.list = async () => devices;
+    const { store, router } = await open(state, api);
+    const detail = await openService(store, "Orca");
+    expect(line(store, "Orca").querySelector(".store-state")?.textContent).toBe("Conectado");
+    expect(detail.textContent).toContain(mac.name);
+    expect(detail.textContent).toContain("Use o Orca");
+    expect(detail.textContent).not.toContain("Orchestration");
+    expect(within(detail).getByRole("button", { name: "Gerenciar computadores" })).toBeTruthy();
+    await backToList();
+    await toSettings();
+    expect(connectionLine("Orca").textContent).toContain(mac.name);
+    expect(connectionLine("Orca").querySelector(".connector-icon__mark")).toBeTruthy();
+    const fromStore = await openService(await openStore(), "Orca");
+    await click(within(fromStore).getByRole("button", { name: "Gerenciar computadores" }));
+    await settle(10);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/${MAC}`);
+  });
+
+  test("a paired computer without the Orca CLI can be managed without pairing again", async () => {
+    const state = seedState({ connections: [] });
+    const api = createFakeApi(state);
+    api.devices.list = async () => acmeDevices();
+    const { store, router } = await open(state, api);
+    const detail = await openService(store, "Orca");
+    expect(line(store, "Orca").querySelector(".store-state")).toBeNull();
+    expect(within(detail).getByRole("button", { name: "Conectar Orca" })).toBeTruthy();
+    await click(within(detail).getByRole("button", { name: "Gerenciar computadores" }));
+    await settle(10);
+    expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/devices`);
+  });
+
+  test("a member without team connector rights cannot start a T3 Code connection from the store", async () => {
+    const state = seedState({ connections: [] });
+    const org = state.me?.organizations[0];
+    if (org) org.role = "member";
+    const { store } = await open(state);
+    await searchStore(store, "t3code");
+    expect(names(store)).not.toContain("T3 Code");
+  });
+});
 
 describe("the app store: a dialog", () => {
   test("six suggestions as features; a line per service with no tags; tabs by category and search", async () => {

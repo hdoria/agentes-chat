@@ -45,11 +45,11 @@ describe("a teammate's receipt", () => {
     expect(ask().querySelector(".ac-msg__head .ac-msg__aside .ac-receipt__check")).not.toBeNull();
   });
 
-  test("bubbles keep the hover check opposite the avatar, out of the byline", async () => {
+  test("bubbles keep the check beside the time in the bubble, out of the byline", async () => {
     await go(`c/${ENG_ID}`);
     const message = ask();
     expect(message.querySelectorAll(".ac-receipt__check")).toHaveLength(1);
-    expect(message.querySelector(".ac-msg__text > .ac-msg__bubble-check .ac-receipt__check")).not.toBeNull();
+    expect(message.querySelector(".ac-msg__text > .ac-msg__in-time .ac-receipt__check")).not.toBeNull();
     expect(message.querySelector(".ac-msg__text > .ac-msg__bubble-face")).not.toBeNull();
   });
 });

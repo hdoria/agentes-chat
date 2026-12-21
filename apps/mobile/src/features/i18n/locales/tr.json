@@ -1104,9 +1104,11 @@
       "apps": "yapay zekâ uygulamaları, MCP",
       "computers": "cihazlar, makineler, bilgisayar, telefon",
       "storage": "dosyalar, S3, depolama",
+      "captcha": "captcha, doğrulama, tarayıcı, HTTPS, kota",
       "import": "dışa aktar, içe aktar, taşı",
       "audit": "kayıt, geçmiş",
-      "captcha": "captcha, doğrulama, tarayıcı, HTTPS, kota"
+      "contact": "yardım, destek, iletişim, soru, sohbet",
+      "feedback": "hata, sorun, fikir, öneri, bildir"
     }
   },
   "homeLayout": {
@@ -1175,6 +1177,9 @@
     "edit": "Düzenle",
     "status": "Durum",
     "workspace": "Çalışma alanı",
+    "help": "Yardım",
+    "helpCenter": "Yardım merkezi",
+    "whatsNew": "Yenilikler",
     "workspaceMore_one": "{{count}} tane daha",
     "workspaceMore_other": "{{count}} tane daha",
     "workspaceMoreElsewhere_one": "{{count}} tane daha, başka bir sunucuda",
@@ -3289,7 +3294,9 @@
     "on": "Açık",
     "codeText": "Orada açılan mesajı gönderin, sonra buraya dönün.",
     "openFailed": "{{surface}} bu telefonda açılamadı. Bunun yerine aşağıdaki kodu oraya gönderin.",
-    "orType": "Ya da bu kodu oraya gönderin"
+    "orType": "Ya da bu kodu oraya gönderin",
+    "appCodeText": "Açılan sayfada {{surface}} ile giriş yapın, sonra buraya dönün.",
+    "appOpenFailed": "Sayfa bu telefonda açılamadı. Yeniden deneyin ya da bir bilgisayardan bağlayın."
   },
   "arrival": {
     "ai": {

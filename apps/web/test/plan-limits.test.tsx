@@ -3,10 +3,8 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { join } from "node:path";
 import { type AiAccounts, type AiComputer, ApiError, type PlanUsage } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { declarations, topLevel } from "./built-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { accountsTab, openOrder } from "./plan-rows";
 import { renderApp, screen, settingsPath, settle } from "./render";
@@ -209,9 +207,9 @@ describe("the account menu", () => {
   test("holds no AI account, near its limit or at it: one line each, that plan's state is in Configurações › Uso", async () => {
     for (const usage of [used(12, 79), used(86, 40), used(100, 40)]) {
       await go("home", onPlans(), [{ ...TEAM, usage }]);
-      expect(names(await openMenu())).toEqual([
+      // After my own row (my face, name and how I appear).
+      expect(names(await openMenu()).slice(1)).toEqual([
         "Definir status",
-        "Editar perfil",
         "Configurações",
         "Abrir em outro dispositivo",
         "Sair",
@@ -221,72 +219,19 @@ describe("the account menu", () => {
   });
 });
 
-const ROOT = join(import.meta.dir, "../../..");
-const read = (file: string) => Bun.file(join(ROOT, file)).text();
-/** A selector's last value for a property in a stylesheet, as written. */
-const of = (css: string, selector: string, prop: string) =>
-  declarations(css, selector).findLast(([p]) => p === prop)?.[1] ?? "";
-const px = (value: string | undefined) => Number.parseFloat(value ?? "");
-
-describe("the account card", () => {
-  test("with a line under the name, the face starts at its capitals; a name alone centres on the face", async () => {
+describe("the account tile", () => {
+  test("my face alone, its label and tip my name and how I appear; while that loads, my name alone", async () => {
     await go("home", seedState());
-    expect(account().classList.contains("ac-faceline")).toBe(true);
-    expect(account().querySelector(".sidebar__user-name")?.classList.contains("ac-captop")).toBe(true);
-    // The name keeps one line, cut where it must: the button says it whole as its label, and its tip when cut (no
-    // title repeating the row).
-    const name = account().querySelector(".sidebar__user-name")?.textContent ?? "";
-    expect(name).not.toBe("");
-    expect(account().hasAttribute("title")).toBe(false);
-    expect(account().querySelector(".sidebar__user-name")?.hasAttribute("data-tip-whole")).toBe(true);
-    expect(account().getAttribute("aria-label")?.startsWith(`Conta: ${name} · `)).toBe(true);
+    expect(account().classList.contains("sidebar__tile")).toBe(true);
+    expect(account().textContent?.trim().length).toBeLessThanOrEqual(2);
+    expect(account().getAttribute("aria-label")).toBe("Conta: Walter · Disponível");
+    expect(account().getAttribute("title")).toBe("Walter · Disponível");
     cleanup();
-    // How you appear isn't known yet: no line under the name.
     const api = createFakeApi(seedState());
     api.orgs.people = () => new Promise<never>(() => {});
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(6);
-    expect(account().querySelector(".sidebar__user-line")).toBeNull();
-    expect(account().classList.contains("ac-faceline")).toBe(false);
-    expect(account().querySelector(".sidebar__user-name")?.classList.contains("ac-captop")).toBe(false);
-  });
-
-  test("as much room over the face and the name's capitals as under the face and the last baseline", async () => {
-    const layout = topLevel(await read("apps/web/src/layout.css"));
-    const presence = topLevel(await read("apps/web/src/components/presence.css"));
-    const tokens = await read("packages/ui/src/styles/tokens.css");
-    // `ex` follows the app's font-size-adjust; a line's capitals' top and middle sit that many ex over its middle.
-    const adjust = px(/--font-size-adjust:\s*([\d.]+)/.exec(await read("apps/web/src/styles.css"))?.[1]);
-    const token = (name: string) => px(new RegExp(`${name}:\\s*([\\d.]+)ex`).exec(tokens)?.[1]);
-    const capTop = token("--cap-top");
-    const capMid = token("--cap-mid");
-    const type = (css: string, selector: string) => ({
-      size: px(of(css, selector, "font-size")),
-      line: px(of(css, selector, "line-height")),
-    });
-    const name = type(layout, ".sidebar__user-name");
-    const line = type(presence, ".sidebar__user-line");
-    // The name's capitals start the lines (`.ac-captop`); the line's baseline ends them.
-    expect(of(presence, ".sidebar__user-line", "margin-bottom")).toBe(
-      `calc(var(--cap-top) - 2 * var(--cap-mid) - ${line.line / 2}px)`,
-    );
-    const lines =
-      name.line / 2 + capTop * adjust * name.size + line.line / 2 + (capTop - 2 * capMid) * adjust * line.size;
-    const face = px(of(layout, ".sidebar__me-face", "height"));
-    expect(Math.abs(lines - face)).toBeLessThan(0.5);
-    // A name alone is no taller than the face: the card keeps its height while your line loads.
-    expect(name.line).toBeLessThanOrEqual(face);
-    const [top, , bottom] = of(layout, ".sidebar__me > .sidebar__user", "padding").split(/\s+/);
-    expect(top).toBe(bottom);
-  });
-
-  test("in the narrow sidebar, as tall as the workspace's button above it", async () => {
-    const layout = topLevel(await read("apps/web/src/layout.css"));
-    const height = (selector: string) => px(of(layout, selector, "height"));
-    const padding = (selector: string) => px(of(layout, selector, "padding"));
-    expect(height(".sidebar__me-face") + 2 * padding('.sidebar[data-rail="true"] .sidebar__user')).toBe(
-      height(".sidebar__org-mark") + 2 * padding('.sidebar[data-rail="true"] .sidebar__org .sidebar__org-button'),
-    );
+    expect(account().getAttribute("title")).toBe("Walter");
   });
 });
 

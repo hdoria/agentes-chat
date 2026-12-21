@@ -2598,6 +2598,25 @@
       "unlinkTextShared": "{{assistant}}가 이 계정으로는 그곳에서 더 이상 답하지 않아요. 같은 보낸 사람에 연결된 다른 계정은 그대로 연결되어 있어요.",
       "unlinked": "{{surface}} 연결을 해제했어요"
     },
+    "app": {
+      "consent": "{{surface}} 게시물에서 저희 계정을 언급하면 agentes.chat의 {{assistant}}가 여기서 받아 워크스페이스에서 처리해요. 답변은 agentes.chat에 남아요. {{surface}}에서 저희 계정은 받았다는 짧은 한 줄로만 게시물에 답하고, 워크스페이스의 내용은 절대 담지 않아요.",
+      "title": "{{surface}}에서 {{assistant}}에게 요청하기",
+      "stepOpen": "페이지를 열고 {{surface}}로 로그인하세요",
+      "stepSignIn": "{{surface}} 이름을 읽도록 허용하세요",
+      "stepSignInText": "로그인하면 자동으로 다음 단계로 넘어가요.",
+      "stepConfirm": "계정을 확인하고 여기서 확인하세요",
+      "sentBy": "이 계정이 내 코드로 로그인했어요",
+      "doneText": "{{surface}} 게시물에서 저희 계정을 언급하면 나머지는 {{assistant}}가 맡아요.",
+      "hint": "{{surface}}에서 저희 계정을 언급한 게시물은 {{assistant}}가 여기서 받아요. 답변은 agentes.chat에 남아요.",
+      "none": "{{assistant}}가 {{surface}} 게시물로 요청을 받을 수 있어요",
+      "pending": "계정이 확인을 기다리고 있어요",
+      "unlinkText": "{{assistant}}가 더 이상 {{surface}} 게시물을 받지 않아요. 언제든 다시 연결할 수 있어요.",
+      "result": {
+        "denied": "{{surface}}에서 허용하지 않아 아무것도 연결되지 않았어요. 준비되면 다시 여세요.",
+        "expired": "로그인이 끝나기 전에 만료됐어요. 처음부터 다시 하려면 {{surface}}을(를) 다시 여세요.",
+        "failed": "{{surface}}에서 로그인을 끝내지 못했어요. 다시 열어 한 번 더 시도하세요."
+      }
+    },
     "workspace": {
       "title": "응답하는 워크스페이스",
       "hint": "{{surface}}에서는 한 번에 워크스페이스 하나와 대화해요.",
@@ -5569,6 +5588,8 @@
     "said": "<b>{{name}}:</b> “{{text}}”",
     "askPlain": "계속하려면 확인이 필요해요:",
     "askPlainOther": "계속하려면 확인이 필요해요:",
+    "permissionLasts": "누군가 이 접근 권한을 취소할 때까지 에이전트가 권한을 유지합니다.",
+    "connectorPermission": "접근 권한이 취소될 때까지 에이전트가 이 커넥터의 모든 도구를 사용할 수 있습니다. 승인 규칙은 계속 적용됩니다.",
     "seeDetails": "자세히 보기",
     "hideDetails": "자세히 숨기기",
     "trigger": {
@@ -5721,6 +5742,7 @@
     },
     "titles": {
       "run_code": "명령 실행",
+      "clone_coding_project": "프로젝트 복제 후 추가",
       "upload_file": "{{path}}을(를) Drive로 보내기",
       "run_skill_script": "{{skill}} 스킬 사용",
       "post_message": "#{{channel}}에 게시",
@@ -5742,6 +5764,8 @@
       },
       "deleteNamed": "{{target}} 삭제",
       "vault_make_password": "비밀번호 만들기",
+      "answer_with_plan": "{{owner}}님의 플랜으로 {{person}}님에게 답하기",
+      "answer_with_plan_routine": "{{owner}}님의 플랜으로 {{person}}님의 루틴 “{{routine}}” 실행하기",
       "pg_query": "{{target}} 조회",
       "request_approval": {
         "merge": "{{target}} 병합",
@@ -5771,9 +5795,7 @@
         "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
         "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
         "delete_repository": "저장소 {{repo}} 삭제"
-      },
-      "answer_with_plan": "{{owner}}님의 플랜으로 {{person}}님에게 답하기",
-      "answer_with_plan_routine": "{{owner}}님의 플랜으로 {{person}}님의 루틴 “{{routine}}” 실행하기"
+      }
     }
   },
   "home": {
@@ -7068,14 +7090,6 @@
       "done": "완료",
       "hidden": "실행 내역은 관리자와 {{owner}}님만 볼 수 있어요.",
       "errors": {
-        "captcha_budget_mismatch": "CAPTCHA 허용량이 예상치 못하게 변경되었습니다. 추가 요금은 청구되지 않았으며 이 시도는 검토가 필요합니다.",
-        "captcha_cancellation_unsupported": "이 CAPTCHA 제공업체는 진행 중인 작업을 취소할 수 없습니다. 브라우저를 인계받을 수 있습니다.",
-        "captcha_fallback_not_allowed": "이 시도에는 다른 CAPTCHA 제공업체를 사용할 수 없습니다.",
-        "captcha_no_fallback": "이 챌린지를 해결할 CAPTCHA 제공업체가 남아 있지 않습니다. 브라우저에서 직접 처리하세요.",
-        "captcha_provider_unavailable": "CAPTCHA 제공업체를 사용할 수 없습니다. 브라우저를 인계받거나 나중에 다시 시도하세요.",
-        "captcha_reconciliation_required": "다른 시도를 하기 전에 CAPTCHA 제공업체의 요금을 대조해야 합니다.",
-        "captcha_submission_in_flight": "CAPTCHA 제공업체에 제출한 작업을 아직 확인하고 있습니다. 다른 제출을 시작하지 말고 결과를 기다리세요.",
-        "invalid_captcha_charge": "CAPTCHA 제공업체가 잘못된 요금을 반환했습니다. 이 시도는 수락된 것으로 처리되지 않았습니다.",
         "budget_exceeded": "월 예산을 다 썼어요.",
         "too_many_tool_calls": "한 번의 실행에서 도구 사용 한도를 넘었어요.",
         "stuck": "막혀서 중지했어요.",
@@ -7100,6 +7114,14 @@
         "provider_said": "{{provider}}의 응답: {{detail}}",
         "canceled": "누군가 작업을 중지했어요.",
         "interrupted": "서버 재시작으로 중단됐어요.",
+        "captcha_budget_mismatch": "CAPTCHA 허용량이 예상치 못하게 변경되었습니다. 추가 요금은 청구되지 않았으며 이 시도는 검토가 필요합니다.",
+        "captcha_cancellation_unsupported": "이 CAPTCHA 제공업체는 진행 중인 작업을 취소할 수 없습니다. 브라우저를 인계받을 수 있습니다.",
+        "captcha_fallback_not_allowed": "이 시도에는 다른 CAPTCHA 제공업체를 사용할 수 없습니다.",
+        "captcha_no_fallback": "이 챌린지를 해결할 CAPTCHA 제공업체가 남아 있지 않습니다. 브라우저에서 직접 처리하세요.",
+        "captcha_provider_unavailable": "CAPTCHA 제공업체를 사용할 수 없습니다. 브라우저를 인계받거나 나중에 다시 시도하세요.",
+        "captcha_reconciliation_required": "다른 시도를 하기 전에 CAPTCHA 제공업체의 요금을 대조해야 합니다.",
+        "captcha_submission_in_flight": "CAPTCHA 제공업체에 제출한 작업을 아직 확인하고 있습니다. 다른 제출을 시작하지 말고 결과를 기다리세요.",
+        "invalid_captcha_charge": "CAPTCHA 제공업체가 잘못된 요금을 반환했습니다. 이 시도는 수락된 것으로 처리되지 않았습니다.",
         "missing_credential": "워크스페이스에 {{provider}} 키가 없어요.",
         "credential_revoked": "이 에이전트의 키가 해지됐어요.",
         "credential_unreadable": "저장된 API 키를 열 수 없어요. 대개 키를 저장한 뒤 서버의 시크릿이 바뀌어서 그래요. AI 키에서 키를 다시 붙여 넣어 주세요.",
@@ -9458,7 +9480,7 @@
         "secret": "통합의 Client Secret",
         "secretPlaceholder": "Client Secret 붙여넣기",
         "secretSaved": "저장했어요. 바꾸려면 새 값을 붙여넣으세요",
-        "save": "저장",
+        "save": "Client Secret 저장",
         "saved": "Client Secret을 저장했어요."
       }
     },
@@ -9858,6 +9880,18 @@
         "webhook": "웹훅",
         "connector": "MillionSend 이메일"
       },
+      "start": {
+        "schedule": "정해진 일정에 따라",
+        "event": "이벤트가 발생할 때",
+        "email": "이메일을 받을 때"
+      },
+      "example": {
+        "schedule": "예를 들어 매주 월요일 오전 9시에 실행합니다.",
+        "event": "예를 들어 GitHub에서 풀 리퀘스트가 열리면 실행합니다.",
+        "email": "폴더, 보낸 사람 또는 제목으로 필터링하세요.",
+        "connector": "받는 사람, 보낸 사람 또는 제목으로 필터링하세요.",
+        "webhook": "다른 서비스가 루틴의 URL로 데이터를 보냅니다."
+      },
       "frequency": "빈도",
       "timezone": "시간대",
       "event": "이벤트",
@@ -9964,6 +9998,8 @@
       "waiting_budget_late": "실행 시간을 놓침: 예산이 너무 늦게 갱신됐어요",
       "stopped": "누군가 중지했어요",
       "stoppedBy": "{{name}}이(가) 중지했어요",
+      "declined": "이번에는 실행하지 않았어요: 플랜 소유자가 거절했어요",
+      "declinedBy": "이번에는 실행하지 않았어요: {{name}}이(가) 거절했어요",
       "stalled": "놓아줌: 20분 동안 아무것도 진행되지 않았어요",
       "no_report": "결과를 알리지 않고 끝났어요",
       "handoff_blocked": "알리지 못했어요: 루틴이 일시 중지됐거나 만든 사람이 더 이상 그곳에 글을 올릴 수 없어요",
@@ -10066,6 +10102,8 @@
       "stopTestBody": "{{agent}}이(가) 계속 AI로 모든 실행을 맡고, 30일 동안 습관으로 만들지 않아요.",
       "testStopped": "습관 테스트를 중지했어요.",
       "allow": "습관이 될 수 있음",
+      "allowShort": "{{name}}에게 반복 작업 자동화를 허용합니다.",
+      "stopWhenOff": "이 옵션을 끄면 습관이 중지되고 {{name}}에게 모든 실행을 맡깁니다.",
       "allowLine": "작업이 같은 방식으로 반복되면 {{name}}이(가) 루틴을 자동화하는 코드를 작성할 수 있어요."
     }
   },
@@ -12341,6 +12379,82 @@
     },
     "open": "열기"
   },
+  "coding": {
+    "app": "코딩 앱",
+    "details": "코딩 세부 정보",
+    "branch": "브랜치",
+    "changes": "변경 사항",
+    "computer": "컴퓨터",
+    "projectName": "프로젝트",
+    "section": "코딩",
+    "copyBranch": "브랜치 이름 복사",
+    "openThread": "스레드 열기",
+    "followThread": "진행 상황 보기",
+    "viewResult": "결과 보기",
+    "openThreads": "열린 스레드",
+    "noOpenThreads": "열린 스레드가 없습니다.",
+    "acknowledge": "확인하고 스레드에서 알려드릴게요.",
+    "sessions": "코드 세션",
+    "sessionIn": "{{app}}의 세션",
+    "workingIn": "{{agent}} 님이 {{app}}에서 작업 중입니다",
+    "waiting": "답변 대기 중",
+    "needsApp": "{{app}}에서 조치가 필요합니다",
+    "inApp": "앱에서 확인 대기 중",
+    "reviewInApp": "앱에서 확인",
+    "connectionLost": "연결이 끊어졌습니다. {{app}}에서 작업이 계속 진행 중일 수 있습니다.",
+    "checkConnection": "연결 확인",
+    "retiring": "코드 모드는 종료될 예정이에요.",
+    "chat": "채팅에서 T3 Code나 Orca를 사용하세요.",
+    "project": "기본 프로젝트",
+    "automatic": "에이전트가 선택",
+    "autoApp": "자동",
+    "autoHint": "{{agent}} 님이 허용된 앱 중에서 선택해요. 원하는 앱이 있다면 채팅에서 요청하세요.",
+    "preference": "선호하는 앱",
+    "storeT3": "채팅에서 에이전트에게 T3 Code 프로젝트 작업을 요청하세요.",
+    "storeOrca": "채팅에서 Orca의 로컬 저장소로 작업하세요.",
+    "storeOrcaSetup": "Mac 또는 Linux 컴퓨터에서 Orca로 저장소를 여세요. 여기에 해당 컴퓨터를 연결하고 명령 실행을 허용하세요. Orca CLI가 Orchestration을 지원해야 해요.",
+    "storeAfter": "채팅에서 변경을 요청하세요. 에이전트가 질문과 결과를 공유할 스레드를 열어요.",
+    "storeManage": "연결 관리",
+    "storeDevices": "컴퓨터 관리",
+    "storeViaMcp": "MCP 주소",
+    "storeViaComputer": "페어링된 컴퓨터",
+    "storeWho": "권한이 있는 에이전트",
+    "storeCanT3": "T3 Code 프로젝트 목록 보기",
+    "storeCanOrca": "Orca에 열려 있는 저장소 목록 보기",
+    "storeCanCode": "코드 변경 요청 및 테스트 실행",
+    "storeCanFollow": "진행 상황 확인 및 지시 전달",
+    "t3Setup": "T3 Code에서 Settings → Sharing & access를 열고 MCP URL을 복사하세요. 컴퓨터가 사설 네트워크에 연결되어 있다면 T3 Connect를 켜세요.",
+    "t3Access": "팀에서 사용할 앱을 연결하고 T3 Code에서 감독하에 이루어지는 접근을 승인하세요. 어떤 에이전트가 이 연결을 사용할 수 있는지, 어떤 도구가 허용되는지 확인하세요.",
+    "askExample": "{{app}}에서 장바구니 합계를 수정하고 제대로 계산되는지 테스트해 줘.",
+    "askHint": "채팅 요청 예시",
+    "agentReply": "{{agent}} 님과 대화하고 있어요. {{agent}} 님이 요청을 {{app}}에 보내고 질문과 결과를 이 스레드에 전달해요.",
+    "relayed": "{{app}}에서 전달됨",
+    "via": "{{agent}}({{app}} 경유)",
+    "update": "앱에서 보낸 소식",
+    "setupAdmin": "앱 관리자에게 팀 연결을 추가해 달라고 요청하세요.",
+    "reviewAccess": "접근 권한 검토",
+    "startChat": "채팅 열기",
+    "setupNoProjects": "사용할 수 있는 프로젝트가 없어요. 앱에서 프로젝트를 열고 다시 시도하세요.",
+    "orcaSetup": "Orca CLI가 설치된 컴퓨터에 에이전트를 연결하고 코드 실행을 허용하세요.",
+    "disconnected": "앱 연결 끊김",
+    "openForDecision": "{{app}}에서 요청을 검토하세요.",
+    "pr": {
+      "open": "PR 열림",
+      "merged": "PR 병합됨",
+      "closed": "PR 닫힘"
+    },
+    "ci": {
+      "pending": "검사 대기 중",
+      "passed": "검사 통과",
+      "failed": "검사 실패"
+    },
+    "audit": {
+      "destination_changed": "에이전트의 코딩 앱 또는 프로젝트를 변경함",
+      "started": "코딩 작업을 시작함",
+      "sent": "코딩 작업에 지침을 보냄",
+      "stopped": "코딩 작업을 중지함"
+    }
+  },
   "codeSessions": {
     "beta": {
       "title": "Coding mode는 베타입니다",
@@ -12936,6 +13050,61 @@
   "wiki": {
     "title": "Wiki",
     "subtitle": "회사가 아는 것을 서로 연결된 페이지로 정리해요.",
+    "gitSync": {
+      "open": "Git 동기화",
+      "title": "Wiki를 Git과 동기화",
+      "description": "이 폴더의 Markdown 파일을 위키로 가져옵니다. 제한이 없고 잠기지 않은 모든 페이지가 저장소에 게시됩니다.",
+      "noConnection": "동기화를 설정하기 전에 커넥터에서 팀 Git 계정을 연결하세요.",
+      "connection": "Git 계정",
+      "chooseConnection": "팀 계정 선택",
+      "repository": "저장소",
+      "repositoryExample": "저장소 경로를 입력하세요(예: acme/handbook).",
+      "enterManually": "저장소 경로 직접 입력",
+      "chooseFromList": "저장소 목록에서 선택",
+      "branch": "브랜치",
+      "directory": "폴더",
+      "directoryExample": "저장소 루트에는 . 을 입력하세요.",
+      "interval": "자동 동기화",
+      "minutes": "{{count}}분마다",
+      "active": "동기화 켜짐",
+      "paused": "동기화 일시 중지됨",
+      "lastSync": "마지막 동기화: {{date}}",
+      "syncFailed": "마지막 동기화에 실패했습니다. 연결 또는 저장소 설정을 수정한 후 다시 시도하세요.",
+      "saved": "동기화 설정을 저장했습니다.",
+      "finished": "동기화 완료. 가져옴 {{pulled}}, 보냄 {{pushed}}, 충돌 {{conflicts}}.",
+      "conflicts": "검토 필요",
+      "conflictDescription": "두 버전을 비교하세요. 다른 파일은 계속 동기화됩니다.",
+      "wikiVersion": "Wiki 버전",
+      "gitVersion": "저장소 버전",
+      "gitDeletedPreview": "이 파일은 저장소에서 삭제되었습니다.",
+      "keepWiki": "Wiki 버전 유지",
+      "keepGit": "저장소 버전 유지",
+      "acceptDeletion": "페이지를 휴지통으로 이동",
+      "pause": "일시 중지",
+      "resume": "재개",
+      "syncNow": "지금 동기화",
+      "disconnect": "저장소 연결 해제",
+      "manual": "수동만",
+      "running": "동기화 중",
+      "connect": "연결 및 동기화",
+      "pending": "전송 대기 중({{count}})",
+      "noChanges": "로컬 변경 사항 없음",
+      "disconnectHint": "위키 페이지와 저장소 파일은 유지됩니다. 검토 대기 중인 충돌은 삭제됩니다.",
+      "resolution": "해결 방법",
+      "merge": "병합 후 편집",
+      "base": "마지막 공통 버전",
+      "resolve": "충돌 해결",
+      "branchError": "브랜치 이름과 존재 여부를 확인하세요.",
+      "folderError": "폴더와 파일 이름을 확인하세요. 숨겨진 경로는 제외됩니다.",
+      "sizeError": "최대 2,000개 파일, 파일당 200KB, 총 20MB까지 지원합니다.",
+      "changed": "페이지 또는 파일이 변경되었습니다. 최신 버전을 확인하고 다시 시도하세요.",
+      "pushError": "Git이 푸시를 거부했습니다. 쓰기 권한과 브랜치 보호를 확인한 후 다시 동기화하세요.",
+      "invalidRepository": "이 Git 서버의 저장소 경로를 입력하세요.",
+      "invalidMarkdown": "바이너리 콘텐츠가 없는 UTF-8 Markdown 파일을 사용하세요.",
+      "frequency": "주기 변경",
+      "chooseVersion": "버전 선택",
+      "finalVersion": "최종 Markdown"
+    },
     "how": "Wiki 사용 방법",
     "nav": "Wiki 탐색",
     "tree": "페이지",
@@ -13385,61 +13554,6 @@
       "saved_message": "메시지를 저장했어요",
       "created_from_message": "메시지에서 만들었어요",
       "imported": "\"{{source}}\"에서 가져왔어요"
-    },
-    "gitSync": {
-      "open": "Git 동기화",
-      "title": "Wiki를 Git과 동기화",
-      "description": "이 폴더의 Markdown 파일을 위키로 가져옵니다. 제한이 없고 잠기지 않은 모든 페이지가 저장소에 게시됩니다.",
-      "noConnection": "동기화를 설정하기 전에 커넥터에서 팀 Git 계정을 연결하세요.",
-      "connection": "Git 계정",
-      "chooseConnection": "팀 계정 선택",
-      "repository": "저장소",
-      "repositoryExample": "저장소 경로를 입력하세요(예: acme/handbook).",
-      "enterManually": "저장소 경로 직접 입력",
-      "chooseFromList": "저장소 목록에서 선택",
-      "branch": "브랜치",
-      "directory": "폴더",
-      "directoryExample": "저장소 루트에는 . 을 입력하세요.",
-      "interval": "자동 동기화",
-      "minutes": "{{count}}분마다",
-      "active": "동기화 켜짐",
-      "paused": "동기화 일시 중지됨",
-      "lastSync": "마지막 동기화: {{date}}",
-      "syncFailed": "마지막 동기화에 실패했습니다. 연결 또는 저장소 설정을 수정한 후 다시 시도하세요.",
-      "saved": "동기화 설정을 저장했습니다.",
-      "finished": "동기화 완료. 가져옴 {{pulled}}, 보냄 {{pushed}}, 충돌 {{conflicts}}.",
-      "conflicts": "검토 필요",
-      "conflictDescription": "두 버전을 비교하세요. 다른 파일은 계속 동기화됩니다.",
-      "keepWiki": "Wiki 버전 유지",
-      "keepGit": "저장소 버전 유지",
-      "acceptDeletion": "페이지를 휴지통으로 이동",
-      "pause": "일시 중지",
-      "resume": "재개",
-      "syncNow": "지금 동기화",
-      "disconnect": "저장소 연결 해제",
-      "wikiVersion": "Wiki 버전",
-      "gitVersion": "저장소 버전",
-      "gitDeletedPreview": "이 파일은 저장소에서 삭제되었습니다.",
-      "manual": "수동만",
-      "running": "동기화 중",
-      "connect": "연결 및 동기화",
-      "pending": "전송 대기 중({{count}})",
-      "noChanges": "로컬 변경 사항 없음",
-      "disconnectHint": "위키 페이지와 저장소 파일은 유지됩니다. 검토 대기 중인 충돌은 삭제됩니다.",
-      "resolution": "해결 방법",
-      "merge": "병합 후 편집",
-      "base": "마지막 공통 버전",
-      "resolve": "충돌 해결",
-      "branchError": "브랜치 이름과 존재 여부를 확인하세요.",
-      "folderError": "폴더와 파일 이름을 확인하세요. 숨겨진 경로는 제외됩니다.",
-      "sizeError": "최대 2,000개 파일, 파일당 200KB, 총 20MB까지 지원합니다.",
-      "changed": "페이지 또는 파일이 변경되었습니다. 최신 버전을 확인하고 다시 시도하세요.",
-      "pushError": "Git이 푸시를 거부했습니다. 쓰기 권한과 브랜치 보호를 확인한 후 다시 동기화하세요.",
-      "invalidRepository": "이 Git 서버의 저장소 경로를 입력하세요.",
-      "invalidMarkdown": "바이너리 콘텐츠가 없는 UTF-8 Markdown 파일을 사용하세요.",
-      "frequency": "주기 변경",
-      "chooseVersion": "버전 선택",
-      "finalVersion": "최종 Markdown"
     }
   },
   "run": {
@@ -16171,6 +16285,12 @@
       "list_files": "파일 목록 조회",
       "search_files": "파일 검색",
       "run_code": "코드 실행",
+      "coding_projects": "개발 프로젝트 목록 보기",
+      "import_coding_project": "프로젝트 추가",
+      "start_coding_task": "개발 작업 시작",
+      "coding_task_status": "개발 작업 상태 확인",
+      "send_coding_message": "개발 작업 지침 보내기",
+      "stop_coding_task": "개발 작업 중지",
       "run_skill_script": "스킬 스크립트 실행",
       "start_task": "컴퓨터에서 작업 시작",
       "keep_running": "컴퓨터에서 계속 실행",
@@ -17239,6 +17359,7 @@
     "call": {
       "ended": "이 통화는 종료되었습니다. 다시 이야기하려면 새 통화를 시작하세요.",
       "unavailable": "지금 이 워크스페이스에서는 통화가 켜져 있지 않습니다. 새로고침해서 지금 상태를 확인하세요.",
+      "updateApp": "통화에 참여하려면 이 휴대폰의 agentes.chat 앱을 업데이트하세요.",
       "agentNotHere": "이 대화의 통화에는 이 대화의 에이전트만 참여합니다. 다른 에이전트는 각자의 대화에서 통화하세요.",
       "agentNotMember": "{{agentName}}은(는) 이 채널에 없고, 소유자나 관리자만 추가할 수 있습니다. 그중 한 명에게 먼저 추가해 달라고 요청하세요.",
       "removeForbidden": "통화에서 다른 사람을 내보낼 수 있는 건 소유자와 관리자뿐이에요.",
@@ -19523,6 +19644,7 @@
       "account": "내 계정",
       "appearance": "화면 모드",
       "notifications": "알림",
+      "links": "연결된 계정",
       "download": "agentes.chat 앱",
       "general": "일반",
       "right_hand": "오른팔",
@@ -19533,6 +19655,7 @@
       "access": "에이전트와 접근 권한",
       "connectors": "앱",
       "skills": "스킬",
+      "captcha": "챌린지 복구",
       "storage": "저장 공간",
       "computers": "컴퓨터",
       "devices": "기기",
@@ -19548,8 +19671,12 @@
       "about": "agentes.chat 정보",
       "generalPersonal": "나에 대해",
       "keysPersonal": "AI와 앱",
-      "membersPersonal": "사람",
-      "captcha": "챌린지 복구"
+      "membersPersonal": "사람"
+    },
+    "captcha": {
+      "enabled": "CAPTCHA 자동 해결",
+      "disclosureText": "시도는 페이지 URL, 사이트의 공개 확인 키 및 확인 작업을 공유할 수 있습니다. 필요한 경우 제공업체가 반환한 사용자 에이전트도 공유합니다. 제공업체 자격 증명과 응답은 여기에 표시되지 않습니다.",
+      "saveFailed": "자동 확인을 저장하지 못했습니다. 다시 시도하세요."
     },
     "advanced": "고급",
     "tab": {
@@ -19559,6 +19686,7 @@
       "account": "내 프로필, 이메일, 시간대, 언어예요.",
       "appearance": "앱과 대화가 내게 보이는 방식이에요.",
       "notifications": "여기서 알림으로 받을 것들이에요. 받은 편지함에는 모두 남아요.",
+      "links": "어시스턴트에게 닿는 다른 앱의 내 계정이에요.",
       "download": "컴퓨터와 휴대폰에서 같은 계정으로 같은 워크스페이스를.",
       "general": "이름, 시간대, 모든 에이전트가 워크스페이스에 대해 아는 내용이에요.",
       "right_hand": "각자의 어시스턴트예요.",
@@ -19569,6 +19697,7 @@
       "access": "각 에이전트가 사용할 수 있는 것이에요. 앱마다 하나의 수준이 있어요.",
       "connectors": "팀용이나 나만을 위해 연결하는 앱과 MCP 서버예요.",
       "skills": "에이전트가 필요할 때 여는 지침이에요.",
+      "captcha": "HTTPS 사이트의 브라우저 확인 자동 복구, 월간 허용량 및 공유 데이터.",
       "storage": "워크스페이스의 파일이 저장되는 곳이에요.",
       "usage": "워크스페이스의 AI 계정과, 각 사람과 각 에이전트가 쓰는 양.",
       "audit": "에이전트가 대화 밖에서 한 일과 사람들이 바꾼 것이에요.",
@@ -19584,8 +19713,7 @@
       "usagePersonal": "에이전트가 쓰는 AI의 양과 내 요금제예요.",
       "connectorsPersonal": "내 앱과 MCP 서버를 한 번 연결해 에이전트가 쓰게 해요.",
       "membersPersonal": "여기에 함께 있는 사람이에요.",
-      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
-      "captcha": "HTTPS 사이트의 브라우저 확인 자동 복구, 월간 허용량 및 공유 데이터."
+      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요."
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC의 <site>agentes.chat</site> 기반",
@@ -19911,11 +20039,6 @@
         "jev": "에이전트가 스스로 스티커를 보내는 건 Jev를 쓸 때만 가능해요.",
         "jevLink": "Jev 설정"
       }
-    },
-    "captcha": {
-      "enabled": "CAPTCHA 자동 해결",
-      "disclosureText": "시도는 페이지 URL, 사이트의 공개 확인 키 및 확인 작업을 공유할 수 있습니다. 필요한 경우 제공업체가 반환한 사용자 에이전트도 공유합니다. 제공업체 자격 증명과 응답은 여기에 표시되지 않습니다.",
-      "saveFailed": "자동 확인을 저장하지 못했습니다. 다시 시도하세요."
     }
   },
   "personalMode": {
@@ -20800,6 +20923,9 @@
         "listingTasks": "작업을 살펴봤어요",
         "checkingTask": "작업을 확인했어요",
         "cancelingTask": "작업을 취소했어요",
+        "listingProjects": "프로젝트 목록을 확인했어요",
+        "addingProject": "프로젝트를 추가했어요",
+        "sendingInstructions": "지시 사항을 보냈어요",
         "keepingRunning": "프로그램을 계속 실행했어요",
         "uploadingArtifact": "파일을 Drive로 보냈어요",
         "gettingContext": "컨텍스트를 찾아봤어요",
@@ -20862,9 +20988,11 @@
         "settingStatus": "자기 상태를 업데이트했어요",
         "settingReplyStyle": "답변 방식을 조정했어요",
         "settingVoice": "목소리를 바꿨어요",
+        "sharingScreen": "통화의 화면 공유를 바꿨어요",
         "settingCommitLine": "커밋의 에이전트 줄을 조정했어요",
         "sendingFeedback": "피드백 전송을 요청했어요",
         "offeringFeedback": "문제 보고를 제안했어요",
+        "offeringContact": "문의하기를 안내했어요",
         "deletingRoutine": "루틴을 삭제했어요",
         "runningRoutine": "루틴을 지금 실행했어요",
         "proposingTeam": "팀을 제안했어요",
@@ -20928,6 +21056,9 @@
       "listingTasks": "작업을 살펴보는 중",
       "checkingTask": "작업을 확인하는 중",
       "cancelingTask": "작업을 취소하는 중",
+      "listingProjects": "프로젝트 목록을 확인하는 중",
+      "addingProject": "프로젝트를 추가하는 중",
+      "sendingInstructions": "지시 사항을 보내는 중",
       "keepingRunning": "프로그램을 계속 실행 중",
       "uploadingArtifact": "파일을 Drive로 보내는 중",
       "gettingContext": "컨텍스트를 찾아보는 중",
@@ -20991,9 +21122,11 @@
       "settingStatus": "자기 상태를 업데이트하는 중",
       "settingReplyStyle": "답변 방식을 조정하는 중",
       "settingVoice": "목소리를 바꾸는 중",
+      "sharingScreen": "통화의 화면 공유를 바꾸는 중",
       "settingCommitLine": "커밋의 에이전트 줄을 조정하는 중",
       "sendingFeedback": "피드백을 준비하는 중",
       "offeringFeedback": "보고를 준비하는 중",
+      "offeringContact": "문의하기 안내 중",
       "deletingRoutine": "루틴을 삭제하는 중",
       "runningRoutine": "루틴을 지금 실행하는 중",
       "proposingTeam": "팀을 제안하는 중",
@@ -21059,6 +21192,8 @@
       "call_recap": "통화 요약: {{name}}",
       "call_recording": "통화 녹화: {{name}}",
       "call_voice_capped": "이번 달 음성 시간을 모두 사용했어요. 이 통화의 에이전트는 계속 듣고, 메모하고, 여기 채팅에서 답해요. 음성은 {{date}}에 돌아와요.",
+      "routine_declined": "알겠어요, 이번에는 실행하지 않을게요. 다음 실행은 {{when}}이에요.",
+      "routine_declinedNoNext": "알겠어요, 이번에는 실행하지 않을게요.",
       "lodi_slowed": "일일 요약이 도움이 되지 않는 것 같아서 덜 자주 보낼게요. 당신이 필요한 일이 생기면 그날 바로 알려 드릴게요.",
       "weekly_check_stopped": "주간 점검 루틴을 멈췄어요. 매주 금요일에 보내는 주간 카드가 기록에서 바로 가져온 숫자로 이미 그 일을 하고 있어요. 루틴을 다시 원하면 말해 주세요.",
       "weekly_check_stoppedDaily": "주간 점검 루틴을 멈췄어요. 당신이 필요한 일은 일일 요약에서 이미 알려 드리고 있어요. 루틴을 다시 원하면 말해 주세요.",
@@ -21681,6 +21816,10 @@
       "label": "브라우저에서 도움 요청",
       "description": "사람에게 페이지에서 할 일(로그인 등)을 요청하고 끝날 때까지 기다려요."
     },
+    "browser_solve": {
+      "label": "자동 확인",
+      "description": "대상 페이지에서 응답을 확인합니다. 제공업체가 해결한 CAPTCHA가 수락은 아닙니다."
+    },
     "browser_close": {
       "label": "브라우저 닫기",
       "description": "에이전트의 브라우저를 닫아요. 로그인은 유지돼요."
@@ -21688,10 +21827,6 @@
     "browser_profile": {
       "label": "브라우저 프로필 전환",
       "description": "에이전트 자신의 브라우저와 사용할 수 있는 공유 프로필 사이를 전환해요."
-    },
-    "browser_solve": {
-      "label": "자동 확인",
-      "description": "대상 페이지에서 응답을 확인합니다. 제공업체가 해결한 CAPTCHA가 수락은 아닙니다."
     },
     "desktop_ask_person": {
       "label": "데스크톱에서 도움 요청",
@@ -22020,12 +22155,23 @@
       "scroll": "스크롤 중",
       "drag": "드래그 중",
       "wait": "기다리는 중",
-      "open": "사이트 여는 중"
+      "open": "사이트 여는 중",
+      "solve": "확인 중"
     },
     "watch": {
       "title": "브라우저에서",
       "live": "실시간",
       "takeover": "제어하기",
+      "captcha": {
+        "solving": "확인을 해결하는 중…",
+        "sent": "양식을 보냈습니다. 사이트의 응답을 확인하는 중…",
+        "passed": "확인을 통과했고 양식을 보냈습니다.",
+        "needsPerson": "사람이 확인을 마쳐야 합니다.",
+        "cancelled": "확인을 취소했습니다.",
+        "failed": "확인을 통과하지 못했습니다."
+      },
+      "captchaCancelFailed": "자동 확인을 취소하지 못했습니다.",
+      "captchaCancelRefused": "제공업체가 이 시도를 취소하지 않았습니다. 브라우저를 인계받을 수 있습니다.",
       "stop": "중지",
       "stopAsk": "{{name}}을(를) 중지할까요?",
       "no": "아니요",
@@ -22052,15 +22198,12 @@
         "browser_make_password": "비밀번호를 만들었어요",
         "browser_wait": "페이지를 기다렸어요",
         "browser_screenshot": "스크린샷을 찍었어요",
+        "browser_solve": "자동 확인",
         "browser_ask_person": "도움을 요청했어요",
         "browser_close": "브라우저를 닫았어요",
         "browser_profile": "{{detail}} 프로필로 전환했어요",
-        "other": "브라우저를 사용했어요",
-        "browser_solve": "자동 확인"
-      },
-      "captchaPending": "자동 확인 진행 중",
-      "captchaCancelFailed": "자동 확인을 취소하지 못했습니다.",
-      "captchaCancelRefused": "제공업체가 이 시도를 취소하지 않았습니다. 브라우저를 인계받을 수 있습니다."
+        "other": "브라우저를 사용했어요"
+      }
     }
   },
   "standing": {
@@ -22285,7 +22428,7 @@
       "full": "이 워크스페이스에는 {{limit}}명 중 {{members}}명이 있어요.",
       "fullOne": "이 워크스페이스는 1명까지 이용할 수 있어요.",
       "fullAdmin": "더 많은 사람을 초대하려면 요금제를 업그레이드하세요.",
-      "fullTeam": "이 워크스페이스의 요금제는 agentes.chat 팀이 설정했어요. 더 많은 사람을 초대하려면 채팅으로 문의하세요.",
+      "fullTeam": "이 워크스페이스의 요금제는 agentes.chat 팀이 설정했어요. 더 많은 사람을 초대하려면 문의해 주세요.",
       "upgrade": "요금제 업그레이드",
       "approveUpgrade": "승인하려면 요금제를 업그레이드하세요.",
       "approveTeam": "승인하려면 저희에게 자리를 더 요청하세요.",
@@ -24011,7 +24154,7 @@
         "word": "BETA",
         "left_other": "{{count}}가지만 남았어요.",
         "noAi": "{{name}}에게는 아직 생각할 AI가 없어요. AI를 연결하면 첫 결과물을 시작해요.",
-        "feedback": "부족한 점은 내 이름을 누르면 열리는 메뉴의 {{where}}에서 알려 주세요.",
+        "feedback": "부족한 점은 왼쪽 아래 도움말 메뉴(?)의 {{where}}에서 알려 주세요.",
         "delivery": {
           "done": "{{name}}의 첫 결과물이 준비됐어요",
           "working": "{{name}}은(는) 아직 작업 중이에요",
@@ -24056,8 +24199,15 @@
     }
   },
   "supportChat": {
-    "open": "채팅으로 문의",
-    "failed": "채팅을 열지 못했어요"
+    "open": "문의하기",
+    "failed": "채팅을 열지 못했어요",
+    "offer": "지원팀 담당자가 도와드릴 수 있어요"
+  },
+  "help": {
+    "title": "도움말",
+    "center": "도움말 센터",
+    "whatsNew": "새로운 기능",
+    "keywords": "도움말 지원 문의 질문 문서 가이드"
   },
   "feedback": {
     "open": "피드백 보내기",
@@ -25964,6 +26114,7 @@
       "deafen": "들리는 소리 음소거",
       "undeafen": "통화 다시 듣기",
       "micOptions": "마이크 옵션",
+      "micSettings": "마이크 설정",
       "soundOptions": "소리 옵션",
       "input": "입력 장치",
       "output": "출력 장치",
@@ -25972,6 +26123,17 @@
       "speakerN": "스피커 {{n}}",
       "outputSystemOnly": "이 브라우저는 컴퓨터 자체 스피커로 통화를 재생합니다.",
       "deviceFailed": "그 장치가 시작되지 않았어요. 통화는 이전 장치로 계속됩니다.",
+      "deviceFellBack": "그 마이크가 시작되지 않았습니다. 통화는 시스템 마이크를 사용합니다.",
+      "noiseFailed": "강한 소음 억제는 여기서 실행할 수 없습니다. 통화는 표준을 사용합니다.",
+      "level": "마이크 레벨",
+      "mutedSpeech": "마이크가 꺼진 채로 말하고 있습니다.",
+      "unmute": "마이크 켜기",
+      "noise": {
+        "title": "소음 억제",
+        "standard": "표준",
+        "strong": "강하게",
+        "off": "끔"
+      },
       "camera": "카메라",
       "quality": {
         "good": "연결 좋음, 왕복 {{ms}}ms",
@@ -26015,6 +26177,8 @@
       "unmuteForMe": "나에게만 음소거 해제",
       "muteForAll": "모두에게 음소거",
       "mutedForYou": "나에게 음소거됨",
+      "poorLink": "연결 불안정",
+      "cameraStuck": "다른 사람에게 카메라가 보이지 않습니다",
       "remove": "통화에서 내보내기"
     },
     "joiningSoon": "{{name}}이(가) 곧 참여해요",
@@ -26144,6 +26308,8 @@
     "csvSpeaker": "말한 사람",
     "csvText": "내용",
     "recorded": "녹화됨",
-    "watch": "보기"
+    "watch": "보기",
+    "handUp": "(손을 들었습니다)",
+    "handDown": "(손을 내렸습니다)"
   }
 }

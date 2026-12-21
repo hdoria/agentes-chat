@@ -1,5 +1,6 @@
 import type { Agent, DatabaseConnection, MailAccount } from "@agenteschat/client";
 import {
+  codingApps,
   useAgents,
   useCatalog,
   useComposioUsage,
@@ -14,6 +15,7 @@ import {
   useTakeConnectionOffAgent,
 } from "@agenteschat/client";
 import { levelIn } from "@agenteschat/client/lib/access-levels";
+import { codingStoreBrand, orcaDevices, t3Servers } from "@agenteschat/client/lib/coding-store";
 import { composioUsageText, nearComposioLimit } from "@agenteschat/client/lib/composio";
 import {
   type ConnectedItem,
@@ -75,6 +77,7 @@ import {
   DatabaseReconnectDialog,
   DatabaseScopeDialog,
 } from "@/components/DatabaseConnect";
+import { useDevices } from "@/components/devices/queries";
 import {
   GitHubAppPanel,
   RemoveServerAppDialog,
@@ -110,6 +113,8 @@ import "./connectors.css";
 /** One connection as the Connected tab and its page show it, whatever its kind (a service, a mailbox, a database). */
 interface Linked {
   key: string;
+  /** Device-backed apps keep their permissions on the paired computer. */
+  open?: () => void;
   /** A service's connection: its row opens its dialog, not a page. */
   item?: ConnectedItem;
   icon: ReactNode;
@@ -244,6 +249,8 @@ export function ConnectorsSection({
   });
   const scope = tabs.tab;
   const personal = scope === "personal";
+  const devices = useDevices(org.id, false, !personal);
+  const orca = personal ? [] : orcaDevices(devices.data?.devices ?? []);
   const { items, mailboxes: accounts } = tabs;
   // On Pessoal a person's mailboxes are a group of their own: they keep their own rule (ADR 0038), not the note's.
   const listedMail = personal ? [] : accounts;
@@ -295,7 +302,7 @@ export function ConnectorsSection({
     return {
       key: `on:${item.id}`,
       item,
-      icon: <ConnectorIcon def={item.def} image={item.image} label={name} />,
+      icon: <ConnectorIcon def={item.def} image={item.image} server={item.server} label={name} />,
       name,
       sub: [item.account, t("connectors.toolsCount", { count: item.tools })].filter((x): x is string => !!x),
       need: item.needsReconnect
@@ -641,8 +648,31 @@ export function ConnectorsSection({
   const first = (list: Linked[]) => [...list.filter((l) => l.need), ...list.filter((l) => !l.need)];
   const ownMail = personal ? accounts.map(fromMail) : [];
   const linked = [...listedMail.map(fromMail), ...dbList.map(fromDatabase), ...items.map(fromItem)];
+  for (const computer of orca) {
+    linked.push({
+      key: `orca:${computer.id}`,
+      open: () =>
+        void navigate({
+          to: "/org/$orgId/settings/devices/$deviceId",
+          params: { orgId: org.id, deviceId: computer.id },
+        }),
+      icon: <ConnectorIcon def={codingStoreBrand("orca")} label={codingApps.orca.label} />,
+      name: codingApps.orca.label,
+      sub: [computer.name],
+      need: null,
+      using: null,
+      mayChange: false,
+      lines: [],
+      more: [],
+    });
+  }
   // Nothing connected yet shows the empty state; this server's GitHub app still lists under it.
-  const noneYet = loaded && !mailAccounts.isLoading && !databases.isLoading && ownMail.length + linked.length === 0;
+  const noneYet =
+    loaded &&
+    !devices.isLoading &&
+    !mailAccounts.isLoading &&
+    !databases.isLoading &&
+    ownMail.length + linked.length === 0;
   // Until it exists and is installed here, this server's app is a step to take, never a connection.
   const serverAppRow = serverApp && !personal ? fromServerApp(serverApp) : null;
   const setUp = serverAppRow && serverAppToSetUp(githubApp) ? serverAppRow : null;
@@ -655,11 +685,15 @@ export function ConnectorsSection({
   const { entries } = useCatalogEntries({
     connectors: personal ? defs.filter((d) => personalAllowed(d.id)) : defs,
     connected: connectedIds(items),
+    coding: {
+      ...(admin && { t3: { connected: t3Servers(servers.data ?? []).some((s) => s.status !== "needs_reconnect") } }),
+      ...(can(org, "pair_computers") && { orca: { connected: orca.length > 0 } }),
+    },
     mail: { choices: mailChoices(mailProviders.data), connected: new Set(accounts.map(choiceOf)) },
     database: personal ? undefined : { connected: dbList.length > 0 },
   });
   // One skeleton until the list, the mailboxes, the databases and the catalog (the band's count) are all in.
-  const loading = !loaded || mailAccounts.isLoading || databases.isLoading || catalog.isLoading;
+  const loading = !loaded || devices.isLoading || mailAccounts.isLoading || databases.isLoading || catalog.isLoading;
   const opened = service ? (everyLinked.find((l) => l.key === service) ?? null) : null;
   // A service's connection opens in its dialog over the list; a mailbox, a database or this server's app on a page.
   const current = opened?.item ? null : opened;
@@ -685,7 +719,7 @@ export function ConnectorsSection({
     );
   const linkedRow = (l: Linked, step = false) => (
     <li key={l.key} className={step ? "store-item store-item--link store-item--step" : "store-item store-item--link"}>
-      <StoreItemOpen onClick={() => openService(l.key)}>
+      <StoreItemOpen onClick={l.open ?? (() => openService(l.key))}>
         {l.icon}
         <span className="store-item__text">
           <b className={step ? undefined : "ac-captop"}>{l.name}</b>
@@ -991,7 +1025,7 @@ function OthersPersonal({
       const name = itemName(t, item);
       return row(
         item.id,
-        <ConnectorIcon def={item.def} image={item.image} label={name} />,
+        <ConnectorIcon def={item.def} image={item.image} server={item.server} label={name} />,
         name,
         item.ownerUserId,
         agents.filter((a) => item.agentIds.includes(a.id)),

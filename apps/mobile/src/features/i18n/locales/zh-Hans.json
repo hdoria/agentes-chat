@@ -1022,9 +1022,11 @@
       "apps": "AI 应用, MCP",
       "computers": "设备, 机器, 电脑, 手机",
       "storage": "文件, S3, 存储",
+      "captcha": "captcha, 验证, 浏览器, HTTPS, 额度",
       "import": "导出, 导入, 迁移",
       "audit": "日志, 历史",
-      "captcha": "captcha, 验证, 浏览器, HTTPS, 额度"
+      "contact": "帮助, 支持, 联系, 问题, 聊天",
+      "feedback": "错误, 问题, 想法, 建议, 反馈"
     }
   },
   "homeLayout": {
@@ -1092,6 +1094,9 @@
     "edit": "编辑",
     "status": "状态",
     "workspace": "工作区",
+    "help": "帮助",
+    "helpCenter": "帮助中心",
+    "whatsNew": "新功能",
     "workspaceMore_other": "还有 {{count}} 个",
     "workspaceMoreElsewhere_other": "还有 {{count}} 个，在另一台服务器上",
     "workspaceMoreServers_other": "还有 {{count}} 个，在其他服务器上",
@@ -3148,7 +3153,9 @@
     "on": "已开启",
     "codeText": "发送在那里打开的消息,然后回到这里。",
     "openFailed": "无法在这台手机上打开 {{surface}}。请改为把下面的代码发过去。",
-    "orType": "或在那里发送此代码"
+    "orType": "或在那里发送此代码",
+    "appCodeText": "在打开的页面上用{{surface}}登录，然后回到这里。",
+    "appOpenFailed": "无法在这部手机上打开该页面。请重试，或在电脑上关联。"
   },
   "arrival": {
     "ai": {

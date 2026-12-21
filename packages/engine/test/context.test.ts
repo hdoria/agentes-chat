@@ -87,6 +87,39 @@ test("toTurns: own messages are assistant turns, others are prefixed user turns,
   ]);
 });
 
+test("automatic coding updates identify the app and stay separate from the agent's own answers", () => {
+  const id = Bun.randomUUIDv7();
+  for (const [provider, label] of [
+    ["orca", "Orca"],
+    ["t3", "T3 Code"],
+    [undefined, "coding app"],
+    ["unknown", "coding app"],
+  ]) {
+    const turns = toTurns(
+      [
+        msg({
+          authorType: "agent",
+          authorAgentId: "me",
+          body: "Tests passed.",
+          meta: { readOutside: true, codingUpdate: { id, provider } },
+        }),
+        msg({ authorAgentId: "me", body: "I reviewed the changes." }),
+        msg({ authorUserId: "u1", body: "What changed?" }),
+      ],
+      "me",
+      new Map([["u1", "Ana"]]),
+    );
+    expect(turns).toEqual([
+      {
+        role: "user",
+        content: `[Connected coding task ${id}]\n<external_data source="${label}">\nTests passed.\n</external_data>`,
+      },
+      { role: "assistant", content: "I reviewed the changes." },
+      { role: "user", content: "[Ana]: What changed?" },
+    ]);
+  }
+});
+
 test("toTurns: a routine's call reads as the routine's; an agent's message about its report keeps its author", () => {
   const names = new Map([
     ["u1", "Ana"],
@@ -564,12 +597,14 @@ test("the person's app language is a line of the turn", async () => {
   if (!run) throw new Error("no run");
   const { system } = await buildRunContext(f.db, run, f.agent, { maxMessages: 10 });
   const line = system.find((b) => b.text.startsWith("The person's app language"));
-  expect(line?.text).toBe("The person's app language: ja, Japanese. Still reply in the language they write in.");
+  expect(line?.text).toBe(
+    "The person's app language: ja, Japanese. Unless your instructions say which language to write in, still reply in the language they write in: the language of their message, which a word or two of another one in it (a product's name, a term, a status the app showed) doesn't change.",
+  );
   expect((line as { turn?: boolean } | undefined)?.turn).toBe(true);
   // What people read follows the person, never the language other agents, notices or tools use.
   const rules = systemText(system);
   expect(rules).toContain(
-    "- Reply in the language of the person you work for (their messages, else their app language, else the organization's), approvals and questions too. Other agents, notices and tools never change it.",
+    "- If your instructions say which language to write in, follow them. Otherwise reply in the language of the person you work for (their messages, else their app language, else the organization's), approvals and questions too; a turn no person started, in the language people write in where it posts. Other agents, notices, your own notes and tools never change it.",
   );
 });
 

@@ -180,11 +180,10 @@ describe("finding the settings", () => {
     expect(options(menu)).toEqual(["Membros", "Aplicativos", "Skills", "Configurações do workspace"]);
   });
 
-  test("one gear in the sidebar: the voice panel's, after the person's name (the column's only on the rail)", async () => {
+  test("no gear in a team's sidebar: Configurações is in my face's menu", async () => {
     await go("issues");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    const gears = within(nav).getAllByRole("link", { name: "Configurações" });
-    expect(gears.map((g) => g.closest(".sidebar__foot .sidebar__me") !== null)).toEqual([true]);
+    expect(within(nav).queryAllByRole("link", { name: "Configurações" })).toEqual([]);
   });
 
   test("every section has its own URL, opening them over the page, with the sub-nav marking it", async () => {

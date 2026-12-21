@@ -15,6 +15,8 @@ import {
   memoryOrigin,
   modelRow,
   plainRole,
+  profileAiRows,
+  profileFormats,
   statusCardShown,
   teamLines,
   usesOf,
@@ -418,6 +420,7 @@ describe("Perfil: o que pode usar", () => {
 });
 
 describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
+  const formats = profileFormats("pt-BR");
   const usage = (windows: PlanUsage["windows"]): PlanUsage => ({ windows, source: "probe", at: NOW.toISOString() });
 
   test("the compact line in the plan's words, tightest first; near the limit, when it renews; nothing unknown", async () => {
@@ -430,9 +433,14 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
     expect(planLine(both, pt, NOW.getTime())?.line).toBe("semana 40% · 5h 12%");
     expect(planLine(both, en, NOW.getTime())?.line).toBe("week 40% · 5h 12%");
     expect(planLine(both, pt, NOW.getTime())?.alert).toBeNull();
-    // The profile's month row keeps the tightest window alone as its value.
-    const top = planLine(both, pt, NOW.getTime())?.top;
-    expect(top ? `${pt.short(top)} ${top.used}%` : null).toBe("semana 40%");
+    const profile = profileAiRows(await translator("pt-BR"), formats, NOW.getTime(), {
+      brain: { kind: "claude_code", model: "Sonnet", usage: both },
+      fallback: "Claude",
+      name: "Lia",
+      month: null,
+      unpriced: false,
+    });
+    expect(profile.usage.sub).toBe("semana 40% · 5h 12%");
     const soon = new Date(NOW.getTime() + 90 * 60_000).toISOString();
     expect(planLine(usage([{ kind: "five_hour", usedPercent: 92, resetsAt: soon }]), pt, NOW.getTime())?.alert).toBe(
       "Quase no limite · renova às 16:30",
@@ -445,28 +453,60 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
     });
   });
 
-  test("the screen: one row for the month, the plan's account named first, the budget only once it spent through the API", async () => {
-    // The screens are components the tests can't render: what they wire in, as text.
-    const read = (file: string) => Bun.file(new URL(`../../src/features/${file}`, import.meta.url).pathname).text();
-    const [screen, parts] = await Promise.all([read("agents/AgentProfileScreen.tsx"), read("usage/parts.tsx")]);
-    expect(screen).toContain("const shown = usageShown(agent?.brain, detail.data?.budgetUsedPercent ?? 0);");
-    // Its name: the plan's account, else the plan, else its model; its value: the plan's tightest window.
-    expect(screen).toContain("shown.plan?.account ?? thinksPlan ?? thinks?.text ?? apiModel");
-    expect(screen).toContain("const planNow = shown.plan ? planLine(shown.plan.usage, meter, now) : null;");
-    expect(screen).toContain("meter.short(planNow.top)");
-    // The budget only where it shows, its share as the web says it ("<1%" for a little spent).
-    expect(screen).toContain("if (!spend || !shown.budget) return null;");
-    expect(screen.match(/formatPercent\(i18n\.language, spend\.percent\)/g)).toHaveLength(1);
-    // No meter card and no separate usage card: the row itself opens the usage page.
-    expect(screen).not.toContain("<PlanMeter");
-    expect(screen).toContain("onPress={() => openAgentUsage(id)}");
-    // The phone's meter draws the same line as the web's (`planLine`).
-    expect(parts).toContain("const shown = planLine(usage, text, now);");
-    // The budget is never called a limit next to a plan's limits.
+  test("the account and usage each get the whole text column, with the API budget below the plan", async () => {
     const t = await translator("pt-BR");
-    expect(t("mobile.agent.ofMonthBudget")).toBe("do orçamento do mês");
-    expect(t("mobile.agent.exhaustedF", { name: "Ada" })).toBe("A Ada usou todo o orçamento do mês.");
-    expect(t("settings.usageAgentLine", { spent: "US$ 3,20", budget: "US$ 50,00" })).toBe("US$ 3,20 de US$ 50,00");
+    const account = "conta.equipe.de.pesquisa@example.com · Team";
+    const brain = {
+      kind: "claude_code" as const,
+      model: "Sonnet",
+      account,
+      usage: usage([{ kind: "seven_day", usedPercent: 67 }]),
+    };
+    const input = { brain, fallback: "Claude", name: "Lia", unpriced: false };
+    const rows = profileAiRows(t, formats, NOW.getTime(), {
+      ...input,
+      month: {
+        budgetUsedPercent: 1.16,
+        defaultBudgetUsd: 50,
+        usage: { agentId: "a1", handle: "lia", costUsd: 0.58, calls: 1, inputTokens: 10, outputTokens: 4 },
+      },
+    });
+    const wrapped = "conta.equipe.de.pesquisa@\u200bexample.com · Team";
+    expect(rows.thinks).toEqual({ label: "Pensa com", labelLines: 0, sub: wrapped, subLines: 0 });
+    expect(rows.usage).toMatchObject({ label: "Uso", subLines: 0 });
+    expect(rows.usage.sub?.replaceAll("\u00a0", " ")).toBe("semana 67%\nUS$ 0,58 de US$ 50,00");
+    expect(rows.usage).not.toHaveProperty("value");
+    const planOnly = profileAiRows(t, formats, NOW.getTime(), { ...input, month: { budgetUsedPercent: 0 } });
+    expect(planOnly.usage.sub).toBe("semana 67%");
+    const waiting = profileAiRows(t, formats, NOW.getTime(), {
+      ...input,
+      brain: { kind: "claude_code", model: "Sonnet", account },
+      month: null,
+    });
+    expect(waiting.thinks.sub).toBe(wrapped);
+    expect(waiting.usage).not.toHaveProperty("sub");
+  });
+
+  test("a refused plan keeps its alert, the API shows only the budget this viewer can read", async () => {
+    const t = await translator("pt-BR");
+    const rows = profileAiRows(t, formats, NOW.getTime(), {
+      brain: { kind: "codex", model: null, usage: { ...usage([]), limited: true } },
+      fallback: "ChatGPT",
+      month: null,
+      name: "Lia",
+      unpriced: false,
+    });
+    expect(rows.thinks.sub).toBe("ChatGPT");
+    expect(rows.usage.sub).toBe("No limite");
+    const api = profileAiRows(t, formats, NOW.getTime(), {
+      brain: { kind: "model", model: null },
+      fallback: "Claude Sonnet",
+      month: { budgetUsedPercent: 0.5 },
+      name: "Lia",
+      unpriced: true,
+    });
+    expect(api.thinks.sub).toBe("Claude Sonnet");
+    expect(api.usage.sub).toBe(`<1% do orçamento do mês\n${t("endpoint.budgetUnpriced")}`);
   });
 
   test("Pensa com: the plan as the row's name, the model and a fixed model's effort under it, on two lines", async () => {

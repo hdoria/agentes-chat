@@ -2130,7 +2130,7 @@ test("a member's routine on a plan that doesn't answer them asks its owner where
   expect(await planAsks(fx, third?.id ?? "")).toEqual([]);
 });
 
-test("a member's routine reporting to a channel asks too, never pausing; refused, that firing ends on the cause", async () => {
+test("a member's routine reporting to a channel asks too, never pausing; No ends only that firing", async () => {
   const { fx, walter } = await world();
   const { brain, seen } = scripted(() => answers);
   const handlers = handlersWith(fx, brain);
@@ -2148,7 +2148,29 @@ test("a member's routine reporting to a channel asks too, never pausing; refused
   });
   await drainOutbox(fx.db, handlers);
   expect(seen).toHaveLength(0);
-  expect(await runById(fx, run?.id ?? "")).toMatchObject({ status: "failed", error: "plan_not_shared" });
+  // Stopped by the plan's owner, not failed: no failure counts and the routine keeps its schedule.
+  expect(await runById(fx, run?.id ?? "")).toMatchObject({ status: "canceled", error: `canceled_by:${fx.owner.id}` });
+  const [slot] = await fx.db
+    .select({ status: schema.routineRuns.status, code: schema.routineRuns.code })
+    .from(schema.routineRuns)
+    .where(eq(schema.routineRuns.routineId, routine.id));
+  expect(slot).toEqual({ status: "canceled", code: "declined" });
+  const [after] = await fx.db.select().from(schema.routines).where(eq(schema.routines.id, routine.id));
+  expect(after).toMatchObject({ active: true, failuresInRow: 0, nextRunAt: row?.nextRunAt });
+  // One line under the card says so, and when it runs next.
+  const lines = (await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id)).filter(
+    (m) => m.meta.bodyCode === "routine_declined",
+  );
+  expect(lines.map((m) => m.meta.bodyParams)).toEqual([{ at: row?.nextRunAt?.toISOString() }]);
+  const failed = await fx.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "routine_failed"));
+  expect(failed).toEqual([]);
+
+  // Its next firing asks again.
+  await fire();
+  await drainOutbox(fx.db, handlers);
+  const [, next] = await agentRunsOf(fx);
+  expect(next?.status).toBe("waiting_approval");
+  expect(await planAsks(fx, next?.id ?? "")).toMatchObject([{ status: "pending" }]);
 });
 
 test("a member's routine thinks on their own plan there with nobody asked, and as before where the plan answers them", async () => {

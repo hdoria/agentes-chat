@@ -1346,6 +1346,10 @@ export const desktopPtBR = {
     requests: "Pedidos de acesso",
     bringAllToFront: "Trazer tudo para a frente",
     help: "Ajuda",
+    contactUs: "Fale conosco",
+    helpCenter: "Central de ajuda",
+    sendFeedback: "Enviar feedback",
+    whatsNew: "Novidades",
     downloaded: "Download concluído",
   },
 } satisfies LocaleStrings;

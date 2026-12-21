@@ -227,7 +227,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.side-row > :is(.ac-avatar, .drive-pv) {
+.side-row > :is(.side-row__pin-face, .drive-pv) {
   flex: none;
   width: var(--name-face);
   height: var(--name-face);
@@ -267,6 +267,22 @@ html:not([data-pointer]) .side-row--press:focus-visible {
   font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
+}
+/* App logos and the thread icon share the same tile beside two lines of text. */
+.side-rows--threads .side-row {
+  padding-block: var(--space-2);
+}
+.side-rows--threads .side-row__text {
+  gap: calc(var(--space-1) / 2);
+}
+.side-rows--threads .side-row__title {
+  font-weight: 500;
+}
+.side-rows--threads [data-tone="attention"] {
+  color: var(--attention);
+}
+.side-rows--threads [data-tone="danger"] {
+  color: var(--danger);
 }
 /* A name keeps its one line, cut with an ellipsis, whole on hover: the title, and under a file who changed it (an
    agent's name can be a sentence long), so the words beside the file's preview stay two lines. */

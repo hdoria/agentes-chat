@@ -317,13 +317,10 @@ export const GroupedMessages: StoryObj = {
     state: groupedMessages,
     play: async () => {
       const first = await within(document.body).findByText("How did the invitation turn out?");
-      const head = first.closest("article")?.querySelector(".ac-msg__bubble-head");
-      const name = head?.querySelector(".ac-msg__name");
-      const time = head?.querySelector(".ac-msg__time");
-      if (!name || !time) throw new Error("Missing the speaker or the time");
+      const name = first.closest("article")?.querySelector(".ac-msg__bubble-head .ac-msg__name");
+      if (!name) throw new Error("Missing the speaker");
       const box = name.getBoundingClientRect();
       await expect(box.height).toBeLessThanOrEqual(Math.ceil(parseFloat(getComputedStyle(name).lineHeight)));
-      await expect(box.right).toBeLessThan(time.getBoundingClientRect().left);
       // The two facing corners tighten. A change of speaker restores the full curve.
       const bubble = (id: string) => {
         const el = document.querySelector(`[data-message-id="${id}"] .ac-msg__text`);
@@ -352,22 +349,40 @@ export const GroupedMessages: StoryObj = {
         await expect(face.getBoundingClientRect().right).toBeLessThan(edge.left);
         await expect(face.getBoundingClientRect().bottom).toBeCloseTo(edge.bottom, 0);
       }
-      // My receipts wait for the pointer, each left of its own bubble, so the words keep the same room on both sides.
+      // Every bubble's time is its own, at its bottom end after the words, on none of them; my receipt beside it,
+      // always seen, inside the bubble, where the bar never covers it.
       const overlaps = (a: DOMRect, b: DOMRect) =>
         a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const inside = async (inner: DOMRect, outer: DOMRect) => {
+        await expect(inner.left).toBeGreaterThanOrEqual(outer.left);
+        await expect(inner.right).toBeLessThanOrEqual(outer.right);
+        await expect(inner.top).toBeGreaterThanOrEqual(outer.top);
+        await expect(inner.bottom).toBeLessThanOrEqual(outer.bottom);
+      };
+      for (const id of ["invite", "blue", "ready", "share", "date", "details", "done"]) {
+        const box = bubble(id);
+        const stamp = box.querySelector(":scope > .ac-msg__in-time");
+        const time = stamp?.querySelector(".ac-msg__time");
+        if (!stamp || !time) throw new Error(`Missing the time of ${id}`);
+        await expect(time).toBeVisible();
+        const edge = box.getBoundingClientRect();
+        const at = stamp.getBoundingClientRect();
+        await inside(at, edge);
+        await expect(edge.right - at.right).toBeLessThan(edge.width / 2);
+        await expect(edge.bottom - at.bottom).toBeLessThan(at.height);
+        const words = document.createRange();
+        for (const p of box.querySelectorAll("p")) {
+          words.selectNodeContents(p);
+          for (const line of words.getClientRects()) await expect(overlaps(line, at)).toBe(false);
+        }
+      }
       for (const id of ["ready", "share", "done"]) {
         const box = bubble(id);
-        const check = box.querySelector(":scope > .ac-msg__bubble-check .ac-receipt__check");
-        const words = box.querySelector("p");
-        if (!check || !words) throw new Error(`Missing the receipt of ${id}`);
-        await expect(check).not.toBeVisible();
-        const edge = box.getBoundingClientRect();
-        const line = words.getBoundingClientRect();
-        await expect(edge.right - line.right).toBeCloseTo(line.left - edge.left, 0);
+        const check = box.querySelector(":scope > .ac-msg__in-time .ac-receipt__check");
+        if (!check) throw new Error(`Missing the receipt of ${id}`);
+        await expect(check).toBeVisible();
         const mark = check.getBoundingClientRect();
-        await expect(mark.right).toBeLessThanOrEqual(edge.left);
-        await expect(mark.top).toBeGreaterThanOrEqual(edge.top);
-        await expect(mark.bottom).toBeLessThanOrEqual(edge.bottom);
+        await inside(mark, box.getBoundingClientRect());
         const bar = box.closest("article")?.querySelector(".ac-msg__actions")?.getBoundingClientRect();
         if (bar) await expect(overlaps(bar, mark)).toBe(false);
       }

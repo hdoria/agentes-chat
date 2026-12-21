@@ -1,4 +1,5 @@
 import type { BrowserAgent } from "@agenteschat/adapters/browser-device";
+import { clockHour } from "@agenteschat/client/lib/format";
 import {
   Alert,
   Avatar,
@@ -174,7 +175,7 @@ async function openApp(server: string, orgId: string, agentId?: string) {
   } else await chrome.tabs.create({ url });
 }
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(undefined, { hour: clockHour(navigator.language), minute: "2-digit" });
 function Recent({ view, profile }: { view: View; profile: Profile }) {
   const steps = view.recent.filter((step) => !view.prompt || step.state !== "working");
   if (!steps.length) return null;

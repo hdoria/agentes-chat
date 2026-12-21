@@ -76,6 +76,8 @@ function fakeEngine() {
     unpublish: async (name) => void calls.push(["unpublish", name]),
     setState: (s) => void calls.push(["state", s]),
     want: (...a) => void calls.push(["want", ...a]),
+    resubscribe: (...a) => void calls.push(["resubscribe", ...a]),
+    replace: async (...a) => void calls.push(["replace", a[0]]),
     apply: (l) => {
       for (const cb of cbs.list) cb(l);
     },
@@ -145,7 +147,13 @@ function fakeRealtime() {
 }
 
 function handlers() {
-  const out = { members: [] as RoomMember[], data: [] as string[][], status: [] as string[], spoke: 0 };
+  const out = {
+    members: [] as RoomMember[],
+    data: [] as string[][],
+    status: [] as string[],
+    spoke: 0,
+    link: [] as { poor: boolean; cameraStuck: boolean }[],
+  };
   return {
     out,
     h: {
@@ -157,6 +165,8 @@ function handlers() {
       },
       onData: (topic: string, from: string, text: string) => void out.data.push([topic, from, text]),
       onStatus: (s: "connected" | "reconnecting" | "ended") => void out.status.push(s),
+      onMicOff: () => undefined,
+      onLink: (l: { poor: boolean; cameraStuck: boolean }) => void out.link.push(l),
     },
   };
 }
@@ -388,6 +398,27 @@ describe("the phone's call over our own media signaling", () => {
     c.engine.status("ended");
     expect(c.out.status).toEqual(["connected", "reconnecting", "ended"]);
   });
+
+  test(
+    "my camera that sends nothing says so; someone's camera that brings no frames is asked for again once",
+    async () => {
+      const { engine, rt, out, room } = await connect();
+      rt.user({ type: "call.media", callId: "call-1", list });
+      engine.track("u:ana", "camera", new FakeTrack("ana-cam"));
+      await room.setCamera(true);
+      stats = [
+        { type: "media-source", id: "ms1", trackIdentifier: "my-camera" },
+        { type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", bytesSent: 5000 },
+        { type: "inbound-rtp", kind: "video", trackIdentifier: "ana-cam", framesDecoded: 10 },
+      ];
+      await new Promise((r) => setTimeout(r, 2000 * 4 + 300));
+      stats = [];
+      expect(out.link.at(-1)).toEqual({ poor: false, cameraStuck: true });
+      expect(engine.calls.filter((c) => c[0] === "resubscribe")).toEqual([["resubscribe", "u:ana", "camera"]]);
+      await room.disconnect();
+    },
+    { timeout: 15_000 },
+  );
 
   test("leaving closes the session, stops the tracks and hands the audio session back", async () => {
     audio.length = 0;

@@ -175,6 +175,8 @@ export interface ComputerDevice {
   opensXcode: boolean;
   lastSeenAt: string | null;
   mayUse: boolean;
+  /** Commands are enabled and the viewer has ongoing access. A one-time grant only affects mayUse. */
+  commandsAllowed?: boolean;
   mayManage: boolean;
   phones: PhoneDevice[];
 }
@@ -577,8 +579,7 @@ export async function listDevices(
     const managed = m.kind === "managed";
     const online = machineOnline(m, now);
     const rule = machineRule(m);
-    const mayUse =
-      audienceAllows(rule.audience, rule.ownerUserId, person, rule.belongsToWorkspace) || grantedMachines.has(m.id);
+    const ongoing = audienceAllows(rule.audience, rule.ownerUserId, person, rule.belongsToWorkspace);
     return {
       id: m.id,
       machineKind: m.kind,
@@ -616,7 +617,8 @@ export async function listDevices(
       permissions: online ? parsePermissionNeeds(m.executors?.permissions) : [],
       opensXcode: !managed && m.os === "darwin" && m.protocol >= IPHONE_DEV_MODE_PROTOCOL,
       lastSeenAt: iso(m.lastSeenAt),
-      mayUse,
+      mayUse: ongoing || grantedMachines.has(m.id),
+      commandsAllowed: ongoing && (m.access?.tools.commands ?? m.execAllowed),
       mayManage: !managed && mayManageDevice(membership, viewerUserId, m.pairedByUserId),
       phones: phones
         .filter((p) => p.machineId === m.id)

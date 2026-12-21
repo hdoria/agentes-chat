@@ -391,6 +391,8 @@ describe("a helper waiting on something slow comes back where the person asked, 
       (m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "follow_up",
     );
     expect(line).toMatchObject({ channelId: f.general.id, threadId: null, authorAgentId: atlas.id });
+    // It answers the agent that handed the work: past the stretch's run limit it is held like any wake between agents.
+    expect((line?.meta.notice as { refs?: { own?: string } } | undefined)?.refs?.own).toBeUndefined();
     // People see it where they read, and the helper's promise is kept: no nudge to wait in its turn.
     expect((await pendingReturns(f.db, f.owner.id, f.org.id)).map((r) => r.messageId)).toEqual([line?.id ?? ""]);
     expect((await runReturns(f.db, await runOf(run.id))).map((r) => r.id)).toEqual([line?.id ?? ""]);
@@ -411,6 +413,7 @@ describe("a helper waiting on something slow comes back where the person asked, 
     // At its time it wakes in the person's conversation, not in the agents' DM.
     const woke = await wakeFollowUp({ db: f.db, pubsub: f.pubsub }, f.org.id, line?.id ?? "");
     expect(woke).toMatchObject({ channelId: f.general.id, authorAgentId: atlas.id });
+    expect((woke?.meta.notice as { refs?: { own?: string } } | undefined)?.refs?.own).toBeUndefined();
     const fresh = (await f.db.select().from(schema.agentRuns)).filter((r) => r.agentId === atlas.id && r.id !== run.id);
     expect(fresh.map((r) => r.channelId)).toEqual([f.general.id]);
   });

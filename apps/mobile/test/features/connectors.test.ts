@@ -3,12 +3,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ApiError,
+  type ComputerDevice,
   type Connection,
   type ConnectorDef,
   type CustomServer,
   type GitHubAppInfo,
   type GitHubAppInstallation,
 } from "@agenteschat/client";
+import { brandLook } from "@agenteschat/client/lib/brand-look";
 import { connectedItems, isMcpItem, itemName } from "@agenteschat/client/lib/connected";
 import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
 import { knownErrorText, oauthReturnText } from "@agenteschat/client/lib/errors";
@@ -34,7 +36,9 @@ import {
   brandOf,
   capabilityLines,
   catalogShelves,
+  codingTiles,
   connectHow,
+  connectionBrand,
   connectionOf,
   doneFinishing,
   galleryTiles,
@@ -51,7 +55,9 @@ import {
   shelfColumns,
   shownMailboxes,
   stateOf,
+  storeDetails,
   suggestionsOf,
+  tileConnected,
 } from "../../src/features/connectors/logic";
 import { translator } from "./fixtures";
 
@@ -99,6 +105,112 @@ const server = (serverUrl: string): CustomServer => ({
   tools: [],
   reviewedAt: "2026-10-23T12:00:00.000Z",
   createdAt: "2026-10-23T12:00:00.000Z",
+});
+
+describe("coding apps in the store", () => {
+  const base = { team: true, pair: true, servers: [], devices: [] };
+  const computer = (toolchains: Record<string, string>) =>
+    ({ id: "mac-1", name: "Studio", os: "darwin", toolchains, mayUse: true, commandsAllowed: true }) as ComputerDevice;
+  const t3: CustomServer = {
+    ...server("https://mcp.example.com/t3"),
+    label: "Studio projects",
+    tools: [{ name: "t3_thread_launch", description: "", access: null, readOnlyHint: false }],
+  };
+
+  test("both coding apps live in Development and each is searchable by name or command", async () => {
+    const apps = codingTiles(base);
+    expect(catalogShelves(apps).map(({ key, defs }) => [key, defs.map((d) => d.label)])).toEqual([
+      ["dev", ["T3 Code", "Orca"]],
+    ]);
+    expect(apps.some(tileConnected)).toBe(false);
+    const t = await translator("pt-BR");
+    const search = (query: string) =>
+      searchStore(
+        t,
+        existsIn(t),
+        apps.map((def) => ({ def })),
+        query,
+      )[0]?.def.id;
+    expect(search("T3 Code")).toBe("coding:t3");
+    expect(search("t3code")).toBe("coding:t3");
+    expect(search("Orca")).toBe("coding:orca");
+    expect(search("orca-ide")).toBe("coding:orca");
+  });
+
+  test("native service details and account artwork use the same catalog marks and facts", async () => {
+    const t = await translator("pt-BR");
+    const apps = codingTiles(base);
+    for (const app of apps) {
+      expect(brandLook(app.iconUrl, app.brandColor).mark).toBe(`/connectors/${app.provider}.svg`);
+      const facts = storeDetails(t, existsIn(t), app, false, false);
+      expect(facts.how).toBe(t(app.provider === "t3" ? "coding.storeViaMcp" : "coding.storeViaComputer"));
+      expect(facts.who).toBe(t("coding.storeWho"));
+      expect(facts.can.map((c) => c.text)).toEqual([
+        t(app.provider === "t3" ? "coding.storeCanT3" : "coding.storeCanOrca"),
+        t("coding.storeCanCode"),
+        t("coding.storeCanFollow"),
+      ]);
+      expect(facts.after).toBe(t("coding.storeAfter"));
+      expect(facts.host).toBeNull();
+    }
+    const [account] = connectedItems([], [t3], []);
+    if (!account) throw new Error("Missing account");
+    expect(connectionBrand(account)?.iconUrl).toBe(apps.find((app) => app.provider === "t3")?.iconUrl);
+  });
+
+  test("ordinary services retain their own access and address on the shared page", async () => {
+    const t = await translator("en");
+    const item = def("linear", { kind: "remote_mcp", serverUrl: "https://mcp.example.com/tools" });
+    const details = (personal: boolean, connected: boolean) => storeDetails(t, existsIn(t), item, personal, connected);
+    expect(details(false, false)).toMatchObject({
+      how: t("connectors.howShort.oneClick"),
+      who: t("connectors.store.whoAll"),
+      host: "mcp.example.com",
+    });
+    expect(details(true, false).who).toBe(t("connectors.personal.note"));
+    expect(details(false, true).who).toBeNull();
+  });
+
+  test("only a usable connection offers a chat example, an expired account needs reconnecting first", async () => {
+    const t = await translator("pt-BR");
+    const details = (account: CustomServer) => {
+      const [app] = codingTiles({ ...base, pair: false, servers: [account] });
+      if (!app) throw new Error("Missing T3 Code");
+      return storeDetails(t, existsIn(t), app, false, app.connected);
+    };
+    expect(details(t3)).toMatchObject({
+      afterTitle: t("coding.askHint"),
+      after: t("coding.askExample", { app: "T3 Code" }),
+    });
+    expect(details({ ...t3, status: "needs_reconnect" }).after).toBeNull();
+  });
+
+  test("the T3 form belongs only to the team, with existing and reconnecting accounts available for management", () => {
+    const personal = { ...t3, id: "mine", ownerUserId: "me" };
+    const servers = [personal, { ...t3, status: "needs_reconnect" as const }];
+    expect(codingTiles({ ...base, servers, team: false, pair: false })).toEqual([]);
+    const [app] = codingTiles({ ...base, servers, pair: false });
+    expect(app?.targets).toEqual([{ id: t3.id, name: t3.label, reconnect: true }]);
+    expect(app?.connected).toBe(false);
+    expect(
+      codingTiles({ ...base, servers: [personal, t3] })
+        .filter(tileConnected)
+        .map((d) => d.id),
+    ).toEqual(["coding:t3"]);
+  });
+
+  test("pairing without an available Orca CLI doesn't count, existing usable computers stay manageable", () => {
+    const orca = computer({ orca: "1" });
+    const devices = [
+      computer({}),
+      { ...orca, os: "linux" },
+      { ...orca, commandsAllowed: false },
+      { ...orca, mayUse: false },
+    ];
+    expect(codingTiles({ ...base, team: false, devices })[0]?.connected).toBe(false);
+    const existing = codingTiles({ ...base, team: false, pair: false, devices: [...devices, orca] });
+    expect(existing.filter(tileConnected).map((d) => d.targets)).toEqual([[{ id: orca.id, name: orca.name }]]);
+  });
 });
 
 describe("connectors gallery", () => {

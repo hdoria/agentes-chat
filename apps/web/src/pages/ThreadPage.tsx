@@ -146,7 +146,15 @@ export function ThreadPage({
         ) : mission && !onClose ? (
           <MissionThreadHeader thread={thread} mission={mission} />
         ) : (
-          <ThreadHeader thread={thread} onClose={onClose} onBack={onBack} onSeeInChannel={onSeeInChannel} />
+          ({ session }) => (
+            <ThreadHeader
+              session={session}
+              thread={thread}
+              onClose={onClose}
+              onBack={onBack}
+              onSeeInChannel={onSeeInChannel}
+            />
+          )
         ),
         top: isFile ? (
           file && <FileOrigin artifactId={file.artifactId} kind={file.kind} />

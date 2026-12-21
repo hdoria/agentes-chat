@@ -94,6 +94,18 @@ export interface EmailArt {
     name: string;
     logo: { src: string; content: Uint8Array | null; width: number; height: number } | null;
   };
+  /** How the footer says people reach this server's support; absent: it says nothing. */
+  help?: EmailHelp;
+}
+
+/**
+ * Where an email's reader gets help: the app's support chat (`chat`), a reply that reaches someone (`replies`,
+ * `EMAIL_REPLY_TO`), else the server's address (`email`, `SUPPORT_EMAIL`).
+ */
+export interface EmailHelp {
+  chat: boolean;
+  replies: boolean;
+  email: string | null;
 }
 
 /** The Content-ID of a brand's email logo, attached. */

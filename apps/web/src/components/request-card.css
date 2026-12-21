@@ -80,7 +80,7 @@
 .rq__chev[aria-expanded="true"] svg {
   rotate: 90deg;
 }
-/* Under the title, muted and close to it: where it acts, then why (two lines at most, the whole of it in Details). */
+/* Under the title, muted and close to it: where it acts, then why. */
 .rq--titled > .rq__heading {
   margin-top: var(--space-half);
 }
@@ -184,7 +184,7 @@
 .rq__lead {
   white-space: pre-line;
 }
-/* An approval's or a secret's why, under what it asks for: two quiet lines at most, the whole of it in its details. */
+/* A folded reason takes two lines. A decision still to make keeps the whole reason below. */
 .rq__why {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -516,7 +516,7 @@ html:not([data-pointer]) .rq__more:focus-visible {
 .rq__run > .rq__details {
   flex-basis: 100%;
 }
-/* Opening an approval reveals the full reason in place. */
+/* Opening a decided approval reveals the full reason in place. */
 .rq[data-ask-kind="approval"][data-open] > .rq__why {
   display: block;
   color: var(--ink2);
@@ -530,10 +530,13 @@ html:not([data-pointer]) .rq__more:focus-visible {
   max-width: none;
   margin: var(--space-2h) calc(var(--space-2) - var(--rq-x)) 0;
 }
-/* A question's why has no details to open: the whole of it, its lines kept. */
+/* Show the whole reason before a person answers a question or decides an approval. */
 .rq__why--whole {
   display: block;
   white-space: pre-line;
+}
+.rq__wt > .rq__why {
+  margin-top: 0;
 }
 /*
  * What will happen, drawn as an attachment's cover: edge to edge between hairlines, its start fading at the foot (an

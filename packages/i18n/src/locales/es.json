@@ -2774,6 +2774,25 @@
       "unlinkTextShared": "{{assistant}} deja de responderte allí para esta cuenta. La otra cuenta vinculada al mismo remitente sigue vinculada.",
       "unlinked": "{{surface}} desvinculado"
     },
+    "app": {
+      "consent": "Cuando mencionas nuestra cuenta en una publicación en {{surface}}, {{assistant}} de agentes.chat la recibe aquí y actúa en tu espacio de trabajo. Sus respuestas se quedan en agentes.chat. En {{surface}} nuestra cuenta solo responde a tu publicación con una línea corta diciendo que la recibió, nunca con nada de tu espacio de trabajo.",
+      "title": "Habla con {{assistant}} desde {{surface}}",
+      "stepOpen": "Abre la página e inicia sesión con {{surface}}",
+      "stepSignIn": "Permite que lea tu nombre en {{surface}}",
+      "stepSignInText": "Esto avanza solo cuando inicies sesión.",
+      "stepConfirm": "Revisa la cuenta y confirma aquí",
+      "sentBy": "Esta cuenta inició sesión con tu código",
+      "doneText": "Menciona nuestra cuenta en una publicación en {{surface}} y {{assistant}} se encarga del resto.",
+      "hint": "{{assistant}} recibe aquí las publicaciones que mencionan nuestra cuenta en {{surface}}. Sus respuestas se quedan en agentes.chat.",
+      "none": "{{assistant}} puede recibir pedidos de tus publicaciones en {{surface}}",
+      "pending": "Una cuenta espera tu confirmación",
+      "unlinkText": "{{assistant}} deja de recibir tus publicaciones en {{surface}}. Puedes vincularlo de nuevo cuando quieras.",
+      "result": {
+        "denied": "No lo permitiste en {{surface}}, así que no se vinculó nada. Ábrelo de nuevo cuando quieras.",
+        "expired": "Ese inicio de sesión caducó antes de terminar. Abre {{surface}} de nuevo para empezar otra vez.",
+        "failed": "{{surface}} no terminó el inicio de sesión. Ábrelo de nuevo para intentarlo otra vez."
+      }
+    },
     "workspace": {
       "title": "Responde en",
       "hint": "En {{surface}} hablas con un espacio de trabajo a la vez.",
@@ -5968,6 +5987,8 @@
     "said": "<b>{{name}}:</b> “{{text}}”",
     "askPlain": "Necesito tu OK para seguir:",
     "askPlainOther": "Necesito un OK para seguir:",
+    "permissionLasts": "El agente conserva este acceso hasta que alguien lo revoque.",
+    "connectorPermission": "El agente tendrá acceso a todas las herramientas de este conector hasta que se revoque el acceso. Las reglas de aprobación seguirán vigentes.",
     "seeDetails": "Ver detalles",
     "hideDetails": "Ocultar detalles",
     "trigger": {
@@ -6131,6 +6152,7 @@
     },
     "titles": {
       "run_code": "Ejecutar un comando",
+      "clone_coding_project": "Clonar y añadir un proyecto",
       "upload_file": "Enviar {{path}} al Drive",
       "run_skill_script": "Usar el skill {{skill}}",
       "post_message": "Publicar en #{{channel}}",
@@ -6160,6 +6182,8 @@
       },
       "deleteNamed": "Borrar {{target}}",
       "vault_make_password": "Crear una contraseña",
+      "answer_with_plan": "Responder a {{person}} con el plan de {{owner}}",
+      "answer_with_plan_routine": "Ejecutar la rutina «{{routine}}» para {{person}} con el plan de {{owner}}",
       "pg_query": "Consultar {{target}}",
       "request_approval": {
         "merge": "Hacer merge de {{target}}",
@@ -6189,9 +6213,7 @@
         "pull_request_review_write": "Revisar el PR #{{number}} en {{repo}}",
         "actions_run_trigger": "Ejecutar {{method}} en {{repo}}",
         "delete_repository": "Eliminar el repositorio {{repo}}"
-      },
-      "answer_with_plan": "Responder a {{person}} con el plan de {{owner}}",
-      "answer_with_plan_routine": "Ejecutar la rutina «{{routine}}» para {{person}} con el plan de {{owner}}"
+      }
     }
   },
   "home": {
@@ -7608,14 +7630,6 @@
       "done": "Terminada",
       "hidden": "Solo los admins y {{owner}} ven las ejecuciones.",
       "errors": {
-        "captcha_budget_mismatch": "La franquicia de CAPTCHA cambió inesperadamente. No se hizo ningún otro cargo. La tentativa necesita revisión.",
-        "captcha_cancellation_unsupported": "Este proveedor de CAPTCHA no puede cancelar su trabajo en curso. Puedes tomar el control del navegador.",
-        "captcha_fallback_not_allowed": "El otro proveedor de CAPTCHA no se puede usar para esta tentativa.",
-        "captcha_no_fallback": "No queda ningún proveedor de CAPTCHA que pueda resolver este desafío. Toma el control del navegador.",
-        "captcha_provider_unavailable": "El proveedor de CAPTCHA no está disponible. Toma el control del navegador o inténtalo de nuevo más tarde.",
-        "captcha_reconciliation_required": "El cargo del proveedor de CAPTCHA debe conciliarse antes de otra tentativa.",
-        "captcha_submission_in_flight": "La solicitud al proveedor de CAPTCHA sigue verificándose. Espera el resultado en lugar de iniciar otra.",
-        "invalid_captcha_charge": "El proveedor de CAPTCHA devolvió un cargo no válido. La tentativa no se consideró aceptada.",
         "budget_exceeded": "Se agotó el presupuesto mensual.",
         "too_many_tool_calls": "Superó el límite de herramientas de una ejecución.",
         "stuck": "Se detuvo porque se trabó.",
@@ -7640,6 +7654,14 @@
         "provider_said": "La respuesta de {{provider}}: {{detail}}",
         "canceled": "Alguien detuvo la tarea.",
         "interrupted": "Interrumpida por un reinicio del servidor.",
+        "captcha_budget_mismatch": "La franquicia de CAPTCHA cambió inesperadamente. No se hizo ningún otro cargo. La tentativa necesita revisión.",
+        "captcha_cancellation_unsupported": "Este proveedor de CAPTCHA no puede cancelar su trabajo en curso. Puedes tomar el control del navegador.",
+        "captcha_fallback_not_allowed": "El otro proveedor de CAPTCHA no se puede usar para esta tentativa.",
+        "captcha_no_fallback": "No queda ningún proveedor de CAPTCHA que pueda resolver este desafío. Toma el control del navegador.",
+        "captcha_provider_unavailable": "El proveedor de CAPTCHA no está disponible. Toma el control del navegador o inténtalo de nuevo más tarde.",
+        "captcha_reconciliation_required": "El cargo del proveedor de CAPTCHA debe conciliarse antes de otra tentativa.",
+        "captcha_submission_in_flight": "La solicitud al proveedor de CAPTCHA sigue verificándose. Espera el resultado en lugar de iniciar otra.",
+        "invalid_captcha_charge": "El proveedor de CAPTCHA devolvió un cargo no válido. La tentativa no se consideró aceptada.",
         "missing_credential": "El espacio de trabajo no tiene clave de {{provider}}.",
         "credential_revoked": "La clave de este agente fue revocada.",
         "credential_unreadable": "La clave de API guardada no se puede abrir, normalmente porque el secreto del servidor cambió después de guardarla. Vuelve a pegar la clave en Claves de IA.",
@@ -10113,7 +10135,7 @@
         "secret": "Client Secret de la integración",
         "secretPlaceholder": "Pega el Client Secret",
         "secretSaved": "Guardado. Pega otro para cambiarlo",
-        "save": "Guardar",
+        "save": "Guardar Client Secret",
         "saved": "Client Secret guardado."
       }
     },
@@ -10523,6 +10545,18 @@
         "webhook": "Webhook",
         "connector": "Correo de MillionSend"
       },
+      "start": {
+        "schedule": "En un horario definido",
+        "event": "Cuando ocurra un evento",
+        "email": "Cuando llegue un correo"
+      },
+      "example": {
+        "schedule": "Por ejemplo, todos los lunes a las 9:00.",
+        "event": "Por ejemplo, cuando alguien abra un PR en GitHub.",
+        "email": "Filtra por carpeta, remitente o asunto.",
+        "connector": "Filtra por destinatario, remitente o asunto.",
+        "webhook": "Otro servicio envía datos a la URL de la rutina."
+      },
       "frequency": "Frecuencia",
       "timezone": "Zona horaria",
       "event": "Evento",
@@ -10641,6 +10675,8 @@
       "waiting_budget_late": "Se le pasó la hora: el presupuesto se renovó demasiado tarde",
       "stopped": "Alguien la detuvo",
       "stoppedBy": "Detenida por {{name}}",
+      "declined": "No se ejecutó esta vez: el dueño del plan dijo que no",
+      "declinedBy": "No se ejecutó esta vez: {{name}} dijo que no",
       "stalled": "Liberada: nada avanzó en ella durante 20 minutos",
       "no_report": "Terminó sin contar el resultado",
       "handoff_blocked": "No pudo contarlo: la rutina se pausó o quien la creó ya no puede publicar allí",
@@ -10743,6 +10779,8 @@
       "stopTestBody": "{{agent}} sigue haciendo cada ejecución, con IA, y no crea ningún hábito durante 30 días.",
       "testStopped": "Prueba del hábito detenida.",
       "allow": "Puede volverse un hábito",
+      "allowShort": "Deja que {{name}} automatice tareas repetitivas.",
+      "stopWhenOff": "Si lo desactivas, el hábito se detiene y {{name}} se encarga de todas las ejecuciones.",
       "allowLine": "Cuando el trabajo se repite de la misma manera, {{name}} puede escribir código para automatizar la rutina."
     }
   },
@@ -13248,6 +13286,82 @@
     },
     "open": "Abrir"
   },
+  "coding": {
+    "app": "App de programación",
+    "details": "Detalles de programación",
+    "branch": "Rama",
+    "changes": "Cambios",
+    "computer": "Computadora",
+    "projectName": "Proyecto",
+    "section": "Programación",
+    "copyBranch": "Copiar nombre de la rama",
+    "openThread": "Abrir hilo",
+    "followThread": "Ver progreso",
+    "viewResult": "Ver resultado",
+    "openThreads": "Hilos abiertos",
+    "noOpenThreads": "No hay hilos abiertos.",
+    "acknowledge": "Le echo un vistazo y te aviso en el hilo.",
+    "sessions": "Sesiones de código",
+    "sessionIn": "Sesión en {{app}}",
+    "workingIn": "{{agent}} está trabajando en {{app}}",
+    "waiting": "Esperando respuesta",
+    "needsApp": "Se requiere una acción en {{app}}",
+    "inApp": "Pendiente en la app",
+    "reviewInApp": "Revisar en la app",
+    "connectionLost": "Se perdió la conexión. Es posible que el trabajo siga en curso en {{app}}.",
+    "checkConnection": "Comprobar conexión",
+    "retiring": "El modo Código dejará de estar disponible.",
+    "chat": "Usa T3 Code u Orca en el chat.",
+    "project": "Proyecto predeterminado",
+    "automatic": "Dejar que el agente elija",
+    "autoApp": "Automático",
+    "autoHint": "{{agent}} elige entre las apps autorizadas. Si prefieres una en particular, pídela en el chat.",
+    "preference": "App preferida",
+    "storeT3": "Pídele a un agente en el chat que trabaje en tus proyectos de T3 Code.",
+    "storeOrca": "Trabaja en repositorios locales de Orca desde el chat.",
+    "storeOrcaSetup": "Abre el repositorio en Orca en una Mac o una computadora con Linux. Conecta esa computadora aquí y permite que se ejecuten comandos. La CLI de Orca debe ser compatible con Orchestration.",
+    "storeAfter": "Pide un cambio en el chat. Tu agente abrirá un hilo para las preguntas y los resultados.",
+    "storeManage": "Administrar conexión",
+    "storeDevices": "Administrar computadoras",
+    "storeViaMcp": "Dirección MCP",
+    "storeViaComputer": "Computadora vinculada",
+    "storeWho": "Agentes autorizados",
+    "storeCanT3": "Listar proyectos de T3 Code",
+    "storeCanOrca": "Listar repositorios abiertos en Orca",
+    "storeCanCode": "Pedir cambios en el código y ejecutar pruebas",
+    "storeCanFollow": "Seguir el progreso y enviar instrucciones",
+    "t3Setup": "En T3 Code, abre Settings → Sharing & access y copia la URL de MCP. Si tu computadora está en una red privada, activa T3 Connect.",
+    "t3Access": "Conecta la app para tu equipo y autoriza el acceso supervisado en T3 Code. Revisa qué agentes pueden usar la conexión y qué herramientas tienen permitidas.",
+    "askExample": "Usa {{app}} para corregir el total del carrito y probar el cambio.",
+    "askHint": "Ejemplo de solicitud en el chat",
+    "agentReply": "Chateas con {{agent}}, que envía tus solicitudes a {{app}} y comparte las preguntas y los resultados en el hilo.",
+    "relayed": "Reenviado desde {{app}}",
+    "via": "{{agent}} vía {{app}}",
+    "update": "Actualización de la app",
+    "setupAdmin": "Pide a quien administra las apps que añada una conexión para tu equipo.",
+    "reviewAccess": "Revisar acceso",
+    "startChat": "Abrir chat",
+    "setupNoProjects": "No hay proyectos disponibles. Abre un proyecto en la app y vuelve a intentarlo.",
+    "orcaSetup": "Conecta al agente a una computadora con la CLI de Orca y dale permiso para ejecutar código.",
+    "disconnected": "App desconectada",
+    "openForDecision": "Abre {{app}} para revisar la solicitud.",
+    "pr": {
+      "open": "PR abierta",
+      "merged": "PR integrada",
+      "closed": "PR cerrada"
+    },
+    "ci": {
+      "pending": "Comprobaciones pendientes",
+      "passed": "Comprobaciones superadas",
+      "failed": "Fallaron las comprobaciones"
+    },
+    "audit": {
+      "destination_changed": "Cambió la app de programación o el proyecto del agente",
+      "started": "Inició una tarea de programación",
+      "sent": "Envió instrucciones a una tarea de programación",
+      "stopped": "Detuvo una tarea de programación"
+    }
+  },
   "codeSessions": {
     "beta": {
       "title": "Coding mode está en beta",
@@ -13867,6 +13981,61 @@
   "wiki": {
     "title": "Wiki",
     "subtitle": "Lo que sabe la empresa, en páginas enlazadas.",
+    "gitSync": {
+      "open": "Sincronización de Git",
+      "title": "Sincronizar la wiki con Git",
+      "description": "Los archivos Markdown de esta carpeta pasarán a la wiki. Todas las páginas sin restricciones ni bloqueos se publicarán en el repositorio.",
+      "noConnection": "Conecta una cuenta de Git del equipo en Conectores antes de configurar la sincronización.",
+      "connection": "Cuenta de Git",
+      "chooseConnection": "Elige una cuenta del equipo",
+      "repository": "Repositorio",
+      "repositoryExample": "Introduce la ruta del repositorio, por ejemplo acme/manual.",
+      "enterManually": "Introducir la ruta del repositorio manualmente",
+      "chooseFromList": "Elegir de la lista de repositorios",
+      "branch": "Rama",
+      "directory": "Carpeta",
+      "directoryExample": "Usa . para la raíz del repositorio.",
+      "interval": "Sincronización automática",
+      "minutes": "Cada {{count}} min",
+      "active": "Sincronización activa",
+      "paused": "Sincronización pausada",
+      "lastSync": "Última sincronización: {{date}}",
+      "syncFailed": "La última sincronización falló. Corrige la conexión o la configuración del repositorio y vuelve a intentarlo.",
+      "saved": "Configuración de sincronización guardada.",
+      "finished": "Sincronización terminada. Recibidas {{pulled}}, enviadas {{pushed}}, conflictos {{conflicts}}.",
+      "conflicts": "Requiere revisión",
+      "conflictDescription": "Compara las dos versiones. Los demás archivos se siguen sincronizando.",
+      "wikiVersion": "Versión de la wiki",
+      "gitVersion": "Versión del repositorio",
+      "gitDeletedPreview": "Este archivo se eliminó del repositorio.",
+      "keepWiki": "Conservar la versión de la wiki",
+      "keepGit": "Conservar la versión del repositorio",
+      "acceptDeletion": "Mover la página a la papelera",
+      "pause": "Pausar sincronización",
+      "resume": "Reanudar sincronización",
+      "syncNow": "Sincronizar ahora",
+      "disconnect": "Desconectar repositorio",
+      "manual": "Solo manual",
+      "running": "Sincronizando",
+      "connect": "Conectar y sincronizar",
+      "pending": "Por enviar ({{count}})",
+      "noChanges": "Sin cambios locales",
+      "disconnectHint": "Se conservarán las páginas de la wiki y los archivos del repositorio. Se descartarán las revisiones de conflictos pendientes.",
+      "resolution": "Resolución",
+      "merge": "Combinar y editar",
+      "base": "Última versión común",
+      "resolve": "Resolver conflicto",
+      "branchError": "Comprueba el nombre de la rama y si existe.",
+      "folderError": "Revisa los nombres de los archivos y la carpeta. Se excluyen las rutas ocultas.",
+      "sizeError": "El límite es de 2000 archivos, 200 KB por archivo y 20 MB en total.",
+      "changed": "La página o el archivo cambió. Revisa la última versión y vuelve a intentarlo.",
+      "pushError": "Git rechazó el envío. Revisa los permisos de escritura y la protección de la rama y sincroniza de nuevo.",
+      "invalidRepository": "Introduce la ruta de un repositorio de este servidor Git.",
+      "invalidMarkdown": "Usa archivos Markdown en UTF-8 sin contenido binario.",
+      "frequency": "Cambiar frecuencia",
+      "chooseVersion": "Elige una versión",
+      "finalVersion": "Texto final en Markdown"
+    },
     "how": "Cómo funciona la wiki",
     "nav": "Navegación de la wiki",
     "tree": "Páginas",
@@ -14388,61 +14557,6 @@
       "saved_message": "guardó un mensaje",
       "created_from_message": "creada a partir de un mensaje",
       "imported": "importada desde “{{source}}”"
-    },
-    "gitSync": {
-      "open": "Sincronización de Git",
-      "title": "Sincronizar la wiki con Git",
-      "description": "Los archivos Markdown de esta carpeta pasarán a la wiki. Todas las páginas sin restricciones ni bloqueos se publicarán en el repositorio.",
-      "noConnection": "Conecta una cuenta de Git del equipo en Conectores antes de configurar la sincronización.",
-      "connection": "Cuenta de Git",
-      "chooseConnection": "Elige una cuenta del equipo",
-      "repository": "Repositorio",
-      "repositoryExample": "Introduce la ruta del repositorio, por ejemplo acme/manual.",
-      "enterManually": "Introducir la ruta del repositorio manualmente",
-      "chooseFromList": "Elegir de la lista de repositorios",
-      "branch": "Rama",
-      "directory": "Carpeta",
-      "directoryExample": "Usa . para la raíz del repositorio.",
-      "interval": "Sincronización automática",
-      "minutes": "Cada {{count}} min",
-      "active": "Sincronización activa",
-      "paused": "Sincronización pausada",
-      "lastSync": "Última sincronización: {{date}}",
-      "syncFailed": "La última sincronización falló. Corrige la conexión o la configuración del repositorio y vuelve a intentarlo.",
-      "saved": "Configuración de sincronización guardada.",
-      "finished": "Sincronización terminada. Recibidas {{pulled}}, enviadas {{pushed}}, conflictos {{conflicts}}.",
-      "conflicts": "Requiere revisión",
-      "conflictDescription": "Compara las dos versiones. Los demás archivos se siguen sincronizando.",
-      "keepWiki": "Conservar la versión de la wiki",
-      "keepGit": "Conservar la versión del repositorio",
-      "acceptDeletion": "Mover la página a la papelera",
-      "pause": "Pausar sincronización",
-      "resume": "Reanudar sincronización",
-      "syncNow": "Sincronizar ahora",
-      "disconnect": "Desconectar repositorio",
-      "wikiVersion": "Versión de la wiki",
-      "gitVersion": "Versión del repositorio",
-      "gitDeletedPreview": "Este archivo se eliminó del repositorio.",
-      "manual": "Solo manual",
-      "running": "Sincronizando",
-      "connect": "Conectar y sincronizar",
-      "pending": "Por enviar ({{count}})",
-      "noChanges": "Sin cambios locales",
-      "disconnectHint": "Se conservarán las páginas de la wiki y los archivos del repositorio. Se descartarán las revisiones de conflictos pendientes.",
-      "resolution": "Resolución",
-      "merge": "Combinar y editar",
-      "base": "Última versión común",
-      "resolve": "Resolver conflicto",
-      "branchError": "Comprueba el nombre de la rama y si existe.",
-      "folderError": "Revisa los nombres de los archivos y la carpeta. Se excluyen las rutas ocultas.",
-      "sizeError": "El límite es de 2000 archivos, 200 KB por archivo y 20 MB en total.",
-      "changed": "La página o el archivo cambió. Revisa la última versión y vuelve a intentarlo.",
-      "pushError": "Git rechazó el envío. Revisa los permisos de escritura y la protección de la rama y sincroniza de nuevo.",
-      "invalidRepository": "Introduce la ruta de un repositorio de este servidor Git.",
-      "invalidMarkdown": "Usa archivos Markdown en UTF-8 sin contenido binario.",
-      "frequency": "Cambiar frecuencia",
-      "chooseVersion": "Elige una versión",
-      "finalVersion": "Texto final en Markdown"
     }
   },
   "run": {
@@ -17267,6 +17381,12 @@
       "list_files": "Listar archivos",
       "search_files": "Buscar en archivos",
       "run_code": "Ejecutar código",
+      "coding_projects": "Listar proyectos de programación",
+      "import_coding_project": "Añadir un proyecto",
+      "start_coding_task": "Iniciar una tarea de programación",
+      "coding_task_status": "Ver el estado de una tarea de programación",
+      "send_coding_message": "Enviar instrucciones para una tarea de programación",
+      "stop_coding_task": "Detener una tarea de programación",
       "run_skill_script": "Ejecutar script de habilidad",
       "start_task": "Iniciar tarea en la computadora",
       "keep_running": "Mantener en ejecución en la computadora",
@@ -18413,6 +18533,7 @@
     "call": {
       "ended": "Esta llamada terminó. Empieza otra para volver a hablar.",
       "unavailable": "Las llamadas no están activadas en este workspace ahora. Recarga para verlo como está ahora.",
+      "updateApp": "Actualiza la app agentes.chat en este teléfono para unirte a llamadas.",
       "agentNotHere": "Solo el agente de esta conversación entra en su llamada. Llama a otros agentes desde sus propias conversaciones.",
       "agentNotMember": "{{agentName}} no está en este canal, y solo su dueño o un admin puede añadirlo. Pide a uno de ellos que lo añada primero.",
       "removeForbidden": "Solo los dueños y los admins pueden sacar a alguien de una llamada.",
@@ -20753,6 +20874,7 @@
       "account": "Tu cuenta",
       "appearance": "Apariencia",
       "notifications": "Notificaciones",
+      "links": "Cuentas vinculadas",
       "download": "Apps de agentes.chat",
       "general": "General",
       "right_hand": "Mano derecha",
@@ -20763,6 +20885,7 @@
       "access": "Agentes y accesos",
       "connectors": "Aplicaciones",
       "skills": "Habilidades",
+      "captcha": "Recuperación de desafíos",
       "storage": "Almacenamiento",
       "computers": "Computadoras",
       "devices": "Dispositivos",
@@ -20778,8 +20901,12 @@
       "about": "Acerca de agentes.chat",
       "generalPersonal": "Sobre ti",
       "keysPersonal": "IA y apps",
-      "membersPersonal": "Personas",
-      "captcha": "Recuperación de desafíos"
+      "membersPersonal": "Personas"
+    },
+    "captcha": {
+      "enabled": "Resolución automática de CAPTCHA",
+      "disclosureText": "Los intentos pueden compartir la URL de la página, la clave pública de verificación del sitio y la acción de verificación. Cuando sea necesario, también comparten el user agent devuelto por el proveedor. Las credenciales y respuestas del proveedor nunca aparecen aquí.",
+      "saveFailed": "No se pudo guardar la verificación automática. Inténtalo de nuevo."
     },
     "advanced": "Avanzado",
     "tab": {
@@ -20789,6 +20916,7 @@
       "account": "Tu perfil, correo, zona horaria e idioma.",
       "appearance": "Cómo se ven la app y tus conversaciones para ti.",
       "notifications": "Lo que te llega como aviso aquí. La bandeja de entrada guarda todo.",
+      "links": "Tus cuentas en otras apps que llegan a tu asistente.",
       "download": "El mismo workspace en la computadora y en el teléfono, con tu cuenta.",
       "general": "Nombre, zona horaria y lo que todos los agentes saben del espacio de trabajo.",
       "right_hand": "El asistente propio de cada persona.",
@@ -20799,6 +20927,7 @@
       "access": "Lo que puede usar cada agente: un nivel por app.",
       "connectors": "Apps y servidores MCP, conectados para el equipo o solo para ti.",
       "skills": "Instrucciones que los agentes abren cuando las necesitan.",
+      "captcha": "Recuperación automática de verificaciones del navegador en sitios HTTPS, franquicia y datos compartidos.",
       "storage": "Dónde viven los archivos del espacio de trabajo.",
       "usage": "Las cuentas de IA del espacio de trabajo, y cuánto usa cada persona y cada agente.",
       "audit": "Lo que los agentes hicieron fuera de la conversación y lo que cambió la gente.",
@@ -20814,8 +20943,7 @@
       "usagePersonal": "Cuánta IA usan tus agentes, y tu plan.",
       "connectorsPersonal": "Tus apps y servidores MCP, conectados una vez para tus agentes.",
       "membersPersonal": "Quién está aquí contigo.",
-      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
-      "captcha": "Recuperación automática de verificaciones del navegador en sitios HTTPS, franquicia y datos compartidos."
+      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo."
     },
     "about": {
       "basedOn": "Basado en <site>agentes.chat</site> de AGENTESCHAT, LLC",
@@ -21155,11 +21283,6 @@
         "jev": "Los agentes envían stickers por su cuenta solo con Jev.",
         "jevLink": "Configurar Jev"
       }
-    },
-    "captcha": {
-      "enabled": "Resolución automática de CAPTCHA",
-      "disclosureText": "Los intentos pueden compartir la URL de la página, la clave pública de verificación del sitio y la acción de verificación. Cuando sea necesario, también comparten el user agent devuelto por el proveedor. Las credenciales y respuestas del proveedor nunca aparecen aquí.",
-      "saveFailed": "No se pudo guardar la verificación automática. Inténtalo de nuevo."
     }
   },
   "personalMode": {
@@ -22086,6 +22209,9 @@
         "listingTasks": "Miró las tareas",
         "checkingTask": "Revisó una tarea",
         "cancelingTask": "Canceló una tarea",
+        "listingProjects": "Consultó los proyectos",
+        "addingProject": "Añadió un proyecto",
+        "sendingInstructions": "Envió instrucciones",
         "keepingRunning": "Mantuvo un programa en marcha",
         "uploadingArtifact": "Envió un archivo al Drive",
         "gettingContext": "Consultó el contexto",
@@ -22148,9 +22274,11 @@
         "settingStatus": "Actualizó su estado",
         "settingReplyStyle": "Ajustó cómo responde",
         "settingVoice": "Cambió su voz",
+        "sharingScreen": "Cambió el uso compartido de pantalla en la llamada",
         "settingCommitLine": "Ajustó la línea de los agentes en los commits",
         "sendingFeedback": "Pidió enviar comentarios",
         "offeringFeedback": "Ofreció informar de un problema",
+        "offeringContact": "Ofreció Contáctanos",
         "deletingRoutine": "Borró una rutina",
         "runningRoutine": "Ejecutó una rutina ahora",
         "proposingTeam": "Propuso un equipo",
@@ -22214,6 +22342,9 @@
       "listingTasks": "mirando las tareas",
       "checkingTask": "revisando una tarea",
       "cancelingTask": "cancelando una tarea",
+      "listingProjects": "consultando los proyectos",
+      "addingProject": "añadiendo un proyecto",
+      "sendingInstructions": "enviando instrucciones",
       "keepingRunning": "manteniendo un programa en marcha",
       "uploadingArtifact": "enviando un archivo al Drive",
       "gettingContext": "consultando el contexto",
@@ -22277,9 +22408,11 @@
       "settingStatus": "actualizando su estado",
       "settingReplyStyle": "ajustando cómo responde",
       "settingVoice": "cambiando su voz",
+      "sharingScreen": "cambiando el uso compartido de pantalla en la llamada",
       "settingCommitLine": "ajustando la línea de los agentes en los commits",
       "sendingFeedback": "preparando comentarios",
       "offeringFeedback": "preparando un informe",
+      "offeringContact": "ofreciendo Contáctanos",
       "deletingRoutine": "borrando una rutina",
       "runningRoutine": "ejecutando una rutina ahora",
       "proposingTeam": "proponiendo un equipo",
@@ -22347,6 +22480,8 @@
       "call_recap": "Resumen de la llamada: {{name}}",
       "call_recording": "Grabación de la llamada: {{name}}",
       "call_voice_capped": "Se acabó el tiempo de voz de este mes. Los agentes de esta llamada siguen escuchando, tomando notas y respondiendo aquí en el chat. La voz vuelve el {{date}}.",
+      "routine_declined": "Ok, esta vez no la ejecuto. Vuelve a ejecutarse {{when}}.",
+      "routine_declinedNoNext": "Ok, esta vez no la ejecuto.",
       "lodi_slowed": "Noté que los resúmenes diarios no te están ayudando, así que escribiré menos. Cuando algo te necesite, te aviso el mismo día.",
       "weekly_check_stopped": "Detuve tu rutina de revisión semanal. La tarjeta semanal que te envío los viernes ya lo cubre, con números tomados directamente de los registros. Pídemelo si quieres la rutina de vuelta.",
       "weekly_check_stoppedDaily": "Detuve tu rutina de revisión semanal. Tu resumen diario ya te avisa cuando algo te necesita. Pídemelo si quieres la rutina de vuelta.",
@@ -22975,6 +23110,10 @@
       "label": "Pedir ayuda en el navegador",
       "description": "Le pide a una persona que haga algo en la página (como iniciar sesión) y espera a que termine."
     },
+    "browser_solve": {
+      "label": "Verificación automática",
+      "description": "Comprueba la respuesta en la página de destino. Un CAPTCHA resuelto del proveedor no es aceptación."
+    },
     "browser_close": {
       "label": "Cerrar el navegador",
       "description": "Cierra el navegador del agente. Las sesiones quedan guardadas."
@@ -22982,10 +23121,6 @@
     "browser_profile": {
       "label": "Cambiar perfil del navegador",
       "description": "Cambia entre el navegador propio del agente y los perfiles compartidos que puede usar."
-    },
-    "browser_solve": {
-      "label": "Verificación automática",
-      "description": "Comprueba la respuesta en la página de destino. Un CAPTCHA resuelto del proveedor no es aceptación."
     },
     "desktop_ask_person": {
       "label": "Pedir ayuda en el escritorio",
@@ -23322,12 +23457,23 @@
       "scroll": "Desplazando",
       "drag": "Arrastrando",
       "wait": "Esperando",
-      "open": "Abriendo sitio"
+      "open": "Abriendo sitio",
+      "solve": "Verificando"
     },
     "watch": {
       "title": "En el navegador",
       "live": "En vivo",
       "takeover": "Tomar el control",
+      "captcha": {
+        "solving": "Resolviendo la verificación…",
+        "sent": "Formulario enviado. Comprobando la respuesta del sitio…",
+        "passed": "Verificación superada y el formulario se envió.",
+        "needsPerson": "Una persona tiene que terminar la verificación.",
+        "cancelled": "Verificación cancelada.",
+        "failed": "La verificación no pasó."
+      },
+      "captchaCancelFailed": "No se pudo cancelar la verificación automática.",
+      "captchaCancelRefused": "El proveedor no canceló este intento. Puedes tomar el control del navegador.",
       "stop": "Detener",
       "stopAsk": "¿Detener a {{name}}?",
       "no": "No",
@@ -23354,15 +23500,12 @@
         "browser_make_password": "Creó una contraseña",
         "browser_wait": "Esperó a la página",
         "browser_screenshot": "Tomó una captura de pantalla",
+        "browser_solve": "Verificación automática",
         "browser_ask_person": "Pidió ayuda",
         "browser_close": "Cerró el navegador",
         "browser_profile": "Cambió al perfil {{detail}}",
-        "other": "Usó el navegador",
-        "browser_solve": "Verificación automática"
-      },
-      "captchaPending": "Verificación automática en curso",
-      "captchaCancelFailed": "No se pudo cancelar la verificación automática.",
-      "captchaCancelRefused": "El proveedor no canceló este intento. Puedes tomar el control del navegador."
+        "other": "Usó el navegador"
+      }
     }
   },
   "standing": {
@@ -23595,7 +23738,7 @@
       "full": "Este espacio de trabajo tiene {{members}} de {{limit}} personas.",
       "fullOne": "En este espacio de trabajo cabe 1 persona.",
       "fullAdmin": "Mejora el plan para sumar más personas.",
-      "fullTeam": "El plan de este espacio de trabajo lo configuró el equipo de agentes.chat. Para sumar más personas, chatea con nosotros.",
+      "fullTeam": "El plan de este espacio de trabajo lo configuró el equipo de agentes.chat. Para sumar más personas, contáctanos.",
       "upgrade": "Mejorar el plan",
       "approveUpgrade": "Para aprobar, mejora el plan.",
       "approveTeam": "Para aprobar, pídenos más lugares.",
@@ -25441,7 +25584,7 @@
         "left_one": "Falta solo una cosa.",
         "left_other": "Faltan {{count}} cosas.",
         "noAi": "{{name}} todavía no tiene una IA para pensar. Conecta una para que empiece la primera entrega.",
-        "feedback": "Cuéntanos qué falta en {{where}}, en el menú que se abre desde tu nombre.",
+        "feedback": "Cuéntanos qué falta en {{where}}, en el menú Ayuda (?) abajo a la izquierda.",
         "delivery": {
           "done": "La primera entrega de {{name}} está lista",
           "working": "{{name}} sigue trabajando",
@@ -25489,8 +25632,15 @@
     }
   },
   "supportChat": {
-    "open": "Chatea con nosotros",
-    "failed": "El chat no se abrió"
+    "open": "Contáctanos",
+    "failed": "El chat no se abrió",
+    "offer": "Una persona del equipo de soporte puede ayudarte con esto"
+  },
+  "help": {
+    "title": "Ayuda",
+    "center": "Centro de ayuda",
+    "whatsNew": "Novedades",
+    "keywords": "ayuda soporte contacto pregunta documentación guía"
   },
   "feedback": {
     "open": "Enviar feedback",
@@ -27449,6 +27599,7 @@
       "deafen": "Silenciar lo que oyes",
       "undeafen": "Volver a oír la llamada",
       "micOptions": "Opciones del micrófono",
+      "micSettings": "Ajustes del micrófono",
       "soundOptions": "Opciones de sonido",
       "input": "Dispositivo de entrada",
       "output": "Dispositivo de salida",
@@ -27457,6 +27608,17 @@
       "speakerN": "Altavoz {{n}}",
       "outputSystemOnly": "Este navegador reproduce las llamadas por el altavoz del propio equipo.",
       "deviceFailed": "Ese dispositivo no se inició. La llamada sigue en el anterior.",
+      "deviceFellBack": "Ese micrófono no se inició. La llamada usa el micrófono del sistema.",
+      "noiseFailed": "La supresión fuerte de ruido no funciona aquí. La llamada usa la estándar.",
+      "level": "Nivel del micrófono",
+      "mutedSpeech": "Estás hablando con el micrófono apagado.",
+      "unmute": "Activar micrófono",
+      "noise": {
+        "title": "Supresión de ruido",
+        "standard": "Estándar",
+        "strong": "Fuerte",
+        "off": "Desactivada"
+      },
       "camera": "Cámara",
       "quality": {
         "good": "Buena conexión, {{ms}} ms de ida y vuelta",
@@ -27502,6 +27664,8 @@
       "unmuteForMe": "Activar sonido para mí",
       "muteForAll": "Silenciar para todos",
       "mutedForYou": "Silenciado para ti",
+      "poorLink": "Conexión inestable",
+      "cameraStuck": "Los demás no ven tu cámara",
       "remove": "Sacar de la llamada"
     },
     "joiningSoon": "{{name}} se une en un momento",
@@ -27637,6 +27801,8 @@
     "csvSpeaker": "Quién habló",
     "csvText": "Lo que dijo",
     "recorded": "Grabada",
-    "watch": "Ver"
+    "watch": "Ver",
+    "handUp": "(levantó la mano)",
+    "handDown": "(bajó la mano)"
   }
 }

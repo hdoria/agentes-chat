@@ -7,6 +7,7 @@ import { applyUnreadEvent } from "../src/api/queries";
 import type { SurfaceLink, SurfaceLinks } from "../src/api/types";
 import { ApiError } from "../src/index";
 import { errorText } from "../src/lib/errors";
+import { outsideQuotesOf } from "../src/lib/reply";
 import { type RightHandSentence, rightHandName, rightHandSays } from "../src/lib/right-hand";
 import {
   CODE_TTL_MS,
@@ -14,7 +15,9 @@ import {
   linkConfirmReady,
   linkDigits,
   newlyLinked,
+  surfaceReturnLine,
   surfaceRowOf,
+  surfacesOf,
   surfaceViaName,
   surfaceWorkspaceChoice,
   surfaceWorkspacesOf,
@@ -126,10 +129,11 @@ test("a link confirmed on another device is one active link more than when the c
   expect(newlyLinked(undefined, [])).toBeNull();
 });
 
-test("a via mark's surface name: the server's when it matches the id, else the id capitalized", () => {
+test("a via mark's surface name: the server's for that id, whatever it reads, else the id capitalized", () => {
   expect(surfaceViaName("example chat", "Example Chat")).toBe("Example Chat");
-  expect(surfaceViaName("otherchat", "Example Chat")).toBe("Otherchat");
+  expect(surfaceViaName("social", "\u{1D54F}")).toBe("\u{1D54F}");
   expect(surfaceViaName("otherchat", undefined)).toBe("Otherchat");
+  expect(surfaceViaName("otherchat", " ")).toBe("Otherchat");
 });
 
 test("the right hand's name, null while the agents load or when there is none", () => {
@@ -214,4 +218,49 @@ test("a link asked for from the surface waits for both digits its chat shows; on
   expect(linkConfirmReady({ asked: false }, "")).toBe(true);
   // A server from before it says nothing of how the link was made.
   expect(linkConfirmReady({}, "")).toBe(true);
+});
+
+test("every surface of the answer, an older server's one as the chat's (ADR 0322)", () => {
+  const pending = link({ id: "p2", status: "pending" });
+  const answer: SurfaceLinks = {
+    surfaces: [
+      { id: "example chat", name: "Example Chat", reply: "chat", allowed: true, links: [], workspaces: [] },
+      { id: "example social", name: "Example Social", reply: "app", allowed: true, links: [pending], workspaces: [] },
+    ],
+    surface: { name: "Example Chat" },
+    allowed: true,
+    links: [],
+  };
+  const [chat, social] = surfacesOf(answer);
+  expect(chat).toMatchObject({ id: "example chat", reply: "chat", surface: { name: "Example Chat" } });
+  expect(surfaceRowOf(social, NOW)).toMatchObject({ kind: "pending", surface: "Example Social" });
+  expect(surfacesOf({ surface: { name: "Example Chat" }, allowed: true, links: [] })).toEqual([
+    { id: "example chat", reply: "chat", surface: { name: "Example Chat" }, allowed: true, links: [] },
+  ]);
+  expect(surfacesOf({ surface: null, allowed: false, links: [] })).toEqual([]);
+});
+
+test("the posts a message from a surface replied to or quoted read as quote lines with nothing to open", () => {
+  expect(
+    outsideQuotesOf({
+      outsideContext: [{ kind: "quoted", author: "@someone_else", text: "Our launch is on Friday." }, { text: 1 }],
+    }),
+  ).toEqual([
+    {
+      messageId: "",
+      threadId: null,
+      author: { type: "app", id: null },
+      authorName: "someone_else",
+      excerpt: "Our launch is on Friday.",
+    },
+  ]);
+  expect(outsideQuotesOf(undefined)).toEqual([]);
+});
+
+test("back from a surface's sign-in page: a confirm no longer waiting reads as expired, once the list is loaded", () => {
+  expect(surfaceReturnLine("pending", true, true)).toBeUndefined();
+  expect(surfaceReturnLine("pending", true, false)).toBe("expired");
+  expect(surfaceReturnLine("pending", false, false)).toBeUndefined();
+  expect(surfaceReturnLine("denied", true, false)).toBe("denied");
+  expect(surfaceReturnLine(undefined, true, false)).toBeUndefined();
 });

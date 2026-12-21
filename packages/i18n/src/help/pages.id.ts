@@ -909,7 +909,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Pulihkan ke versi yang membuat cadangan itu, atau versi yang lebih baru.",
+          "Pulihkan ke versi yang membuat cadangan itu, atau versi yang lebih baru. Untuk cadangan berkelanjutan yang bisa memulihkan ke momen mana pun (`BACKUP_MODE=pitr`, dengan WAL-G), lihat panduan lengkap di bawah.",
         ],
       },
       {

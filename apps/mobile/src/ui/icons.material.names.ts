@@ -47,6 +47,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   globe: "language",
   out: "logout",
   code: "code",
+  terminal: "terminal",
   bold: "format_bold",
   italic: "format_italic",
   strike: "format_strikethrough",

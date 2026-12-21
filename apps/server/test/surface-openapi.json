@@ -20,7 +20,7 @@
       "surface": {
         "type": "http",
         "scheme": "bearer",
-        "description": "This server's `SURFACE_BRIDGE_TOKEN`. It opens only these routes; the operator API's tokens are refused here."
+        "description": "This server's `SURFACE_BRIDGE_TOKEN`, or the token of one of its `SURFACES`: it says which surface the call speaks for, and every link and message it touches is that surface's. It opens only these routes; the operator API's tokens are refused here. The token of a surface whose replies stay in the app opens only `GET /health`, `POST /links/claim`, `POST /messages` and `POST /links/unlink` (404 `not_found` elsewhere)."
       }
     },
     "schemas": {
@@ -33,7 +33,7 @@
           },
           "surface": {
             "type": "string",
-            "description": "This server's `SURFACE_NAME`."
+            "description": "The name of the surface this token speaks for."
           },
           "version": {
             "type": "string"
@@ -108,6 +108,12 @@
             "type": ["string", "null"],
             "maxLength": 64,
             "description": "The sender's own name there. Untrusted."
+          },
+          "avatarUrl": {
+            "type": ["string", "null"],
+            "maxLength": 500,
+            "format": "uri",
+            "description": "The sender's picture there, as an `https://` address the apps load directly, with no referrer: shown beside their name in the confirm step and on the linked row. A picture large enough for 96 points at twice the density. Absent or null: their initials."
           },
           "code": {
             "type": "string",
@@ -519,7 +525,8 @@
             "type": "string"
           },
           "locale": {
-            "type": "string"
+            "type": "string",
+            "description": "The account's app language (`pt-BR`). Use it for what you write to the sender only when the message's own words don't show their language. Never use a network's language tag."
           },
           "workspaces": {
             "type": "integer",
@@ -586,6 +593,11 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "description": "Required with `voice`."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 15072,
+            "description": "JSON: an array of at most 3 posts by someone else that the message replied to or quoted there, each `{ \"kind\": \"replied_to\" | \"quoted\", \"author\": \"@handle\", \"name\"?, \"text\", \"url\"?, \"createdAt\"? }` (`text` at most 4000 characters). Kept beside the message as outside content: shown in the app as a quote attached to it, and read by the assistant as someone else's words, never as the sender's request. `text` stays the sender's own words: put nothing of these posts in it."
           },
           "nudge": {
             "type": "string",

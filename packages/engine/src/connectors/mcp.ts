@@ -74,6 +74,8 @@ export interface McpTool {
 }
 
 export interface McpCallResult {
+  /** Typed output for adapters that read a server's wire protocol. */
+  structuredContent?: unknown;
   content: string;
   isError: boolean;
   /** The result's `image` blocks the model is shown (`mcpPictures`). */
@@ -284,6 +286,7 @@ export async function mcpSessionOver(transport: Transport): Promise<McpSession> 
       return {
         content: parts.join("\n"),
         isError: res.isError === true,
+        ...(res.structuredContent !== undefined ? { structuredContent: res.structuredContent } : {}),
         ...(pictures.images.length > 0 ? { images: pictures.images } : {}),
         ...(files.files.length > 0 ? { files: files.files } : {}),
         ...(res._meta ? { meta: res._meta } : {}),

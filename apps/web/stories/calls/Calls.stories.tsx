@@ -107,7 +107,7 @@ export const VoiceChannelCrowded: StoryObj = screen(ENG, {
   ),
 });
 
-/** A voice channel with no call going on: the card says no one is in it, with Start a call (the header names it). */
+/** A voice channel with no call going on: no bar over the chat; the header's call button starts one. */
 export const VoiceChannelEmpty: StoryObj = screen(ENG, {
   state: (s) => {
     const eng = s.channels.find((c) => c.id === ENG_ID);
@@ -117,10 +117,29 @@ export const VoiceChannelEmpty: StoryObj = screen(ENG, {
   },
 });
 
-/** In the call: every tile, Ada speaking with captions, Atlas thinking. */
+/** In the call: every tile, Ada speaking with captions (turned on: they start off), Atlas thinking. */
 export const Stage: StoryObj = screen(ENG, {
   state: standup(speaking),
+  play: async () => {
+    await press("Join");
+    await press("Captions");
+  },
+});
+
+/** Someone shares a screen: it takes the stage's main tile, everyone else in the strip under it. */
+export const ScreenShared: StoryObj = screen(ENG, {
+  state: standup({ screens: ["u:u-maya"] }),
   play: async () => press("Join"),
+});
+
+/** Left while the call goes on: the conversation offers to join it again, with who is in it. */
+export const LeftWhileLive: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await press("Leave");
+    await onPage(".call-strip");
+  },
 });
 
 /**
@@ -133,6 +152,47 @@ export const CameraPanel: StoryObj = screen(ENG, {
     await press("Join");
     await press("Camera settings");
     await dialogOpen("Camera settings");
+  },
+});
+
+/** The microphone's chevron open over the controls: which microphone with its level, which speaker, noise suppression. */
+export const MicPanel: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await press("Microphone settings");
+    await dialogOpen("Microphone settings");
+  },
+});
+
+/** Joining while the media connects: my tile and who the call says is in it, each with the loader, never a blank stage. */
+export const Connecting: StoryObj = screen(ENG, {
+  state: standup({ hang: true }),
+  play: async () => {
+    await press("Join");
+    await onPage("[data-call-identity]");
+  },
+});
+
+/** My own tile says what only I can know: my camera reaches nobody (it was on), or my connection is weak. */
+export const MyTileWarnings: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await onPage("[data-call-identity]");
+    fakeMediaRooms.at(-1)?.link({ poor: true, cameraStuck: false });
+    await onPage(".ac-call-tile__chip");
+  },
+});
+
+/** Talking with the microphone off: a toast says so, with Unmute. */
+export const MutedSpeech: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await press("Mute");
+    fakeMediaRooms.at(-1)?.mutedSpeech();
+    await onPage(".ac-toast");
   },
 });
 
@@ -274,7 +334,10 @@ export const CaptionsLong: StoryObj = screen(ENG, {
       lang: "en",
     })),
   }),
-  play: async () => press("Join"),
+  play: async () => {
+    await press("Join");
+    await press("Captions");
+  },
 });
 
 /** The month's voice time is used up: the muted mark on each agent, with why and when it comes back. */
@@ -576,7 +639,10 @@ export const TileMenu: StoryObj = screen(ENG, {
 /** I speak: my caption line waits with my face and the loader until my words arrive. */
 export const MyCaptionWaiting: StoryObj = screen(ENG, {
   state: standup({ speakingLater: ["u:u-walter"] }),
-  play: async () => press("Join"),
+  play: async () => {
+    await press("Join");
+    await press("Captions");
+  },
 });
 
 /** The call keeps going in a small window while I read another channel. */

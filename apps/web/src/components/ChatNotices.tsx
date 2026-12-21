@@ -3,6 +3,7 @@ import { useSurfaceLinks } from "@agenteschat/client";
 import { APP_BRANDS } from "@agenteschat/client/lib/apps";
 import { seesDetails } from "@agenteschat/client/lib/audience";
 import { callRecapOf, callRecordingOf } from "@agenteschat/client/lib/call-card";
+import type { TalkMention } from "@agenteschat/client/lib/consult-group";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import { serverBody } from "@agenteschat/client/lib/message-body";
@@ -17,8 +18,8 @@ import {
   stopperOf,
 } from "@agenteschat/client/lib/notices";
 import type { RoutineReply } from "@agenteschat/client/lib/routines";
-import { surfaceViaName } from "@agenteschat/client/lib/surface-links";
-import { talkNoticeOf } from "@agenteschat/client/lib/talk-line";
+import { surfaceEntryOf, surfaceViaName } from "@agenteschat/client/lib/surface-links";
+import { type TalkNotice, talkNoticeOf } from "@agenteschat/client/lib/talk-line";
 import type { AppVia, SurfaceVia } from "@agenteschat/client/lib/via";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
 import {
@@ -42,6 +43,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { RecapCard } from "@/calls/RecapCard";
 import { RecordingCard } from "@/calls/RecordingCard";
+import { AgentTalkLine } from "@/chat/AgentTalkLine";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
@@ -50,6 +52,7 @@ import { DetailsLink } from "@/components/details-link";
 import { useOrg } from "@/components/org-context";
 import { SurfaceMark } from "@/components/SurfaceLink";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import "./chat-notices.css";
@@ -209,6 +212,7 @@ export function NoticeLine({ message }: { message: Message }) {
   // Another agent's request in this agent's DM, or another agent's answer with its question, its reply not here: the
   // one talk line ("Theo ⇄ Atlas"), never the text written for the agents; a click opens what they said.
   const talk = talkNoticeOf(message.meta);
+  if (talk?.mention) return <MentionTalkLine talk={talk} mention={talk.mention} messageId={message.id} />;
   if (talk)
     return <ConsultPairRow askerId={talk.askerId} items={[talk.item]} handed={talk.handed} messageId={message.id} />;
   const view = noticeView(message, {
@@ -217,6 +221,20 @@ export function NoticeLine({ message }: { message: Message }) {
   });
   if (!view) return null;
   return <EventLine message={message} kind={notice.kind} view={view} />;
+}
+
+/** An agent's @mention in a channel that woke this DM's agent: the talk line, opening the mention where it was written. */
+function MentionTalkLine({ talk, mention, messageId }: { talk: TalkNotice; mention: TalkMention; messageId: string }) {
+  const open = useOpenConversation();
+  return (
+    <AgentTalkLine
+      askers={[talk.askerId]}
+      asked={[talk.askedId]}
+      state={null}
+      onOpen={() => open(mention)}
+      messageId={messageId}
+    />
+  );
 }
 
 /**
@@ -615,11 +633,15 @@ export function AskedByTag({ person, agent, mine }: { person: string; agent: str
  */
 export function SurfaceViaMark({ via, person }: { via: SurfaceVia; person: string }) {
   const { t, i18n } = useTranslation();
-  const surface = surfaceViaName(via.surface, useSurfaceLinks().data?.surface?.name, i18n.language);
+  const surface = surfaceViaName(
+    via.surface,
+    surfaceEntryOf(useSurfaceLinks().data, via.surface)?.surface?.name,
+    i18n.language,
+  );
   const kind = via.forwarded ? "forwarded" : "via";
   return (
     <MessageVia
-      glyph={via.forwarded ? <Icon name="quote" size={14} /> : <SurfaceMark name={via.surface} size={14} />}
+      glyph={via.forwarded ? <Icon name="quote" size={14} /> : <SurfaceMark id={via.surface} size={14} />}
       label={t(`surface.${kind}`, { surface })}
       tip={t(`surface.${kind}Tip`, { person, surface })}
     />

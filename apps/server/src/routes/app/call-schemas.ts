@@ -257,6 +257,10 @@ export const CallUtterance = z
     endMs: z.number().int(),
     text: z.string().max(10_000),
     lang: z.string().max(16).nullable(),
+    mark: z.enum(["cut", "hand", "hand_down"]).nullable().openapi({
+      description:
+        "`cut`: an agent's line cut short by someone talking (`text` is what played); `hand`, `hand_down`: a raised hand going up or down (`text` is empty).",
+    }),
   })
   .openapi("CallUtterance");
 

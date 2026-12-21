@@ -6,8 +6,10 @@ import type { CallIceServer, CallMediaList, Layer, MediaRequest, MediaResponse, 
  * touches the DOM: the peer connection comes from `createPeer`, typed by the little of it this file uses.
  *
  * Rules the forwarding unit sets: one offer/answer at a time per session (a second one in flight is refused), and a
- * lost answer can't be replayed. So every step runs in one queue, and any step that fails rebuilds the whole session
- * (new peer connection, my tracks again, my subscriptions again) instead of retrying.
+ * lost answer can't be replayed. So every step runs in one queue. A subscription step that fails before an offer is
+ * applied changed nothing here, so it is tried again (others coming and going race with it); a step that fails with an
+ * exchange half done rebuilds the whole session (new peer connection, my tracks again, my subscriptions again). A
+ * rebuild keeps the old connection playing until the new one has everyone's voices again.
  */
 
 export type IceServers = CallIceServer[];
@@ -75,6 +77,8 @@ export interface SfuSession<T extends SfuTrack> {
   setState(state: SfuState): void;
   /** Shows a camera or screen at a layer, or stops it (null). Every other person's and agent's mic plays on its own. */
   want(identity: string, name: TrackName, layer: Layer | null): void;
+  /** Subscribes to a track again (it stopped bringing frames though its owner still sends it). */
+  resubscribe(identity: string, name: TrackName): void;
   /** A newer media list (from `call.media`); older ones are ignored. */
   apply(list: CallMediaList): void;
   onTrack(cb: (identity: string, name: TrackName, track: T | null) => void): () => void;
@@ -87,12 +91,16 @@ const HEARTBEAT_MS = 10_000;
 /** A connection that dropped gets this long to come back by itself before the session is rebuilt. */
 const DROP_GRACE_MS = 5_000;
 const ENDED = new Set(["call.ended", "call.not_found", "call.not_in", "call.media_full"]);
+/** Out of the call: an owner took me out, or I was away past the media server's presence window and must join again. */
+const NOT_IN = "call.not_in";
 const GONE = "call.media_gone";
 const REPLACED = "call.media_replaced";
 /** New ICE credentials this long before the old ones expire. */
 const ICE_EARLY_MS = 10 * 60_000;
 /** A subscription the media server failed (a track it doesn't know yet) is asked again after this, doubling. */
 const SUB_RETRY_MS = 500;
+/** Subscription steps that fail in a row before the session is rebuilt anyway. */
+const SYNC_TRIES = 4;
 
 const codeOf = (error: unknown) => (error as { code?: unknown } | null)?.code;
 const keyOf = (identity: string, name: TrackName) => `${identity}\n${name}`;
@@ -144,6 +152,13 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
   let iceTimer: ReturnType<typeof setTimeout> | undefined;
   let subTimer: ReturnType<typeof setTimeout> | undefined;
   let subTries = 0;
+  let syncFails = 0;
+  /** A subscription's offer is applied here but the media server hasn't taken my answer yet. */
+  let halfDone = false;
+  /** Keys to unsubscribe and subscribe again (`resubscribe`). */
+  const stale = new Set<string>();
+  /** While a rebuild opens the new session, the old connection and what it received, still playing. */
+  let held: { pc: SfuPeer<T> | null; subs: Map<string, Sub> } | null = null;
   let ice = { iceServers: deps.iceServers, expiresAt: deps.expiresAt ? Date.parse(deps.expiresAt) : Number.NaN };
   if (first.mic) published.set("mic", { track: first.mic, transceiver: null });
 
@@ -210,11 +225,6 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     scheduleSync();
   };
 
-  const dropSubs = () => {
-    for (const s of subs.values()) tracks.emit(s.identity, s.name, null);
-    subs.clear();
-  };
-
   const onConnection = () => {
     const p = pc;
     if (!p || closed) return;
@@ -230,6 +240,13 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     }
   };
 
+  /** A published track as a publishing step names it. */
+  const named = ([name, p]: [TrackName, Published<T>]) => ({
+    mid: p.transceiver?.mid ?? "",
+    name,
+    ...(p.layers ? { layers: p.layers.map((l) => l.rid) } : {}),
+  });
+
   const openSession = async () => {
     const next = deps.createPeer(ice.iceServers);
     next.addEventListener("connectionstatechange", onConnection);
@@ -239,23 +256,26 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     // A rebuild names the session it replaces: if my other device took the call meanwhile, it says so.
     const replaces = sessionId ? { sessionId } : {};
     let request: MediaRequest = { op: "open", ...replaces };
-    if (mine.length) {
-      const offer = await offerOf(next);
-      request = {
-        op: "open",
-        ...replaces,
-        offer,
-        tracks: mine.map(([name, p]) => ({
-          mid: p.transceiver?.mid ?? "",
-          name,
-          ...(p.layers ? { layers: p.layers.map((l) => l.rid) } : {}),
-        })),
-      };
-    }
+    if (mine.length) request = { op: "open", ...replaces, offer: await offerOf(next), tracks: mine.map(named) };
     const res = (await deps.media(request)) as Extract<MediaResponse, { op: "open" }>;
     sessionId = res.sessionId;
     if (res.answer) await next.setRemoteDescription(res.answer);
     takeList(res);
+    return res;
+  };
+
+  /**
+   * After a rebuild's open, mine that the media list doesn't show (others would never get them, though this device
+   * sends them) are published again on the new connection.
+   */
+  const republishMissing = async (opened: CallMediaList) => {
+    const listed = new Set(opened.tracks.filter((t) => t.identity === deps.identity).map((t) => t.name));
+    const missing = [...published].filter(([name, p]) => !listed.has(name) && p.transceiver?.mid);
+    if (!missing.length) return;
+    const p = peer();
+    const offer = await offerOf(p);
+    const res = (await deps.media({ op: "publish", sessionId, offer, tracks: missing.map(named) })) as { answer: Sdp };
+    await p.setRemoteDescription(res.answer);
   };
 
   const wants = () => {
@@ -277,7 +297,8 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
 
   const sync = async () => {
     const want = wants();
-    const drop = [...subs].filter(([key, s]) => want.get(key)?.gen !== s.gen);
+    const drop = [...subs].filter(([key, s]) => want.get(key)?.gen !== s.gen || stale.has(key));
+    stale.clear();
     if (drop.length) {
       await deps.media({ op: "unsubscribe", sessionId, mids: drop.map(([, s]) => s.mid) });
       for (const [key, s] of drop) {
@@ -313,10 +334,12 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     }
     if (!res.offer) return;
     const p = peer();
+    halfDone = true;
     await p.setRemoteDescription(res.offer);
     await p.setLocalDescription(await p.createAnswer());
     await gathered(p);
     await deps.media({ op: "answer", sessionId, answer: local(p) });
+    halfDone = false;
     const byMid = new Map(p.getTransceivers().map((t) => [t.mid, t]));
     for (const s of fresh) {
       const t = byMid.get(s.mid);
@@ -329,13 +352,18 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     closed = true;
     stopTimers();
     pc?.close();
+    held?.pc?.close();
     status = why;
     statuses.emit(why);
   };
 
-  /** Ends the session when `error` says the call is over for this device; false when it doesn't. */
+  /**
+   * Ends the session when `error` says the call is over for this device; false when it doesn't. Out of the call while
+   * my connection was down is the media server's presence window passing: a new join (`refresh`) brings me back.
+   */
   const over = (error: unknown) => {
     const code = String(codeOf(error));
+    if (code === NOT_IN && (rebuilding || status === "reconnecting") && deps.refresh) return false;
     if (code === REPLACED) end("moved");
     else if (ENDED.has(code)) end();
     else return false;
@@ -345,7 +373,21 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
   /** A step that failed left the session in an unknown state: the call ended, or the session is built again. */
   const failed = (error: unknown) => {
     if (closed || over(error)) return;
-    rebuild(codeOf(error) === GONE);
+    rebuild(needsJoin(error));
+  };
+  /** The voice service lost my session, or I dropped out of the call: a new join comes before the new session. */
+  const needsJoin = (error: unknown) => codeOf(error) === GONE || codeOf(error) === NOT_IN;
+
+  /** A subscription step failed: tried again shortly while nothing was half done, else (or past a few) rebuilt. */
+  const syncFailed = (error: unknown) => {
+    if (closed || over(error)) return;
+    if (halfDone || needsJoin(error) || ++syncFails > SYNC_TRIES) {
+      halfDone = false;
+      syncFails = 0;
+      return rebuild(needsJoin(error));
+    }
+    clearTimeout(subTimer);
+    subTimer = setTimeout(scheduleSync, Math.min(SUB_RETRY_MS * 2 ** syncFails, 10_000));
   };
 
   /** New ICE servers from a new join; the live connection takes them too, so a long call keeps its relay. */
@@ -378,7 +420,9 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     run(async () => {
       syncQueued = false;
       if (!closed && !rebuilding) await sync();
-    }).catch(failed);
+    }).then(() => {
+      syncFails = 0;
+    }, syncFailed);
   };
 
   /** `fresh`: the voice service lost my session (it restarted), so a new join comes first. */
@@ -387,30 +431,44 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     rebuilding = true;
     clearTimeout(dropTimer);
     dropTimer = undefined;
-    setStatus("reconnecting");
+    // My own connection still up and its session kept (a step failed, not the network): no Reconnecting. The voice
+    // service drops the old session once the new one opens, so voices pause for the new connection's setup.
+    if (fresh || pc?.connectionState !== "connected") setStatus("reconnecting");
     const attempt = (n: number) => {
       run(async () => {
         if (closed) return;
-        pc?.close();
+        if (!held) {
+          held = { pc, subs: new Map(subs) };
+          pc?.removeEventListener("connectionstatechange", onConnection);
+        } else if (pc && pc !== held.pc) pc.close();
         pc = null;
-        dropSubs();
+        subs.clear();
+        halfDone = false;
         if (fresh || ice.expiresAt - Date.now() < ICE_EARLY_MS) {
           // A failed join keeps the servers we have, unless it says the call is over for me.
           await refreshIce().catch((error) => {
             if (ENDED.has(String(codeOf(error))) || codeOf(error) === REPLACED) throw error;
           });
         }
-        await openSession();
+        await republishMissing(await openSession());
+        await sync();
+        const old = held;
+        held = null;
+        old?.pc?.close();
+        // A track the new session receives replaced the old one in place already; one it doesn't goes now.
+        for (const [key, s] of old?.subs ?? []) if (!subs.has(key)) tracks.emit(s.identity, s.name, null);
       }).then(
         () => {
           rebuilding = false;
+          syncFails = 0;
           if (closed) return;
           setStatus("connected");
           scheduleSync();
         },
         (error) => {
           if (closed || over(error)) return;
-          fresh ||= codeOf(error) === GONE;
+          setStatus("reconnecting");
+          fresh ||= needsJoin(error);
           retryTimer = setTimeout(() => attempt(n + 1), Math.min(1000 * 2 ** n, 10_000));
         },
       );
@@ -471,14 +529,14 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
         const p: Published<T> = { track, ...(layers ? { layers } : {}), transceiver: null };
         published.set(name, p);
         const pcNow = peer();
-        const t = addTo(pcNow, p);
+        addTo(pcNow, p);
         try {
           const offer = await offerOf(pcNow);
           const res = (await deps.media({
             op: "publish",
             sessionId,
             offer,
-            tracks: [{ mid: t.mid ?? "", name, ...(layers ? { layers: layers.map((l) => l.rid) } : {}) }],
+            tracks: [named([name, p])],
           })) as { answer: Sdp };
           await pcNow.setRemoteDescription(res.answer);
         } catch (error) {
@@ -519,6 +577,12 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
       else wanted.delete(key);
       scheduleSync();
     },
+    resubscribe(identity, name) {
+      const key = keyOf(identity, name);
+      if (!subs.has(key)) return;
+      stale.add(key);
+      scheduleSync();
+    },
     apply: takeList,
     onTrack: tracks.add,
     onList: lists.add,
@@ -529,6 +593,7 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
       stopTimers();
       const sid = sessionId;
       pc?.close();
+      held?.pc?.close();
       await deps.media({ op: "close", sessionId: sid }).catch(() => {});
     },
   };

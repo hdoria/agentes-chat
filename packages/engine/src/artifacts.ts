@@ -1260,19 +1260,42 @@ async function agentReaches(
   db: Database,
   actor: Extract<ArtifactActor, { type: "agent" }>,
   orgId: string,
-  a: Pick<ArtifactRow, "id" | "channelId" | "share" | "createdByType" | "createdById"> &
+  a: Pick<
+    ArtifactRow,
+    "id" | "channelId" | "share" | "createdByType" | "createdById" | "agentViewIds" | "agentEditIds"
+  > &
     Partial<Pick<ArtifactRow, "conversationChannelId">>,
 ) {
   if (a.conversationChannelId && a.conversationChannelId === actor.channelId) return true;
-  if (!a.channelId) return a.share === "everyone" || (a.createdByType === "agent" && a.createdById === actor.agentId);
-  if (!(await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, { files: true })).includes(a.channelId)) {
+  if (!a.channelId) {
+    if (a.share === "everyone" || (a.createdByType === "agent" && a.createdById === actor.agentId)) return true;
+    return namedWhereSeen(db, actor, orgId, a);
+  }
+  if (!(await agentSearchChannels(db, orgId, actor.agentId, actor.channelId)).includes(a.channelId)) {
     const person = await runPerson(db, orgId, actor.runId ?? undefined);
     if (person !== null && (await requesterSharedChannels(db, orgId, actor.agentId, person)).includes(a.channelId))
       return true;
-    return ownRoomFile(db, actor, orgId, a.id);
+    return (await ownRoomFile(db, actor, orgId, a.id)) || namedWhereSeen(db, actor, orgId, a);
   }
   const dm = await agentsDmReads(db, orgId, a.channelId, () => readerOfRun(db, orgId, actor.runId));
   return !dm || madeForSamePerson(db, dm, a.id);
+}
+
+/**
+ * A file whoever shares it gave this agent by name, where everyone who reads the run's answer sees it already: a
+ * routine's run, which nobody is behind, reads it for the people it reports to without showing it to anyone new. Not
+ * where no person reads the answer (a widget's refresh, an agents' DM): there nothing says who would read it later.
+ */
+async function namedWhereSeen(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  a: Pick<ArtifactRow, "id" | "agentViewIds" | "agentEditIds">,
+) {
+  if (![...a.agentViewIds, ...a.agentEditIds].includes(actor.agentId)) return false;
+  const place = await runPlace(db, actor, orgId);
+  if (!place || (await agentRoom(db, orgId, place))) return false;
+  return (await readersSee(db, [a.id], place)).has(a.id);
 }
 
 /** Whether a run reaches a file through its sharing, by the wiki's rule (`runSharedSql`). */
@@ -1466,7 +1489,7 @@ async function agentRefusal(
   }
   if (!person) {
     return new NotFoundError(
-      `File not found from here: ${id}. Nobody is behind this run (a routine or a scheduled run), so you open only this conversation's files, public channels you are in and what the whole workspace sees. If the id is right, the file is private: say so, and that someone who sees it can share it with the whole workspace (Share, "Compartilhar", in the Drive) for runs like this one to use it.`,
+      `File not found from here: ${id}. Nobody is behind this run (a routine or work scheduled for later), so you open only files everyone who reads your report already sees: those of the conversation you report to and of public channels you are in, the Drive files you made, files that give you access by name, and what the whole workspace sees. If the id is right, the file is private where not everyone who reads your report is. Say so in one short sentence in the language of the conversation (never paste this text), without its name or what it holds, and offer the way out: whoever sees it attaches it in the conversation you report to, or gives you access to it by name (Share, "Compartilhar", the Agents row). Never suggest sharing it with the whole workspace for this.`,
     );
   }
   const a = await loadArtifact(db, orgId, id);
@@ -2757,7 +2780,7 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
       eq(artifacts.conversationChannelId, actor.channelId),
     );
     dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId));
-    visible = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, { files: true });
+    visible = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId);
     if (await agentRoom(db, orgId, actor.channelId)) ownRoom = madeInRoomSql(actor.channelId);
     if (filters.requesterUserId) {
       const shared = await requesterSharedChannels(db, orgId, actor.agentId, filters.requesterUserId);
@@ -3041,7 +3064,7 @@ export async function nothingListed(
   if (!person) {
     return (await runPerson(db, orgId, actor.runId ?? undefined))
       ? none
-      : `${none} Nobody is behind this run, so you list only this conversation's files, public channels you are in and what the whole workspace sees.`;
+      : `${none} Nobody is behind this run, so you list only the files of the conversation you report to, of public channels you are in, the Drive files you made and what the whole workspace sees.`;
   }
   const theirs = await listArtifacts(db, { type: "person", userId: person }, orgId, { ...filters, limit: 5 }).catch(
     () => [],

@@ -203,7 +203,7 @@ describe("message action bars", () => {
     }
     expect(row("w2").className).toContain("ac-msg--grouped");
     for (const id of ["j1", "j2"]) {
-      expect(row(id).querySelector(".ac-msg__bubble-check .ac-receipt__check")).not.toBeNull();
+      expect(row(id).querySelector(".ac-msg__in-time .ac-receipt__check")).not.toBeNull();
       expect(row(id).querySelector(".ac-msg__stamp")).toBeNull();
     }
     // The part a message doesn't use is left empty, which the kit hides: no row's bar moves for what ends its line.

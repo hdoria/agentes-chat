@@ -281,6 +281,27 @@ function fixedStrategy(scores: Record<string, number>, forEveryone?: number) {
 }
 
 describe("routeMessage", () => {
+  test("a note in the chat of a call its author is in reaches no agent; asking or naming one still does", async () => {
+    f = await setup();
+    const { strategy } = fixedStrategy({ [f.agent.handle]: 1 });
+    const route = async (body: string) =>
+      routeMessage({ db: f.db, strategy, policy }, { orgId: f.org.id, messageId: (await post(body)).id });
+    const [call] = await f.db.insert(schema.calls).values({ orgId: f.org.id, channelId: f.general.id }).returning();
+    if (!call) throw new Error("no call");
+    await f.db
+      .insert(schema.callParticipants)
+      .values({ orgId: f.org.id, callId: call.id, kind: "person", userId: f.owner.id, state: "in" });
+    expect((await route("the new logo looks great on the pricing page")).skipped).toBe("call_note");
+    expect((await route("is the export done?")).skipped).not.toBe("call_note");
+    expect((await route(`${f.agent.name}, the export is done`)).skipped).not.toBe("call_note");
+    // Out of the call, a note is routed as any message.
+    await f.db
+      .update(schema.callParticipants)
+      .set({ state: "left" })
+      .where(eq(schema.callParticipants.callId, call.id));
+    expect((await route("the new logo looks great on the blog too")).skipped).not.toBe("call_note");
+  });
+
   test("each candidate's `can` names the connections it may use (a question about Sentry goes to who has it)", async () => {
     f = await setup();
     const make = (handle: string) =>

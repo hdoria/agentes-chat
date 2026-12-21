@@ -1104,9 +1104,11 @@
       "apps": "KI-Apps, MCP",
       "computers": "Geräte, Rechner, Computer, Handy",
       "storage": "Dateien, S3, Speicher",
+      "captcha": "captcha, Verifizierung, Browser, HTTPS, Kontingent",
       "import": "exportieren, importieren, migrieren",
       "audit": "Protokoll, Verlauf",
-      "captcha": "captcha, Verifizierung, Browser, HTTPS, Kontingent"
+      "contact": "Hilfe, Support, Kontakt, Frage, Chat",
+      "feedback": "Fehler, Problem, Idee, Vorschlag, melden"
     }
   },
   "homeLayout": {
@@ -1175,6 +1177,9 @@
     "edit": "Bearbeiten",
     "status": "Status",
     "workspace": "Workspace",
+    "help": "Hilfe",
+    "helpCenter": "Hilfe-Center",
+    "whatsNew": "Neuigkeiten",
     "workspaceMore_one": "{{count}} weiterer",
     "workspaceMore_other": "{{count}} weitere",
     "workspaceMoreElsewhere_one": "{{count}} weiterer, auf einem anderen Server",
@@ -3289,7 +3294,9 @@
     "on": "An",
     "codeText": "Sende die Nachricht, die sich dort öffnet, und komm dann hierher zurück.",
     "openFailed": "{{surface}} ließ sich auf diesem Telefon nicht öffnen. Sende stattdessen den Code unten dorthin.",
-    "orType": "Oder sende diesen Code dort"
+    "orType": "Oder sende diesen Code dort",
+    "appCodeText": "Melde dich auf der Seite, die sich öffnet, mit {{surface}} an und komm dann hierher zurück.",
+    "appOpenFailed": "Die Seite ließ sich auf diesem Handy nicht öffnen. Versuch es noch einmal oder verknüpfe am Computer."
   },
   "arrival": {
     "ai": {

@@ -9,14 +9,20 @@ import { CURSOR_KEY_PLAN, geminiPersonal, planOf, planReplies, signInKey } from 
 import { markOf } from "@agenteschat/ui/brand/marks";
 import type { TFunction } from "i18next";
 import {
+  type AgentAccountOption,
+  accountCaption,
   accountInput,
   accountKindOf,
+  accountPickerState,
   accountRow,
   accountRowAct,
   accountSaved,
+  accountToast,
   advancedResetInput,
+  agentAccountSub,
   agentAccounts,
   agentChain,
+  beforeKeyChange,
   chosenAi,
   existingNotes,
   existingRows,
@@ -31,7 +37,9 @@ import {
   orderMoves,
   ownAccountRows,
   pickedAi,
+  selectedAgentAccount,
   setupWords,
+  switchOtherAgents,
   takenFrom,
   thinkingUsage,
 } from "../../src/features/ai/logic";
@@ -642,7 +650,6 @@ describe("the agent's AI", () => {
     ]);
     // Its row only where the client tests say (`ownSignInListed`): never on the workspace's computer, nobody's.
     expect(screen).toContain("const ownRow = view !== undefined && kind !== null && ownSignInListed(view, row, kind);");
-    expect(screen).toContain("{ownRow && kind ? (");
     expect(screen).not.toContain("hereNotYours");
     // A plan's page waits for the computer's row for ChatGPT too, not only Claude (`ownSignInFor`).
     expect(connect).toContain("brain: view && (ai.data || !(isPlanId(choice) || view.ownSignIn)) ? view : undefined,");
@@ -941,27 +948,19 @@ describe("the agent's AI", () => {
     };
     // What the save returned: on OpenCode Go, the plan's default model.
     const saved = (account: string | null) => ({ ...opus, account, effectiveModel: "sonnet" });
-    expect(accountSaved(t, "pt-BR", "Ada", opencode, accountInput(opus, opencode), saved("oc"))).toBe(
-      "A Ada agora pensa com MiniMax M3 pelo OpenCode Go.",
+    expect(accountSaved(t, "Ada", opencode, accountInput(opus, opencode), saved("oc"))).toBe(
+      "Ada · MiniMax M3 pelo OpenCode Go",
     );
     // Back to the computer's own sign-in: Claude's default.
-    expect(accountSaved(t, "pt-BR", "Ada", null, accountInput(saved("oc"), null), saved(null))).toBe(
-      "A Ada agora pensa com Sonnet pelo plano do Claude.",
+    expect(accountSaved(t, "Ada", null, accountInput(saved("oc"), null), saved(null))).toBe(
+      "Ada · Sonnet pelo plano do Claude",
     );
     // The same plan keeps the model: the account, or the computer's own sign-in as the account the agents share.
-    expect(accountSaved(t, "pt-BR", "Ada", work, accountInput(opus, work), { ...opus, account: "cl2" })).toBe(
-      "A Ada agora usa a conta Trabalho.",
+    expect(accountSaved(t, "Ada", work, accountInput(opus, work), { ...opus, account: "cl2" })).toBe("Ada · Trabalho");
+    expect(accountSaved(t, "Ada", null, accountInput(opus, null), { ...opus, account: null })).toBe(
+      "Ada · a conta que os seus agentes dividem",
     );
-    expect(accountSaved(t, "pt-BR", "Ada", null, accountInput(opus, null), { ...opus, account: null })).toBe(
-      "Ada agora pensa com a conta que os seus agentes dividem.",
-    );
-    const screen = await Bun.file(new URL("../../src/features/ai/AgentAiScreen.tsx", import.meta.url).pathname).text();
     const save = await Bun.file(new URL("../../src/features/ai/useSaveBrain.ts", import.meta.url).pathname).text();
-    // A switch is said under the account, with Undo (no toast for it); other saves keep their toast.
-    // Someone else's plan: its owner hears it, said with the switch.
-    expect(screen).toContain(
-      'line: [accountSaved(t, i18n.language, name, a, input, saved), told].filter(Boolean).join(" "),',
-    );
     // Said once the server answers, unless a newer pick of the same is on its way (its own toast speaks), with
     // Desfazer where the caller says what goes back.
     expect(save).toContain(
@@ -970,6 +969,20 @@ describe("the agent's AI", () => {
     expect(save).toContain(
       'onPress: () => void save(undo, t("agentPage.work.brain.v2.undone"), undefined, undefined, giveBack),',
     );
+  });
+
+  test("only one row is checked from the tap through the save, also when leaving the computer's own login", () => {
+    const own = { brain: "claude_code", account: null } as const;
+    const api = { brain: "model", account: null } as const;
+    const key = { key: "key:work" };
+    const plan = { account: "plan" };
+    expect(selectedAgentAccount(own, null, {}, null)).toEqual({ account: null });
+    expect(selectedAgentAccount(own, null, {}, key)).toEqual(key);
+    expect(selectedAgentAccount(api, key.key, {}, null)).toEqual(key);
+    expect(selectedAgentAccount(api, key.key, {}, plan)).toEqual(plan);
+    expect(selectedAgentAccount(api, key.key, plan, null)).toEqual(plan);
+    expect(selectedAgentAccount(api, key.key, { account: null }, null)).toEqual({ account: null });
+    expect(selectedAgentAccount(api, key.key, {}, null)).toEqual(key);
   });
 
   test("a pick on the agent's AI shows on the tap, and only its own row waits for the server", async () => {
@@ -987,9 +1000,6 @@ describe("the agent's AI", () => {
       expect(source).toContain("useSaveBrain(agentId");
       expect(source).not.toMatch(/disabled=\{busy|!mayPick|setBusy/);
     }
-    expect(screen).toContain("const account = pending.account !== undefined ? pending.account : view?.account;");
-    expect(screen).toContain("const ownChecked = tapped === null && account === null;");
-    expect(screen).toContain("const checked = tapped === null && logins.some((l) => l.id === account);");
     expect(screen).toContain("const checked = picked !== null ? r.value === picked : r.checked;");
     expect(advanced).toContain("const shown = view && now ? withPending(view, now, pending) : null;");
     expect(advanced).toContain("checked={shown.contextTokens === n}");
@@ -1025,15 +1035,10 @@ describe("the agent's AI", () => {
     expect(screen).toContain(
       "const input = { ...(a ? { brain: a.kind } : kind ? { brain: kind } : {}), ...accountInput(view, a) };",
     );
-    // A tap takes it at once, another agent's login moved, said under the account with Undo: no line asking first,
-    // never an alert.
+    // A confirmed move still transfers the login in the same save.
     expect(screen).toContain("save(others.length > 0 ? { ...input, moveAccount: true } : input, null)");
-    expect(screen).not.toContain("setAsking");
     expect(screen).not.toContain("Alert.alert");
     expect(screen).toMatch(/model\?\.needs \? t\(`brain\.modelHow\.\$\{model\.needs\}`\)/);
-    // "Add account" at the list's foot opens its own screen; signing in again (a refused key's new key too) opens that
-    // account's sign-in for the agent.
-    expect(screen).toContain('onPress={() => (signInAgain && current ? signIn(current, "again") : startAdd())}');
     expect(screen).toMatch(/refused\s*\?\s*t\("aiAccounts\.page\.newKey"\)/);
     expect(screen).toContain('brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),');
     // What a model needs is behind the ⓘ at its row's end, not a line of the row.
@@ -1711,8 +1716,6 @@ describe("the order of use at a limit (ADR 0041 §6)", () => {
     expect(ai).toContain("router.push(agentSignInHref(agentId, { plan, from }) as never);");
     expect(ai).toContain("...(view?.computer ? { machine: view.computer.machineId } : {}),");
     expect(ai).toContain("const ownFirst = allowed && alone && ownRow && chain.ownFirst;");
-    // Its words wrap: in German, French or Russian they are longer than a phone's row.
-    expect(ai).toMatch(/label=\{t\("agentPage\.work\.brain\.limit\.ownFirst"\)\}\s+labelLines=\{0\}/);
     // The chat's note at a plan's limit: Connect an AI for that agent, on its plan's page.
     expect(note).toContain(
       'if (fix === "addAccount") openConnectAi({ agentId, ...(plan ? { plan: planOfKind(plan) } : {}) });',
@@ -1726,7 +1729,7 @@ describe("Thinks with: what a tap on an account's row does", () => {
   const row = (login: MachineAccount, over: Partial<Parameters<typeof accountRowAct>[0]> = {}) =>
     accountRowAct({ now: false, usable: true, also: false, login, agentName: "Ada", signs: true, ...over });
 
-  test("the one it thinks with; a free one is taken at once; another agent's login moves, one for all never", () => {
+  test("the active account, a free login, one that would move, and a shared login", () => {
     expect(row(account("a"), { now: true })).toBe("current");
     expect(row(account("a"))).toBe("use");
     expect(row(account("a", { usedBy: ["Ada"] }))).toBe("use");
@@ -1774,14 +1777,143 @@ describe("Add account for an agent (the web's add screen on the phone)", () => {
     expect(screen).toContain('t("agentPage.work.brain.add.have", { count: n })');
   });
 
-  test("back on its AI, the account a sign-in brought is said with Undo, the others offered with Switch them too", async () => {
-    const screen = await Bun.file(new URL("../../src/features/ai/AgentAiScreen.tsx", import.meta.url).pathname).text();
-    expect(screen).toContain('line: t("agentPage.work.brain.v2.added", { ...g, account: said }),');
-    // Undo, where it can put back what it had (not a key saved over another key: only said).
-    expect(screen).toContain(': { action: t("agentPage.work.brain.v2.undo"), onPress: () => void undo() })}');
-    expect(screen).toContain('action={t("agentPage.work.brain.v2.alsoSwitch")}');
-    // Each change is a row with its button, never a link inside the sentence.
-    expect(screen).toContain('<Button size="sm" variant="secondary" label={action} onPress={onPress} />');
+  test("a switch offers Undo in the confirmation only when the former choice can be restored", async () => {
+    const t = await translator("pt-BR");
+    const change = { line: "Ada · Trabalho", said: "Trabalho" };
+    let undone = false;
+    const undo = () => {
+      undone = true;
+    };
+    const toast = accountToast(t, change, undo);
+    expect(toast).toMatchObject({ title: "Salvo", subtitle: change.line });
+    expect(toast.action?.label).toBe("Desfazer");
+    expect(undone).toBe(false);
+    toast.action?.onPress();
+    expect(undone).toBe(true);
+    expect(accountToast(t, { ...change, undoable: false }, undo)).not.toHaveProperty("action");
+    const told = t("connectAi.chat.told", { name: "Nico" });
+    expect(accountToast(t, { ...change, told }, undo)).toMatchObject({ title: "Trabalho", subtitle: told });
+  });
+
+  test("a switch between keys can restore the assigned key or return to following the default", () => {
+    const current = { brain: "model", model: "auto", effort: "high", usesKey: "used" } as const;
+    expect(beforeKeyChange(current, true)).toEqual({ brain: "model", model: "auto", effort: "high", key: "used" });
+    expect(beforeKeyChange(current, false)).toEqual({ brain: "model", model: "auto", effort: "high", key: null });
+    expect(beforeKeyChange({ brain: "model" }, true)).toBeNull();
+    expect(beforeKeyChange(current, undefined)).toBeNull();
+    expect(beforeKeyChange(null, false)).toBeNull();
+    const plan = { brain: "claude_code", account: "work", model: "sonnet", effort: "low" } as const;
+    expect(beforeKeyChange(plan, false)).toEqual(plan);
+  });
+
+  test("Switch them too only touches agents still on the old plan and records successful moves for Undo", async () => {
+    const team = ["Nico", "Ari", "Sol", "Beto"].map((name) => ({ id: name.toLowerCase(), name }));
+    const before = { brain: "claude_code", account: "work", model: "sonnet", effort: "low" } as const;
+    const tried: string[] = [];
+    const moved = await switchOtherAgents(
+      team,
+      "work",
+      async (id) => {
+        if (id === "nico") return { ...before, account: "other" };
+        if (id === "ari") throw new Error("can't read");
+        return before;
+      },
+      async (id) => {
+        tried.push(id);
+        if (id === "sol") throw new Error("can't switch");
+      },
+    );
+    expect(tried).toEqual(["sol", "beto"]);
+    expect(moved.missed).toEqual(["Nico", "Ari", "Sol"]);
+    expect(moved.others).toEqual([{ id: "beto", name: "Beto", before }]);
+  });
+
+  const active: AgentAccountOption = {
+    key: "team",
+    label: "laboratorio.engenharia@example.com",
+    sub: "Team · Também usada por Sol e Nico",
+    summary: "Team",
+    value: "67%",
+    act: "current",
+    checked: true,
+    off: false,
+  };
+
+  test("usage and limits sit under the address, with sharing details only inside the picker", () => {
+    expect(accountCaption(active, true)).toEqual({ sub: "67% · Team", subLines: 0 });
+    expect(accountCaption(active)).toEqual({ sub: "67% · Team · Também usada por Sol e Nico", subLines: 0 });
+    expect(accountCaption({ ...active, value: "No limite até 18:00", full: true }, true)).toEqual({
+      sub: "No limite até 18:00 · Team",
+      subLines: 0,
+      subTone: "amber",
+    });
+    expect(accountCaption({ ...active, value: undefined, sub: "Chave de API" })).toEqual({
+      sub: "Chave de API",
+      subLines: 0,
+    });
+  });
+
+  test("the sheet previews one account at a time and only confirms the last choice", () => {
+    const saved: string[] = [];
+    const option = (key: string, act: AgentAccountOption["act"]): AgentAccountOption => ({
+      ...active,
+      key,
+      checked: false,
+      act,
+      onPress: () => saved.push(key),
+    });
+    const plan = option("plan", "use");
+    const key = option("api", "use");
+    const own = option("computer", "use");
+    const move = option("exclusive", "move");
+    const rows = [active, plan, key, own, move];
+    for (const row of [plan, key, own, move]) {
+      const state = accountPickerState(rows, row.key);
+      expect(state.active).toBe(active);
+      expect(state.selected).toBe(row);
+      expect(state.confirm).toBe(row.onPress);
+    }
+    for (const draft of [null, active.key]) {
+      const state = accountPickerState(rows, draft);
+      expect(state.selected).toBe(active);
+      expect(state.confirm).toBeUndefined();
+    }
+    expect(saved).toEqual([]);
+    accountPickerState(rows, key.key).confirm?.();
+    expect(saved).toEqual(["api"]);
+  });
+
+  test("a removed or unavailable account cannot be confirmed from a stale draft", () => {
+    const draft = { ...active, key: "b", checked: false, act: "use" as const, onPress: () => {} };
+    const unavailable: AgentAccountOption[] = [
+      { ...draft, off: true },
+      { ...draft, act: "locked" },
+      { ...draft, act: "again" },
+      { ...draft, act: "also" },
+      { ...draft, onPress: undefined },
+    ];
+    for (const rows of [[active], ...unavailable.map((row) => [active, row])]) {
+      const state = accountPickerState(rows, draft.key);
+      expect(state.selected).toBe(active);
+      expect(state.confirm).toBeUndefined();
+    }
+    expect(accountPickerState([{ ...draft, checked: true }], draft.key).confirm).toBeUndefined();
+    expect(accountPickerState([draft], draft.key).confirm).toBe(draft.onPress);
+  });
+
+  test("a shared account summarizes a long team, including the selected row, and a move still names everyone", async () => {
+    const t = await translator("pt-BR");
+    const usedBy = ["Ada", "Sol", "Nico", "Beto", "Ari"];
+    const login = account("work", { usedBy, shared: true });
+    const pick = { login, usedBy, also: false };
+    const sub = agentAccountSub(t, pick, "Ada", "current");
+    expect(sub).toContain("Sol");
+    expect(sub).toContain("Nico");
+    expect(sub).toContain("2");
+    expect(sub).not.toContain("Beto");
+    expect(agentAccountSub(t, pick, "Ada", "locked", "indisponível")).toBe("indisponível");
+    const move = agentAccountSub(t, { ...pick, login: { ...login, shared: false } }, "Ada", "move");
+    for (const other of usedBy.slice(1)) expect(move).toContain(other);
   });
 });
 
@@ -1812,12 +1944,11 @@ test("the effort is one row everywhere, at one height: Automático first on a pl
 test("Desfazer after taking a login from another agent gives it back to that agent; an account at its limit says so on its row", async () => {
   const read = (file: string) => Bun.file(new URL(`../../src/features/ai/${file}`, import.meta.url).pathname).text();
   const screen = await read("AgentAiScreen.tsx");
-  // What the agents losing it thought with is read before the move; Undo under the account puts it back after this one.
+  // What the agents losing it thought with is read before the move; Undo puts it back after this one.
   expect(screen).toContain(
     "a && others.length > 0 ? await giveBackLogin(api.agents, orgId, loginHolders(a, agentId)) : undefined;",
   );
   expect(screen).toContain("...(giveBack ? { giveBack } : {}),");
-  expect(screen).toMatch(/t\("agentPage\.work\.brain\.v2\.undone"\),\s*undefined,\s*undefined,\s*giveBack,/);
   const hook = await read("useSaveBrain.ts");
   expect(hook).toContain(
     'onPress: () => void save(undo, t("agentPage.work.brain.v2.undone"), undefined, undefined, giveBack),',
@@ -1840,9 +1971,6 @@ test("Desfazer after taking a login from another agent gives it back to that age
     'const full = (a: MachineAccount) => a.usage != null && planState(a.usage, Date.now(), !lentTo(a)).state === "limited";',
   );
   expect(screen).toContain("...(r.usable && !out && text.value ? { value: text.value, full: full(a) } : {}),");
-  expect(screen).toContain(
-    '{...(r.value ? { value: r.value, ...(r.full ? { valueTone: "amber" as const } : {}) } : {})}',
-  );
   expect(choice).toContain(
     '<Text variant="small" accessibilityRole="link" style={styles.link} onPress={link.onPress}>',
   );

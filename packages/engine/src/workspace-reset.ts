@@ -190,6 +190,8 @@ export const RESET_ERASES = [
   "channel_permission_overrides",
   "channel_reads",
   "code_sessions",
+  "coding_destinations",
+  "coding_tasks",
   "messages",
   "channels",
   "choice_answers",

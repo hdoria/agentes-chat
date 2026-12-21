@@ -9,6 +9,7 @@ const ALL = [
   "account",
   "appearance",
   "notifications",
+  "links",
   "approvals",
   "apps",
   "general",
@@ -46,7 +47,8 @@ describe("a team's list", () => {
 
   test("each entry's tabs are the sections it holds, itself first; billing is a part, never a tab", () => {
     const short = teamSettings(true);
-    expect(settingsTabs("account", ALL, short)).toEqual(["account", "notifications", "approvals", "apps"]);
+    // Linked accounts is a tab of its own beside Notificações, which held its rows before.
+    expect(settingsTabs("account", ALL, short)).toEqual(["account", "notifications", "links", "approvals", "apps"]);
     expect(settingsTabs("general", ALL, short)).toEqual(["general", "media", "voice"]);
     // Cargos is an entry of its own (ADR 0085 addendum of 2026-11-13); People holds Membros and Convites (ADR 0184).
     expect(settingsTabs("members", ALL, short)).toEqual(["members", "invites"]);

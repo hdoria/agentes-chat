@@ -1,3 +1,4 @@
+import { isHandMark } from "@agenteschat/client/lib/call-card";
 import { parseFaceEvent } from "@agenteschat/client/lib/call-faces";
 import { capTiles, raisedHands } from "@agenteschat/client/lib/call-grid";
 import { agentKeepsCallAwake } from "@agenteschat/client/lib/call-idle";
@@ -9,7 +10,8 @@ import {
   marksOfAttributes,
   NO_MARKS,
 } from "@agenteschat/client/lib/call-room";
-import type { AgentColorName } from "@agenteschat/ui/agent/engine";
+import { workAuraColors } from "@agenteschat/ui/agent/aura";
+import { type AgentColorName, gradientOf } from "@agenteschat/ui/agent/engine";
 import { isCameraReaction } from "@agenteschat/ui/camera/catalog";
 import { callOffices, type OfficeView, officeWalks, type Walk } from "@agenteschat/ui/camera/office";
 import type { RippleMode } from "@agenteschat/ui/sky/ripples";
@@ -490,12 +492,29 @@ export function callRecapOf(meta: unknown): CallRecapCard | null {
 /** "Make tasks" shows while the recap's items have none yet, and only when it has items. */
 export const mayMakeTasks = (card: CallRecapCard) => card.state === "posted" && card.actionItems.length > 0;
 
+/**
+ * A tile's 2-wide edge: the speaker's own tone while speaking (an agent's colour, a person's ink), a raised hand's
+ * tones while a hand is up (an agent's own, a person's amber, as on the web's tile), else the line.
+ */
+export function tileRing(
+  speaking: boolean,
+  hand: boolean,
+  color: AgentColorName | undefined,
+  dark: boolean,
+  colors: { ink: string; line: string },
+): string {
+  if (speaking) return color ? gradientOf(color)[0] : colors.ink;
+  if (!hand) return colors.line;
+  const tones = workAuraColors(color ?? "amber", dark);
+  return dark ? tones.mid : tones.glow;
+}
+
 /** The transcript's lines merged by speaker: one speaker's consecutive pieces read as one paragraph. */
 export function transcriptParagraphs(items: readonly TranscriptItem[]): TranscriptItem[] {
   const out: TranscriptItem[] = [];
   for (const it of [...items].sort((a, b) => a.startMs - b.startMs)) {
     const last = out.at(-1);
-    if (last && last.speaker === it.speaker && it.startMs - last.endMs < 4000)
+    if (last && !isHandMark(last) && !isHandMark(it) && last.speaker === it.speaker && it.startMs - last.endMs < 4000)
       out[out.length - 1] = { ...last, endMs: it.endMs, text: `${last.text} ${it.text}` };
     else out.push({ ...it });
   }

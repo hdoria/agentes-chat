@@ -171,6 +171,8 @@ export interface ToolDefinition {
    * Empty only for built-in tools every agent has (`ask_user`).
    */
   scope: string;
+  /** Raw connector tools replaced in this run. The first supplies the grant, the adapter checks any others. */
+  wraps?: readonly [string, ...string[]];
   /** Org connector connection the scope belongs to; null/undefined for built-in tools. */
   connectionId?: string | null;
   /**

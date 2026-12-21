@@ -61,6 +61,8 @@ const KNOWN = {
   // Calls with agents (ADR 0298).
   "call.ended": "errors.call.ended",
   "call.unavailable": "errors.call.unavailable",
+  // A phone app too old to join calls (its version, `joinsCalls` on the server).
+  "app.update_required": "errors.call.updateApp",
   "call.agent_not_here": "errors.call.agentNotHere",
   "call.agent_not_member": "errors.call.agentNotMember",
   "call.agent_not_in_call": "errors.said.gone",

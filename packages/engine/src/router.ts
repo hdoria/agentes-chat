@@ -26,6 +26,7 @@ import {
 } from "@agenteschat/providers";
 import { audienceSql } from "./audience";
 import { caches } from "./cache";
+import { peopleInLiveCall } from "./calls/calls";
 import { summarizeGrants } from "./capabilities";
 import { isConfidential } from "./confidential";
 import { quotedLine, quotesLine } from "./context";
@@ -744,7 +745,9 @@ export interface RouteResult {
      */
     | "lead_spoke"
     /** The same person's next message right after it is one the router decides on too: that one decides for both. */
-    | "continued";
+    | "continued"
+    /** A person's note in the chat of a call they are in, naming no agent and asking nothing: for the people there. */
+    | "call_note";
   selected?: string[];
   /** Candidates the strategy evaluated (receipts: "seen by"). */
   seenBy?: string[];
@@ -1131,6 +1134,20 @@ export async function routeMessage(
   // one that does. A DM's other agent is who it talks to (an agents' DM carries hand-offs back).
   if (byAgent && channelKind !== "dm" && !hasQuestionMark(message.body) && namesOf(message).length === 0)
     return { runs: [], skipped: "asks_nobody" };
+  // A person in this conversation's live call who posts in its chat without naming an agent or asking anything (a
+  // picture, a link, a note for the record) talks to the people there: no agent answers it. Asking or naming one still
+  // reaches them; a thread is a conversation of its own.
+  if (
+    !byAgent &&
+    !app &&
+    channelKind !== "dm" &&
+    !message.threadId &&
+    !hasQuestionMark(message.body) &&
+    namesOf(message).length === 0 &&
+    message.authorUserId &&
+    (await peopleInLiveCall(db, message.channelId)).has(message.authorUserId)
+  )
+    return { runs: [], skipped: "call_note" };
 
   // Conversation continuity: within the window, the agent that spoke last here, or the one this
   // person addressed in their previous message, is who a follow-up without a mention is for.

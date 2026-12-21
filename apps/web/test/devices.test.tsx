@@ -376,6 +376,7 @@ describe("Settings › Devices", () => {
       const mac = list.devices.find((d) => d.id === MAC) as ComputerDevice | undefined;
       if (!mac) throw new Error("fixture");
       Object.assign(mac, { cpus: 14, cores: 14, cpuModel: "Apple M4 Pro", system: "macOS 26.1" });
+      mac.toolchains.orca = "present";
       devices.set(list);
     });
     const card = screen().getByRole("heading", { name: "Sam's MacBook Pro" }).closest(".ac-card") as HTMLElement;
@@ -394,6 +395,8 @@ describe("Settings › Devices", () => {
       ["Memory", "36 GB"],
     ]);
     expect(facts[3]?.[0]).toBe("Toolchains found");
+    expect(within(more).getByText("Orca")).toBeTruthy();
+    expect(facts[3]?.[1]).not.toContain("present");
   });
 
   test("a computer's page from an older runner: the system's family, and the processor as its threads", async () => {

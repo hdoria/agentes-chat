@@ -35,6 +35,9 @@ const GITHUB = `${SETTINGS}?service=on:conn-gh`;
 /** The store: the categories beside the page, featured services, what is already connected. */
 export const Store: StoryObj = screen(STORE, {});
 
+export const T3Code: StoryObj = screen(`${STORE}&app=coding:t3`, {});
+export const Orca: StoryObj = screen(`${STORE}&app=coding:orca`, {});
+
 /** A category reached by Tab: its ring whole inside the list, which scrolls and clips what it holds. */
 export const StoreCategoryFocused: StoryObj = screen(STORE, {
   play: async () => {

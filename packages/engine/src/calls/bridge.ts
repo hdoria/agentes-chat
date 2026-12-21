@@ -1,4 +1,16 @@
-import { and, desc, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import { isLiveKind } from "@agenteschat/live";
 import type { ModelMessage } from "@agenteschat/providers";
@@ -6,6 +18,7 @@ import { modelInfo } from "@agenteschat/providers";
 import { CAMERA_SCENES } from "@agenteschat/ui/camera/catalog";
 import { plainLine } from "@agenteschat/ui/markdown";
 import { type ArtifactDeps, createFileArtifact } from "../artifacts";
+import { browserOnDesktop } from "../browser/handoff";
 import { findMember, plainName } from "../chat-tools";
 import { isConfidential, stubOf } from "../confidential";
 import { nowLine, zoneOf } from "../context";
@@ -17,6 +30,7 @@ import type { ModelGateway, ServerModel } from "../gateway";
 import type { Judge } from "../judge";
 import { readableBody } from "../message-preview";
 import { insertMessage, messageView } from "../messages";
+import { callAskOf } from "../notices";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
 import { toolMachineId } from "../right-hand-seats";
@@ -35,9 +49,12 @@ import {
   setCallMedia,
 } from "./calls";
 import { agentCamera, officeLinks } from "./camera";
+import { markedLine } from "./recap";
 import { applyRecordingEvent, liveRecordingOf, startRecording, stopRecording } from "./recordings";
+import { callScreenOffJob } from "./tools";
 import type { CallRoomEvent, VoiceEvent } from "./types";
 import {
+  parseAside,
   parseWho,
   WHO_KIND,
   WHO_MAX_TOKENS,
@@ -64,6 +81,7 @@ const {
   organizationMembers,
   messages,
   outbox,
+  connectorConnections,
 } = schema;
 
 export interface BridgeDeps extends CallsDeps {
@@ -225,7 +243,8 @@ async function applyOne(deps: BridgeDeps, call: CallRow, event: VoiceEvent): Pro
       const team = new Set(present.flatMap((p) => (p.agentId ? [p.agentId] : [])));
       const rows = event.items.flatMap((item) => {
         const who = identityOf(item.speaker);
-        if (!who || !(who.kind === "person" ? people : team).has(who.id) || !item.text.trim()) return [];
+        const hand = item.mark === "hand" || item.mark === "hand_down";
+        if (!who || !(who.kind === "person" ? people : team).has(who.id) || (!hand && !item.text.trim())) return [];
         return [
           {
             orgId: call.orgId,
@@ -235,8 +254,9 @@ async function applyOne(deps: BridgeDeps, call: CallRow, event: VoiceEvent): Pro
             agentId: who.kind === "agent" ? who.id : null,
             startMs: item.startMs,
             endMs: Math.max(item.startMs, item.endMs),
-            text: item.text.trim(),
+            text: hand ? "" : item.text.trim(),
             lang: item.lang,
+            mark: item.mark ?? null,
           },
         ];
       });
@@ -337,15 +357,15 @@ async function postCappedLine(deps: BridgeDeps, call: CallRow) {
 }
 
 /** The call, live, with this agent in it (joined or joining): what every agent call of the bridge needs. */
-async function liveCallWith(deps: Pick<CallsDeps, "db">, callId: string, agentId: string) {
+async function liveCallWith(deps: Pick<CallsDeps, "db">, callId: string, agentId: string, afterwards = false) {
   const [call] = await deps.db.select().from(calls).where(eq(calls.id, callId));
   if (!call) throw new NotFoundError("Call not found", "call.not_found");
-  if (call.state !== "live") throw new ConflictError("This call has ended", "call.ended");
+  if (call.state !== "live" && !afterwards) throw new ConflictError("This call has ended", "call.ended");
   const [p] = await deps.db
     .select({ state: callParticipants.state })
     .from(callParticipants)
     .where(and(eq(callParticipants.callId, callId), eq(callParticipants.agentId, agentId)));
-  if (!p || (p.state !== "in" && p.state !== "joining")) {
+  if (!p || (p.state !== "in" && p.state !== "joining" && !(afterwards && p.state === "left"))) {
     throw new ForbiddenError("This agent isn't in the call", "call.agent_not_in");
   }
   const [agent] = await deps.db
@@ -359,6 +379,43 @@ async function liveCallWith(deps: Pick<CallsDeps, "db">, callId: string, agentId
 const CONTEXT_TEXT = 20_000;
 /** The workspace's names the call's hearing leans toward, so a name said aloud is written as the name. */
 const HEARING_NAMES = 200;
+/**
+ * Products people name in calls about their work, which speech recognition writes as common words ("Claude" as
+ * "Cloud"): hearing leans toward them and the recap spells them so.
+ */
+export const CALL_PRODUCT_WORDS = ["agentes.chat", "Claude", "Claude Code", "Codex", "ChatGPT", "Gemini", "GitHub"];
+
+/**
+ * What a call's hearing and recap lean toward beyond who is in it: the workspace's name, the services it connected,
+ * the products people name at work, then its agents and people (the most recently active first).
+ */
+export async function callVocabulary(db: Database, orgId: string): Promise<string[]> {
+  const [people, team, org, services] = await Promise.all([
+    db
+      .select({ name: users.name })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(and(eq(organizationMembers.orgId, orgId), accountInUse))
+      .orderBy(sql`${organizationMembers.lastSeenAt} desc nulls last`)
+      .limit(HEARING_NAMES),
+    db
+      .select({ name: agents.name })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt)))
+      .orderBy(desc(agents.updatedAt))
+      .limit(HEARING_NAMES),
+    db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId)),
+    db
+      .selectDistinct({ name: connectorConnections.label })
+      .from(connectorConnections)
+      .where(eq(connectorConnections.orgId, orgId))
+      .limit(50),
+  ]);
+  // The few fixed words first: a cut to a length keeps them and drops the least active people.
+  const named = [...org, ...services].map((r) => r.name);
+  const words = [...named, ...CALL_PRODUCT_WORDS, ...[...team, ...people].map((r) => r.name)];
+  return [...new Set(words.map((w) => w.trim().slice(0, 200)))].filter(Boolean);
+}
 
 /** What an agent needs to speak in the call: who it is, the workspace, who is there and what was just written. */
 export async function voiceContext(deps: BridgeDeps, callId: string, agentId: string) {
@@ -393,28 +450,10 @@ export async function voiceContext(deps: BridgeDeps, callId: string, agentId: st
     .where(and(eq(messages.channelId, call.channelId), isNull(messages.threadId), isNull(messages.deletedAt)))
     .orderBy(desc(messages.createdAt))
     .limit(20);
-  const [people, team] = await Promise.all([
-    db
-      .select({ name: users.name })
-      .from(organizationMembers)
-      .innerJoin(users, eq(users.id, organizationMembers.userId))
-      .where(and(eq(organizationMembers.orgId, call.orgId), accountInUse))
-      .orderBy(sql`${organizationMembers.lastSeenAt} desc nulls last`)
-      .limit(HEARING_NAMES),
-    db
-      .select({ name: agents.name })
-      .from(agents)
-      .where(and(eq(agents.orgId, call.orgId), isNull(agents.archivedAt), isNull(agents.deletedAt)))
-      .orderBy(desc(agents.updatedAt))
-      .limit(HEARING_NAMES),
-  ]);
   const names = [
-    ...present.map((p) => p.person ?? p.agent ?? ""),
-    ...team.map((a) => a.name),
-    ...people.map((p) => p.name),
-  ]
-    .map((n) => n.trim().slice(0, 200))
-    .filter(Boolean);
+    ...present.map((p) => (p.person ?? p.agent ?? "").trim().slice(0, 200)),
+    ...(await callVocabulary(db, call.orgId)),
+  ].filter(Boolean);
   const camera = await agentCamera(db, call.orgId, agentId);
   const [inChannel] = await db
     .select({ id: channelMembers.id })
@@ -435,6 +474,8 @@ export async function voiceContext(deps: BridgeDeps, callId: string, agentId: st
       persona: agent.instructions.slice(0, CONTEXT_TEXT),
       // It may show its computer's screen in the call when asked (the apps show its live view on its tile).
       computer: (await toolMachineId(db, agent)) !== null,
+      // Its browser runs on its desktop, the one view a call's tile shows: else nothing it does there can show.
+      screen: await browserOnDesktop(db, call.orgId, agentId),
       // The room its camera shows, so it knows where people see it.
       ...(camera ? { camera } : {}),
       // Another agent in the call with a link in common sits in its shared office, when both rooms are offices.
@@ -475,6 +516,8 @@ export async function voiceReply(
     notes?: string;
     maxTokens: number;
     screen?: VoiceScreen;
+    /** The speaker's camera as they started speaking (`speaker` is theirs): only an answer to them sees it. */
+    camera?: VoiceScreen;
     /** The person whose turn this answers (`u:<userId>`): "now" is in their zone, else the workspace's. */
     speaker?: string;
     signal?: AbortSignal;
@@ -483,6 +526,8 @@ export async function voiceReply(
 ) {
   const { call } = await liveCallWith(deps, input.callId, input.agentId);
   const screen = input.screen ? await screenSeen(deps, call, input.screen) : null;
+  const camera =
+    input.camera && input.camera.speaker === input.speaker ? await screenSeen(deps, call, input.camera) : null;
   const stage = await stageNote(deps, call, input.agentId);
   const speaker = input.speaker?.startsWith("u:") ? input.speaker.slice(2) : null;
   // Every turn, after the cached conversation: the date, weekday and time stay right however long the call runs.
@@ -514,7 +559,7 @@ export async function voiceReply(
     // A spoken answer starts speaking only once thinking ends: the least the model allows.
     effort: "none",
     system: input.system,
-    messages: screen ? withScreen(spoken, screen) : spoken,
+    messages: withScreen(spoken, screen, camera),
     // On every answer, screen or not: tools lead the cached prefix, so a share starting or ending keeps the cache.
     tools: [SCREEN_TOOL],
     maxTokens: input.maxTokens,
@@ -554,24 +599,38 @@ export async function stageNote(
 
 /** What the agent's run reads with work asked out loud: it is the same agent, in a conversation people hear. */
 export const CALL_ASK_GUIDANCE =
-  "You are in this call with them, as yourself: your tools and what you know here are all yours, as in any conversation. Do what they asked now. When you finish, your reply here is spoken aloud in the call in your voice: write its first lines the way you would say them, in their language, one to three short sentences with the answer itself (the number, the name, what you found), with no headings, lists, links or emoji in them. Only when the answer needs a link, a table or details, put them after a blank line: they stay in the call's chat, and your spoken lines say so in a few words. Don't post in other conversations unless they asked for that. If you can't do it, say why in one sentence.";
+  "You are in this call with them, as yourself: your tools and what you know here are all yours, as in any conversation. Do what they asked now. When you finish, your reply here is spoken aloud in the call in your voice: write its first lines the way you would say them, in their language, one to three short sentences with the answer itself (the number, the name, what you found), with no headings, lists, links or emoji in them. Your reply goes to the call's chat only when it has more than those lines: add a link, a table or details after a blank line only when they asked you to send them or they can't be said out loud, and then your spoken lines say so in a few words. Never post progress or what you are doing there. Don't post in other conversations unless they asked for that. If you can't do it, say why in one sentence.";
 
 /** How many of the call's last lines the brief carries, so the run knows what "that" and "him" are. */
 const CALL_ASK_LINES = 12;
 
-/** The call's last lines, oldest first, with who said each. */
+/** The call's last lines, oldest first, with who said each. Hands up and down have no words, so they take no slot. */
 async function lastCallLines(db: CallsDeps["db"], callId: string) {
   const rows = await db
-    .select({ startMs: callUtterances.startMs, text: callUtterances.text, person: users.name, agent: agents.name })
+    .select({
+      startMs: callUtterances.startMs,
+      text: callUtterances.text,
+      mark: callUtterances.mark,
+      person: users.name,
+      agent: agents.name,
+    })
     .from(callUtterances)
     .leftJoin(users, eq(users.id, callUtterances.userId))
     .leftJoin(agents, eq(agents.id, callUtterances.agentId))
-    .where(eq(callUtterances.callId, callId))
+    .where(
+      and(
+        eq(callUtterances.callId, callId),
+        or(isNull(callUtterances.mark), notInArray(callUtterances.mark, ["hand", "hand_down"])),
+      ),
+    )
     .orderBy(desc(callUtterances.startMs))
     .limit(CALL_ASK_LINES);
   return rows
     .reverse()
-    .map((l) => `[${clockOf(l.startMs / 1000)}] ${l.person ?? l.agent ?? "Someone"}: ${plainLine(l.text, 400)}`);
+    .map(
+      (l) =>
+        `[${clockOf(l.startMs / 1000)}] ${l.person ?? l.agent ?? "Someone"}: ${markedLine({ text: plainLine(l.text, 400), mark: l.mark })}`,
+    );
 }
 
 /**
@@ -581,7 +640,7 @@ async function lastCallLines(db: CallsDeps["db"], callId: string) {
 export const SCREEN_TOOL = {
   name: "look_at_shared_screen",
   description:
-    "The call shows you the screen a person shares, as this tool's result, after their last words. Never call it yourself: the newest picture is already there.",
+    "The call shows you the screen a person shares, and the camera of whom you answer as they started speaking, as this tool's result, after their last words. Never call it yourself: the newest pictures are already there.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
 
@@ -598,12 +657,21 @@ async function screenSeen(deps: Pick<CallsDeps, "db">, call: CallRow, screen: Vo
 }
 
 /**
- * The talk with the screen's picture as a look's result after the last thing a person said. Everything up to those
- * words stays as the next turn sends it, so the cache point on them still matches next turn.
+ * The talk with the screen's picture, and the speaker's camera, as a look's result after the last thing a person said.
+ * Everything up to those words stays as the next turn sends it, so the cache point on them still matches next turn.
  */
-export function withScreen(messages: ModelMessage[], screen: VoiceScreen & { name: string }): ModelMessage[] {
-  if (messages.at(-1)?.role !== "user") return messages;
+export function withScreen(
+  messages: ModelMessage[],
+  screen: (VoiceScreen & { name: string }) | null,
+  camera: (VoiceScreen & { name: string }) | null = null,
+): ModelMessage[] {
+  if (messages.at(-1)?.role !== "user" || (!screen && !camera)) return messages;
   const id = "call_screen";
+  const said = [
+    screen ? `What ${screen.name} shares on screen in the call, now.` : null,
+    camera ? `${camera.name}'s camera as they started speaking${screen ? " (the last picture)" : ""}.` : null,
+    "Talk about it only when it helps.",
+  ];
   return [
     ...messages,
     { role: "assistant", content: [{ type: "tool_use", id, name: SCREEN_TOOL.name, input: {} }] },
@@ -613,8 +681,8 @@ export function withScreen(messages: ModelMessage[], screen: VoiceScreen & { nam
         {
           type: "tool_result",
           toolUseId: id,
-          content: `What ${screen.name} shares on screen in the call, now. Talk about it only when it helps.`,
-          images: [{ mediaType: screen.mediaType, data: screen.data }],
+          content: said.filter(Boolean).join(" "),
+          images: [screen, camera].flatMap((p) => (p ? [{ mediaType: p.mediaType, data: p.data }] : [])),
         },
       ],
     },
@@ -668,6 +736,7 @@ export async function voiceWho(
       })
       .catch(failed);
     const answer = parseWho(result.text, keys);
+    if (parseAside(result.text)) return { answer: [], aside: true, reason: "reply aside" };
     return { answer, reason: `reply ${answer.length}` };
   }
   if (!deps.judge) throw new ConflictError("No judge for calls on this server", "call.who_off");
@@ -829,9 +898,12 @@ export async function callInvitee(db: BridgeDeps["db"], orgId: string, said: str
 /** The name of a shared screen's picture handed over with work said out loud. */
 const SCREEN_FILE = "shared-screen";
 
-/** An agent's short written answer in the call's conversation (at the voice cap, or while it joins). */
+/**
+ * An agent's short written answer in the call's conversation (at the voice cap, or while it joins), or an answer kept
+ * out of the chat that the call didn't say (`saidWhole`): that one comes as the agent leaves or the call ends too.
+ */
 export async function voiceChat(deps: BridgeDeps, input: { callId: string; agentId: string; text: string }) {
-  const { call, agent } = await liveCallWith(deps, input.callId, input.agentId);
+  const { call, agent } = await liveCallWith(deps, input.callId, input.agentId, true);
   const m = await insertMessage(deps.db, {
     orgId: call.orgId,
     channelId: call.channelId,
@@ -851,41 +923,47 @@ export type SpokenEnd = "done" | "failed" | "canceled" | "waiting_approval" | "w
  * A run just ended or stopped on a person: when work asked out loud in a call woke it (its trigger is a `call_ask`
  * notice), the call hears its answer or why it stopped, and the agent there stops showing it works. One read of that
  * one message by id per run, never per message. `pause`: what it waits on (a run pauses more than once), so each pause
- * is told once.
+ * is told once. `unsaid`: its answer when the run kept it out of the chat (`saidWhole`): the call says it, or it is
+ * posted after all where the call can't.
  */
 export async function spokenRunEnded(
   db: CallsDeps["db"],
   run: { id: string; orgId: string; agentId: string; triggerMessageId: string },
   status: SpokenEnd = "done",
   pause?: string,
+  unsaid?: string | null,
 ) {
   const [m] = await db
-    .select({
-      authorAgentId: messages.authorAgentId,
-      notice: sql<{
-        kind?: unknown;
-        refs?: { callId?: unknown; personId?: unknown };
-      } | null>`${messages.meta}->'notice'`,
-    })
+    .select({ authorAgentId: messages.authorAgentId, meta: messages.meta })
     .from(messages)
     .where(and(eq(messages.id, run.triggerMessageId), eq(messages.orgId, run.orgId)));
-  const callId = m?.notice?.kind === "call_ask" ? m.notice.refs?.callId : undefined;
-  if (typeof callId !== "string" || m?.authorAgentId !== run.agentId) return false;
-  const personId = m.notice?.refs?.personId;
+  const ask = callAskOf(m?.meta);
+  if (!ask || m?.authorAgentId !== run.agentId) return false;
   await enqueue(db, {
     orgId: run.orgId,
     kind: CALL_SAY_JOB,
     payload: {
-      callId,
+      callId: ask.callId,
       agentId: run.agentId,
       runId: run.id,
       status,
-      ...(typeof personId === "string" ? { personId } : {}),
+      ...(ask.personId ? { personId: ask.personId } : {}),
+      ...(unsaid && status === "done" ? { text: unsaid } : {}),
     },
     dedupeKey: `${CALL_SAY_JOB}:${run.id}${status === "done" ? "" : `:${status}`}${pause ? `:${pause}` : ""}`,
     maxAttempts: 3,
   });
   return true;
+}
+
+/** Whether the call can say an agent's answer now: it is live, and the agent is in it. */
+export async function callHears(db: Executor, callId: string, agentId: string) {
+  const [p] = await db
+    .select({ state: callParticipants.state })
+    .from(callParticipants)
+    .innerJoin(calls, eq(calls.id, callParticipants.callId))
+    .where(and(eq(callParticipants.callId, callId), eq(callParticipants.agentId, agentId), eq(calls.state, "live")));
+  return p?.state === "in";
 }
 
 const SAY_CHARS = 1500;
@@ -905,6 +983,17 @@ export function spokenPart(body: string, meta: Record<string, unknown>) {
 }
 
 /**
+ * A call ask's answer said whole out loud: its every word is in its spoken lines (no detail after them, no list, table
+ * or link), short enough to say, and nothing of it is confidential. Such an answer stays out of the call's chat: people
+ * heard it, and the chat is for what can't be said.
+ */
+export function saidWhole(body: string, meta: Record<string, unknown>) {
+  if (isConfidential(meta)) return false;
+  const text = readableBody(body, meta);
+  return text.length <= SAY_CHARS && spokenPart(body, meta) === plainLine(text);
+}
+
+/**
  * The `call.say` job: what the call hears from a run in the agent's voice now (a voice it changed during the run
  * included), if the call and the agent are still there. Done: its answer. Stopped on a question: the question, answered in the chat. Waiting
  * on an approval or something else from them, or failed: a line saying so, in the language of who asked. Canceled:
@@ -912,18 +1001,49 @@ export function spokenPart(body: string, meta: Record<string, unknown>) {
  */
 export async function sayRunAnswer(
   deps: CallsDeps,
-  input: { callId: string; agentId: string; runId: string; status?: SpokenEnd; personId?: string | null },
+  input: {
+    callId: string;
+    agentId: string;
+    runId: string;
+    status?: SpokenEnd;
+    personId?: string | null;
+    /** Its answer, kept out of the chat (`saidWhole`): posted there after all when the call can't say it. */
+    text?: string;
+  },
 ) {
   const { db } = deps;
   const [call] = await db.select().from(calls).where(eq(calls.id, input.callId));
-  if (call?.state !== "live") return;
-  const [p] = await db
-    .select({ state: callParticipants.state, voiceId: agents.voiceId })
-    .from(callParticipants)
-    .innerJoin(agents, eq(agents.id, callParticipants.agentId))
-    .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.agentId, input.agentId)));
-  if (p?.state !== "in") return;
+  const [p] = call
+    ? await db
+        .select({ state: callParticipants.state, voiceId: agents.voiceId })
+        .from(callParticipants)
+        .innerJoin(agents, eq(agents.id, callParticipants.agentId))
+        .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.agentId, input.agentId)))
+    : [];
   const status = input.status ?? "done";
+  // Its work for the call is over: its screen leaves its tile a moment later, said or not (a failed `say` included).
+  if (
+    call?.state === "live" &&
+    p?.state === "in" &&
+    (status === "done" || status === "failed" || status === "canceled")
+  )
+    await enqueue(
+      db,
+      callScreenOffJob({ orgId: call.orgId, callId: call.id, agentId: input.agentId, runId: input.runId }, nowOf(deps)),
+    );
+  const unsaid = input.text?.trim();
+  if (unsaid && call) {
+    if (call.state === "live" && p?.state === "in") {
+      const said = await deps.voice
+        .say(call.orgId, call.id, input.agentId, unsaid, p.voiceId, { unposted: true })
+        .then(() => true)
+        .catch(() => false);
+      if (said) return;
+    }
+    await postUnsaid(deps, call, input.agentId, input.runId, unsaid);
+    return;
+  }
+  if (call?.state !== "live" || p?.state !== "in") return;
   const line = async (key: string, vars?: Record<string, string>) =>
     serverText(await personLocale(db, input.personId ?? null), `call.spoken.${key}`, vars);
   let text = "";
@@ -955,4 +1075,27 @@ export async function sayRunAnswer(
   } else if (status === "waiting_approval") text = await line("approval");
   else if (status === "failed") text = await line("failed");
   await deps.voice.say(call.orgId, call.id, input.agentId, text, p.voiceId);
+}
+
+/**
+ * An answer kept out of the chat that the call couldn't say (it ended, the agent left, its voice service refused):
+ * posted where it was asked, as the run's reply, so nothing it found is lost.
+ */
+async function postUnsaid(
+  deps: Pick<CallsDeps, "db" | "pubsub">,
+  call: typeof calls.$inferSelect,
+  agentId: string,
+  runId: string,
+  text: string,
+) {
+  const m = await insertMessage(deps.db, {
+    orgId: call.orgId,
+    channelId: call.channelId,
+    author: { type: "agent", agentId, runId, hop: 1 },
+    body: text,
+    meta: {},
+    origin: "agent",
+  });
+  await publishMessageCreated(deps.pubsub, messageView(m));
+  return m;
 }

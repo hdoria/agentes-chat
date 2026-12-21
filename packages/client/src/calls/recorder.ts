@@ -1,5 +1,6 @@
 import { sseData } from "@agenteschat/providers/sse";
 import type { FetchLike } from "../api/http";
+import type { SocketLike } from "../realtime/connection";
 import type { RecorderSession } from "./types";
 
 /**
@@ -28,9 +29,15 @@ export interface RecorderClient {
   events(listener: (event: { type: string }) => void, signal: AbortSignal): Promise<void>;
   /** A `fetch` for the app's own API client: the recorder's routes with its token, everything else refused. */
   fetch: FetchLike;
+  /** The socket of an agent's computer the call shows (`/api/desktop`, watch only), opened with the token. */
+  socket(url: string): SocketLike;
 }
 
 export const RECORDER_STOP = "recorder.stop";
+/** The desktop socket's subprotocol for the recording view; the token is the second. */
+export const RECORDER_SOCKET_PROTOCOL = "agentes.recorder";
+/** An agent's desktop state as the app asks it, answered by the recorder's own route. */
+const DESKTOP_STATUS = /^\/api\/app\/organizations\/[^/]+\/agents\/([^/]+)\/desktop$/;
 /** How long the events wait before connecting again after a drop (ms). */
 export const RECORDER_EVENTS_RETRY_MS = 2000;
 
@@ -52,7 +59,9 @@ export function createRecorderClient(
   token: string,
   send: FetchLike = (input, init) => fetch(input, init),
 ): RecorderClient {
-  const guarded: FetchLike = (input, init) => {
+  const guarded: FetchLike = (asked, init) => {
+    const desktop = DESKTOP_STATUS.exec(pathOf(asked))?.[1];
+    const input = desktop ? `${RECORDER_API}desktop/${desktop}` : asked;
     if (!pathOf(input).startsWith(RECORDER_API)) return Promise.reject(new RecorderRefused(input));
     const headers = new Headers(init.headers);
     headers.set("authorization", `Bearer ${token}`);
@@ -65,6 +74,10 @@ export function createRecorderClient(
   };
   return {
     fetch: guarded,
+    socket(url) {
+      if (pathOf(url) !== "/api/desktop") throw new RecorderRefused(url);
+      return new WebSocket(url, [RECORDER_SOCKET_PROTOCOL, token]) as unknown as SocketLike;
+    },
     session: () => json<RecorderSession>("session"),
     media: <R>(request: object) =>
       json<R>("media", {

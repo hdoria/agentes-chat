@@ -102,8 +102,8 @@ describe("the rows follow the same choice as the web", () => {
   test("compact holds no column of times: a pull shows them, its face at the rows' edge", async () => {
     const row = await read("chat/MessageRow.tsx");
     expect(row).not.toContain("compactClock");
-    expect(row).toContain("{hasBubble || compact ? (");
-    expect(row).toContain('move={bubbled ? "giveWay" : compact ? "slide" : null}');
+    expect(row).toContain("{(hasBubble && !stamped) || compact ? (");
+    expect(row).toContain('move={bubbled && !stamped ? "giveWay" : compact ? "slide" : null}');
     expect(await read("chat/swipe-time.tsx")).toContain("const slide = useContext(PullStyles)?.slide;");
     expect(await read("chat/look.ts")).toContain(
       "compactRow: { paddingLeft: MSG_INSET, paddingRight: 12, gap: COMPACT_GAP },",
@@ -204,7 +204,7 @@ describe("the rows follow the same choice as the web", () => {
     // One preview, in the look the conversation hands its rows, with the conversation's own words and frames.
     expect(page).toContain("const faced = !right && facesShown(style, dm);");
     expect(page).toContain("<RowLookContext.Provider value={look}>");
-    expect(page).toContain("<MessageText body={line.text}");
+    expect(page).toMatch(/<MessageText\s+body={line.text}/);
     expect(page).toContain("lookRows.bubblesRow");
   });
 
@@ -289,6 +289,14 @@ describe("Tamanho do texto on the phone", () => {
     expect(page).toContain("accessibilityValue={{ text: labels[value] }}");
     expect(page).toContain("{labels[DEFAULT_TEXT_SIZE]}");
     expect(page).toContain('t("settings.account.chat.textSizePhone")');
+  });
+
+  test("the preview writes its times in the reader's clock, and its bubbles hold theirs after the words", async () => {
+    const page = await read("me/ChatLookPage.tsx");
+    expect(page).not.toMatch(/time: "\d/);
+    expect(page).toContain("when.time(new Date(2026, 0, 5, 14, 30 + minute).toISOString())");
+    expect(page).toContain("{...(bubbled ? { stamp: { time: line.time, marks: false } } : {})}");
+    expect(page.match(/\{words\}\n\s*\{stamp\}/g)).toHaveLength(2);
   });
 
   test("the time beside the name and code follow the step, capped as the words", async () => {

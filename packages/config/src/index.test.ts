@@ -289,6 +289,43 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, ...surface, SURFACE_ONLY: "not-an-email" })).toThrow(/SURFACE_ONLY/);
   });
 
+  test("more surfaces (SURFACES): JSON, each with its own name and token, and at most one replying on the chat", () => {
+    const surface = {
+      SURFACE_BRIDGE_TOKEN: "b".repeat(32),
+      SURFACE_NAME: "Example Chat",
+      SURFACE_OPEN_URL: "https://chat.example.com/open?text={text}",
+    };
+    const social = { token: "s".repeat(32), name: "Example Social", openUrl: "https://bridge.example.com/l?c={text}" };
+    const load = (list: unknown[], extra: Record<string, string> = surface) =>
+      loadConfig({ ...valid, ...extra, SURFACES: JSON.stringify(list) });
+    const on = load([{ ...social, reply: "app", only: ["A@Example.com"] }]);
+    expect(on.SURFACES).toEqual([{ ...social, reply: "app", only: ["a@example.com"] }]);
+    expect(redactConfig(on).SURFACES).toBe("********");
+    // Alone, a surface from SURFACES may reply on the chat.
+    expect(load([social], {}).SURFACES).toEqual([social]);
+    expect(() => load([social])).toThrow(/at most one surface replies on the chat/);
+    expect(() => load([{ ...social, reply: "app", name: "EXAMPLE CHAT" }])).toThrow(/its own id/);
+    // A stable id keeps the links whatever the name a person reads: a symbol, another name's capitals.
+    expect(load([{ ...social, reply: "app", id: "social", name: "\u{1D54F}" }]).SURFACES?.[0]?.id).toBe("social");
+    expect(load([{ ...social, reply: "app", id: "x", name: "EXAMPLE CHAT" }]).SURFACES?.[0]?.name).toBe("EXAMPLE CHAT");
+    expect(() => load([{ ...social, reply: "app", id: "example chat" }])).toThrow(/lower-case letters/);
+    // A name that isn't ASCII needs an id: otherwise its links would be keyed by the symbol.
+    expect(() => load([{ ...social, reply: "app", name: "\u{1D54F}" }])).toThrow(/set its "id"/);
+    expect(() => load([{ ...social, reply: "app", name: "Exämple" }])).toThrow(/set its "id"/);
+    expect(load([{ ...social, reply: "app", name: "Example Board" }]).SURFACES?.[0]?.name).toBe("Example Board");
+    expect(() => load([{ ...social, reply: "app", id: "example-chat" }])).not.toThrow();
+    expect(() =>
+      load([
+        { ...social, reply: "app", id: "social" },
+        { ...social, token: "t".repeat(32), reply: "app", id: "social", name: "Other" },
+      ]),
+    ).toThrow(/its own id/);
+    expect(() => load([{ ...social, reply: "app", token: surface.SURFACE_BRIDGE_TOKEN }])).toThrow(/every token/);
+    expect(() => load([{ ...social, reply: "app", token: "short" }])).toThrow(/at least 32 characters/);
+    expect(() => load([{ ...social, reply: "app", openUrl: "https://bridge.example.com/l" }])).toThrow(/{text}/);
+    expect(() => loadConfig({ ...valid, SURFACES: "not json" })).toThrow(/JSON array/);
+  });
+
   test("the operator API's reveal token: optional, long, secret, only with the full token and equal to neither of the others", () => {
     const full = "o".repeat(32);
     const read = "r".repeat(32);

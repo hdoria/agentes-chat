@@ -28,6 +28,8 @@ function callTileSkyOptions(
   const ratio = aspect();
   return {
     pixel: 3,
+    // Its rings are the agent's voice: they keep moving with the window behind another, as the call does.
+    signal: true,
     surface: "--sunken",
     palette: (surface) => callTones(color, surface),
     light: 0,

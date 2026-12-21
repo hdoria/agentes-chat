@@ -63,6 +63,9 @@ const on: CallMediaHandlers = {
   speaking: () => {},
   micOff: () => {},
   backgroundFailed: () => {},
+  mutedSpeech: () => {},
+  noiseFellBack: () => {},
+  link: () => {},
 };
 const join = {
   kind: "room",

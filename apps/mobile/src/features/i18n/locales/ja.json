@@ -1022,9 +1022,11 @@
       "apps": "AIアプリ, MCP",
       "computers": "デバイス, マシン, コンピュータ, スマホ",
       "storage": "ファイル, S3, ストレージ",
+      "captcha": "captcha, 検証, ブラウザ, HTTPS, 利用枠",
       "import": "エクスポート, インポート, 移行",
       "audit": "ログ, 履歴",
-      "captcha": "captcha, 検証, ブラウザ, HTTPS, 利用枠"
+      "contact": "ヘルプ, サポート, お問い合わせ, 質問, チャット",
+      "feedback": "バグ, 問題, アイデア, 提案, 報告"
     }
   },
   "homeLayout": {
@@ -1092,6 +1094,9 @@
     "edit": "編集",
     "status": "ステータス",
     "workspace": "ワークスペース",
+    "help": "ヘルプ",
+    "helpCenter": "ヘルプセンター",
+    "whatsNew": "新機能",
     "workspaceMore_other": "ほか{{count}}個",
     "workspaceMoreElsewhere_other": "ほか{{count}}個（別のサーバー）",
     "workspaceMoreServers_other": "ほか{{count}}個（複数の別サーバー）",
@@ -3148,7 +3153,9 @@
     "on": "オン",
     "codeText": "そこで開くメッセージを送信して、ここに戻ってください。",
     "openFailed": "この端末で{{surface}}を開けませんでした。下のコードを送信してください。",
-    "orType": "またはこのコードを送信"
+    "orType": "またはこのコードを送信",
+    "appCodeText": "開いたページで{{surface}}にログインしてから、ここに戻ってください。",
+    "appOpenFailed": "このスマートフォンでページを開けませんでした。もう一度試すか、パソコンから連携してください。"
   },
   "arrival": {
     "ai": {

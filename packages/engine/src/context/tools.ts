@@ -318,12 +318,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               }),
             )
           : null;
-        // A routine's run reads the conversation it reports to, never its creator's files there (`files: true`).
+        // Files only from the agent's own search reach (`agentSearchChannels`), not every conversation recalled here.
         const fileReach =
           reader || !found.some((h) => h.kind === "file")
             ? null
             : new Set([
-                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, { files: true })),
+                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId)),
                 ...(theirDm ? [theirDm] : []),
               ]);
         const hits = found.filter(

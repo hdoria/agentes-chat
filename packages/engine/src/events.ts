@@ -139,6 +139,17 @@ export function decidedByOf(strategy: string, authorUserId: string | null): Deci
  * Documented for the web app in docs/adr/0010-realtime.md.
  */
 /** `threadId` null on agent events = the main timeline (DMs are flat). */
+/** What people see of a verification attempt: never its provider, token or charge. */
+export interface CaptchaAttemptView {
+  attemptId: string;
+  runId: string;
+  agentId: string;
+  /** `solving` while it is open (checked, sent to be solved, applied, verified); then how it ended. */
+  phase: "solving" | "passed" | "needs_person" | "cancelled" | "failed";
+  /** Still `solving`, but its form went: the site's answer is awaited (`CAPTCHA_SHOWN_PROTOCOL`). */
+  sent?: true;
+}
+
 export type ChannelEvent =
   /**
    * A message was committed. `message` is omitted when too large for pub/sub: read it over HTTP. Its thread and run
@@ -619,6 +630,13 @@ export type ChannelEvent =
       channelId: string;
       threadId: string | null;
       handoff: BrowserHandoffView;
+    }
+  /** An agent's automatic browser verification started, moved to a fallback, or ended (`captchaPhaseOf`). */
+  | {
+      type: "browser.captcha.updated";
+      channelId: string;
+      threadId: string | null;
+      captcha: CaptchaAttemptView;
     }
   /** An issue of this channel was created or changed, or got a comment. */
   | { type: "issue.created" | "issue.updated"; channelId: string; issue: IssueView }

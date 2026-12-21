@@ -173,10 +173,10 @@ describe("route guards", () => {
     expect(screen().getByRole("button", { name: /^Conta: / })).toBeTruthy();
   });
 
-  test("under the person's name only their status line: no budget bar (ADR 0084)", async () => {
+  test("my face's tile shows no budget (ADR 0084)", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi() });
     await settle();
-    expect(document.querySelector(".sidebar__user .sidebar__usage")).toBeNull();
-    expect(document.querySelector(".sidebar__user")?.textContent).not.toContain("26%");
+    expect(document.querySelector(".sidebar__me-tile .sidebar__usage")).toBeNull();
+    expect(document.querySelector(".sidebar__me-tile")?.textContent).not.toContain("26%");
   });
 });

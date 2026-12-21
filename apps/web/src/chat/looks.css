@@ -192,9 +192,6 @@
   justify-content: center;
   width: 18px;
 }
-.ac-msg[data-look="compact"] .ac-msg__gutter--aside > .ac-msg__gutter-time {
-  display: none;
-}
 .ac-msg[data-look="compact"] .ac-msg__gutter--aside > .ac-msg__aside {
   margin-right: 0;
 }

@@ -28,6 +28,7 @@ import {
   managedMachineName,
   markChannelRead,
   markNotificationRead,
+  notePhoneJoinsCalls,
   noticeCategoryOf,
   noticePrefsOf,
   noticePrefsView,
@@ -852,15 +853,23 @@ describe("Android push (FCM)", () => {
   test("a call that rings: Android's calls channel, an iPhone's Decline and Answer; a missed one is any push", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
-    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "en" });
-    await registerPushDevice(f.db, bia.id, { token: TOKEN_BIA, platform: "ios", locale: "en" });
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "en", appVersion: "0.1.30" });
+    await registerPushDevice(f.db, bia.id, { token: TOKEN_BIA, platform: "ios", locale: "en", appVersion: "0.1.34" });
+    // A phone app too old to join calls (or from before it sent its version) never rings: only told it missed one.
+    await registerPushDevice(f.db, bia.id, {
+      token: TOKEN_BIA_EN,
+      platform: "ios",
+      locale: "en",
+      appVersion: "0.1.29",
+    });
+    await registerPushDevice(f.db, bia.id, { token: `${FCM_BIA}-old`, platform: "android", locale: "en" });
     const push = createFakePushSender();
     const ringing = async (kind: "call_incoming" | "call_missed") => {
       const [n] = await notify(deps(), {
         orgId: f.org.id,
         userIds: [bia.id],
         kind,
-        groupKey: `${kind}:c1`,
+        groupKey: `${kind}:${crypto.randomUUID()}`,
         waiting: kind === "call_incoming",
         actor: { type: "user", id: f.owner.id },
         source: { callId: crypto.randomUUID(), channelId: f.general.id },
@@ -870,12 +879,21 @@ describe("Android push (FCM)", () => {
       return Object.fromEntries(push.sent.map((m) => [m.platform, m]));
     };
     const rung = await ringing("call_incoming");
+    expect(push.sent.map((m) => m.to).sort()).toEqual([FCM_BIA, TOKEN_BIA].sort());
     expect(rung.android).toMatchObject({ ring: true, priority: "high" });
     expect(rung.ios).toMatchObject({ category: "call_incoming", priority: "high" });
     expect(rung.ios).not.toHaveProperty("ring");
     const missed = await ringing("call_missed");
+    expect(push.sent).toHaveLength(4);
     expect(missed.android).not.toHaveProperty("ring");
     expect(missed.ios).not.toHaveProperty("category");
+
+    // Her phone app, updated since it last registered, asks something: every phone of hers rings again.
+    await notePhoneJoinsCalls(f.db, bia.id, "0.1.34");
+    await ringing("call_incoming");
+    expect(push.sent).toHaveLength(4);
+    const versions = (await listPushDevices(f.db, bia.id)).map((d) => d.appVersion);
+    expect(versions.sort()).toEqual(["0.1.30", "0.1.34", "0.1.34", "0.1.34"]);
   });
 
   test("a server that sends no Android push: the phone stays registered, and it is no failure", async () => {

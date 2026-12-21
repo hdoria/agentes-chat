@@ -27,6 +27,7 @@ import { audienceSql, notifyBlocked } from "./audience";
 import { missionPrincipal, principalColumns, principalOfRun } from "./authority";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { admitCodeMembers, codeAgentSql } from "./code-sessions";
+import { visibleCodingTask } from "./coding/visibility";
 import { CONFIDENTIAL_STUB, confidentialThreadSql, threadIsConfidential, unsealed } from "./confidential";
 import { requireDmWriter } from "./dms";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -62,6 +63,7 @@ import {
 import { wakeForRuns } from "./machine-wake";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
+import { ownTyped } from "./message-origin";
 import { readableBody, voiceOf } from "./message-preview";
 import { agentOnlyNoticeSql, quietNoticeSql, repliesCountSql } from "./notices";
 import { can } from "./organizations";
@@ -768,7 +770,7 @@ interface RawMessage {
   reopened?: boolean | null;
 }
 
-async function isThreadArchived(db: Executor, orgId: string, rootId: string) {
+export async function isThreadArchived(db: Executor, orgId: string, rootId: string) {
   const [row] = await db
     .select({ state: threads.state })
     .from(threads)
@@ -793,6 +795,7 @@ const LAST_PART_META = [
   "unreachedPeople",
   "memoryUpdates",
   "feedbackOffer",
+  "contactOffer",
 ];
 
 /**
@@ -914,7 +917,9 @@ export async function insertMessageWithRuns(
   const attached = input.meta?.artifacts;
   const files = Array.isArray(attached) && attached.length > 0;
   const media = mediaOf(input.meta);
-  if (body === "" && !files && !media) throw new ValidationError("Message is empty");
+  // A surface post that only pointed at another post (a bare mention under it) carries that post as its content.
+  const shared = Array.isArray(input.meta?.outsideContext) && input.meta.outsideContext.length > 0;
+  if (body === "" && !files && !media && !shared) throw new ValidationError("Message is empty");
   // A GIF or a sticker alone is like a reaction (ADR 0091 §1): it routes to nobody, starts no run, reaches no run in
   // progress (nor answers its question), suggests nothing in a mission and reopens no thread. Agents read it in the
   // conversation later. Nothing to search in it either.
@@ -974,6 +979,16 @@ export async function insertMessageWithRuns(
     ? ((input.meta?.replyTo as ReplyRef | undefined)?.author ?? soleQuotedAuthor(input.meta))
     : undefined;
   const quotedAgentId = quoted?.type === "agent" && quoted.id && UUID.test(quoted.id) ? quoted.id : null;
+  // People can talk to each other in a coding thread even while its agent is answering.
+  // A note for a teammate must not steer that run or answer a question on the person's behalf.
+  const quotedPeer = !!quoted && quoted.type !== "agent" && quoted.id !== userId;
+  const codingAside =
+    person && threadId && (quotedPeer || mentions.length)
+      ? sql`or ((${quotedPeer}::boolean or exists (select 1 from mentioned_people))
+          and exists (select 1 from ${messages} cr where cr.org_id = ${input.orgId}::uuid
+            and cr.channel_id = ${input.channelId}::uuid and cr.id = ${threadId}::uuid
+            and cr.author_type = 'agent' and cr.meta->'codingTask'->>'id' is not null))`
+      : sql``;
   /**
    * SQL: the message is for another agent than `agent`: it doesn't mention it, and mentions others or quotes another
    * agent's message (a mention wins: "@dev see what Theo said" quoting Theo is for Dev). Then no task in progress of
@@ -981,6 +996,7 @@ export async function insertMessageWithRuns(
    */
   const forAnother = (agent: SQL) => sql`(${agent} not in (select id from mentioned)
     and (exists (select 1 from mentioned)
+      ${codingAside}
       or (${quotedAgentId}::uuid is not null and ${agent} <> ${quotedAgentId}::uuid)))`;
   /**
    * SQL: a reply in a thread joins run `r` only when the person talks to its agent there: not for another agent, and
@@ -1007,6 +1023,38 @@ export async function insertMessageWithRuns(
   // Where the message may go: no thread, or a top-level message of this channel (`m` checks it too).
   // Who may wake agents here: the person's `talk_to_agents` in this channel (ADR 0134).
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
+  // A dedicated coding thread belongs to one agent, even between turns. A plain follow-up
+  // by the requester addresses that agent in chat. Only its tools can reach the coding app.
+  // A shared discussion has no coding card as its root and keeps normal routing. DMs already
+  // address the agent. Keep the extra read out of the main timeline and other people's posts.
+  const coding = schema.codingTasks;
+  const codingRecipient =
+    userId &&
+    threadId &&
+    startRuns &&
+    deliver &&
+    !mentions.length &&
+    !everyone &&
+    !quotedPeer &&
+    ownTyped({ authorType: input.author.type, origin, meta: input.meta })
+      ? sql`union all
+        select ${coding.agentId} from ${coding}
+        join ${messages} cr on cr.org_id = ${coding.orgId} and cr.channel_id = ${coding.channelId}
+          and cr.id = ${coding.threadId} and cr.author_agent_id = ${coding.agentId}
+        join ${agents} ca on ca.id = ${coding.agentId} and ca.org_id = ${coding.orgId}
+        where ${coding.orgId} = ${input.orgId}::uuid and ${coding.channelId} = ${input.channelId}::uuid
+          and ${coding.threadId} = ${threadId}::uuid and ${coding.createdBy} = ${userId}
+          and cr.deleted_at is null and cr.thread_id is null and cr.author_type = 'agent'
+          and cr.meta->'codingTask'->>'id' = ${coding.id}::text and ${visibleCodingTask}
+          and ca.archived_at is null and ca.operator_hold_at is null
+          and not exists (select 1 from answered)
+          and (${quotedAgentId}::uuid is null or ca.id = ${quotedAgentId}::uuid)
+          and exists (select 1 from ${channels} cc where cc.id = ${coding.channelId}
+            and cc.org_id = ${coding.orgId} and cc.kind = 'channel')
+          and (exists (select 1 from ${channelMembers} cm where cm.agent_id = ca.id and cm.channel_id = ${coding.channelId})
+            or ${rightHandReaches(sql`ca`, inChannel.channelId)})
+          and ${audienceSql("ca", sql`${userId}::text`, inChannel)}`
+      : sql``;
   const threadOk = sql`(${threadId}::uuid is null or exists (
           select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
             and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))`;
@@ -1135,6 +1183,7 @@ export async function insertMessageWithRuns(
           and not ${forAnother(sql`w.agent_id`)}
           and exists (select 1 from ${channels} wc where wc.id = ${input.channelId}::uuid and wc.kind = 'channel')
           and ${audienceSql("wa", sql`${userId}::text`, inChannel)}
+        ${codingRecipient}
       ), task_agent as (
         -- A task's conversation is a DM with the task's agent: what names nobody there is for it, an ok or a status
         -- line too ("feito", "pago"), never the router's to drop. Naming a person or quoting another agent goes to

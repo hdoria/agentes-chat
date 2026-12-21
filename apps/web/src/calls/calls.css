@@ -53,7 +53,7 @@
 }
 
 .call-page__side {
-  flex: 0 0 360px;
+  flex: 0 0 var(--call-side-w, 360px);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -71,6 +71,33 @@
   border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
 }
 
+.call-page__side-title {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.call-page__side-count {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The column's left edge, dragged to size it (`PanelGrip`): over its hairline, the whole height. */
+.lf-talk-grip.call-page__grip {
+  top: 0;
+  bottom: 0;
+  right: calc(var(--call-side-w, 360px) - var(--space-1));
+  width: var(--space-2);
+}
+
 .call-page__chat {
   flex: 1;
   min-height: 0;
@@ -85,6 +112,9 @@
     z-index: var(--z-raised);
     border-left: 0;
   }
+  .call-page__grip {
+    display: none;
+  }
 }
 
 .call-stage {
@@ -94,12 +124,6 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-}
-
-.call-stage__status {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 
 /* The tiles, or live work over its strip. */
@@ -238,6 +262,18 @@
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
+/* A shared screen on the main tile: the room the strip leaves, the tile as big as a 16:9 box fits in it, centred. */
+.call-stage__main {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.call-stage__main > .call-tile-slot {
+  width: min(100cqw, 100cqh * 16 / 9);
+}
+
 /* It scrolls sideways, so it runs out over the stage's padding to its edges, its own padding keeping the first tile on
    the stage's line. */
 .call-stage__strip {
@@ -277,6 +313,21 @@
   height: 1px;
 }
 
+/* An agent's camera in front of its screen that can't show yet: both in the tile's one cell, the screen laid out
+   but out of sight (a screen with no size never connects). */
+.call-tile-stack {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.call-tile-stack > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+.call-tile-stack__behind {
+  visibility: hidden;
+}
+
 /* An agent's computer on its tile: the whole screen, as tall as the tile and centred, never cut at an edge. Laid
    over the tile, so nothing else the live view holds can push it. */
 .call-agent-screen {
@@ -304,11 +355,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* About four lines, the newest at the bottom: older ones scroll up, the tiles and the bar keep their place. */
-  max-height: calc(var(--space-8) * 4);
+  /* About three lines, the newest at the bottom: older ones scroll up, the tiles and the bar keep their place. */
+  max-height: calc(var(--space-6) * 3);
   overflow-y: auto;
   overscroll-behavior: contain;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 
 .call-captions__line {
@@ -388,14 +439,16 @@
   white-space: nowrap;
 }
 
+/* Its faces' corners are the window's less its padding, concentric with it (`MINI_PAD`, `MINI_GAP` in call-mini.ts). */
 .call-mini {
+  --mini-pad: var(--space-3);
   position: fixed;
   z-index: var(--z-floating);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius-lg);
+  padding: var(--mini-pad);
+  border-radius: calc(var(--radius-md) + var(--mini-pad));
   background: var(--surface-raised);
   box-shadow: var(--e2);
   /* Dragged by its body: the page's text never gets selected along the way, and touch drags it, not the page. */
@@ -421,13 +474,14 @@
   cursor: pointer;
 }
 
-/* The faces fill what the bar leaves, in as many columns as the window's width holds. */
+/* The faces in what the bar leaves, each a whole 16:9 face sized by `fitTiles`, centred. */
 .call-mini__tiles {
+  --call-tile-r: var(--radius-md);
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(var(--mini-cols, 1), minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
+  justify-content: center;
+  align-content: center;
   gap: var(--space-2);
 }
 
@@ -451,8 +505,8 @@
 /* Pop out and back to the call, quiet in the window's top corner over the faces, on the tiles' own label plate. */
 .call-mini__corner {
   position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
+  top: calc(var(--mini-pad) + var(--space-2));
+  right: calc(var(--mini-pad) + var(--space-2));
   z-index: var(--z-lifted);
   display: flex;
 }
@@ -971,7 +1025,8 @@
 
 /* The camera's panel over its chevron: my camera's preview, which camera, then the backgrounds three a row. */
 /* Its room is the menu's (`--menu-pad`), so the preview's corner sits concentric in the panel's. */
-.call-cam {
+.call-cam,
+.call-mic {
   --menu-pad: var(--space-3);
   display: flex;
   flex-direction: column;

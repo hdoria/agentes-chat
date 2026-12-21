@@ -1457,6 +1457,10 @@ export const desktopEn = {
     requests: "Access requests",
     bringAllToFront: "Bring all to front",
     help: "Help",
+    contactUs: "Contact us",
+    helpCenter: "Help center",
+    sendFeedback: "Send feedback",
+    whatsNew: "What's new",
     downloaded: "Download complete",
   },
 };

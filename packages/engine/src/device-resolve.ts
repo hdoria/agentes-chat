@@ -23,6 +23,8 @@ import { taskRequester } from "./machine-tasks";
 import { maintenancePhrase } from "./machines";
 import { notify, resolveNotifications } from "./notifications";
 import { place } from "./places";
+import { isRightHand } from "./right-hand";
+import { toolMachineId } from "./right-hand-seats";
 import { personAtComputerWay } from "./runner-update";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolOutput } from "./tools/types";
@@ -129,15 +131,22 @@ export const phoneAliases = (p: MachinePhoneRow) => [p.model, p.serial].filter(B
 
 /**
  * Whom the agent works for on a device: the person behind the message (a hand-off's root person), a woken task's or
- * mission's requester, a routine's creator, else the agent's owner.
+ * mission's requester, a routine's creator, else the agent's owner. The right hand's owner is only accountable for it
+ * (the workspace's), not someone it works for: a run of it with nobody behind it works for no one, so it gets only
+ * what is open to everyone, never the owner's own computers.
  */
 export async function deviceRequester(ctx: ToolContext): Promise<string | null> {
   const person = await taskRequester(ctx).catch(() => null);
   if (person) return person;
   const routine = accountablePerson(await runAuthorityById(ctx.db, ctx.orgId, ctx.runId));
   if (routine) return routine;
-  return (await getAgentCached(ctx.db, ctx.orgId, ctx.agentId))?.ownerUserId ?? null;
+  const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
+  return isRightHand(agent) ? null : (agent?.ownerUserId ?? null);
 }
+
+/** The computer the run's agent works on when it names none: its own, or the right hand's seat's (`toolMachineId`). */
+const homeOf = async (ctx: ToolContext) =>
+  toolMachineId(ctx.db, await getAgentCached(ctx.db, ctx.orgId, ctx.agentId), ctx);
 
 /** First names, as the agent says them ("Sam"). */
 export async function firstNames(db: Executor, ids: (string | null | undefined)[]) {
@@ -195,8 +204,7 @@ export async function checkDeviceUse(
   why = "",
 ): Promise<UseCheck> {
   const requester = await deviceRequester(ctx);
-  const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
-  if (target.kind === "computer" && agent?.machineId === target.computer.id) return { ok: true, requester };
+  if (target.kind === "computer" && (await homeOf(ctx)) === target.computer.id) return { ok: true, requester };
   const rule = targetRule(target);
   const personal = requester
     ? await mayUseDevice(ctx.db, ctx.orgId, requester, rule, { runId: ctx.runId })
@@ -250,11 +258,7 @@ export async function noteDeviceInUse(
 ) {
   const owner = targetRule(target).ownerUserId;
   if (!owner || owner === requester) return;
-  if (
-    target.kind === "computer" &&
-    (await getAgentCached(ctx.db, ctx.orgId, ctx.agentId))?.machineId === target.computer.id
-  )
-    return;
+  if (target.kind === "computer" && (await homeOf(ctx)) === target.computer.id) return;
   const deviceId = target.kind === "computer" ? target.computer.id : target.phone.id;
   const machineId = targetMachineId(target);
   const names = await firstNames(ctx.db, [requester]);
@@ -722,12 +726,12 @@ export async function devicesForRequester(
   }
   // Its own computer is said above (`computer_status`), not listed again.
   const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
-  const home = agent?.machineId ?? null;
+  const home = await homeOf(ctx);
   const listed = devices.filter((d) => d.id !== home || d.phones.length > 0);
   const usable = listed.filter((d) => d.mayUse || d.id === home || d.phones.some((p) => p.mayUse));
   const others = listed.filter((d) => !usable.includes(d));
   if (usable.length === 0 && others.length === 0) return { text: "" };
-  const free = helpers(all, agent?.ownerUserId ?? null, home);
+  const free = helpers(all, helpedFor(agent, requester), home);
   return {
     text: [
       `# Devices you may use for ${forWhom}`,
@@ -781,17 +785,25 @@ function helpers(list: DevicesList, agentOwner: string | null, home: string | nu
 }
 
 /**
+ * Whose own computers may help an agent's long work (`helpers`): its owner's, and for the right hand, which works for
+ * each person in their own place, the person it works for now.
+ */
+const helpedFor = (agent: { ownerUserId?: string | null; builtin?: string | null } | null, requester: string | null) =>
+  isRightHand(agent) ? requester : (agent?.ownerUserId ?? null);
+
+/**
  * `start_task`'s `computer: "auto"`: "" (the agent's own computer) while it has room or nothing else does, else the
  * name of a computer that helps (`helpers`).
  */
 export async function autoComputer(ctx: ToolContext): Promise<string> {
   const requester = await deviceRequester(ctx);
   const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
-  if (!requester || !agent?.machineId) return "";
+  const homeId = await homeOf(ctx);
+  if (!requester || !homeId) return "";
   const list = await listDevices(ctx.db, ctx.orgId, requester).catch(() => null);
-  const home = list?.devices.find((d) => d.id === agent.machineId);
+  const home = list?.devices.find((d) => d.id === homeId);
   if (!list || !home || roomNow(home)) return "";
-  return helpers(list, agent.ownerUserId ?? null, agent.machineId)[0]?.name ?? "";
+  return helpers(list, helpedFor(agent, requester), homeId)[0]?.name ?? "";
 }
 
 /**
@@ -799,7 +811,7 @@ export async function autoComputer(ctx: ToolContext): Promise<string> {
  * works for owns. Never to someone else's personal device, whose owner can read what lands there.
  */
 export async function secretsMayGo(ctx: ToolContext, machineId: string): Promise<boolean> {
-  if ((await getAgentCached(ctx.db, ctx.orgId, ctx.agentId))?.machineId === machineId) return true;
+  if ((await homeOf(ctx)) === machineId) return true;
   const [m] = await ctx.db
     .select({ owner: machines.pairedByUserId })
     .from(machines)

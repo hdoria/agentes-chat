@@ -24,9 +24,10 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { CallsContext, type CallsValue, useCallState } from "@/calls/CallProvider";
 import { CallClock, CallStage } from "@/calls/CallStage";
-import { type CallMedia, CallMediaContext, type CallMediaStatus } from "@/calls/media";
+import { type CallMedia, CallMediaContext, type CallMediaStatus, createVideoViews } from "@/calls/media";
 import { RecordingBadge } from "@/calls/recording";
 import { OrgProvider } from "@/components/org-context";
+import { SocketFactoryContext } from "@/realtime/context";
 import { recorderHandle } from "./handle";
 import "./recording-view.css";
 
@@ -91,6 +92,7 @@ function RecorderCalls({
   const qc = useQueryClient();
   const store = useMemo(() => createCallStore(), []);
   const media = useRef<CallMedia | null>(null);
+  const videos = useMemo(createVideoViews, []);
   const known = useRef(new Set([...session.people.map((p) => p.id), ...session.agents.map((a) => a.id)]));
   known.current = new Set([...session.people.map((p) => p.id), ...session.agents.map((a) => a.id)]);
   const refresh = useRef(onSession);
@@ -152,21 +154,26 @@ function RecorderCalls({
         speaking: () => {},
         micOff: () => {},
         backgroundFailed: () => {},
+        mutedSpeech: () => {},
+        noiseFellBack: () => {},
+        link: () => {},
       },
     };
     connect(join as CallJoin, options)
       .then((m) => {
         if (stop.signal.aborted) return m.disconnect();
         media.current = m;
+        videos.set(m);
         store.set({ status: "connected" });
       })
       .catch(end);
     return () => {
       stop.abort();
+      videos.set(null);
       media.current?.disconnect();
       media.current = null;
     };
-  }, [client, connect, qc, recordingId, store]);
+  }, [client, connect, qc, recordingId, store, videos]);
 
   const value = useMemo<CallsValue>(
     () => ({
@@ -177,6 +184,7 @@ function RecorderCalls({
       toggleMic: () => {},
       toggleDeafen: () => {},
       setDevice: () => {},
+      setNoise: () => {},
       rtt: async () => null,
       toggleCamera: () => {},
       toggleScreen: () => {},
@@ -193,13 +201,13 @@ function RecorderCalls({
       ringing: null,
       decline: () => {},
       answer: async () => {},
-      attachVideo: (identity, source, el) => media.current?.attachVideo(identity, source, el) ?? (() => {}),
+      attachVideo: videos.attach,
       level: (identity) => media.current?.level(identity) ?? { current: 0 },
       shown: { has: (channelId) => channelId === session.call.channelId, subscribe: () => () => {} },
       markShown: () => () => {},
       reconnect: () => {},
     }),
-    [session.call.channelId, store],
+    [session.call.channelId, store, videos],
   );
   return (
     <CallsContext.Provider value={value}>
@@ -234,8 +242,9 @@ function ReadyWhenDrawn({ store }: { store: CallsValue["store"] }) {
 
 /**
  * The call as the recording films it: the conversation's name and the call's clock, then the app's own stage
- * (every tile, face, sky, camera, screen, caption and the recording mark) with no controls, at 1280 by 720. Nothing
- * else of the app is on the page: no sidebar, toasts or sounds.
+ * (every tile, face, sky, camera, screen, caption and the recording mark) with no controls, at 1280 by 720. An agent's
+ * computer it shows is watched through the recording's own socket, as the person who started the recording may watch
+ * it. Nothing else of the app is on the page: no sidebar, toasts or sounds.
  */
 export function RecordingView({
   session,
@@ -300,7 +309,9 @@ export function RecordingViewRoot({
   return (
     <QueryClientProvider client={queryClient}>
       <ApiProvider client={api}>
-        <RecordingView session={session} client={client} onSession={onSession} />
+        <SocketFactoryContext.Provider value={client.socket}>
+          <RecordingView session={session} client={client} onSession={onSession} />
+        </SocketFactoryContext.Provider>
       </ApiProvider>
     </QueryClientProvider>
   );

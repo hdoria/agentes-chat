@@ -13,7 +13,6 @@ import {
   MoreMenu,
   PixelSpinner,
   ScrollArea,
-  Segmented,
 } from "@agenteschat/ui";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,11 +20,14 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { type GripDock, PanelGrip } from "@/components/PanelGrip";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { usePageTitle } from "@/lib/page-title";
+import { STORAGE_KEYS } from "@/lib/storage";
 import { ChannelPage } from "@/pages/ChannelPage";
+import { useChannelRealtime } from "@/realtime/context";
 import { useCallState, useCalls } from "./CallProvider";
 import { CallClock, CallStage, useStageMembers } from "./CallStage";
 import { useCallName, useTileMenu } from "./CallTile";
@@ -37,6 +39,20 @@ type Side = "chat" | "people";
 
 /** A window this wide opens the call with its chat beside it; a narrower one gives the tiles the whole page. */
 const SIDE_OPEN = "(min-width: 1024px)";
+/** The column beside the call: its narrowest, its widest, and the room the tiles keep however wide it is dragged. */
+const SIDE_MIN = 340;
+const SIDE_MAX = 720;
+const SIDE_STAGE = 420;
+
+/** The column beside the call's tiles, dragged by its left edge (`PanelGrip`), its width the person's. */
+const CALL_SIDE_DOCK: GripDock = {
+  prop: "--call-side-w",
+  key: STORAGE_KEYS.callSideWidth,
+  panel: ":scope > .call-page__side",
+  min: SIDE_MIN,
+  max: (work) => Math.max(SIDE_MIN, Math.min(SIDE_MAX, work.clientWidth - SIDE_STAGE)),
+  fallback: () => null,
+};
 
 /** One person or agent in the call's people: face, name, their marks, and what can be done to them (the tile's menu). */
 function CallPerson({
@@ -176,6 +192,9 @@ export function CallPage({ channelId }: { channelId: string }) {
       s.status !== "connecting" &&
       (s.ended !== null || s.problem !== null),
   );
+  // The conversation's live events while in its call, whatever the column beside it shows: a chat opened later
+  // knows what its agents are doing now (a step's card), which no later read can tell it.
+  useChannelRealtime(org.id, channelId, inCall);
   const openConversation = useOpenConversation();
   useEffect(() => {
     if (left) openConversation(channelId, undefined, { replace: true });
@@ -187,6 +206,7 @@ export function CallPage({ channelId }: { channelId: string }) {
   // The tab reads as the conversation's own does: "#eng", or a DM's "Call with Ada".
   usePageTitle(title ? [dm || isPersonal(org) ? title : `#${title}`] : null);
   const page = useRef<HTMLElement>(null);
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
   const full = useFullScreen(page);
   const [side, setSide] = useState<Side | null>(() =>
     typeof window !== "undefined" && window.matchMedia?.(SIDE_OPEN).matches ? "chat" : null,
@@ -219,7 +239,7 @@ export function CallPage({ channelId }: { channelId: string }) {
                 {status === "connected" ? (
                   <CallClock since={startedAt} />
                 ) : (
-                  <span className="call-clock">
+                  <span className="call-clock" role="status">
                     {status === "reconnecting" ? t("call.reconnecting") : t("call.connecting")}
                   </span>
                 )}
@@ -269,7 +289,7 @@ export function CallPage({ channelId }: { channelId: string }) {
           )}
         </div>
       </header>
-      <div className="call-page__body">
+      <div ref={setBody} className="call-page__body">
         {inCall ? (
           <CallStage channelId={channelId} onMore={() => setSide("people")} />
         ) : left ? null : (
@@ -279,17 +299,12 @@ export function CallPage({ channelId }: { channelId: string }) {
         )}
         {inCall && side && (
           <aside className="call-page__side" aria-label={t("call.page.beside")}>
+            {/* Which column it is, by name: the header's Chat and People buttons switch it. */}
             <header className="call-page__side-head">
-              <Segmented
-                size="sm"
-                value={side}
-                onValueChange={setSide}
-                label={t("call.page.beside")}
-                options={[
-                  { value: "chat", label: t("call.page.chat") },
-                  { value: "people", label: t("call.page.people"), hint: count },
-                ]}
-              />
+              <h2 className="call-page__side-title">
+                {side === "chat" ? t("call.page.chat") : t("call.page.people")}
+                {side === "people" && <span className="call-page__side-count">{count}</span>}
+              </h2>
               <CloseButton onClick={() => setSide(null)} />
             </header>
             {side === "chat" ? (
@@ -312,6 +327,15 @@ export function CallPage({ channelId }: { channelId: string }) {
               <CallPeople channelId={channelId} />
             )}
           </aside>
+        )}
+        {inCall && side && body && (
+          <PanelGrip
+            work={body}
+            dock={CALL_SIDE_DOCK}
+            label={t("sideColumn.resize")}
+            hint={t("live.conversation.resizeHint")}
+            className="call-page__grip"
+          />
         )}
       </div>
     </main>

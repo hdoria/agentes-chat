@@ -5,6 +5,7 @@ setupDom();
 
 import { fireEvent, render, within } from "@testing-library/react";
 import { Avatar, CallControls, CallTile, CallTileSky, PictureTile } from "../src";
+import { workAuraColors } from "../src/agent/aura";
 import { RIPPLE_FACE_V, ripplesField, ripplesMotes } from "../src/sky/ripples";
 
 const words = {
@@ -166,6 +167,19 @@ describe("CallTile", () => {
     expect(tile.hasAttribute("data-speaking")).toBe(true);
     expect(tile.querySelector(".ac-call-tile__face")).toBeNull();
     expect(tile.textContent).toContain("Ada will join in a moment");
+  });
+
+  test("a raised hand rings the tile in the hand's tones besides its mark: a person's amber, an agent's own", () => {
+    const person = render(<CallTile name="Walter" face={face} hand="Walter raised a hand" />).container
+      .firstElementChild as HTMLElement;
+    expect(person.hasAttribute("data-hand")).toBe(true);
+    expect(person.querySelector(".ac-hand-chip")).not.toBeNull();
+    expect(person.style.getPropertyValue("--call-hand-l")).toBe(workAuraColors("amber").glow);
+    const agent = render(<CallTile name="Ada" face={face} hand="Ada raised a hand" handColor="violet" />).container
+      .firstElementChild as HTMLElement;
+    expect(agent.style.getPropertyValue("--call-hand-d")).toBe(workAuraColors("violet", true).mid);
+    const down = render(<CallTile name="Ada" face={face} />).container.firstElementChild as HTMLElement;
+    expect(down.hasAttribute("data-hand")).toBe(false);
   });
 });
 

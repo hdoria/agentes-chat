@@ -470,6 +470,16 @@ const SECRET_KEY_FILES = ["*.pem", "*.key", "*.p8", "id_rsa", "id_ed25519", "id_
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
+/**
+ * The secret folders by path. `~/.ssh` holds private keys under any name, but where to connect (`config`), the hosts it
+ * trusts (`known_hosts`) and public keys (`*.pub`) are no secret: ssh reads them to connect, and people read them to
+ * set a connection up. `authorized_keys` stays one, as a write there lets another machine sign in. Such a file ends at
+ * the word's end or where a command sent to another machine goes on (`ssh host 'cat ~/.ssh/config; ls'`).
+ */
+const SECRET_DIR_PATTERN = `(^|/)(${SECRET_DIRS.filter((d) => d !== ".ssh")
+  .map(escapeRe)
+  .join("|")})(/|$)|(^|/)\\.ssh($|/(?!(config|known_hosts(\\.old)?|[^/\\s;|&'"(){},]+\\.pub)($|[\\s;|&)'"])))`;
+
 /** The system's own secrets, by absolute path: password hashes, sudo rules, ssh host keys, a process's environment. */
 const SYSTEM_SECRETS = [
   "^/etc/(shadow|gshadow|sudoers|master\\.passwd)$",
@@ -485,7 +495,7 @@ const SYSTEM_SECRETS = [
  * scan from every `/` of a long word to its end.
  */
 const SECRET_PATH = new RegExp(
-  `(^|/)(${SECRET_DIRS.map(escapeRe).join("|")})(/|$)|^~/(${HOME_SECRETS.map(escapeRe).join("|")})(/|$)|(^|/)(${SECRET_FILES.map(escapeRe).join("|")}|\\.env(\\.(?!(example|sample|template|dist|defaults)$)[\\w.-]+)?|id_[a-z0-9]+(\\.pub)?|[^/]*\\.pem|[^/]*\\.key|[^/]*\\.p8)$|(^|/)(${SECRET_SIGN_IN_FILES.map((f) => escapeRe(f).replaceAll("\\*", "[^/]+")).join("|")})$|${SYSTEM_SECRETS.join("|")}`,
+  `${SECRET_DIR_PATTERN}|^~/(${HOME_SECRETS.map(escapeRe).join("|")})(/|$)|(^|/)(${SECRET_FILES.map(escapeRe).join("|")}|\\.env(\\.(?!(example|sample|template|dist|defaults)$)[\\w.-]+)?|id_[a-z0-9]+|[^/]*\\.pem|[^/]*\\.key|[^/]*\\.p8)$|(^|/)(${SECRET_SIGN_IN_FILES.map((f) => escapeRe(f).replaceAll("\\*", "[^/]+")).join("|")})$|${SYSTEM_SECRETS.join("|")}`,
   "i",
 );
 
@@ -830,11 +840,13 @@ export function secretRead(
   if (SECRET_VARIABLE.test(command)) return true;
   const cmds = simpleCommands(command);
   if (cmds) {
-    return cmds.some(
-      (s) =>
-        s.argv.slice(1).some((a, n) => !sshKeyArg(s.argv, n + 1) && namesSecret(a, scope)) ||
-        s.reads.some((r) => namesSecret(r, scope)),
-    );
+    return cmds.some((s) => {
+      const left = findExclusions(s.argv);
+      return (
+        s.argv.slice(1).some((a, n) => !sshKeyArg(s.argv, n + 1) && !left.has(n + 1) && namesSecret(a, scope)) ||
+        s.reads.some((r) => namesSecret(r, scope))
+      );
+    });
   }
   // Not plainly readable: any word that names a secret.
   return commandParts(command).some((part) => {
@@ -847,6 +859,54 @@ export function secretRead(
         (namesSecret(bareWord(w), scope) || namesSecret(w, scope, "shell")),
     );
   });
+}
+
+/**
+ * The names `find` leaves out (`! -iname '*token*'`, `-not -name 'id_*'`), by their index in its words: they only keep
+ * files away, so nothing they match is read, however much they look like a secret's name. Each name test's polarity is
+ * read through every `!`, `-not` and negated group (`! ! -name x` and `! \( ! -name x \)` look for `x`). Only an
+ * expression of primaries whose values are known is read; any other (`-exec`, `-fprintf`, an unknown one) leaves
+ * nothing out, so a value can never pass for an operator. With an action of its own (`-print`, `-prune`), a name with
+ * an `-o`, `,` or `-prune` after it is no longer left out: the action may be reached, or a folder searched, only where
+ * the name matched. Nor is any name with an action inside a group: `! \( -name K -print \)` prints K alone.
+ */
+const FIND_NAME_TESTS = /^-(i?name|i?path|i?wholename|i?regex|i?lname)$/;
+const FIND_ONE_VALUE =
+  /^-(x?type|maxdepth|mindepth|newer|perm|user|group|uid|gid|size|[amc]time|[amc]min|inum|links|samefile|fstype|regextype)$/;
+const FIND_ACTION = /^-(print0?|ls|prune|quit)$/;
+const FIND_NO_VALUE =
+  /^-(print0?|prune|empty|true|false|readable|writable|executable|nouser|nogroup|depth|xdev|mount|follow|noleaf|ls|quit|daystart|[HLP])$/;
+function findExclusions(argv: readonly string[]): Set<number> {
+  const out = new Set<number>();
+  if (baseName(argv[0] ?? "") !== "find") return out;
+  const groups = [false];
+  let not = false;
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i] ?? "";
+    const top = groups.at(-1) as boolean;
+    if (a === "!" || a === "-not") not = !not;
+    else if (a === "(" || a === "\\(") {
+      groups.push(top !== not);
+      not = false;
+    } else if (a === ")" || a === "\\)") {
+      if (groups.length < 2) return new Set();
+      groups.pop();
+      not = false;
+    } else if (/^(-o|-or|-a|-and|,)$/.test(a) || FIND_NO_VALUE.test(a)) {
+      if (groups.length > 1 && FIND_ACTION.test(a)) return new Set();
+      not = false;
+    } else if (FIND_NAME_TESTS.test(a)) {
+      if (top !== not) out.add(i + 1);
+      not = false;
+      i++;
+    } else if (FIND_ONE_VALUE.test(a)) {
+      not = false;
+      i++;
+    } else if (a.startsWith("-")) return new Set();
+  }
+  // With an action of its own, find acts only where the action is reached: `! -name K -o -print` prints K alone.
+  if (!argv.some((a) => FIND_ACTION.test(a))) return out;
+  return new Set([...out].filter((at) => !argv.slice(at + 1).some((a) => /^(-o|-or|,|-prune)$/.test(a))));
 }
 
 /** ssh, scp and sftp read the key they are given (`-i`, `-o IdentityFile=`) to sign in; it never leaves the computer. */
@@ -2391,7 +2451,7 @@ export const unaskedMessage = (message: string) => {
 
 /** Told to the agent when a call reads a secret. */
 export const SECRET_MESSAGE =
-  "Agents never read secrets (keys, tokens, credentials, .env files). Do the work without them; if a search pattern only looks like one, search another way.";
+  "Agents never read secrets (private keys, tokens, credentials, .env files, credential folders). To sign in with an SSH key, give it to ssh, scp or sftp with -i: they use it without showing it. The config, known_hosts and *.pub files in ~/.ssh can be read. For a value the work needs, ask the person for it with request_secret. If a search pattern only looks like a secret, search another way.";
 /**
  * A file Claude Code saved a tool's too-large output to (`<config>/projects/<cwd>/<session>/tool-results/…`), in a
  * sign-in's folder no tool of a turn reads.
@@ -2643,7 +2703,7 @@ export function forbiddenReason(
  */
 const SECRET_STORE = new RegExp(
   [
-    `(^|/)(${SECRET_DIRS.map(escapeRe).join("|")})(/|$)`,
+    SECRET_DIR_PATTERN,
     `^~/(${HOME_SECRETS.map(escapeRe).join("|")})(/|$)`,
     `(^|/)(${SECRET_FILES.filter((f) => !f.startsWith("credentials"))
       .map(escapeRe)
@@ -3095,7 +3155,11 @@ function looseScan(text: string, code: boolean, depth: number, out: Loose[]): vo
     }
     fed = sep === "|" && /^(echo|printf)$/.test(head) ? [...quoted, argv.slice(1).join(" ")] : [];
     if (code || RUNS_ITS_WORDS.test(reader) || RUNS_ITS_WORDS.test(rawHead)) {
-      for (const q of quoted) looseScan(q, !code && CODE_RUNNERS.test(reader), depth + 1, out);
+      // A name `find` leaves out is a pattern, never a command (`sudo find /srv ! -iname '*token*'`).
+      const programs = [argv, ...runs.map((r) => r.argv)];
+      if (head === "sudo") programs.push(sudoCommand(argv.slice(1)) ?? []);
+      const left = new Set(programs.flatMap((a) => [...findExclusions(a)].map((n) => a[n])));
+      for (const q of quoted) if (!left.has(q)) looseScan(q, !code && CODE_RUNNERS.test(reader), depth + 1, out);
     }
     words = [];
     quoted = [];
@@ -3226,10 +3290,31 @@ export function badActorRefusal(
 ): { message: string; code: string } {
   const r = BAD_ACTOR[reason];
   const hint = reason === SECRETS && namesPluginFolder(input) ? PLUGIN_SECRET_MESSAGE : r?.hint;
+  const named = reason === SECRETS ? namedSecret(input) : undefined;
   return {
-    message: `This was refused because ${reason}. ${hint ? `${hint} ` : ""}Plain commands, scripts, installs, ssh and HTTP calls of any kind still run, so carry on with the rest of the work; if it truly needs this step, tell the person in plain words what is needed and why. ${NO_TERMINAL_COMMANDS}`,
+    message: `This was refused because ${reason}.${named ? ` The secret it names: ${named}.` : ""} ${hint ? `${hint} ` : ""}Plain commands, scripts, installs, ssh and HTTP calls of any kind still run, so carry on with the rest of the work; if it truly needs this step, tell the person in plain words what is needed and why. ${NO_TERMINAL_COMMANDS}`,
     code: r?.code ?? "rules",
   };
+}
+
+/**
+ * The word of a refused call that names a secret, so its refusal says exactly what was refused: a credential store
+ * first (what `badActorReason` refuses), then any secret by name (what `secretRead` refuses).
+ */
+function namedSecret(input?: Record<string, unknown> | string | null): string | undefined {
+  const texts = typeof input === "string" ? [input] : Object.values(input ?? {}).filter((v) => typeof v === "string");
+  const words = (texts as string[])
+    .flatMap((t) => t.split(/[\s'"`;|&()<>,]+/))
+    .map((w) =>
+      w
+        .replace(/^--?[\w-]+=/, "")
+        .replace(/^[A-Za-z_]\w*=/, "")
+        .replace(/^@/, ""),
+    )
+    .filter(Boolean);
+  const named =
+    words.find((w) => storeSecret(w, { cwd: "/nonexistent", folders: [] })) ?? words.find((w) => namesSecret(w));
+  return named && named.length > 200 ? `${named.slice(0, 200)}…` : named;
 }
 
 /** An address or another machine's path (`host:/srv`, `user@host:~/x`): not this computer's file (`C:\\x` is). */
@@ -3754,18 +3839,30 @@ function commandProblem(s: Loose, scope: CommandScope, opts: BadActorOptions = {
   const windows = windowsProblem(cmd, args, scope);
   if (windows) return windows;
   const written = writeTargets(cmd, args, s.writes);
+  const folder = (w: string) => sshFolderOnly(cmd, args) && SSH_FOLDER.test(w);
   for (const file of written) {
+    if (folder(file)) continue;
     const why = writeProblem(file, scope, opts);
     if (why) return why;
   }
-  const keys = new Set(s.argv.filter((_, i) => i > 0 && sshKeyArg(s.argv, i)));
+  const left = findExclusions(s.argv);
+  const keys = new Set(s.argv.filter((_, i) => i > 0 && (sshKeyArg(s.argv, i) || left.has(i))));
   for (const word of [...s.raw, ...s.reads]) {
-    if (written.includes(word) || keys.has(word)) continue;
+    if (written.includes(word) || keys.has(word) || keys.has(bareWord(word)) || (s.raw.includes(word) && folder(word)))
+      continue;
     const why = wordProblem(word, scope);
     if (why) return why;
   }
   return null;
 }
+
+/** `~/.ssh` itself, made, listed or given its mode (`mkdir -p ~/.ssh`, `chmod 700 ~/.ssh`): no key in it is read. */
+const SSH_FOLDER = /(^|\/)\.ssh\/?$/i;
+const sshFolderOnly = (cmd: string, args: readonly string[]) =>
+  cmd === "mkdir" ||
+  cmd === "ls" ||
+  cmd === "stat" ||
+  (cmd === "chmod" && !args.some((a) => /^-[a-zA-Z]*R/.test(a) || a === "--recursive"));
 
 /** A change to the system: its services, users, disks, kernel settings and boot. */
 function systemChange(cmd: string, args: readonly string[]): boolean {

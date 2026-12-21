@@ -168,26 +168,13 @@ test("a channel: gray when read, full ink and bold with the edge pill when unrea
   ]);
 });
 
-test("you in one raised card, a plate inside its curve", async () => {
-  // Raised, e1, its corner 14 and its padding 4: each plate's corner is 14 less 4, so it follows the card's curve.
-  const card = ".sidebar__me";
-  expect(["padding", "border-radius", "background", "box-shadow"].map((p) => value(card, p))).toEqual([
-    "4px",
-    "14px",
-    "var(--raised)",
-    "var(--e1)",
-  ]);
-  expect(value(".sidebar__me > .sidebar__user", "border-radius")).toBe("10px");
+test("your face, a tile at the tool column's foot: its presence ring on the tile's plate while hovered or open", async () => {
   // The rail's counts sit on their tile's corner.
   const corner = ["position", "top", "right"];
   expect(corner.map((p) => value('.sidebar[data-rail="true"] .sidebar__unread', p))).toEqual(["absolute", "2px", "0"]);
-  // The rail keeps two of its 40px tiles on the sidebar's paper, and the face's presence ring in the paper's color.
-  const rail = '.sidebar[data-rail="true"] .sidebar__me';
-  expect(["background", "box-shadow", "padding"].map((p) => value(rail, p))).toEqual(["transparent", "none", "0"]);
-  expect(value('.sidebar[data-rail="true"] .sidebar__user', "border-radius")).toBe("var(--control-r-md)");
   const presence = await Bun.file(join(import.meta.dir, "../src/components/presence.css")).text();
-  expect(declarations(presence, '.sidebar:not([data-rail="true"]) .sidebar__me')).toEqual([
-    ["--presence-ring", "var(--raised)"],
+  expect(declarations(presence, '.sidebar__me-tile:is(:hover, [data-state="open"])')).toEqual([
+    ["--presence-ring", "var(--side-hover)"],
   ]);
 });
 

@@ -205,8 +205,16 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       const kept = out.kept.length
         ? `${andList(out.kept)} didn't ask for this work, so it doesn't take it: what they asked runs once it ends or is stopped, as them, with their own access, and a correction to it becomes their own step after it. Tell them so in one short line.`
         : "";
+      const pause = out.paused;
+      const passed =
+        out.delivered === 0
+          ? ""
+          : !pause
+            ? "Passed on: the work reads it now."
+            : `Passed on, but that work is ${pause.words}: it reads this only when it goes on. ${pause.room ? `You have room now: if it can't wait, do it here in this run and stop that work with ${STOP_WORK_TOOL}; otherwise tell them it waits until then.` : "Tell them it waits until then."}`;
       return {
-        content: [out.delivered > 0 ? "Passed on: the work reads it now." : "", kept].filter(Boolean).join(" "),
+        content: [passed, kept].filter(Boolean).join(" "),
+        ...(out.delivered === 1 && !kept && { data: { steeredWork: str(input.work_id) } }),
       };
     },
   };
@@ -227,7 +235,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       if (!run) return refused("Only a conversation's run can stop background work.");
       const personId = (await runAuthority(ctx.db, run)).personId;
       if (!personId) return refused("No person asked for this stop.");
-      const target = await workRunId(ctx.db, run.orgId, run.agentId, str(input.work_id));
+      const target = await workRunId(ctx.db, run, str(input.work_id));
       if (!target) return refused("No background work of yours here has that id, or it already ended.");
       try {
         await cancelRun({ db: ctx.db, pubsub: deps.pubsub }, personId, run.orgId, target, { tell: false });

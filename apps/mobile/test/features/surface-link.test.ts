@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ApiError, type SurfaceLink, type SurfaceLinks } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { RENEW_BEFORE_MS, surfaceRowOf, surfaceWorkspaceChoice } from "@agenteschat/client/lib/surface-links";
+import { resources } from "@agenteschat/i18n";
 import {
   askExpiredShown,
   codeIsStale,
@@ -12,6 +13,7 @@ import {
   linkRanOut,
   linkStep,
   quietHoursText,
+  surfaceReturnOf,
   surfaceRowText,
   surfaceSenderText,
   surfaceTagText,
@@ -46,7 +48,7 @@ const links = (list: SurfaceLink[], over: Partial<SurfaceLinks> = {}): SurfaceLi
   ...over,
 });
 
-describe("the row in Notificações", () => {
+describe("the row in Linked accounts", () => {
   test("hidden unless this account may link", () => {
     expect(surfaceRowOf(links([], { allowed: false }), NOW).kind).toBe("hidden");
     expect(surfaceRowOf(links([], { surface: null, allowed: false }), NOW).kind).toBe("hidden");
@@ -102,8 +104,10 @@ describe("the row in Notificações", () => {
     // What linking does is the ⓘ's beside the name, as on the phone switch's row above it.
     expect(src).toContain('hint: { name: t("common.about", { label: row.surface }), text: text.hint }');
     expect(src).toContain("confirmAction({");
+    // Its own page, Linked accounts, out of Notificações.
+    expect(src).toContain('<Page title={t("settings.section.links")}>');
     const page = readFileSync(join(import.meta.dir, "../../src/features/me/PreferencePages.tsx"), "utf8");
-    expect(page).toContain("<SurfaceLinkRow />");
+    expect(page).not.toContain("SurfaceLink");
   });
 
   test("unlink says the web's words, naming the right hand", async () => {
@@ -114,7 +118,7 @@ describe("the row in Notificações", () => {
     );
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
     expect(src).toContain(
-      'rightHandSays(t, link.shared ? "surface.row.unlinkTextShared" : "surface.row.unlinkText", assistant)',
+      '!chat ? "surface.app.unlinkText" : link.shared ? "surface.row.unlinkTextShared" : "surface.row.unlinkText",',
     );
   });
 });
@@ -153,7 +157,7 @@ describe("the sheet", () => {
 
   test("the consent line sits directly above Confirm, in the recorded words", async () => {
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    const consent = src.indexOf('rightHandSays(t, "surface.link.consent"');
+    const consent = src.indexOf('rightHandSays(t, chat ? "surface.link.consent"');
     const confirm = src.indexOf('label={t("surface.link.confirm")}');
     expect(consent).toBeGreaterThan(0);
     expect(confirm).toBeGreaterThan(consent);
@@ -193,7 +197,7 @@ describe("the sheet", () => {
   test("a link confirmed on another device while the sheet is open ends it as linked", () => {
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
     expect(src).toContain("const done = linked ?? (before && newlyLinked(data, before));");
-    expect(src).toMatch(/<LinkSteps\s+row=\{row\}\s+linked=\{done\}/);
+    expect(src).toMatch(/<LinkSteps\s+entry=\{entry\}\s+row=\{row\}\s+linked=\{done\}/);
   });
 
   test("Not me drops the refused sender from the cache before the fresh code, so it never flashes back", () => {
@@ -223,10 +227,18 @@ describe("the sheet", () => {
     expect(linkRanOut(pending, NOW)).toBe(false);
     expect(linkRanOut(link({ expiresAt: null }), later)).toBe(false);
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    expect(src).toContain("surfaceRowOf(links.data, now)");
+    expect(src).toContain("surfaceRowOf(entry, now)");
     expect(src).toContain('setError(t("errors.surface.linkGone"))');
     const t = await translator("en");
     expect(t("errors.surface.linkGone")).toContain("Make a new code");
+  });
+
+  test("back from the sign-in page: only the named surface's row opens, with a known result or none", () => {
+    expect(surfaceReturnOf({ surface: "chat", result: "denied" }, "chat")).toEqual({ result: "denied" });
+    expect(surfaceReturnOf({ surface: "chat", result: "bogus" }, "chat")).toEqual({ result: undefined });
+    expect(surfaceReturnOf({ surface: "chat" }, "chat")).toEqual({ result: undefined });
+    expect(surfaceReturnOf({ surface: "other", result: "denied" }, "chat")).toBeNull();
+    expect(surfaceReturnOf({ result: "denied" }, "chat")).toBeNull();
   });
 
   test("the request's email after it ran out: the code step says so, until the person starts again or reopens", async () => {
@@ -260,7 +272,11 @@ describe("the mark on messages", () => {
       label: "via Example Chat",
       hint: "Sent by Ana on Example Chat",
       mark: null,
+      href: null,
     });
+    // A public post's opens that post.
+    const posted = { via: { ...via.via, url: "https://social.example.com/ana/status/1001" } };
+    expect(surfaceTagText(t, posted, "Ana", data)?.href).toBe("https://social.example.com/ana/status/1001");
     // The logo named like the surface, for one written there; a forwarded one keeps its own glyph.
     const named = { via: { kind: "surface", surface: "examplechat", linkId: "l1" } };
     expect(surfaceTagText(t, named, "Ana", data)?.mark).toBe("/connectors/examplechat.svg");
@@ -290,10 +306,19 @@ describe("the mark on messages", () => {
     const who = src.slice(src.indexOf("const who = (inBubble: boolean)"), src.indexOf("const pinLine ="));
     expect(who.indexOf("<ViaLine via={viaText}")).toBeLessThan(who.indexOf("clock(false)"));
     expect(src).toContain("{bubbled && viaFoot ? <ViaLine via={viaFoot} /> : null}");
-    // The whole sentence: read aloud, and said on a tap.
+    // The whole sentence: read aloud, and said on a tap, unless the tap opens the post it came from.
     expect(src).toMatch(/accessibilityLabel=\{via\.label\}\s+accessibilityHint=\{via\.hint\}/);
-    expect(src).toContain("onPress={() => toast({ title: via.hint })}");
+    expect(src).toContain("onPress={() => (href ? openLink(href) : toast({ title: via.hint }))}");
+    expect(src).toContain('accessibilityRole={href ? "link" : undefined}');
+    expect(src).toContain("onLongPress={href ? () => toast({ title: via.hint }) : undefined}");
   });
+});
+
+test("a quoted outside post's author profile action is named in every language", () => {
+  for (const [lng, { translation }] of Object.entries(resources)) {
+    const said = (translation.channel as Record<string, unknown> | undefined)?.openProfile;
+    expect([lng, typeof said === "string" && said.includes("{{name}}")]).toEqual([lng, true]);
+  }
 });
 
 describe("the surface's logo beside the line icons", () => {
@@ -304,8 +329,9 @@ describe("the surface's logo beside the line icons", () => {
     expect(read("ui/Grouped.tsx")).toContain("<IconTile icon={icon} danger={danger} mark={mark ?? null} />");
     const tile = read("ui/IconTile.tsx");
     expect(tile).toContain("<MarkIcon uri={mark} fallback={icon} size={glyph} color={ink} own />");
-    expect(read("features/me/SurfaceLink.tsx")).toMatch(
-      /icon="chat"\s+mark=\{iconUri\(serverUrl\(\), surfaceMarkUrl\(row\.surface\)\)\}/,
+    // Named by the surface's id: a name a person reads (a symbol) names no file. A linked sender's picture leads instead.
+    expect(read("features/me/SurfaceLink.tsx")).toContain(
+      '{ icon: "chat" as const, mark: iconUri(serverUrl(), surfaceMarkUrl(entry.id)) }',
     );
     const mark = read("ui/MarkIcon.tsx");
     // The box is the icon's own size; the logo sits where the icons' strokes do on their 24 grid.
@@ -318,8 +344,8 @@ describe("the surface's logo beside the line icons", () => {
 test("the nudge's quiet hours on the reader's clock, in every language (ADR 0234)", async () => {
   const nudge = { on: true, afterHours: 4, quietFrom: 22, quietTo: 8 };
   expect(quietHoursText(await translator("en"), "en-US", nudge)).toBe("10:00 PM to 8:00 AM");
-  expect(quietHoursText(await translator("pt-BR"), "pt-BR", nudge)).toBe("22:00 às 8:00");
-  expect(quietHoursText(await translator("de"), "de", nudge)).toBe("22:00 bis 8:00");
+  expect(quietHoursText(await translator("pt-BR"), "pt-BR", nudge)).toBe("22:00 às 08:00");
+  expect(quietHoursText(await translator("de"), "de", nudge)).toBe("22:00 bis 08:00");
 });
 
 test("the workspace that answers: its own row for someone in several, picked in the sheet", async () => {

@@ -911,7 +911,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Stelle in der Version wieder her, die das Backup gemacht hat, oder in einer neueren.",
+          "Stelle in der Version wieder her, die das Backup gemacht hat, oder in einer neueren. Für fortlaufende Backups, die sich auf jeden beliebigen Zeitpunkt wiederherstellen lassen (`BACKUP_MODE=pitr`, mit WAL-G), siehe die vollständige Anleitung unten.",
         ],
       },
       {

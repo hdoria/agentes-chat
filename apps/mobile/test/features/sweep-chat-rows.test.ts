@@ -53,12 +53,11 @@ describe("two agents' conversation", () => {
 });
 
 describe("buttons in the rows show what they do", () => {
-  test("Continue alone is the kit's small button, with its spinner while it asks", () => {
+  test("Continue in the recovery row uses the kit's small button and spinner", () => {
     const row = src("features/chat/MessageRow.tsx");
     const alone = between(row, "if (fallback === null) {", "const agentName = dir.nameOf(m.author)");
     expect(alone).toContain("<Button");
     expect(alone).toContain("loading={busy}");
-    expect(alone).toContain("if (continued || !(open || busy)) return null;");
     expect(alone).not.toContain("PressScale");
     expect(row).not.toContain("continueIn");
   });

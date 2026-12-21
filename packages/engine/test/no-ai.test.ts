@@ -628,3 +628,59 @@ test("a routine whose account signed out says so where it reports; Answer now ru
   const fired = await f.db.select().from(schema.routineRuns).where(eq(schema.routineRuns.routineId, routine.id));
   expect(fired.map((r) => r.trigger).sort()).toEqual(["manual", "manual"]);
 });
+
+test("a routine of an agent a role answers for, with no plan there that may think for it, says so instead of waiting", async () => {
+  f = await setup();
+  const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "MacBook" });
+  const bia = await addMember(f.db, f.org.id, "member", "bia");
+  const [role] = await f.db.insert(schema.orgRoles).values({ orgId: f.org.id, name: "Suporte" }).returning();
+  if (!role) throw new Error("no role");
+  await f.db.insert(schema.organizationMemberRoles).values({ orgId: f.org.id, userId: bia.id, roleId: role.id });
+  // Ana's plan, kept to her alone, and Ana doesn't hold the role.
+  const accountId = crypto.randomUUID();
+  await f.db.insert(schema.machineAccounts).values({
+    id: accountId,
+    orgId: f.org.id,
+    machineId: paired.machineId,
+    kind: "claude_code",
+    label: "Trabalho",
+    status: "active",
+    createdBy: f.owner.id,
+    useMode: "owner",
+  });
+  await f.db
+    .update(schema.agents)
+    .set({
+      ownerUserId: null,
+      ownerRoleId: role.id,
+      brain: "claude_code",
+      machineId: paired.machineId,
+      brainAccountId: accountId,
+      brainAccountPinned: true,
+    })
+    .where(eq(schema.agents.id, f.agent.id));
+  await revokeKeys();
+  const status: MachineStatus = {
+    id: paired.machineId,
+    orgId: f.org.id,
+    name: "MacBook",
+    online: true,
+    execAllowed: true,
+    os: "darwin",
+    protocol: MACHINE_PROTOCOL_VERSION,
+    executors: { claude: { version: "2.1.300", loggedIn: true }, detectedAt: new Date().toISOString() },
+  };
+  const handlers = createJobHandlers({ ...f.jobDeps, machines: { status: async () => status } });
+  const routine = await channelRoutine(f);
+  await fire(f, routine.id, new Date());
+  await drainOutbox(f.db, handlers);
+  const run = (await runs()).find((r) => r.background);
+  expect(run).toMatchObject({ status: "failed", error: "no_ai", waitingMachineId: null });
+  const [card] = await cards();
+  expect(card).toMatchObject({
+    channelId: f.general.id,
+    threadId: null,
+    body: "I can't answer yet: I have no AI connected.",
+  });
+  expect(card?.meta.noAi).toMatchObject({ reason: "no_key", routineId: routine.id });
+});

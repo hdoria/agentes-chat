@@ -34,6 +34,7 @@ import type { IconName } from "@/ui";
 // ── Sections ────────────────────────────────────────────────────────────────
 
 export type SettingsSection =
+  | "approvals"
   | "apps"
   | "integrations"
   | "general"
@@ -70,11 +71,10 @@ export const groupLabel = (group: SettingsGroup) => (group === "vault" ? null : 
 
 /**
  * A group whose one row says its name ("AI and usage" over "AI and usage"): no header to say it twice, only the gap of
- * a group without one (the Vault's). `title` and `labels` as read; `more`: rows of the screen's own end the group too,
- * so the header names them.
+ * a group without one (the Vault's). `title` and `labels` as read.
  */
-export const loneGroup = (title: string | null, labels: readonly string[], more: boolean) =>
-  Boolean(title) && !more && labels.length === 1 && labels[0] === title;
+export const loneGroup = (title: string | null, labels: readonly string[]) =>
+  Boolean(title) && labels.length === 1 && labels[0] === title;
 
 export interface SettingsEntry {
   id: SettingsSection;
@@ -89,8 +89,8 @@ export interface SettingsEntry {
 /**
  * The web's settings (`settings.section.*`) in the phone's groups, each thing once, a screen each: the workspace
  * itself (what it is, its GIFs), its people (members, roles), AI and usage, connectors (with skills, the agents' access
- * and the AI apps that reach them), the Vault and Advanced (devices, storage, import and export, the audit). The
- * right hand's settings are on its own profile. Each with a neutral icon (the color stays on faces).
+ * and the AI apps that reach them), the Vault and Advanced (approvals, devices, storage, import and export, the
+ * audit). The right hand's settings are on its own profile. Each with a neutral icon (the color stays on faces).
  */
 export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   // The workspace itself (its name, logo, zone, what every agent knows of it): who configures it.
@@ -129,6 +129,8 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   },
   // The Vault (ADR 0144): every member keeps their own logins and keys there and sees the team's shared with them.
   { id: "vault", group: "vault", icon: "lock", href: "/settings/vault", allowed: (o) => can(o, "read") },
+  // Who approves for me, and whom I approve for (ADR 0139): set once and rarely, so Advanced's first row, as the web's.
+  { id: "approvals", group: "advanced", icon: "checks", href: "/me/approvals", allowed: () => true },
   // Dispositivos: every member sees the computers and the phones they reach, and connects their own (ADR 0025).
   { id: "computers", group: "advanced", icon: "laptop", href: "/settings/devices", allowed: (o) => can(o, "read") },
   { id: "storage", group: "advanced", icon: "archive", href: "/settings/storage", allowed: (o) => can(o, "configure") },
@@ -173,6 +175,15 @@ export interface PersonalSettings {
  */
 export const personalSections = (org: OrgSummary | null | undefined, others: number | undefined): PersonalSettings =>
   personalSettingsNav(visibleSections(org), others);
+
+/**
+ * A personal workspace's Advanced screen in the order it draws: Approvals first, as the web's Advanced, then the rest
+ * in the phone's groups. Left to the groups alone, Approvals would come after People and Connectors.
+ */
+export const advancedScreenParts = (advanced: readonly SettingsEntry[]) => ({
+  lead: advanced.filter((s) => s.id === "approvals"),
+  rest: advanced.filter((s) => s.id !== "approvals"),
+});
 
 /**
  * What the AI accounts screen lists at its foot in a personal workspace: the sections it holds (`personalSettingsHost`),

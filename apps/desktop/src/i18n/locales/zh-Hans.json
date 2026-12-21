@@ -1270,6 +1270,10 @@
     "requests": "访问请求",
     "bringAllToFront": "全部置于顶层",
     "help": "帮助",
+    "contactUs": "联系我们",
+    "helpCenter": "帮助中心",
+    "sendFeedback": "发送反馈",
+    "whatsNew": "新功能",
     "downloaded": "下载完成"
   },
   "programs": {

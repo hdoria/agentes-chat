@@ -902,7 +902,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Przywracaj do wersji, która zrobiła zrzut, albo do nowszej.",
+          "Przywracaj do wersji, która zrobiła zrzut, albo do nowszej. Kopie ciągłe, które przywracają bazę do dowolnej chwili (`BACKUP_MODE=pitr`, z WAL-G), opisuje pełny przewodnik poniżej.",
         ],
       },
       {

@@ -7,6 +7,7 @@ import {
   type PluginRecipe,
   pluginBusy,
 } from "@agenteschat/client";
+import type { CodingStoreApp } from "@agenteschat/client/lib/coding-store";
 import { pairingCode, pluginKey } from "@agenteschat/client/lib/plugins";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 
@@ -26,8 +27,13 @@ export interface PluginTile {
   on: ReadonlySet<string>;
 }
 
-/** One row of the store: a catalog service, or a plugin. */
-export type StoreDef = ConnectorDef | PluginTile;
+/** A catalog app with its real accounts or computers. */
+export type CodingTile = CodingStoreApp & {
+  connected: boolean;
+  targets: { id: string; name: string; reconnect?: boolean }[];
+};
+
+export type StoreDef = ConnectorDef | PluginTile | CodingTile;
 
 export const isPluginTile = (d: StoreDef): d is PluginTile => "recipe" in d;
 

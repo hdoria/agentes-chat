@@ -2262,7 +2262,6 @@
     "otherServerAny": "agentes.chat またはチームのサーバー",
     "otherServerTeam": "アドレスでチームのサーバーへ",
     "addAccount": "別のアカウントを追加",
-    "yourServer": "自分のサーバー",
     "serverHere": "この{{device}}の agentes.chat",
     "serverStopped": "停止中",
     "serverOffline": "{{time}} からオフライン",
@@ -2598,6 +2597,25 @@
       "unlinkTextShared": "{{assistant}}はこのアカウントではそちらで返信しなくなります。同じ送信者に連携されている別のアカウントは連携されたままです。",
       "unlinked": "{{surface}}の連携を解除しました"
     },
+    "app": {
+      "consent": "{{surface}}の投稿で私たちのアカウントをメンションすると、agentes.chatの{{assistant}}がここで受け取り、あなたのワークスペースで対応します。返答はagentes.chatに残ります。{{surface}}では、私たちのアカウントは受け取ったことを伝える短い一行であなたの投稿に返信するだけで、ワークスペースの内容は一切含めません。",
+      "title": "{{surface}}から{{assistant}}に頼む",
+      "stepOpen": "ページを開いて{{surface}}でログインします",
+      "stepSignIn": "{{surface}}の名前の読み取りを許可します",
+      "stepSignInText": "ログインすると自動で次に進みます。",
+      "stepConfirm": "アカウントを確認して、ここで確定します",
+      "sentBy": "このアカウントがあなたのコードでログインしました",
+      "doneText": "{{surface}}の投稿で私たちのアカウントをメンションすれば、あとは{{assistant}}が対応します。",
+      "hint": "{{surface}}で私たちのアカウントをメンションした投稿は、ここで{{assistant}}が受け取ります。返答はagentes.chatに残ります。",
+      "none": "{{assistant}}は{{surface}}のあなたの投稿から依頼を受け取れます",
+      "pending": "アカウントがあなたの確認を待っています",
+      "unlinkText": "{{assistant}}は{{surface}}のあなたの投稿を受け取らなくなります。いつでも再び連携できます。",
+      "result": {
+        "denied": "{{surface}}で許可されなかったため、何も連携されていません。準備ができたらもう一度開いてください。",
+        "expired": "このログインは完了する前に期限切れになりました。最初からやり直すには{{surface}}をもう一度開いてください。",
+        "failed": "{{surface}}がログインを完了しませんでした。もう一度開いて再試行してください。"
+      }
+    },
     "workspace": {
       "title": "応答するワークスペース",
       "hint": "{{surface}} では、一度に 1 つのワークスペースとやり取りします。",
@@ -2890,6 +2908,7 @@
     "linkCopied": "リンクをコピーしました。",
     "reply": "返信",
     "quoteOf": "{{name}}への返信: {{excerpt}}。メッセージを見る",
+    "openProfile": "{{name}} のプロフィールを開く",
     "quoteGone": "元のメッセージは削除されました",
     "quoteNoWords": "テキストなしのメッセージ",
     "replyingTo": "{{name}} に返信中",
@@ -3276,6 +3295,7 @@
       "appliedByYou": "あなたが適用",
       "declinedBy": "{{name}}が却下",
       "declinedByYou": "あなたが却下",
+      "alreadySo": "すでにその状態です。変更はありません",
       "undo": "元に戻す",
       "undone": "元に戻しました",
       "stale": "古くなっています",
@@ -5327,6 +5347,10 @@
       "removed": "{{name}}を切断しました",
       "listOf": "{{name}}への接続",
       "note": "エージェントは必要なときにそこにあるものを読み取ります。agentes.chatにコピーされるのは名前とアドレスだけです。",
+      "leftOut": {
+        "organization_other": "ここにある{{count}}件のログインは、まだこのアカウントを承認していない{{name}}の組織のものなので、エージェントには見えません。組織の管理者にアカウントの承認を頼んでから同期してください。",
+        "unreadable_other": "ここにある{{count}}件のログインは、この接続では読めない暗号化を使っているので、エージェントには見えません。{{name}}でそれぞれのコピーを保存してから同期してください。"
+      },
       "error": {
         "auth_failed": "ログインが拒否されました",
         "locked": "パスワードが違います",
@@ -5571,6 +5595,8 @@
     "said": "<b>{{name}}:</b>「{{text}}」",
     "askPlain": "続けるにはあなたの承認が必要です:",
     "askPlainOther": "続けるには承認が必要です:",
+    "permissionLasts": "このアクセス権は、取り消されるまでエージェントに付与されます。",
+    "connectorPermission": "アクセス権が取り消されるまで、エージェントはこのコネクタのすべてのツールを利用できます。承認ルールは引き続き適用されます。",
     "seeDetails": "詳細を見る",
     "hideDetails": "詳細を隠す",
     "trigger": {
@@ -5723,6 +5749,7 @@
     },
     "titles": {
       "run_code": "コマンドを実行",
+      "clone_coding_project": "プロジェクトをクローンして追加",
       "upload_file": "{{path}}をDriveに送信",
       "run_skill_script": "スキル {{skill}} を使う",
       "post_message": "#{{channel}}に投稿",
@@ -5744,6 +5771,8 @@
       },
       "deleteNamed": "{{target}}を削除",
       "vault_make_password": "パスワードを作成",
+      "answer_with_plan": "{{owner}}さんのプランで{{person}}さんに返信",
+      "answer_with_plan_routine": "{{owner}}さんのプランで{{person}}さんのルーティン「{{routine}}」を実行",
       "pg_query": "{{target}}を照会",
       "request_approval": {
         "merge": "{{target}}をマージ",
@@ -5773,9 +5802,7 @@
         "pull_request_review_write": "{{repo}}のPR #{{number}}をレビュー",
         "actions_run_trigger": "{{repo}}で{{method}}を実行",
         "delete_repository": "リポジトリ{{repo}}を削除"
-      },
-      "answer_with_plan": "{{owner}}さんのプランで{{person}}さんに返信",
-      "answer_with_plan_routine": "{{owner}}さんのプランで{{person}}さんのルーティン「{{routine}}」を実行"
+      }
     }
   },
   "home": {
@@ -7070,14 +7097,6 @@
       "done": "完了",
       "hidden": "実行履歴を見られるのは管理者と{{owner}}だけです。",
       "errors": {
-        "captcha_budget_mismatch": "CAPTCHA の利用枠が予期せず変更されました。追加料金は発生していません。この試行は確認が必要です。",
-        "captcha_cancellation_unsupported": "この CAPTCHA プロバイダーは進行中の処理をキャンセルできません。ブラウザーを引き継げます。",
-        "captcha_fallback_not_allowed": "この試行では別の CAPTCHA プロバイダーを使用できません。",
-        "captcha_no_fallback": "このチャレンジを解決できる CAPTCHA プロバイダーがありません。ブラウザーで対応してください。",
-        "captcha_provider_unavailable": "CAPTCHA プロバイダーを利用できません。ブラウザーで対応するか、後でもう一度お試しください。",
-        "captcha_reconciliation_required": "別の試行の前に CAPTCHA プロバイダーの料金を照合する必要があります。",
-        "captcha_submission_in_flight": "CAPTCHA プロバイダーへの送信をまだ確認しています。別の送信を始めずに結果をお待ちください。",
-        "invalid_captcha_charge": "CAPTCHA プロバイダーが無効な料金を返しました。この試行は受理されたものとして扱われませんでした。",
         "budget_exceeded": "月間予算を使い切りました。",
         "too_many_tool_calls": "1回の実行でのツール使用上限を超えました。",
         "stuck": "行き詰まったため停止しました。",
@@ -7102,6 +7121,14 @@
         "provider_said": "{{provider}}からの応答: {{detail}}",
         "canceled": "誰かがタスクを停止しました。",
         "interrupted": "サーバーの再起動で中断されました。",
+        "captcha_budget_mismatch": "CAPTCHA の利用枠が予期せず変更されました。追加料金は発生していません。この試行は確認が必要です。",
+        "captcha_cancellation_unsupported": "この CAPTCHA プロバイダーは進行中の処理をキャンセルできません。ブラウザーを引き継げます。",
+        "captcha_fallback_not_allowed": "この試行では別の CAPTCHA プロバイダーを使用できません。",
+        "captcha_no_fallback": "このチャレンジを解決できる CAPTCHA プロバイダーがありません。ブラウザーで対応してください。",
+        "captcha_provider_unavailable": "CAPTCHA プロバイダーを利用できません。ブラウザーで対応するか、後でもう一度お試しください。",
+        "captcha_reconciliation_required": "別の試行の前に CAPTCHA プロバイダーの料金を照合する必要があります。",
+        "captcha_submission_in_flight": "CAPTCHA プロバイダーへの送信をまだ確認しています。別の送信を始めずに結果をお待ちください。",
+        "invalid_captcha_charge": "CAPTCHA プロバイダーが無効な料金を返しました。この試行は受理されたものとして扱われませんでした。",
         "missing_credential": "ワークスペースに{{provider}}のキーがありません。",
         "credential_revoked": "このエージェントのキーは無効化されています。",
         "credential_unreadable": "保存されたAPIキーを開けません。多くの場合、キーの保存後にサーバーのシークレットが変わったことが原因です。AIキーでキーをもう一度貼り付けてください。",
@@ -7118,6 +7145,7 @@
         "computer_failed": "コンピューターで問題が起きて停止しました。",
         "computer_timeout": "コンピューターの応答に時間がかかりすぎました。",
         "computer_recovering": "コンピューターに問題が発生したため、再起動しています。数分後、復帰してからもう一度メッセージを送ってください。",
+        "computer_tools": "コンピューターのAIプログラムが、agentes.chatのツールなしで2回起動しました。そのコンピューターでagentes.chatのプログラムを再起動（または更新）してから、もう一度メッセージを送ってください。",
         "disk_full": "このコンピューターのディスクがいっぱいです。不要になったファイルを削除するか（少し空きができればエージェントも削除できます）、管理者に空き容量を作ってもらってください。",
         "cli_failed": "エラーで{{brain}}が停止しました: {{detail}}",
         "cli_stopped": "エラーで{{brain}}が停止しました。",
@@ -9461,7 +9489,7 @@
         "secret": "インテグレーションのClient Secret",
         "secretPlaceholder": "Client Secretを貼り付け",
         "secretSaved": "保存済み。置き換えるには新しいものを貼り付け",
-        "save": "保存",
+        "save": "Client Secretを保存",
         "saved": "Client Secretを保存しました。"
       }
     },
@@ -9801,7 +9829,8 @@
         "pr_closed": "GitHubでPRがマージまたはクローズされたとき"
       },
       "issue": {
-        "created": "agentesでタスクが作成されたとき"
+        "created": "agentesでタスクが作成されたとき",
+        "updated": "agentesでタスクが変更されたとき"
       },
       "deploy": {
         "succeeded": "デプロイが完了したとき"
@@ -9860,6 +9889,18 @@
         "email": "メール",
         "webhook": "Webhook",
         "connector": "MillionSend のメール"
+      },
+      "start": {
+        "schedule": "指定した日時に実行",
+        "event": "イベントが発生したとき",
+        "email": "メールを受信したとき"
+      },
+      "example": {
+        "schedule": "例えば、毎週月曜日の午前9時に実行します。",
+        "event": "例えば、GitHub でプルリクエストが作成されたときに実行します。",
+        "email": "フォルダ、送信者、件名で絞り込めます。",
+        "connector": "宛先、送信者、件名で絞り込めます。",
+        "webhook": "別のサービスがルーティンの URL にデータを送信します。"
       },
       "frequency": "頻度",
       "timezone": "タイムゾーン",
@@ -9967,6 +10008,8 @@
       "waiting_budget_late": "予定時刻を過ぎました: 予算の更新が遅すぎました",
       "stopped": "誰かが停止しました",
       "stoppedBy": "{{name}}が停止しました",
+      "declined": "今回は実行しませんでした：プランの持ち主が「いいえ」と答えました",
+      "declinedBy": "今回は実行しませんでした：{{name}}が「いいえ」と答えました",
       "stalled": "解放しました: 20分間何も進みませんでした",
       "no_report": "結果を伝えずに終了しました",
       "handoff_blocked": "報告できませんでした: ルーティンが一時停止されたか、作成した人がそこに投稿できなくなりました",
@@ -10069,6 +10112,8 @@
       "stopTestBody": "{{agent}}は引き続きAIで毎回実行し、30日間は習慣にしません。",
       "testStopped": "習慣のテストをやめました。",
       "allow": "習慣化を許可",
+      "allowShort": "繰り返しの作業を {{name}} が自動化できるようにします。",
+      "stopWhenOff": "オフにすると習慣が停止し、毎回 {{name}} が実行します。",
       "allowLine": "同じ手順を繰り返す作業なら、{{name}}がルーティンを自動化するコードを書けます。"
     }
   },
@@ -11874,7 +11919,6 @@
       "stale": "古い数値・{{ago}}に更新",
       "lastRead": "{{windows}}：最終読み取り {{ago}}",
       "notShared": "{{maker}}はここで使用量を共有していません。",
-      "geminiNotShared": "Googleはここで使用量を共有していません。Antigravityアプリで確認してください。",
       "offer": {
         "use": "{{label}}を使う（{{pct}}%）",
         "useUnknown": "{{label}}を使う"
@@ -12346,6 +12390,87 @@
       "titled": "「{{name}}」にいました"
     },
     "open": "開く"
+  },
+  "coding": {
+    "app": "コーディングアプリ",
+    "details": "コーディングの詳細",
+    "branch": "ブランチ",
+    "changes": "変更内容",
+    "computer": "コンピューター",
+    "projectName": "プロジェクト",
+    "section": "コーディング",
+    "copyBranch": "ブランチ名をコピー",
+    "openThread": "スレッドを開く",
+    "followThread": "進捗を確認",
+    "viewResult": "結果を見る",
+    "openThreads": "オープンなスレッド",
+    "noOpenThreads": "オープンなスレッドはありません。",
+    "acknowledge": "確認して、スレッドでお知らせします。",
+    "sessions": "コードセッション",
+    "sessionIn": "{{app}}のセッション",
+    "workingIn": "{{agent}} が {{app}} で作業中です",
+    "waiting": "返信待ち",
+    "needsApp": "{{app}} での操作が必要です",
+    "inApp": "アプリでの確認待ち",
+    "reviewInApp": "アプリで確認",
+    "connectionLost": "接続が切れました。{{app}} では作業が続いている可能性があります。",
+    "checkConnection": "接続を確認",
+    "retiring": "コードモードは廃止予定です。",
+    "chat": "チャットで T3 Code または Orca を使ってください。",
+    "project": "標準のプロジェクト",
+    "automatic": "エージェントに任せる",
+    "autoApp": "自動",
+    "autoHint": "{{agent}} が許可されたアプリの中から選びます。使いたいアプリがある場合は、チャットで指定してください。",
+    "preference": "優先するアプリ",
+    "storeT3": "チャットでエージェントに T3 Code のプロジェクトの作業を依頼できます。",
+    "storeOrca": "チャットから Orca のローカルリポジトリで作業できます。",
+    "storeOrcaSetup": "Mac または Linux コンピューターで Orca を開き、リポジトリを選択します。そのコンピューターをここで接続し、コマンドの実行を許可してください。Orchestration に対応した Orca CLI が必要です。",
+    "storeAfter": "チャットで変更を依頼すると、エージェントが質問や結果を共有するスレッドを作成します。",
+    "storeManage": "接続を管理",
+    "storeDevices": "コンピューターを管理",
+    "storeViaMcp": "MCP アドレス",
+    "storeViaComputer": "ペアリング済みのコンピューター",
+    "storeWho": "アクセスを許可されたエージェント",
+    "storeCanT3": "T3 Code のプロジェクトを一覧表示",
+    "storeCanOrca": "Orca で開いているリポジトリを一覧表示",
+    "storeCanCode": "コードの変更を依頼してテストを実行",
+    "storeCanFollow": "進捗を確認して指示を送信",
+    "t3Setup": "T3 Code で Settings → Sharing & access を開き、MCP URL をコピーします。コンピュータがプライベートネットワークに接続されている場合は、T3 Connect を有効にします。",
+    "t3Access": "チーム用にアプリを接続し、T3 Code で監督付きアクセスを許可します。接続を利用できるエージェントと使用が許可されているツールを確認してください。",
+    "askExample": "{{app}} を使ってカートの合計金額を修正し、正しく計算されるかテストしてください。",
+    "askHint": "チャットでの依頼例",
+    "agentReply": "チャットの相手は {{agent}} です。{{agent}} が依頼を {{app}} に送り、質問や結果をこのスレッドに届けます。",
+    "relayed": "{{app}} から転送",
+    "via": "{{agent}}（{{app}} 経由）",
+    "update": "アプリからの報告",
+    "setupAdmin": "アプリの管理者にチーム用の接続の追加を依頼してください。",
+    "reviewAccess": "アクセス権を確認",
+    "startChat": "チャットを開く",
+    "setupNoProjects": "利用できるプロジェクトがありません。アプリでプロジェクトを開いてからもう一度お試しください。",
+    "orcaSetup": "Orca CLI を導入したコンピュータにエージェントを接続し、コードの実行を許可してください。",
+    "disconnected": "アプリとの接続が切れました",
+    "openForDecision": "{{app}} を開いてリクエストを確認してください。",
+    "launch": {
+      "worktree": "{{app}} はワークツリーを作成できませんでした。ベースの参照が未指定または無効です。",
+      "parameters": "{{app}} がセッションのパラメーターを拒否しました。再試行する前に連携設定を確認してください。",
+      "unconfirmed": "{{app}} からセッション開始の確認が届きませんでした。再試行する前にアプリで確認してください。"
+    },
+    "pr": {
+      "open": "PR はオープンです",
+      "merged": "PR はマージ済みです",
+      "closed": "PR はクローズ済みです"
+    },
+    "ci": {
+      "pending": "チェック待ち",
+      "passed": "チェック成功",
+      "failed": "チェック失敗"
+    },
+    "audit": {
+      "destination_changed": "エージェントのコーディングアプリまたはプロジェクトを変更しました",
+      "started": "コーディングタスクを開始しました",
+      "sent": "コーディングタスクに指示を送りました",
+      "stopped": "コーディングタスクを停止しました"
+    }
   },
   "codeSessions": {
     "beta": {
@@ -12942,6 +13067,61 @@
   "wiki": {
     "title": "Wiki",
     "subtitle": "会社の知識を、リンクでつながったページにまとめます。",
+    "gitSync": {
+      "open": "Git 同期",
+      "title": "Wiki を Git と同期",
+      "description": "このフォルダーの Markdown ファイルをウィキに取り込みます。制限もロックもないすべてのページがリポジトリに公開されます。",
+      "noConnection": "同期を設定する前に、コネクターでチームの Git アカウントを接続してください。",
+      "connection": "Git アカウント",
+      "chooseConnection": "チームアカウントを選択",
+      "repository": "リポジトリ",
+      "repositoryExample": "リポジトリのパスを入力します（例: acme/handbook）。",
+      "enterManually": "リポジトリのパスを手動で入力",
+      "chooseFromList": "リポジトリ一覧から選択",
+      "branch": "ブランチ",
+      "directory": "フォルダー",
+      "directoryExample": "リポジトリのルートには . を指定します。",
+      "interval": "自動同期",
+      "minutes": "{{count}} 分ごと",
+      "active": "同期中",
+      "paused": "同期を一時停止中",
+      "lastSync": "最終同期: {{date}}",
+      "syncFailed": "前回の同期に失敗しました。接続またはリポジトリ設定を修正して、もう一度お試しください。",
+      "saved": "同期設定を保存しました。",
+      "finished": "同期完了。取得 {{pulled}}、送信 {{pushed}}、競合 {{conflicts}}。",
+      "conflicts": "確認が必要",
+      "conflictDescription": "両方のバージョンを比較してください。他のファイルの同期は続行されます。",
+      "wikiVersion": "Wiki のバージョン",
+      "gitVersion": "リポジトリのバージョン",
+      "gitDeletedPreview": "このファイルはリポジトリから削除されました。",
+      "keepWiki": "Wiki のバージョンを保持",
+      "keepGit": "リポジトリのバージョンを保持",
+      "acceptDeletion": "ページをゴミ箱に移動",
+      "pause": "一時停止",
+      "resume": "再開",
+      "syncNow": "今すぐ同期",
+      "disconnect": "リポジトリを切断",
+      "manual": "手動のみ",
+      "running": "同期中",
+      "connect": "接続して同期",
+      "pending": "送信待ち（{{count}}）",
+      "noChanges": "ローカルの変更はありません",
+      "disconnectHint": "ウィキのページとリポジトリのファイルは保持されます。確認待ちの競合は削除されます。",
+      "resolution": "解決方法",
+      "merge": "結合して編集",
+      "base": "最後の共通バージョン",
+      "resolve": "競合を解決",
+      "branchError": "ブランチ名とブランチが存在するかを確認してください。",
+      "folderError": "フォルダー名とファイル名を確認してください。隠しパスは除外されます。",
+      "sizeError": "上限は 2,000 ファイル、各 200 KB、合計 20 MB です。",
+      "changed": "ページまたはファイルが変更されました。最新版を確認してもう一度お試しください。",
+      "pushError": "Git がプッシュを拒否しました。書き込み権限とブランチ保護を確認して、再度同期してください。",
+      "invalidRepository": "この Git サーバーのリポジトリのパスを入力してください。",
+      "invalidMarkdown": "バイナリデータを含まない UTF-8 の Markdown ファイルを使用してください。",
+      "frequency": "頻度を変更",
+      "chooseVersion": "バージョンを選択",
+      "finalVersion": "最終版の Markdown"
+    },
     "how": "Wikiのしくみ",
     "nav": "Wikiのナビゲーション",
     "tree": "ページ",
@@ -13391,61 +13571,6 @@
       "saved_message": "メッセージを保存",
       "created_from_message": "メッセージから作成",
       "imported": "「{{source}}」からインポート"
-    },
-    "gitSync": {
-      "open": "Git 同期",
-      "title": "Wiki を Git と同期",
-      "description": "このフォルダーの Markdown ファイルをウィキに取り込みます。制限もロックもないすべてのページがリポジトリに公開されます。",
-      "noConnection": "同期を設定する前に、コネクターでチームの Git アカウントを接続してください。",
-      "connection": "Git アカウント",
-      "chooseConnection": "チームアカウントを選択",
-      "repository": "リポジトリ",
-      "repositoryExample": "リポジトリのパスを入力します（例: acme/handbook）。",
-      "enterManually": "リポジトリのパスを手動で入力",
-      "chooseFromList": "リポジトリ一覧から選択",
-      "branch": "ブランチ",
-      "directory": "フォルダー",
-      "directoryExample": "リポジトリのルートには . を指定します。",
-      "interval": "自動同期",
-      "minutes": "{{count}} 分ごと",
-      "active": "同期中",
-      "paused": "同期を一時停止中",
-      "lastSync": "最終同期: {{date}}",
-      "syncFailed": "前回の同期に失敗しました。接続またはリポジトリ設定を修正して、もう一度お試しください。",
-      "saved": "同期設定を保存しました。",
-      "finished": "同期完了。取得 {{pulled}}、送信 {{pushed}}、競合 {{conflicts}}。",
-      "conflicts": "確認が必要",
-      "conflictDescription": "両方のバージョンを比較してください。他のファイルの同期は続行されます。",
-      "keepWiki": "Wiki のバージョンを保持",
-      "keepGit": "リポジトリのバージョンを保持",
-      "acceptDeletion": "ページをゴミ箱に移動",
-      "pause": "一時停止",
-      "resume": "再開",
-      "syncNow": "今すぐ同期",
-      "disconnect": "リポジトリを切断",
-      "wikiVersion": "Wiki のバージョン",
-      "gitVersion": "リポジトリのバージョン",
-      "gitDeletedPreview": "このファイルはリポジトリから削除されました。",
-      "manual": "手動のみ",
-      "running": "同期中",
-      "connect": "接続して同期",
-      "pending": "送信待ち（{{count}}）",
-      "noChanges": "ローカルの変更はありません",
-      "disconnectHint": "ウィキのページとリポジトリのファイルは保持されます。確認待ちの競合は削除されます。",
-      "resolution": "解決方法",
-      "merge": "結合して編集",
-      "base": "最後の共通バージョン",
-      "resolve": "競合を解決",
-      "branchError": "ブランチ名とブランチが存在するかを確認してください。",
-      "folderError": "フォルダー名とファイル名を確認してください。隠しパスは除外されます。",
-      "sizeError": "上限は 2,000 ファイル、各 200 KB、合計 20 MB です。",
-      "changed": "ページまたはファイルが変更されました。最新版を確認してもう一度お試しください。",
-      "pushError": "Git がプッシュを拒否しました。書き込み権限とブランチ保護を確認して、再度同期してください。",
-      "invalidRepository": "この Git サーバーのリポジトリのパスを入力してください。",
-      "invalidMarkdown": "バイナリデータを含まない UTF-8 の Markdown ファイルを使用してください。",
-      "frequency": "頻度を変更",
-      "chooseVersion": "バージョンを選択",
-      "finalVersion": "最終版の Markdown"
     }
   },
   "run": {
@@ -16177,6 +16302,12 @@
       "list_files": "ファイルを一覧表示",
       "search_files": "ファイルを検索",
       "run_code": "コードを実行",
+      "coding_projects": "開発プロジェクトの一覧を表示",
+      "import_coding_project": "プロジェクトを追加",
+      "start_coding_task": "開発タスクを開始",
+      "coding_task_status": "開発タスクの状況を確認",
+      "send_coding_message": "開発タスクの指示を送信",
+      "stop_coding_task": "開発タスクを停止",
       "run_skill_script": "スキルのスクリプトを実行",
       "start_task": "コンピューターでタスクを開始",
       "keep_running": "コンピューターで実行を継続",
@@ -17245,6 +17376,7 @@
     "call": {
       "ended": "この通話は終了しました。もう一度話すには新しい通話を始めてください。",
       "unavailable": "このワークスペースでは今、通話がオンになっていません。再読み込みして今の状態を確認してください。",
+      "updateApp": "通話に参加するには、このスマートフォンの agentes.chat アプリを更新してください。",
       "agentNotHere": "この会話の通話に参加できるのは、この会話のエージェントだけです。ほかのエージェントにはそれぞれの会話から通話してください。",
       "agentNotMember": "{{agentName}} はこのチャンネルにいません。追加できるのはその所有者か管理者だけです。どちらかに先に追加してもらってください。",
       "removeForbidden": "通話から誰かを外せるのはオーナーと管理者だけです。",
@@ -17333,7 +17465,15 @@
       "nameTaken": "その名前はすでに使われています。別の名前を選んでください。",
       "deleteName": "削除するにはチャンネル名を入力してください。",
       "generalKept": "#generalは削除できません。",
+      "generalRename": "#generalの名前は変更できません。",
       "generalStays": "全員が#generalに残ります。",
+      "dmFixed": "ダイレクトメッセージはチャンネルのようには変更できません。",
+      "rolesPrivate": "ロールに限定できるのはプライベートチャンネルだけです。先にプライベートにしてください。",
+      "rolesUnknown": "そのロールのひとつはもうワークスペースにありません。",
+      "rolesMax": "チャンネルを限定できるロールは最大{{max}}個です。",
+      "personUnknown": "その人はもうワークスペースにいません。",
+      "permissionBoth": "権限は許可か拒否のどちらかで、両方にはできません。",
+      "overridesMax": "チャンネルの例外は最大{{max}}個です。先にひとつ削除してください。",
       "leadChannelOnly": "責任者のエージェントを置けるのはチャンネルだけです。",
       "leadNotMember": "責任者のエージェントはチャンネルに参加している必要があります。",
       "groupNameInvalid": "80文字以内、1行で名前を付けてください。",
@@ -19531,6 +19671,7 @@
       "account": "アカウント",
       "appearance": "外観",
       "notifications": "通知",
+      "links": "連携アカウント",
       "download": "agentes.chatのアプリ",
       "general": "一般",
       "right_hand": "右腕",
@@ -19541,6 +19682,7 @@
       "access": "エージェントとアクセス",
       "connectors": "アプリ",
       "skills": "スキル",
+      "captcha": "チャレンジの復旧",
       "storage": "ストレージ",
       "computers": "コンピューター",
       "devices": "デバイス",
@@ -19556,8 +19698,12 @@
       "about": "agentes.chat について",
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
-      "membersPersonal": "メンバー",
-      "captcha": "チャレンジの復旧"
+      "membersPersonal": "メンバー"
+    },
+    "captcha": {
+      "enabled": "CAPTCHA を自動で解決",
+      "disclosureText": "試行では、ページ URL、サイトの公開確認キー、確認アクションが共有されることがあります。必要な場合は、プロバイダーから返されたユーザーエージェントも共有されます。プロバイダーの認証情報と応答はここに表示されません。",
+      "saveFailed": "自動確認を保存できませんでした。もう一度お試しください。"
     },
     "advanced": "詳細設定",
     "tab": {
@@ -19567,6 +19713,7 @@
       "account": "プロフィール、メール、タイムゾーン、言語。",
       "appearance": "アプリと会話の表示。",
       "notifications": "ここで通知として届くもの。受信トレイにはすべてが残ります。",
+      "links": "あなたのアシスタントに届く、ほかのアプリのアカウント。",
       "download": "パソコンでもスマートフォンでも、同じアカウントで同じワークスペース。",
       "general": "名前、タイムゾーン、そしてすべてのエージェントがワークスペースについて知っていること。",
       "right_hand": "一人ひとりのアシスタントです。",
@@ -19577,6 +19724,7 @@
       "access": "各エージェントが使えるもの。アプリごとに1つのレベル。",
       "connectors": "チーム用、またはあなた専用に接続するアプリとMCPサーバー。",
       "skills": "エージェントが必要なときに開く指示。",
+      "captcha": "HTTPS サイトのブラウザ確認の自動復旧、月間利用枠、共有データ。",
       "storage": "ワークスペースのファイルの保存先。",
       "usage": "ワークスペースのAIアカウントと、各メンバーと各エージェントの利用量。",
       "audit": "会話の外でエージェントが行ったことと、人が変更したこと。",
@@ -19592,8 +19740,7 @@
       "usagePersonal": "エージェントが使うAIの量と、あなたのプラン。",
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
-      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
-      "captcha": "HTTPS サイトのブラウザ確認の自動復旧、月間利用枠、共有データ。"
+      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。"
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC の <site>agentes.chat</site> をもとにしています",
@@ -19919,11 +20066,6 @@
         "jev": "エージェントが自分からステッカーを送るのは、Jevを使っている場合だけです。",
         "jevLink": "Jevを設定"
       }
-    },
-    "captcha": {
-      "enabled": "CAPTCHA を自動で解決",
-      "disclosureText": "試行では、ページ URL、サイトの公開確認キー、確認アクションが共有されることがあります。必要な場合は、プロバイダーから返されたユーザーエージェントも共有されます。プロバイダーの認証情報と応答はここに表示されません。",
-      "saveFailed": "自動確認を保存できませんでした。もう一度お試しください。"
     }
   },
   "personalMode": {
@@ -20391,6 +20533,19 @@
     "stop": "停止",
     "result": "結果を見る",
     "whatHappened": "何が起きたかを見る",
+    "resumed": "作業を再開しました。",
+    "failure": {
+      "provider_rate_limit": "現在{{provider}}へのリクエストが多すぎます。",
+      "provider_down": "{{provider}}のAIが停止中か、過負荷です。",
+      "provider_timeout": "{{provider}}から時間内に応答がありませんでした。",
+      "provider_unreachable": "こちらのサーバーから{{provider}}への接続に失敗しました。"
+    },
+    "continueInThread": "スレッドで続ける",
+    "continueInThisThread": "このスレッドで続ける",
+    "backToMain": "メインチャットで続ける",
+    "moveFailed": "現在、このタスクは移動できません。",
+    "viewQuestion": "質問を見る",
+    "viewApproval": "リクエストを見る",
     "openThread": "スレッドを開く",
     "plan": "エージェントの計画",
     "planProgress": "{{total}}件中{{done}}件",
@@ -20808,6 +20963,9 @@
         "listingTasks": "タスクを確認しました",
         "checkingTask": "タスクをチェックしました",
         "cancelingTask": "タスクをキャンセルしました",
+        "listingProjects": "プロジェクトの一覧を取得しました",
+        "addingProject": "プロジェクトを追加しました",
+        "sendingInstructions": "指示を送信しました",
         "keepingRunning": "プログラムの実行を維持しました",
         "uploadingArtifact": "Driveにファイルを送りました",
         "gettingContext": "コンテキストを調べました",
@@ -20870,9 +21028,11 @@
         "settingStatus": "自分のステータスを更新しました",
         "settingReplyStyle": "返信のしかたを調整しました",
         "settingVoice": "声を変えました",
+        "sharingScreen": "通話の画面共有を切り替えました",
         "settingCommitLine": "コミットのエージェントの行を調整しました",
         "sendingFeedback": "フィードバックの送信を依頼しました",
         "offeringFeedback": "問題の報告を提案しました",
+        "offeringContact": "お問い合わせを案内しました",
         "deletingRoutine": "ルーティンを削除しました",
         "runningRoutine": "ルーティンを今すぐ実行しました",
         "proposingTeam": "チームを提案しました",
@@ -20936,6 +21096,9 @@
       "listingTasks": "タスクを確認中",
       "checkingTask": "タスクをチェック中",
       "cancelingTask": "タスクをキャンセル中",
+      "listingProjects": "プロジェクトの一覧を取得中",
+      "addingProject": "プロジェクトを追加中",
+      "sendingInstructions": "指示を送信中",
       "keepingRunning": "プログラムの実行を維持中",
       "uploadingArtifact": "Driveにファイルを送信中",
       "gettingContext": "コンテキストを調べています",
@@ -20999,9 +21162,11 @@
       "settingStatus": "自分のステータスを更新中",
       "settingReplyStyle": "返信のしかたを調整中",
       "settingVoice": "声を変えています",
+      "sharingScreen": "通話の画面共有を切り替えています",
       "settingCommitLine": "コミットのエージェントの行を調整中",
       "sendingFeedback": "フィードバックを準備中",
       "offeringFeedback": "報告を準備中",
+      "offeringContact": "お問い合わせを案内中",
       "deletingRoutine": "ルーティンを削除中",
       "runningRoutine": "ルーティンを今すぐ実行中",
       "proposingTeam": "チームを提案中",
@@ -21067,6 +21232,8 @@
       "call_recap": "通話のまとめ: {{name}}",
       "call_recording": "通話の録画: {{name}}",
       "call_voice_capped": "今月の音声時間を使い切りました。この通話のエージェントは引き続き聞き取り、メモを取り、このチャットで返信します。音声は{{date}}に戻ります。",
+      "routine_declined": "わかりました、今回は実行しません。次回は{{when}}に実行されます。",
+      "routine_declinedNoNext": "わかりました、今回は実行しません。",
       "lodi_slowed": "毎日のまとめがあまり役に立っていないようなので、送る回数を減らします。あなたの対応が必要なことがあれば、その日のうちにお知らせします。",
       "weekly_check_stopped": "週次チェックのルーティンを停止しました。毎週金曜日にお送りしている週次カードが、記録から直接取った数字で同じ内容をカバーしています。ルーティンを戻したいときは私に頼んでください。",
       "weekly_check_stoppedDaily": "週次チェックのルーティンを停止しました。あなたの対応が必要なことは、毎日のまとめですでにお知らせしています。ルーティンを戻したいときは私に頼んでください。",
@@ -21689,6 +21856,10 @@
       "label": "ブラウザで助けを求める",
       "description": "ページ上での操作（ログインなど）を人に依頼し、終わるまで待ちます。"
     },
+    "browser_solve": {
+      "label": "自動確認",
+      "description": "対象ページで回答を確認します。プロバイダーが解決した CAPTCHA は受理とは限りません。"
+    },
     "browser_close": {
       "label": "ブラウザを閉じる",
       "description": "エージェントのブラウザを閉じます。ログイン情報は保存されたままです。"
@@ -21696,10 +21867,6 @@
     "browser_profile": {
       "label": "ブラウザのプロファイルを切り替え",
       "description": "エージェント専用のブラウザと、使える共有プロファイルを切り替えます。"
-    },
-    "browser_solve": {
-      "label": "自動確認",
-      "description": "対象ページで回答を確認します。プロバイダーが解決した CAPTCHA は受理とは限りません。"
     },
     "desktop_ask_person": {
       "label": "デスクトップで助けを求める",
@@ -22028,12 +22195,23 @@
       "scroll": "スクロール中",
       "drag": "ドラッグ中",
       "wait": "待機中",
-      "open": "サイトを開く"
+      "open": "サイトを開く",
+      "solve": "確認中"
     },
     "watch": {
       "title": "ブラウザ内",
       "live": "ライブ",
       "takeover": "操作を代わる",
+      "captcha": {
+        "solving": "確認を解決中…",
+        "sent": "フォームを送信しました。サイトの応答を確認中…",
+        "passed": "確認に合格し、フォームを送信しました。",
+        "needsPerson": "確認を人が完了する必要があります。",
+        "cancelled": "確認をキャンセルしました。",
+        "failed": "確認に合格しませんでした。"
+      },
+      "captchaCancelFailed": "自動確認をキャンセルできませんでした。",
+      "captchaCancelRefused": "プロバイダーはこの試行をキャンセルしませんでした。ブラウザを引き継げます。",
       "stop": "停止",
       "stopAsk": "{{name}}を停止しますか？",
       "no": "いいえ",
@@ -22060,15 +22238,12 @@
         "browser_make_password": "パスワードを作成しました",
         "browser_wait": "ページを待ちました",
         "browser_screenshot": "スクリーンショットを撮りました",
+        "browser_solve": "自動確認",
         "browser_ask_person": "助けを求めました",
         "browser_close": "ブラウザを閉じました",
         "browser_profile": "プロファイル{{detail}}に切り替えました",
-        "other": "ブラウザを使用しました",
-        "browser_solve": "自動確認"
-      },
-      "captchaPending": "自動確認を実行中",
-      "captchaCancelFailed": "自動確認をキャンセルできませんでした。",
-      "captchaCancelRefused": "プロバイダーはこの試行をキャンセルしませんでした。ブラウザを引き継げます。"
+        "other": "ブラウザを使用しました"
+      }
     }
   },
   "standing": {
@@ -22293,7 +22468,7 @@
       "full": "このワークスペースには{{limit}}人中{{members}}人がいます。",
       "fullOne": "このワークスペースは1人までです。",
       "fullAdmin": "さらに人を招待するには、プランをアップグレードしてください。",
-      "fullTeam": "このワークスペースのプランはagentes.chatチームが設定しました。さらに人を招待するには、チャットでご相談ください。",
+      "fullTeam": "このワークスペースのプランはagentes.chatチームが設定しました。さらに人を招待するには、お問い合わせください。",
       "upgrade": "プランをアップグレード",
       "approveUpgrade": "承認するには、プランをアップグレードしてください。",
       "approveTeam": "承認するには、席の追加をご相談ください。",
@@ -24019,7 +24194,7 @@
         "word": "BETA",
         "left_other": "残りは{{count}}つです。",
         "noAi": "{{name}}にはまだ考えるためのAIがありません。AIを接続すると、最初の成果物に取りかかります。",
-        "feedback": "足りないものは、自分の名前から開くメニューの{{where}}から教えてください。",
+        "feedback": "足りないものは、左下のヘルプメニュー（?）の{{where}}から教えてください。",
         "delivery": {
           "done": "{{name}}の最初の成果物ができました",
           "working": "{{name}}はまだ作業中です",
@@ -24064,8 +24239,15 @@
     }
   },
   "supportChat": {
-    "open": "チャットで相談",
-    "failed": "チャットを開けませんでした"
+    "open": "お問い合わせ",
+    "failed": "チャットを開けませんでした",
+    "offer": "サポートチームの担当者がお手伝いします"
+  },
+  "help": {
+    "title": "ヘルプ",
+    "center": "ヘルプセンター",
+    "whatsNew": "新機能",
+    "keywords": "ヘルプ サポート 問い合わせ 質問 ドキュメント ガイド"
   },
   "feedback": {
     "open": "フィードバックを送る",
@@ -25904,6 +26086,8 @@
       "check_failed": "アカウントから応答がありませんでした。キーとアクセス権を確認して、もう一度お試しください。",
       "signin_failed": "ログインが完了しませんでした。",
       "signin_refused": "サービスのページでログインが拒否されました。",
+      "whatsapp_unreachable": "{{computer}} から WhatsApp に接続できませんでした。web.whatsapp.com を開けるか確認してから、もう一度お試しください。",
+      "whatsapp_proxy": "{{computer}} のエージェントが使うインターネット（別のコンピューターの接続、またはプロキシ）経由で WhatsApp から応答がありませんでした。そこから web.whatsapp.com を開けるか確認してから、もう一度お試しください。",
       "signed_out": "アカウントがログアウトしました。もう一度ログインしてください。",
       "failed": "インストール中に問題が発生しました。"
     }
@@ -25972,6 +26156,7 @@
       "deafen": "聞こえる音をミュート",
       "undeafen": "通話の音を戻す",
       "micOptions": "マイクのオプション",
+      "micSettings": "マイクの設定",
       "soundOptions": "サウンドのオプション",
       "input": "入力デバイス",
       "output": "出力デバイス",
@@ -25980,6 +26165,17 @@
       "speakerN": "スピーカー {{n}}",
       "outputSystemOnly": "このブラウザでは通話はコンピューター本体のスピーカーから流れます。",
       "deviceFailed": "そのデバイスを起動できませんでした。通話は前のデバイスのままです。",
+      "deviceFellBack": "そのマイクは起動しませんでした。通話はシステムのマイクを使います。",
+      "noiseFailed": "強いノイズ抑制はここでは使えません。通話は標準を使います。",
+      "level": "マイクの音量",
+      "mutedSpeech": "マイクがオフのまま話しています。",
+      "unmute": "マイクをオン",
+      "noise": {
+        "title": "ノイズ抑制",
+        "standard": "標準",
+        "strong": "強",
+        "off": "オフ"
+      },
       "camera": "カメラ",
       "quality": {
         "good": "接続良好、往復 {{ms}} ms",
@@ -26023,6 +26219,8 @@
       "unmuteForMe": "自分だけミュート解除",
       "muteForAll": "全員に対してミュート",
       "mutedForYou": "あなたにはミュート中",
+      "poorLink": "接続が不安定です",
+      "cameraStuck": "ほかの人にはあなたのカメラが見えていません",
       "remove": "通話から外す"
     },
     "joiningSoon": "{{name}}はまもなく参加します",
@@ -26152,6 +26350,8 @@
     "csvSpeaker": "話した人",
     "csvText": "発言",
     "recorded": "録画済み",
-    "watch": "見る"
+    "watch": "見る",
+    "handUp": "（手を挙げました）",
+    "handDown": "（手を下ろしました）"
   }
 }

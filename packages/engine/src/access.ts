@@ -28,6 +28,7 @@ import {
   BUILTIN_SCOPES,
   CONNECTOR_ALL,
   freshGrantedKeys,
+  grantedScopeKeys,
   grantKey,
   holdsConnection,
   impliedByWrite,
@@ -41,6 +42,7 @@ import {
   toolAllowScope,
   toolDenyScope,
 } from "./tools/scopes";
+import type { UnlistedWhy } from "./tools/types";
 
 const { agentScopes, connectorConnections, agents } = schema;
 
@@ -838,6 +840,7 @@ export async function setAgentAccess(
     .from(connectorConnections)
     .where(and(eq(connectorConnections.orgId, orgId), isNull(connectorConnections.revokedAt)));
   const active = new Set(live.map((r) => r.id));
+  const current = await freshGrantedKeys(db, orgId, agentId);
   const rows: ScopeGrant[] = [];
   if (input.all) rows.push({ connectionId: null, scope: ALL_TOOLS });
   for (const [connectionId, on] of Object.entries(input.connectors ?? {})) {
@@ -849,7 +852,9 @@ export async function setAgentAccess(
     if (grant.connectionId) {
       const problem = await connectorGrantValidator(db, orgId, grant);
       if (problem) throw new ValidationError(problem);
-    } else if (!isBuiltinScope(grant.scope)) {
+    } else if (!isBuiltinScope(grant.scope) && !current.has(grantKey(null, grant.scope))) {
+      // A row the catalog has since dropped (`captcha:solve`) rides along when a caller saves back what the agent
+      // holds; only giving a new one is refused.
       throw new ValidationError(`Unknown scope ${grant.scope}`);
     }
     rows.push(grant);
@@ -873,7 +878,6 @@ export async function setAgentAccess(
         if (toolAccess(wanted, { name, scope }) === "off")
           rows.push({ connectionId: null, scope: toolDenyScope(name) });
   }
-  const current = await freshGrantedKeys(db, orgId, agentId);
   const unique = new Map(rows.map((r) => [grantKey(r.connectionId, r.scope), r]));
   // Someone else's personal connection: only its person gives it to an agent. What a save says of one (its page shows
   // no tools of it) keeps what the agent holds, unless it turns the connection off (`connectors[id]: false`).
@@ -1426,17 +1430,28 @@ export interface PendingConnector {
   reason: string;
 }
 
+const ASK_ADMIN = "ask an admin to check it in Connectors";
+
+/** What keeps a granted connection's tools out of a run (`UnlistedWhy`), in words the agent passes on. */
+const UNLISTED_REASONS: Record<UnlistedWhy, string> = {
+  sign_in: "connected and enabled for you, but its sign-in stopped working; ask an admin to reconnect it in Connectors",
+  github_app:
+    "connected and enabled for you, but the workspace's GitHub App has no working installation (removed or suspended on GitHub, or the App isn't set up on this server); ask an admin to install the GitHub App again from Connectors",
+  unreachable: `connected and enabled for you, but its server didn't answer or refused the sign-in when listing its tools; ${ASK_ADMIN}`,
+};
+
 /**
- * Connectors the org has that this agent can't use yet, and why: no permission,
- * or (custom MCP) a server with no tool on (tools come in working, ADR 0016
- * addendum of 2026-12-09, so only when a person turned them all off or a row
- * from before that wasn't listed since). The prompt lists them so the
- * agent says what's missing and who can fix it, instead of "I don't have it".
+ * Connectors the org has that this agent can't use in this run, and why, by the same grants (`grantedScopeKeys`,
+ * `toolAccess`) the tool gateway and the Access tab read: no permission; or granted, with the switch that held its
+ * tools back (the source's `unlisted` reason, or the run's policy in `heldBack`). A custom MCP server with no tool on
+ * (tools come in working, ADR 0016 addendum of 2026-12-09) says so. The prompt lists them so the agent says what's
+ * missing and who can fix it, instead of "I don't have it", and never "not enabled" while its page shows it on.
  */
 export async function pendingConnectors(
   db: Database,
   orgId: string,
   offeredToolNames: Set<string>,
+  held: { agentId: string; heldBack?: string[]; unlisted?: ReadonlyMap<string, UnlistedWhy> },
 ): Promise<PendingConnector[]> {
   const [any] = await db
     .select({ id: connectorConnections.id })
@@ -1450,19 +1465,26 @@ export async function pendingConnectors(
     )
     .limit(1);
   if (!any) return [];
+  const [catalog, keys] = await Promise.all([orgToolCatalog(db, orgId), grantedScopeKeys(db, orgId, held.agentId)]);
+  const heldBack = new Set(held.heldBack);
   const out: PendingConnector[] = [];
-  for (const c of await orgToolCatalog(db, orgId)) {
-    const tools = c.scopes.flatMap((s) => s.tools);
+  for (const c of catalog) {
+    const tools = c.scopes.flatMap((s) => s.tools.map((t) => ({ ...t, scope: s.scope, connectionId: c.connectionId })));
     if (tools.length === 0) {
       // A server's tools come in working (ADR 0016, 2026-12-09): none here means it lists none, or all are off.
       out.push({ label: c.label, reason: "connected, no tools available" });
-    } else if (!tools.some((t) => offeredToolNames.has(t.name))) {
-      out.push({
-        label: c.label,
-        reason:
-          "connected, but the tools were not enabled for you; ask an admin to enable them in Agents and access or on the agent's page",
-      });
+      continue;
     }
+    if (tools.some((t) => offeredToolNames.has(t.name))) continue;
+    const why = held.unlisted?.get(c.connectionId);
+    const reason = !tools.some((t) => isAllowed(toolAccess(keys, t)))
+      ? "connected, but the tools were not enabled for you; ask an admin to enable them in Agents and access or on the agent's page"
+      : why
+        ? UNLISTED_REASONS[why]
+        : tools.some((t) => heldBack.has(t.name))
+          ? "enabled for you, but this run may not use them: a routine, a widget's refresh or a message from outside the team started it"
+          : `connected and enabled for you, but none of its tools reached this run; ${ASK_ADMIN}`;
+    out.push({ label: c.label, reason });
   }
   return out;
 }

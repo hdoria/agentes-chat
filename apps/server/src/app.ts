@@ -54,6 +54,7 @@ import { captchaRoutes } from "./routes/app/captcha";
 import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
 import { codeSessionRoutes } from "./routes/app/code-sessions";
+import { codingRoutes } from "./routes/app/coding";
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
 import { type AppDeps, agentDetailsGate, readOnlyWhileDeleting } from "./routes/app/context";
@@ -305,6 +306,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", missionRoutes(deps));
     // Code sessions (ADR 0215): a request in its own worktree on the agent's computer, with its conversation.
     api.route("/app", codeSessionRoutes(deps));
+    api.route("/app", codingRoutes(deps));
     api.route("/app", wikiRoutes(deps));
     api.route("/app", routineRoutes(deps));
     api.route("/app", calendarRoutes(deps));
@@ -451,8 +453,9 @@ export function createApp(options: AppOptions) {
   });
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
-  // Each route's p95 over the minute, on the operator's `GET /vitals` (`route-times.ts`, `process-health.ts`).
-  app.use("/api/*", timeRoutes);
+  // Each route's p95 and SQL statements over the minute, on the operator's `GET /vitals` (`route-times.ts`,
+  // `process-health.ts`); a slow request in the log.
+  app.use("/api/*", timeRoutes(log));
   app.use("/api/*", apiBodyLimit);
   // The apps' JSON gzipped (`http/compress.ts`): registered before the middlewares that finish an answer, so it sees
   // the answer as it leaves. Only the app's API: the operator's has its own listener.

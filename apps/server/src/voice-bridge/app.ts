@@ -84,6 +84,23 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
     async (c) => {
       const { events } = c.req.valid("json");
       await applyVoiceEvents(calls, events as VoiceEvent[]);
+      // A line's numbers (an agent's voice, model, first audio and playout gaps; the media path's packets, loss,
+      // jitter and round trip), for reading a glitch back by call and speaker: never its words.
+      for (const event of events) {
+        if (event.type !== "utterances") continue;
+        for (const item of event.items) {
+          if (!item.stats) continue;
+          log?.info("voice line", {
+            ...item.stats,
+            callId: event.callId,
+            speaker: item.speaker,
+            startMs: item.startMs,
+            ms: item.endMs - item.startMs,
+            lang: item.lang,
+            mark: item.mark ?? null,
+          });
+        }
+      }
       return c.json({ ok: true as const }, 200);
     },
   );
@@ -206,6 +223,7 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       log?.info("voice who", {
         callId: input.callId,
         answer: result.answer,
+        aside: "aside" in result ? result.aside : undefined,
         reason: result.reason,
         ms: Math.round(performance.now() - asked),
       });

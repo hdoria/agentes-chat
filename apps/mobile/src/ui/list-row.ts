@@ -8,6 +8,20 @@ import type { OS } from "./type-scale";
  * the dot and the chevron with it.
  */
 
+/** A list, its loading rows and its footer all share the same text edge. */
+export const SIDE = 16;
+export const GAP = 12;
+function rowSize(avatar: number, minHeight: number, paddingVertical: number) {
+  return {
+    avatar,
+    inset: SIDE + avatar + GAP,
+    row: { minHeight, paddingVertical },
+    portrait: { width: avatar, height: avatar, borderRadius: Math.round(avatar * 0.3) },
+  };
+}
+export const LIST_ROW = rowSize(40, 72, 12);
+export const ROOMY_ROW = rowSize(44, 80, 16);
+
 /** A line of words as `textLineOf` gives it: its height and where the eye reads it, from its top. */
 export interface LineBox {
   height: number;

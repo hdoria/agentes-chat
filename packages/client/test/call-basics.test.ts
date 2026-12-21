@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   clampMini,
+  MINI_CHROME,
+  MINI_GAP,
   MINI_MARGIN,
   MINI_MIN,
+  miniFit,
   miniGrip,
   miniStart,
   miniTileCount,
@@ -63,6 +66,21 @@ describe("the call's small window", () => {
     const tiny = resizeMini(docked, 900, 900, view);
     expect([tiny.w, tiny.h]).toEqual([MINI_MIN.w, MINI_MIN.h]);
     expect(clampMini({ x: 0, y: 0, w: 10_000, h: 10_000 }, view).w).toBeLessThan(view.width);
+  });
+
+  test("its height follows its faces: whole 16:9 faces, as many rows as asked, no band left empty under them", () => {
+    // Five in the call at 720 wide, dragged tall: four side by side, the fifth on a second row, the bar under them.
+    const tile = ((720 - MINI_CHROME.w - 3 * MINI_GAP) / 4) * (9 / 16);
+    expect(miniFit(720, 370, 5, 700)).toEqual({ h: Math.round(MINI_CHROME.h + 2 * tile + MINI_GAP), shown: 5 });
+    // Dragged short: one row, its four faces.
+    expect(miniFit(720, 180, 5, 700)).toMatchObject({ h: Math.round(MINI_CHROME.h + tile), shown: 4 });
+    // At its default size, one face filling the width at 16:9.
+    expect(miniFit(300, 220, 3, 700)).toEqual({
+      h: Math.round(MINI_CHROME.h + (300 - MINI_CHROME.w) * (9 / 16)),
+      shown: 1,
+    });
+    // Never past the page.
+    expect(miniFit(300, 900, 3, 300)).toMatchObject({ shown: 1 });
   });
 
   test("a bigger window shows more faces", () => {

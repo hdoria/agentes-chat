@@ -71,6 +71,12 @@ export const outbox = pgTable(
     // has to land among them. Built concurrently, as any index of this table has to be: every job the server queues
     // is a row, and a plain build keeps them all waiting until it ends.
     index("outbox_created_idx").on(t.createdAt, t.id).concurrently(),
+    // The same order over open jobs alone: the operator's stuck jobs, which are old, so a walk of the index above from
+    // the newest job reads every finished one first. The stuck filter's states must be literals to match.
+    index("outbox_open_created_idx")
+      .on(t.createdAt, t.id)
+      .where(sql`${t.status} in ('pending', 'processing')`)
+      .concurrently(),
     // A run's jobs, by how their name starts (only those rows are indexed). `text_pattern_ops` compares bytes, so a
     // prefix is a range of this index whatever the database's collation; of the unique index on the name it is one
     // only in the C collation.

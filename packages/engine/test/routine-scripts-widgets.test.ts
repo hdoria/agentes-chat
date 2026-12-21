@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
 import { noteLimitFor, type WidgetHeight, type WidgetSpec } from "@agenteschat/ui/widgets/spec";
@@ -34,6 +34,7 @@ import {
   updateWidget,
 } from "../src";
 import { scriptWork } from "../src/routine-scripts/guards";
+import { SCRIPT_LIMITS, setScriptSliceMs } from "../src/routine-scripts/sandbox";
 import { NUMBER_TOLERANCE, ownUpdate, widgetDataDiff, widgetFingerprint } from "../src/routine-scripts/widget";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { notificationsOf, routineRow, routineRunRow } from "./routine-fixtures";
@@ -78,6 +79,10 @@ interface Plan {
   /** Its update names the price field as its recipe (ADR 0308). */
   recipe?: boolean;
 }
+
+// The slice is wall time a loaded runner's pause can trip; routine-script-sandbox.test.ts tests it.
+beforeAll(() => setScriptSliceMs(SCRIPT_LIMITS.wallMs));
+afterAll(() => setScriptSliceMs());
 
 let f: Fixture;
 let plan: Plan = {};

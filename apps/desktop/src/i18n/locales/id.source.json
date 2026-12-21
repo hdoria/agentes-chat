@@ -3299,6 +3299,18 @@
   "menu.help": {
     "value": "Help"
   },
+  "menu.contactUs": {
+    "value": "Contact us"
+  },
+  "menu.helpCenter": {
+    "value": "Help center"
+  },
+  "menu.sendFeedback": {
+    "value": "Send feedback"
+  },
+  "menu.whatsNew": {
+    "value": "What's new"
+  },
   "menu.downloaded": {
     "value": "Download complete"
   },

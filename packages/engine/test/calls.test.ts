@@ -11,6 +11,7 @@ import {
   callRecapOf,
   callsAvailable,
   callToken,
+  callTranscript,
   claimJobs,
   createChannel,
   declineCall,
@@ -26,6 +27,7 @@ import {
   JOIN_GRACE_MS,
   leaveCall,
   makeRecapTasks,
+  markedLine,
   mutePerson,
   openDm,
   postCallRecap,
@@ -57,6 +59,8 @@ const RECAP = {
 /** What the recap's model answers next, in order; then the whole RECAP. */
 const recapReplies: { chunks: string[]; stopReason?: "max_tokens" }[] = [];
 const recapAsks: number[] = [];
+/** What the recap's model was asked: its instructions and the transcript it read. */
+const recapRead: { system: string; content: string }[] = [];
 
 let f: Fixture;
 /** What the fake model answers the "who answers" question with (`voiceWho` on the calls' reply model). */
@@ -72,6 +76,7 @@ beforeAll(async () => {
       if (request.system === WHO_SYSTEM) return whoReply();
       if (!String(request.system).includes("recap of a call")) return { chunks: ["Sure, ", "on it."] };
       recapAsks.push(request.maxTokens);
+      recapRead.push({ system: String(request.system), content: String(request.messages.at(-1)?.content ?? "") });
       return recapReplies.shift() ?? { chunks: [JSON.stringify(RECAP)] };
     },
   });
@@ -730,6 +735,33 @@ test("the sweep ends empty calls, a lone silent person's at five minutes, and st
   expect(await state(pair.id)).toBe("stale");
 });
 
+test("a line cut short and a raised hand stay marked in the transcript, and read so in a model's transcript", async () => {
+  const room = await channel("marks-room");
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  await inviteAgent(calls, f.owner.id, f.org.id, call.id, f.agent.id);
+  const agent = `a:${f.agent.id}`;
+  await applyVoiceEvents(calls, [
+    {
+      id: "k1",
+      type: "utterances",
+      callId: call.id,
+      items: [
+        { speaker: agent, startMs: 1000, endMs: 1000, text: "", lang: null, mark: "hand" },
+        { speaker: agent, startMs: 2000, endMs: 3500, text: "The deploy failed because", lang: "en", mark: "cut" },
+        { speaker: `u:${f.owner.id}`, startMs: 3600, endMs: 4000, text: "Wait.", lang: "en" },
+      ],
+    },
+  ]);
+  const lines = await callTranscript(f.db, f.org.id, call.id);
+  expect(lines.map((l) => [l.text, l.mark])).toEqual([
+    ["", "hand"],
+    ["The deploy failed because", "cut"],
+    ["Wait.", null],
+  ]);
+  expect(lines.map(markedLine)).toEqual(["[raised a hand]", "The deploy failed because [cut off]", "Wait."]);
+});
+
 test("the recap: the right hand posts the card once, and Make tasks makes them once, in the call's channel", async () => {
   const room = await channel("recap-room");
   await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
@@ -910,6 +942,51 @@ test("a call the voice service closed gets its recap; a cut-off answer is asked 
     .from(schema.messages)
     .where(eq(schema.messages.id, messageId as string));
   expect(callRecapOf(posted?.meta as Record<string, unknown>)?.decisions).toEqual(["Release on Friday"]);
+});
+
+test("the recap reads every line, cut ones too, with the workspace's names and products, and keeps every item raised", async () => {
+  const room = await channel("recap-everything");
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  await inviteAgent(calls, f.owner.id, f.org.id, call.id, f.agent.id);
+  const words = "the export button on the settings page does nothing and the report comes out empty";
+  await applyVoiceEvents(calls, [
+    {
+      id: "e1",
+      type: "utterances",
+      callId: call.id,
+      items: [
+        { speaker: `u:${f.owner.id}`, startMs: 0, endMs: 6000, text: words, lang: "en" },
+        {
+          speaker: `a:${f.agent.id}`,
+          startMs: 7000,
+          endMs: 9500,
+          text: "I looked at the build logs and the slowest step—",
+          lang: "en",
+        },
+        { speaker: `u:${f.owner.id}`, startMs: 10_000, endMs: 14_000, text: words, lang: "en" },
+      ],
+    },
+  ]);
+  await endCall(calls, call.id, "empty");
+  recapRead.length = 0;
+  const many = Array.from({ length: 30 }, (_, i) => ({ text: `Problem ${i + 1}`, owner: null, due: null }));
+  recapReplies.push({ chunks: [JSON.stringify({ ...RECAP, actionItems: many })] });
+  const messageId = await postCallRecap({ ...calls, resolveModel: calls.recapModel }, call.id);
+  const [read] = recapRead;
+  expect(read?.system).toContain("every distinct problem");
+  expect(read?.content).toContain("I looked at the build logs and the slowest step—");
+  const [names] = read?.content.split("\n") ?? [];
+  expect(names).toStartWith("Names and products: ");
+  for (const word of [f.owner.name, f.agent.name, f.org.name, "Claude Code"]) expect(names).toContain(word);
+  const [posted] = await f.db
+    .select()
+    .from(schema.messages)
+    .where(eq(schema.messages.id, messageId as string));
+  const card = callRecapOf(posted?.meta as Record<string, unknown>);
+  expect(card?.actionItems).toHaveLength(30);
+  expect(card?.actionItems.every((i) => i.owner === null)).toBe(true);
 });
 
 test("a short call gets no recap, a greeting an agent answered included", async () => {
@@ -1118,6 +1195,9 @@ test("a call's hearing knows the workspace's names, the ones in the call first, 
   expect(names).toContain(away.name);
   expect(names).not.toContain(gone?.name);
   expect(new Set(names).size).toBe(names.length);
+  // Beyond names: the workspace's own and the products people name at work, which hearing writes as common words.
+  expect(names).toContain(f.org.name);
+  expect(names).toContain("Claude Code");
   await endCall(calls, call.id, "empty");
 });
 

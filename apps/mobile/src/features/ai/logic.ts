@@ -183,6 +183,126 @@ export function accountRowAct(o: {
   return taken ? "move" : "use";
 }
 
+/** The computer's own login is an account with a null id. It is never checked alongside an API key. */
+export type AccountSelection = { account: string | null } | { key: string | null };
+
+export function selectedAgentAccount(
+  view: Pick<AgentBrain, "brain" | "account"> | undefined,
+  selectedKey: string | null,
+  pending: Pick<AgentBrainInput, "account">,
+  tapped: AccountSelection | null,
+): AccountSelection {
+  if (tapped) return tapped;
+  if (pending.account !== undefined) return { account: pending.account };
+  return view && view.brain !== "model" ? { account: view.account } : { key: selectedKey };
+}
+
+export type PreviousBrain = Pick<AgentBrain, "brain" | "account" | "model" | "effort">;
+
+/** Switch only the other agents still on the original account. Keep exactly the successful moves for Undo. */
+export async function switchOtherAgents(
+  team: { id: string; name: string }[],
+  from: string | null,
+  read: (id: string) => Promise<PreviousBrain>,
+  move: (id: string) => Promise<unknown>,
+) {
+  const others: { id: string; name: string; before: PreviousBrain }[] = [];
+  const missed: string[] = [];
+  for (const agent of team) {
+    try {
+      const { brain, account, model, effort } = await read(agent.id);
+      if (account === from && brain !== "model") {
+        await move(agent.id);
+        others.push({ ...agent, before: { brain, account, model, effort } });
+        continue;
+      }
+    } catch {
+      // One refusal shouldn't prevent the next agent from switching.
+    }
+    missed.push(agent.name);
+  }
+  return { others, missed };
+}
+
+/** A plan can be shared by many agents. Keep a couple of names and the remaining count, but always
+ * spell out whose login would be taken and why an account cannot be used. */
+export function agentAccountSub(
+  t: TFunction,
+  pick: AccountChoice<MachineAccount>,
+  name: string,
+  act: AccountRowAct,
+  fallback?: string,
+) {
+  if (act === "locked") return fallback;
+  const sub =
+    (act === "use" || act === "current") && pick.login.shared && signInOf(pick.login) === "active"
+      ? haveAbout(t, { kind: "account", choice: pick, act: "use" }, name)
+      : accountAbout(t, pick, name);
+  return sub ?? fallback;
+}
+
+/** A row of the account list as drawn: its mark (or a key's tile), its words, and what a tap does. */
+export interface AgentAccountOption {
+  key: string;
+  label: string;
+  sub?: string | undefined;
+  /** Just the plan or key, without the sharing or move explanation shown in the sheet. */
+  summary?: string | undefined;
+  mark?: string | null | undefined;
+  icon?: "key" | undefined;
+  /** Listed but not pickable: its mark dimmed. */
+  off: boolean;
+  /** Its line says what waits on a sign-in (signed out, a refused key), in amber. */
+  amber?: boolean | undefined;
+  /** How full its plan is, or its state, under the account; `full`: at its limit, in amber. */
+  value?: string | undefined;
+  full?: boolean | undefined;
+  checked: boolean;
+  act: AccountRowAct;
+  onPress?: (() => void) | undefined;
+}
+
+/** Only a choice still present and available at confirmation may change the account. */
+export function accountPickerState(rows: readonly AgentAccountOption[], draft: string | null) {
+  const active = rows.find((row) => row.checked);
+  const next = rows.find(
+    (row) => row.key === draft && !row.checked && !row.off && (row.act === "use" || row.act === "move") && row.onPress,
+  );
+  return { active, selected: next ?? active, confirm: next?.onPress };
+}
+
+/** The address gets the whole line. Usage and reset times stay with the plan underneath. */
+export function accountCaption(row: AgentAccountOption, compact = false) {
+  const detail = compact && row.summary ? row.summary : row.sub;
+  const sub = [row.value, detail].filter(Boolean).join(" · ");
+  return {
+    ...(sub ? { sub, subLines: 0 } : {}),
+    ...(row.amber || row.full ? { subTone: "amber" as const } : {}),
+  };
+}
+
+/** The API reports the key in use, even for agents following the workspace default. Restore that distinction.
+ * Older servers that omit an assigned key's id cannot safely undo a key change. */
+export function beforeKeyChange(current: AiChoice | null, hasCredential: boolean | undefined): AiChoice | null {
+  if (current?.brain !== "model" || current.key !== undefined) return current;
+  const { usesKey, ...before } = current;
+  if (hasCredential === false) return { ...before, key: null };
+  return hasCredential && usesKey ? { ...before, key: usesKey } : null;
+}
+
+/** A plan's owner being notified takes precedence over repeating the choice in the short confirmation. */
+export function accountToast(
+  t: TFunction,
+  change: { line: string; said: string; told?: string; undoable?: boolean },
+  undo: () => void,
+) {
+  return {
+    title: change.told && change.said ? change.said : t("common.saved"),
+    subtitle: change.told ?? change.line,
+    ...(change.undoable === false ? {} : { action: { label: t("agentPage.work.brain.v2.undo"), onPress: undo } }),
+  };
+}
+
 /**
  * Where its runs go at a limit (ADR 0041 §6, as the web's "Quem pensa"): `next`, the accounts after its own in the order
  * (`nextAccounts`: null where none ever takes its runs), its computer's own sign-in's included; `moves`, one follows its
@@ -273,23 +393,19 @@ function thinksNow(t: TFunction, view: ThinkingView): string | undefined {
 }
 
 /**
- * What the agent's page says once an account is saved (`saved`: the view the save returned): the account it now uses
- * (the computer's own sign-in as the account its owner's agents share), or, when the account was another plan's, what
- * thinks now, since its model changed with it (`accountInput`), as the web's cards say it.
+ * Short second line of the saved toast. A different plan can also change the model, so use the model the save
+ * returned. On the same plan identify the account that changed.
  */
 export function accountSaved(
   t: TFunction,
-  _language: string,
   agentName: string,
   a: Pick<MachineAccount, "kind" | "label" | "plan" | "email" | "mine" | "named" | "keyHint" | "provider"> | null,
   input: Pick<AgentBrainInput, "model">,
   saved: ThinkingView,
 ): string {
-  const g = agentGrammar(agentName);
-  if ("model" in input) return t("agentPage.work.saved.brain", { ...g, brain: thinksNow(t, saved) ?? "" });
-  return a
-    ? t("agentPage.work.saved.account", { ...g, account: accountInLine(t, a) })
-    : t("aiAccounts.done.savedAgent", { agent: agentName, label: ownSignInLower(t, saved.brain) });
+  const model = "model" in input ? thinksNow(t, saved) : undefined;
+  const account = a ? accountInLine(t, a) : ownSignInLower(t, saved.brain);
+  return [agentName, model || account].filter(Boolean).join(" · ");
 }
 
 /**

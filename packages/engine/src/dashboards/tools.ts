@@ -22,6 +22,7 @@ import { canTalkTo, speakerOf } from "../audience";
 import { accountablePerson, runAuthorityById } from "../authority";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { getMembership } from "../organizations";
+import { holdPastedError } from "../pasted-errors";
 import { routineBriefOf } from "../routine-brief";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { dashboardRights, dashboardSeerSql, viewerOf } from "./access";
@@ -53,7 +54,7 @@ import {
   WIDGET_PROMPT_MAX,
 } from "./types";
 
-const { dashboards, dashboardWidgets, messages, orgRoles, users, agents } = schema;
+const { dashboards, dashboardWidgets, messages, orgRoles, users, agents, agentRunSteps } = schema;
 
 /**
  * Agents' dashboard tools (ADR 0135 §10, §11), built in for every agent (no scope): boards and widgets for the person
@@ -264,6 +265,26 @@ const noAiForBuild = (reason: string | null, person: string) =>
         : reason === "plan_not_shared" || reason === "plans_not_yours"
           ? `your plan serves only its owner, and nobody asks for a widget's updates. Tell ${person} that an API key on your page builds it`
           : `you have no AI to think with. Tell ${person} to connect one on your page`;
+
+/**
+ * The tools this run read with that the widget's own updates can't use (the gateway's `widgetCantUse` mark): its
+ * agent hears it when it adds the widget, not when the first update fails.
+ */
+async function refreshCantUse(ctx: ToolContext): Promise<string[]> {
+  const rows = await ctx.db
+    .selectDistinct({ name: sql<string>`${agentRunSteps.data}->>'name'` })
+    .from(agentRunSteps)
+    .where(
+      and(
+        eq(agentRunSteps.orgId, ctx.orgId),
+        eq(agentRunSteps.runId, ctx.runId),
+        eq(agentRunSteps.kind, "tool_call"),
+        sql`${agentRunSteps.data}->>'widgetCantUse' = 'true'`,
+      ),
+    )
+    .limit(5);
+  return rows.map((r) => r.name).filter(Boolean);
+}
 
 export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
   const depsOf = (ctx: ToolContext): DashboardDeps => ({ ...deps, db: ctx.db });
@@ -520,8 +541,12 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         const alertText = alertOn
           ? ` On each update you judge its alert (${str(input.alert).trim() || "when something is off"}); ${person.name} hears it in Waiting on you.`
           : "";
+        const cantUse = await refreshCantUse(ctx);
+        const unattended = cantUse.length
+          ? ` Its updates run with nobody behind them and only read: they can't use ${cantUse.join(", ")}, which you used here. If its data comes only from that, switch its source now to one an update reads (a connected app's read, the web, your browser, a command on your computer with run_code) with edit_widget; if none fits, tell ${person.name} in their language that it can't update by itself and what would let it.`
+          : "";
         return {
-          content: `Added widget ${row.id} «${row.title}» to ${where}, updated ${SCHEDULE_WORDS[schedule]}. ${shows}${alertText} Tell ${person.name} where it is.`,
+          content: `Added widget ${row.id} «${row.title}» to ${where}, updated ${SCHEDULE_WORDS[schedule]}. ${shows}${alertText}${unattended} Tell ${person.name} where it is.`,
           data: { widget: { id: row.id, dashboardId: board.id } },
         };
       } catch (error) {
@@ -622,7 +647,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
   const updateWidget: ToolDefinition = {
     name: UPDATE_WIDGET_TOOL,
     description:
-      "Redo the widget this run keeps up to date, in place: its new `data` (one kind's shape, as this run's instructions say; every `note` one short sentence on one line, as long as this run's instructions allow for the widget's width; a chart's or ranking's unit, like \"runs per day\", goes once in its `unit`, never in each value or label), a one-line `summary` of what changed for its history, and the `sources` you read. Set `alert` (one sentence for the person) only when its alert condition is met. `title` is required on its first build (a short name of at most 40 characters, sentence case, in the person's language, no period at the end, never the ask itself) and allowed only then or when a person asked for a change, never over a title a person gave it; `prompt` only on a change. If you couldn't get the data, give `failed` with why, in the person's words, instead of `data`. Call it once; nothing goes to any chat.",
+      "Redo the widget this run keeps up to date, in place: its new `data` (one kind's shape, as this run's instructions say; every `note` one short sentence on one line, as long as this run's instructions allow for the widget's width; a chart's or ranking's unit, like \"runs per day\", goes once in its `unit`, never in each value or label), a one-line `summary` of what changed for its history, and the `sources` you read. Set `alert` (one sentence for the person) only when its alert condition is met. `title` is required on its first build (a short name of at most 40 characters, sentence case, in the person's language, no period at the end, never the ask itself) and allowed only then or when a person asked for a change, never over a title a person gave it; `prompt` only on a change. If you couldn't get the data, give `failed` instead of `data`: why, in the person's language and your own words (never a tool's error as-is), with the one step that fixes it. Call it once; nothing goes to any chat.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -643,6 +668,16 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
       if (!brief?.widget) return refusal("update_widget belongs to a widget's update run; there is none here.");
       if (input.data === undefined && input.failed === undefined) {
         return refusal("Give the widget's `data` (or `failed` with why you couldn't get it).");
+      }
+      if (input.failed !== undefined && !ctx.scriptDelivery) {
+        const held = await holdPastedError(
+          ctx.db,
+          { id: ctx.runId, orgId: ctx.orgId },
+          str(input.failed),
+          UPDATE_WIDGET_TOOL,
+          "Not saved yet: `failed` is what people read on the widget.",
+        );
+        if (held) return { content: held, data: { held: true } };
       }
       try {
         const view = await applyWidgetUpdate(depsOf(ctx), {

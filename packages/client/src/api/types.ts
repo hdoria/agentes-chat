@@ -49,6 +49,14 @@ export interface ClientVitalsReport {
   /** Reads (GETs) in the 10 s after the app came back to the front. */
   getsPerReturn?: number;
   reconnects?: number;
+  /** Each conversation opened since the last report: from the click or tap to its messages drawn. */
+  chatOpenMs?: number[];
+  /** The same, for the opens that waited for the server. */
+  chatOpenFetchMs?: number[];
+  /** Each older page of a conversation read since the last report: asked to landed. */
+  historyPageMs?: number[];
+  /** Each picture or video in a conversation shown since the last report: its request to its first frame. */
+  mediaFirstPaintMs?: number[];
 }
 
 /**
@@ -314,7 +322,7 @@ export interface AuthConfig {
   /** The same for the phone app; null or absent (a server from before it): nowhere. */
   mobileErrorReports?: ErrorReportsConfig | null;
   /**
-   * A Chatwoot-compatible support chat (`lib/support-chat.ts`): the apps offer Chat with us, signed in through
+   * A Chatwoot-compatible support chat (`lib/support-chat.ts`): the apps offer Contact us, signed in through
    * `account.supportChatIdentity`. Null or absent: none.
    */
   supportChat?: { url: string; websiteToken: string } | null;
@@ -332,7 +340,7 @@ export interface AuthConfig {
     /** The web app's extra analytics script (`ANALYTICS_WEB_SCRIPT_URL`). Null or absent: none. */
     scriptUrl?: string | null;
   } | null;
-  /** An outside chat surface is bridged (ADR 0187); whether I may link it is `surfaces.list().allowed`. */
+  /** At least one outside surface is bridged (ADRs 0187, 0322); whether I may link each: `surfaces.list().surfaces`. */
   surface?: boolean;
   /** A computer's own install at an address only that computer opens: its invitation links work nowhere else. */
   localOnly?: boolean;
@@ -468,6 +476,8 @@ export interface SurfaceLink {
   display: string | null;
   /** The sender's own name on the surface. Untrusted. */
   profileName: string | null;
+  /** The sender's picture on the surface (`https://`), loaded with no referrer. Null or absent: initials. */
+  avatarUrl?: string | null;
   /** The workspace it answers in; null when that workspace is gone. */
   orgId: string | null;
   orgName: string | null;
@@ -498,9 +508,22 @@ export interface SurfaceNudge {
   quietTo: number;
 }
 
-/** `GET /me/surface-links`: `allowed`, never `AuthConfig.surface`, decides whether the apps offer linking. */
+/**
+ * `GET /me/surface-links`: `allowed`, never `AuthConfig.surface`, decides whether the apps offer linking. The top-level
+ * fields are the chat surface's; `surfaces` lists every one (ADR 0322), absent on an older server
+ * (`surfacesOf` in lib/surface-links reads both).
+ */
 export interface SurfaceLinks {
-  /** Null when this server bridges no surface. */
+  surfaces?: {
+    id: string;
+    name: string;
+    /** Where the assistant's answers to what I send there are read: on the surface, or here alone. */
+    reply: "chat" | "app";
+    allowed: boolean;
+    links: SurfaceLink[];
+    workspaces: { orgId: string; name: string }[];
+  }[];
+  /** Null when this server bridges no chat surface. */
   surface: { name: string } | null;
   allowed: boolean;
   /** Active first, then pending. */
@@ -2317,8 +2340,20 @@ export interface ActiveRun {
   replyInThread?: boolean;
 }
 
+/** `run.continued`: "Continuar" under the stopped reply `messageId`; `newRunId` picks up where `runId` stopped. */
+export interface RunContinuedEvent {
+  type: "run.continued";
+  channelId: string;
+  threadId: string | null;
+  agentId?: string;
+  runId: string;
+  newRunId: string;
+  messageId: string;
+}
+
 /** Real-time channel events (packages/engine/src/events.ts, docs/adr/0010-realtime.md). */
 export type ChannelEvent =
+  | RunContinuedEvent
   /** `message` is left out when too big for the server's pub/sub (read it over HTTP); its thread and run still come. */
   | {
       type: "message.created";
@@ -2407,6 +2442,7 @@ export type ChannelEvent =
       state?: ThreadState;
       thread?: ThreadInfo;
       messageIds?: string[];
+      threadAfterReturn?: ThreadAfterReturn;
     }
   | ArtifactEvent
   /** From a server that still streams a reply's words: read only as "it writes" (the reply shows whole, once posted). */
@@ -2707,6 +2743,13 @@ export type ChannelEvent =
       channelId: string;
       threadId: string | null;
       handoff: BrowserHandoff;
+    }
+  /** An agent's automatic browser verification started, moved to a fallback, or ended. */
+  | {
+      type: "browser.captcha.updated";
+      channelId: string;
+      threadId: string | null;
+      captcha: CaptchaAttemptView;
     }
   /** An agent changed its memory because a person asked (with an undo), or proposed a change. */
   | {
@@ -3397,10 +3440,7 @@ export interface OrgOverview {
   approvalsWaitingForMe: number;
   /** Open proposals the viewer can see and decide. */
   proposalsWaitingForMe?: number;
-  /**
-   * Whether Code has anything for the viewer (ADR 0215 §12): an agent that programs on a computer, or an open session
-   * they take part in. Absent (a server without Code): no.
-   */
+  /** The viewer can reach a coding agent on a computer or participates in an open Code session. */
   code?: boolean;
 }
 
@@ -3506,6 +3546,15 @@ export interface AgentStatusLine {
   wait?: "approval" | "answer" | "plan" | "computer" | "line";
 }
 
+/** Null when the work left no thread to list. An idle thread has no other run or pending decision. */
+export type ThreadAfterReturn = { replyCount: number; idle: boolean } | null;
+
+export interface WorkThreadResult {
+  work: WorkView;
+  messageIds: string[];
+  threadAfterReturn?: ThreadAfterReturn;
+}
+
 /** A long work (ADR 0121): the line under its anchor, its card's block and its agent's status. */
 export interface WorkView {
   id: string;
@@ -3530,7 +3579,7 @@ export interface WorkView {
   /** Waiting on an answer: what its run asked, the message that holds the card, and who it is for. */
   question?: { text: string; messageId: string | null; requestedForUserId?: string | null } | null;
   /** Waiting on an approval: who it was asked of. Absent: an older server. */
-  approval?: { askedOf: string[] } | null;
+  approval?: { askedOf: string[]; messageId?: string } | null;
   plan: { id: string; text: string; state: "todo" | "doing" | "done" }[];
   issue: { id: string; number: number } | null;
   resultMessageId: string | null;
@@ -4063,6 +4112,10 @@ export interface ReplyRef {
   media?: MediaKind;
   /** The original is gone: the server keeps nothing of it here. */
   deleted?: boolean;
+  /** An outside post's address on its surface (`outsideQuotesOf`). */
+  url?: string;
+  /** Its author's profile there, read off `url`. */
+  authorUrl?: string;
 }
 
 // ── GIFs and stickers in chat (ADR 0091) ──────────────────────────────────────
@@ -4410,6 +4463,8 @@ export interface WorkspaceActionCard {
     refused?: boolean;
     /** It changes whoever applies it (their own status…): only the person it was for may. */
     self?: boolean;
+    /** Dismissed because what it changes already was that way when someone applied it: nothing was done. */
+    stale?: boolean;
   };
   state: "pending" | "applied" | "dismissed";
   decidedByUserId: string | null;
@@ -4477,6 +4532,8 @@ export interface DirectMessage {
   /** `meta`: a body the server wrote, shown in the reader's language (`previewBody`); `mediaKind`: a GIF or a sticker. */
   lastMessage: {
     id: string;
+    /** A reply in the DM's thread. Absent for the main timeline and on older servers. */
+    threadId?: string;
     body: string;
     meta?: PreviewMeta | null;
     mediaKind?: MediaKind | null;
@@ -4675,6 +4732,17 @@ export interface CaptchaUsage {
 export interface CaptchaSettings {
   policy: CaptchaPolicy;
   usage: CaptchaUsage;
+}
+
+/** Where one automatic verification stands, as its run's conversation hears it. Never its provider, token or charge. */
+export interface CaptchaAttemptView {
+  attemptId: string;
+  runId: string;
+  agentId: string;
+  /** `solving` while it is open; then how it ended. */
+  phase: "solving" | "passed" | "needs_person" | "cancelled" | "failed";
+  /** Still `solving`, but its form went: the site's answer is awaited. */
+  sent?: true;
 }
 
 export interface CaptchaCancellation {
@@ -5427,6 +5495,7 @@ export type RoutineEvent =
   | "github.pr_comment"
   | "github.pr_closed"
   | "issue.created"
+  | "issue.updated"
   | "deploy.succeeded"
   | "telegram.message";
 
@@ -10623,6 +10692,8 @@ export interface ComputerDevice {
   /** Tasks start on room, not on `maxTasks`; null: the count decides (an older app). Absent from an older server. */
   taskRoom?: { more: number; freeGb: number; cpuBusy: boolean; pushHarder: boolean } | null;
   toolchains: Record<string, string>;
+  /** Commands are enabled and this viewer has ongoing access. Absent on older servers. */
+  commandsAllowed?: boolean;
   /** The OS permissions its agents' work waits on there, asked in its agentes.chat app; absent from an older server. */
   permissions?: PermissionNeed[];
   /** A Mac whose app opens Xcode and looks at its iPhone again for the iPhone guide; absent from an older server. */

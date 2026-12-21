@@ -77,6 +77,21 @@ describe("a DM's unread count and its threads", () => {
     return { bia, dm, unread, read };
   }
 
+  test("a DM's latest preview keeps the thread address, including for its sender", async () => {
+    const { bia, dm } = await withBia();
+    const latest = async (id: string) =>
+      (await listDms(f.db, id, f.org.id)).find((d) => d.channelId === dm.id)?.lastMessage;
+    const root = await post(bia.id, dm.id, "A short cut");
+    await nextMillisecond();
+    const reply = await post(f.owner.id, dm.id, "Ready.", root.id);
+    expect(await latest(bia.id)).toMatchObject({ id: reply.id, threadId: root.id, mine: false });
+    expect(await latest(f.owner.id)).toMatchObject({ id: reply.id, threadId: root.id, mine: true });
+    await nextMillisecond();
+    const main = await post(f.owner.id, dm.id, "The other one too.");
+    expect((await latest(bia.id))?.id).toBe(main.id);
+    expect((await latest(bia.id))?.threadId).toBeUndefined();
+  });
+
   test("a reply in a thread I started counts until I read the thread", async () => {
     const { bia, dm, unread, read } = await withBia();
     const root = await post(bia.id, dm.id, "Release checklist");

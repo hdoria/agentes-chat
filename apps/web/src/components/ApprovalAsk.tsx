@@ -91,7 +91,10 @@ export function useApprovalGlance(approval: Approval) {
   const { org } = useOrg();
   const via = useApprovalVia(approval);
   const title = approvalTitle(t, approval);
-  if (approval.tool === "request_public_link") {
+  if (
+    approval.tool === "request_public_link" ||
+    (approval.tool === "request_permission" && approval.status === "pending")
+  ) {
     const where = approvalDetail(approval, { t, title });
     return { title, where, card: { card: where, marked: false }, warning: undefined, risk: undefined, change: null };
   }
@@ -213,7 +216,7 @@ export function ApprovalAsk({
   if (!pending && origin) return null;
   if (!pending) return <ApprovalDecided approval={approval} agent={agent} members={members} summary={summary} />;
   const item = { kind: "approval" as const, id: approval.id };
-  const details = <ApprovalDetails approval={approval} glance={glance} why={why} members={members} face={!summary} />;
+  const details = <ApprovalDetails approval={approval} glance={glance} why={why} members={members} face />;
   const ask = planAskOf(approval);
   return (
     <RequestCard
@@ -236,8 +239,8 @@ export function ApprovalAsk({
         where: glance.card.card ?? undefined,
         mark: glance.card.marked ? <ConnectorMark approval={approval} /> : undefined,
       }}
-      // The reason expands in place; its one warning is in the details and on the approve button's tip.
-      lead={summary ? undefined : (why ?? undefined)}
+      // Keep the reason with the decision, including when the summary supplies the header.
+      lead={why ?? undefined}
       headless={summary}
       elsewhere={
         origin
@@ -806,6 +809,7 @@ function GroupItem({
               <span>{inlineWords(detail, "it-d")}</span>
             </small>
           )}
+          {why && <span className="rq__why rq__why--whole">{inlineWords(why, "it-w")}</span>}
         </span>
       </div>
       <RequestMore open={open} onClick={() => setOpen(!open)}>
@@ -813,7 +817,7 @@ function GroupItem({
       </RequestMore>
       {open && (
         <div className="rq__details">
-          <ApprovalDetails approval={approval} glance={glance} why={why} members={members} />
+          <ApprovalDetails approval={approval} glance={glance} why={why} members={members} face />
           <AheadLine approval={approval} className="ap-ask__ahead" />
           {approval.canDecide &&
             (refusing ? (

@@ -141,7 +141,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The conversation E2E shares this job's web build and has a ten-minute browser watchdog.
+    timeout-minutes: 40
     env:
       # What the stories show or the picture scripts read changed (catalog.yml and phone.yml picture a pull request
       # only when it has the label "pictures"): the catalog's own checks run below.
@@ -277,6 +278,16 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         timeout-minutes: 12
         run: bun run check:shifts --report shifts-report.md --shots shifts-shots
+      # Exercise the built app with the actual chat API, WebSocket and workers. The four-minute
+      # wall-clock check is opt-in locally. CI also covers its shorter clock cases in the engine tests.
+      - name: Background conversations (DM, channel, threads and interactive replies)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 12
+        run: bun run check:work-conversation --shots work-conversation-shots
+      - name: Move background work into a thread and back (DM and channel)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        run: bun run check:work-conversation --transfer --shots work-conversation-shots
       # A schema change without its migration fails here (drizzle-kit only diffs, no database). The
       # timeout covers drizzle-kit asking whether a column was renamed, which it can't in CI.
       - name: Migrations are up to date with the schema
@@ -346,6 +357,7 @@ jobs:
             typecheck-times.log
             shifts-report.md
             shifts-shots
+            work-conversation-shots
           if-no-files-found: ignore
           retention-days: 7
 
@@ -463,7 +475,7 @@ jobs:
       !cancelled() && needs.test-web.result != 'skipped' &&
       (needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -483,7 +495,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/geometry"
           for pack in "$RUNNER_TEMP"/packs/*/screens.tgz; do tar -xzf "$pack" -C "$RUNNER_TEMP/geometry"; done
       - name: Geometry (the layout rules on every screen the tests reach)
-        timeout-minutes: 20
+        # A slice runs 11 to 20 minutes on GitHub's runners (2026-12-20): 20 here timed out slices that were finishing.
+        timeout-minutes: 30
         run: GEOMETRY_BROWSERS=$(nproc) bun run check:geometry "$RUNNER_TEMP/geometry" --shard ${{ matrix.shard }}/4 --report geometry-report.md --text-size xs,xl
       - name: Upload the report
         if: always()
@@ -691,7 +704,7 @@ jobs:
   # probe, the first sign-up (the installation's owner), an organization, a second sign-up refused
   # (sign-up is closed by default), the web app, the runner download and install.sh at /install,
   # then an upgrade's steps on the same volumes, the usage report the image prints (`agentes telemetry`),
-  # and the backup profile: a dump and its restore.
+  # and the backup profile: a dump and its restore, then continuous backups and restores to a point.
   # amd64 only, nothing pushed.
   # Only pushes write the layer cache, which the image build below then reuses: entries scoped to a
   # branch would crowd main's out of the repository's cache quota.
@@ -700,7 +713,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       AGENTES_IMAGE: agentes:ci
       AGENTES_BACKUP_IMAGE: agentes-backup:ci
@@ -774,9 +787,77 @@ jobs:
           docker compose exec -T postgres createdb -U agentes restored
           docker compose exec -T postgres pg_restore -U agentes -d restored --exit-on-error < ci.dump
           docker compose exec -T postgres psql -U agentes -d restored -tAc 'select email from users' | grep -x owner@ci.invalid
+      # Continuous backups as SELF_HOSTING.md turns them on, encrypted to a key made here: pitr refused while
+      # archiving is off; then archiving on (a restart of Postgres), the service's first base backup read from
+      # its read-only mount of the data directory, a row, a restore point, another row, Postgres killed mid-way,
+      # and three restores into the data directory the restore empties: the newest WAL (both rows: no gap across
+      # the kill), a moment between the rows and the restore point (the first row alone each time). The private
+      # key comes in on stdin.
+      - name: Continuous backup and restore to a point
+        run: |
+          sql() { docker compose exec -T postgres psql -U agentes -d agentes -tAc "$1"; }
+          status() { docker compose exec -T backup backup.sh status; }
+          # WAL files waiting in the spool: Postgres's archiving puts them there, the service deletes each once pushed.
+          spooled() { docker compose exec -T backup sh -c 'find /wal-spool -name "[0-9A-F]*" | wc -l'; }
+          rows() { sql 'select string_agg(n::text, $$,$$ order by n) from pitr_check'; }
+          export GNUPGHOME=$RUNNER_TEMP/gnupg
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --passphrase '' --quick-gen-key 'agentes.chat backups' rsa3072 cert,encr never
+          gpg --armor --export > backup-public.asc
+          (umask 077 && gpg --armor --export-secret-keys > backup-private.asc)
+          echo "BACKUP_PGP_PUBLIC_KEY='$(awk 1 ORS='\\n' backup-public.asc)'" >> .env
+          if docker compose run --rm -T -e BACKUP_MODE=pitr backup base 2> refused.txt; then exit 1; fi
+          grep -q 'set POSTGRES_ARCHIVE_MODE=on in .env' refused.txt
+          printf 'BACKUP_MODE=pitr\nPOSTGRES_ARCHIVE_MODE=on\nBACKUP_BASE_HOUR=03\n' >> .env
+          docker compose up -d --wait postgres
+          test "$(sql 'show archive_mode')" = on
+          docker compose up -d backup
+          for _ in $(seq 60); do status 2>/dev/null | jq -e .last_base_backup >/dev/null && break; sleep 5; done
+          status
+          status | jq -e .last_base_backup
+          sql 'create table pitr_check (n int)'
+          sql 'insert into pitr_check values (1)'
+          sql "select pg_create_restore_point('ci-point')"
+          # A moment between the two rows, to the second as --time takes it.
+          sleep 1.1
+          moment=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          sleep 1.1
+          sql 'insert into pitr_check values (2)'
+          docker compose kill -s SIGKILL postgres
+          docker compose up -d --wait postgres
+          segment=$(sql 'select pg_walfile_name(pg_switch_wal())')
+          archived() { test "$(sql "select coalesce(last_archived_wal >= '$segment', false) from pg_stat_archiver")" = t; }
+          for _ in $(seq 60); do archived && test "$(spooled)" = 0 && break; sleep 5; done
+          archived
+          test "$(spooled)" = 0
+          status | jq -e '.last_wal_pushed != null and .last_base_backup != null'
+          # Encrypted in the bucket: each WAL object starts with an OpenPGP public-key-encrypted session key.
+          docker exec s3 sh -c 'head -c 1 "$(find /tmp/s3/backups/pitr/wal_005 -type f | head -1)"' | od -An -tx1 | grep -q c1
+          docker compose stop agentes backup postgres
+          BACKUP_PGDATA_MODE=rw docker compose run --rm --no-deps -T backup restore --latest < backup-private.asc
+          docker compose up -d --wait postgres
+          test "$(rows)" = 1,2
+          # The new timeline's history goes up before the next restore, which then branches past it.
+          docker compose up -d backup
+          for _ in $(seq 60); do test "$(spooled)" = 0 && break; sleep 5; done
+          test "$(spooled)" = 0
+          # To the moment, from the first base backup along the newest timeline, which still holds the second row.
+          docker compose stop backup postgres
+          BACKUP_PGDATA_MODE=rw docker compose run --rm --no-deps -T backup restore --time "$moment" < backup-private.asc
+          docker compose up -d --wait postgres
+          test "$(rows)" = 1
+          docker compose up -d backup
+          for _ in $(seq 60); do test "$(spooled)" = 0 && break; sleep 5; done
+          test "$(spooled)" = 0
+          docker compose stop backup postgres
+          BACKUP_PGDATA_MODE=rw docker compose run --rm --no-deps -T backup restore --name ci-point < backup-private.asc
+          docker compose up -d --wait postgres
+          test "$(rows)" = 1
+          docker compose up -d --wait agentes
+          curl -fs "$URL/api/health" | jq -e '.status == "ok"'
       - name: Logs
         if: failure()
-        run: docker compose logs --no-color
+        run: docker compose --profile backup logs --no-color
 
   # Images publish only from a green run on a push to main or a version tag, never from a pull
   # request, so a tag a deployment tracks can never point at a build the tests rejected. main → :edge

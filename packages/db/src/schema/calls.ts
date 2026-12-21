@@ -130,6 +130,8 @@ export const callUtterances = pgTable(
     endMs: integer().notNull(),
     text: text().notNull(),
     lang: text(),
+    /** `cut` (an agent's line cut short: its text is what played), `hand` or `hand_down` (a hand going up or down). */
+    mark: text(),
   },
   (t) => [unique().on(t.callId, t.speaker, t.startMs), index().on(t.callId, t.startMs)],
 );

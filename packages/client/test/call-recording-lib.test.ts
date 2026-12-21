@@ -150,6 +150,38 @@ describe("the recording view's client", () => {
     expect(sent).toHaveLength(1);
   });
 
+  test("an agent's screen the call shows: its state from the recorder's route, its socket with the token", async () => {
+    const sent: string[] = [];
+    const client = createRecorderClient("rec.secret", async (url) => {
+      sent.push(url);
+      return new Response("{}", { status: 200 });
+    });
+    await client.fetch("/api/app/organizations/o1/agents/a1/desktop?peek=1", {});
+    expect(sent).toEqual(["/api/recorder/v1/desktop/a1"]);
+    await expect(client.fetch("/api/app/organizations/o1/agents/a1/desktop/picture", {})).rejects.toBeInstanceOf(
+      RecorderRefused,
+    );
+    const opened: { url: string; protocols: unknown }[] = [];
+    const real = globalThis.WebSocket;
+    globalThis.WebSocket = class {
+      constructor(url: string, protocols: unknown) {
+        opened.push({ url, protocols });
+      }
+    } as unknown as typeof WebSocket;
+    try {
+      client.socket("wss://app.example.com/api/desktop?orgId=o1&agentId=a1&preview=1&mode=watch");
+      expect(() => client.socket("wss://app.example.com/api/terminal?orgId=o1&agentId=a1")).toThrow(RecorderRefused);
+    } finally {
+      globalThis.WebSocket = real;
+    }
+    expect(opened).toEqual([
+      {
+        url: "wss://app.example.com/api/desktop?orgId=o1&agentId=a1&preview=1&mode=watch",
+        protocols: ["agentes.recorder", "rec.secret"],
+      },
+    ]);
+  });
+
   test("the events: each data line's event, in order, and a stop", async () => {
     const body = 'data: {"type":"call.updated","call":{"id":"c1"}}\n\n: ping\n\ndata: {"type":"recorder.stop"}\n\n';
     const stop = new AbortController();

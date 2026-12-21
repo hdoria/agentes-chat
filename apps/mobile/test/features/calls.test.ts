@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { MARK_SCENARIOS } from "@agenteschat/client/calls/testing";
 import { NO_MARKS } from "@agenteschat/client/lib/call-room";
+import { workAuraColors } from "@agenteschat/ui/agent/aura";
+import { gradientOf } from "@agenteschat/ui/agent/engine";
 import { type OfficeView, officeFor, officeScene } from "@agenteschat/ui/camera/office";
 import { cameraLayers } from "../../src/features/calls/camera-layers";
 import {
@@ -45,6 +47,7 @@ import {
   stageTiles,
   stripFaces,
   tileActions,
+  tileRing,
   tilesOf,
   transcriptParagraphs,
   videoLayerFor,
@@ -473,6 +476,21 @@ describe("recap", () => {
       { speaker: "a:ada", startMs: 2500, endMs: 4000, text: "Hello" },
     ]);
     expect(merged.map((p) => p.text)).toEqual(["Hi Ada", "Hello"]);
+    // A hand is a row of its own, never run into the words around it.
+    const hands = transcriptParagraphs([
+      { speaker: "a:ada", startMs: 0, endMs: 0, text: "(raised a hand)", mark: "hand" },
+      { speaker: "a:ada", startMs: 300, endMs: 2000, text: "Hello" },
+    ]);
+    expect(hands.map((p) => p.text)).toEqual(["(raised a hand)", "Hello"]);
+  });
+
+  test("a raised hand rings the tile in the hand's tones; speaking rings it in the speaker's", () => {
+    const colors = { ink: "#111", line: "#ddd" };
+    expect(tileRing(false, false, undefined, false, colors)).toBe("#ddd");
+    expect(tileRing(false, true, undefined, false, colors)).toBe(workAuraColors("amber").glow);
+    expect(tileRing(false, true, "violet", true, colors)).toBe(workAuraColors("violet", true).mid);
+    expect(tileRing(true, true, "violet", false, colors)).toBe(gradientOf("violet")[0]);
+    expect(tileRing(true, false, undefined, false, colors)).toBe("#111");
   });
 });
 

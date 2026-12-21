@@ -1,3 +1,4 @@
+import { codingToolBaseName } from "@agenteschat/providers/coding";
 import type { TFunction } from "i18next";
 import type { Approval, ApprovalCoverView, ApprovalRule, CardDelegate } from "../api/types";
 import type { AgentOwnerLike } from "./agent-owner";
@@ -222,6 +223,8 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
   const inner = innerTool(approval);
   if (inner) return toolName(t, doneParts(inner, false) ?? AS_WRITTEN, inner);
   const p = approval.params ?? {};
+  if (codingToolBaseName(approval.tool) === "import_coding_project")
+    return p.repository ? t("approval.titles.clone_coding_project") : t("toolNames.label.import_coding_project");
   if (OWN_TITLES.has(plainGitTool(approval.tool)))
     return t(`approval.titles.${plainGitTool(approval.tool)}`, {
       language: say(p.language),
@@ -667,11 +670,12 @@ export function approveAlwaysSeveralHint(
  */
 export function approveAlwaysOffWhy(
   t: TFunction,
-  approval: Pick<Approval, "approveAlways" | "approveAlwaysOff"> & Partial<Pick<Approval, "approvers">>,
+  approval: Pick<Approval, "approveAlways" | "approveAlwaysOff"> & Partial<Pick<Approval, "approvers" | "tool">>,
   agentName: string,
 ) {
   const off = approval.approveAlwaysOff ?? (approval.approveAlways ? null : "once");
   if (!off) return null;
+  if (off === "once" && approval.tool === "request_permission") return t("approval.permissionLasts");
   const label = approval.approvers?.label;
   if (off === "named") return label ? t("approval.always.off.named", { label }) : t("approval.always.off.once");
   return t(`approval.always.off.${off}`, { name: agentName });

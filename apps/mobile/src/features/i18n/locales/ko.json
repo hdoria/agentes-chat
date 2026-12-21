@@ -1022,9 +1022,11 @@
       "apps": "AI 앱, MCP",
       "computers": "기기, 머신, 컴퓨터, 휴대폰",
       "storage": "파일, S3, 저장소",
+      "captcha": "captcha, 확인, 브라우저, HTTPS, 허용량",
       "import": "내보내기, 가져오기, 이전",
       "audit": "로그, 기록",
-      "captcha": "captcha, 확인, 브라우저, HTTPS, 허용량"
+      "contact": "도움말, 지원, 문의, 질문, 채팅",
+      "feedback": "버그, 문제, 아이디어, 제안, 신고"
     }
   },
   "homeLayout": {
@@ -1092,6 +1094,9 @@
     "edit": "편집",
     "status": "상태",
     "workspace": "워크스페이스",
+    "help": "도움말",
+    "helpCenter": "고객센터",
+    "whatsNew": "새로운 기능",
     "workspaceMore_other": "외 {{count}}개",
     "workspaceMoreElsewhere_other": "외 {{count}}개, 다른 서버에 있어요",
     "workspaceMoreServers_other": "외 {{count}}개, 여러 서버에 있어요",
@@ -3148,7 +3153,9 @@
     "on": "켜짐",
     "codeText": "그곳에서 열리는 메시지를 보낸 다음 여기로 돌아오세요.",
     "openFailed": "이 휴대폰에서 {{surface}}을(를) 열 수 없어요. 대신 아래 코드를 보내세요.",
-    "orType": "또는 이 코드를 보내세요"
+    "orType": "또는 이 코드를 보내세요",
+    "appCodeText": "열리는 페이지에서 {{surface}}로 로그인한 다음 여기로 돌아오세요.",
+    "appOpenFailed": "이 휴대폰에서 페이지를 열 수 없었어요. 다시 시도하거나 컴퓨터에서 연결하세요."
   },
   "arrival": {
     "ai": {

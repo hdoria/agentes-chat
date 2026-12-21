@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./catalog": "./src/catalog.ts",
+    "./coding": "./src/coding.ts",
     "./plans": "./src/plans.ts",
     "./cli-floors": "./src/cli-floors.ts",
     "./cli-pins": "./src/cli-pins.ts",

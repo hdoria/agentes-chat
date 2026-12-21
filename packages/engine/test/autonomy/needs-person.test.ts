@@ -171,6 +171,14 @@ describe("a step that needs the person is never a blocker", () => {
     );
   });
 
+  test("the untried nudge names run_code for a command or a file change when the run has it", () => {
+    const tried = ['list_files {"path":"reports"} → ok'];
+    const nudge = untriedNudge([], tried, new Set(["run_code", "web_search"]));
+    expect(nudge).toContain("Asked to run a command or change a file? You have run_code");
+    expect(nudge).toContain("never call your session read-only unless run_code refused for that");
+    expect(untriedNudge([], tried, new Set(["web_search"]))).not.toContain("run_code");
+  });
+
   test("the untried nudge names only the requests the run has, and nothing it didn't see", () => {
     // A routine fed by a webhook: its policy held back request_secret, request_permission and ask_user.
     const nudge = untriedNudge([], [], new Set(["web_search", "run_code", "product_help"]));

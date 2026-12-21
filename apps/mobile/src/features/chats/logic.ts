@@ -25,6 +25,8 @@ import { previewOf } from "../shared/logic";
 
 export interface LastLine {
   author: ThreadActor | null;
+  /** A DM's latest line can come from a thread. */
+  threadId?: string;
   /** The author's name as the server sent it (channels), else looked up from `author`. */
   name?: string | null;
   text: string;
@@ -192,6 +194,7 @@ export function buildConversations(input: {
         ? {
             author: d.lastMessage.authorType === "agent" ? { type: "agent", id: d.with.id } : null,
             text: previewOf(d.lastMessage.body),
+            ...(d.lastMessage.threadId && { threadId: d.lastMessage.threadId }),
             ...(d.lastMessage.meta ? { meta: d.lastMessage.meta } : {}),
             ...(d.lastMessage.mediaKind ? { mediaKind: d.lastMessage.mediaKind } : {}),
           }

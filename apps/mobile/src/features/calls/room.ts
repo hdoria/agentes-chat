@@ -36,6 +36,8 @@ export interface RoomHandlers {
   onStatus: (status: "connected" | "reconnecting" | "lost" | "gone" | "ended" | "removed" | "moved") => void;
   /** My microphone went off: I turned it off, or an owner or admin did for everyone. */
   onMicOff: () => void;
+  /** My connection has been poor for a while (or is fine again); my camera sends nothing though it is on. */
+  onLink: (link: { poor: boolean; cameraStuck: boolean }) => void;
 }
 
 /** A camera to draw: a track for the room's own view, or a stream's address for a plain video view. */

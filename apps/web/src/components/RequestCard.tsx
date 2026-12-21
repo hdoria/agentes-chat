@@ -31,6 +31,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { centerChatItem } from "@/chat/anchor";
 import { lookOf } from "@/lib/look";
 import { inlineWords } from "@/lib/markdown";
 import { softBreaks } from "@/lib/soft-breaks";
@@ -336,8 +337,7 @@ export function RequestCard({
   /** A close at the first line's end (a choice card's ×, ADR 0124: folds it for this reader, declines nothing). */
   close?: ReactNode;
   /**
-   * The agent's own words, at a message's size: what it asks (a question), or why (an approval, a secret: three lines
-   * at most). None on a card whose object says it all (one of a summary's).
+   * The agent's own words, at a message's size. A question says what it asks and a pending approval says why in full.
    */
   lead?: ReactNode;
   /**
@@ -468,7 +468,15 @@ export function RequestCard({
   const leadTitles = !heading && ASKS.has(kind) && said;
   const why =
     said && !(inChat && leadTitles) ? (
-      <p className={heading ? "rq__why" : cx("rq__lead", leadTitles && "rq__lead--title")}>{inlineWords(lead, "rq")}</p>
+      <p
+        className={
+          heading
+            ? cx("rq__why", kind === "approval" && !ended && "rq__why--whole")
+            : cx("rq__lead", leadTitles && "rq__lead--title")
+        }
+      >
+        {inlineWords(lead, "rq")}
+      </p>
     ) : null;
   // "Ver …": in a conversation a chevron at the title line's end (named by its words), elsewhere its words.
   const opens = Boolean(more && !object && (details || onOpenChange));
@@ -667,10 +675,6 @@ export function RequestCard({
   );
 }
 
-/**
- * A docked request's place among the messages: one line of what it asks, the pulsing mark, and where it is ("Below"):
- * pressed, its card comes to the front of the dock and lights up.
- */
 /** What each docked kind is, as a picture at the start of its stub: what it asks, at a glance. */
 const STUB_ICONS: Partial<Record<RequestKind, IconName>> = {
   approval: "shield",
@@ -685,6 +689,7 @@ const STUB_ICONS: Partial<Record<RequestKind, IconName>> = {
   event: "calendar",
 };
 
+/** A press brings the request forward. The action and "View" wrap together, then "View" on its own. */
 function RequestStub({
   ref,
   kind,
@@ -703,15 +708,22 @@ function RequestStub({
 }) {
   const { t } = useTranslation();
   return (
-    <Button ref={ref} variant="bare" className={cx("rq-stub", bubbles && "rq-stub--bubbles")} onClick={onShow}>
+    <Button
+      ref={ref}
+      variant="bare"
+      className={cx("rq-stub ac-iconline", bubbles && "rq-stub--bubbles")}
+      onClick={onShow}
+    >
       <Icon name={STUB_ICONS[kind] ?? "clock"} size={16} className="rq-stub__icon" />
-      <span className="rq-stub__words">
-        <b>{words}</b>
-        {what && <span className="rq-stub__what">{what}</span>}
-      </span>
-      <span className="rq-stub__where ac-iconline">
-        {t("ask.dock.below")}
-        <Icon name="arrowDown" size={14} />
+      <span className="ac-actline">
+        <b className="rq-stub__kind">{words}</b>
+        <span className="ac-actline">
+          {what && <span className="rq-stub__what">{what}</span>}
+          <span className="rq-stub__where ac-iconline">
+            {t("ask.dock.below")}
+            <Icon name="arrowDown" size={14} />
+          </span>
+        </span>
       </span>
     </Button>
   );
@@ -1112,8 +1124,8 @@ export function showRequest(root: HTMLElement | null, id: string, smooth: boolea
   const card = Array.from(root?.querySelectorAll<HTMLElement>("[data-ask-id]") ?? []).find(
     (el) => el.dataset.askId === id,
   );
-  if (!card) return;
-  card.scrollIntoView?.({ block: "center", behavior: smooth ? "smooth" : "auto" });
+  if (!root || !card) return;
+  centerChatItem(root, card, smooth);
   card.classList.remove("rq--flash");
   // Restarts the animation when it is asked for again.
   void card.offsetWidth;

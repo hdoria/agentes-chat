@@ -1,7 +1,7 @@
 import { isMediaKind, type Message, useAiStatus, useApi, useCodeSession } from "@agenteschat/client";
 import { writesDm } from "@agenteschat/client/lib/audience";
 import { dockRequestsOf } from "@agenteschat/client/lib/chat-look";
-import { workIsOver } from "@agenteschat/client/lib/long-work";
+import { questionWorkTitle, workIsOver } from "@agenteschat/client/lib/long-work";
 import { pinsIn } from "@agenteschat/client/lib/pins";
 import { CodeConversation } from "@agenteschat/client/lib/work-context";
 import type { LegendListRef } from "@legendapp/list/react-native";
@@ -25,6 +25,7 @@ import { Dimensions, type LayoutChangeEvent, Platform, ScrollView, StyleSheet, V
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { startChatOpen } from "@/lib/perf";
 import { markChatOpening, markChatOpeningAfter, noteChatScreen, PERF_BENCH } from "@/lib/perf-bench";
 import { holdOpenConversation } from "@/lib/push";
 import { hydrateSavedChat } from "@/lib/snapshot";
@@ -32,7 +33,7 @@ import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { useToast } from "@/ui";
 import { COMPOSER_FIELD, createComposerFloat } from "@/ui/Composer";
-import { EdgeBlur } from "@/ui/EdgeBlur";
+import { ChatEdgeScope, EdgeBlur } from "@/ui/EdgeBlur";
 import { usePane } from "@/ui/pane";
 import { ToastAnchorInView } from "@/ui/Toast";
 import { AgentSetupIntro } from "../agents/setup/SetupCard";
@@ -56,10 +57,11 @@ import { ChannelHello } from "./ChannelHello";
 import { ChatSkeleton } from "./ChatSkeleton";
 import { ChatWallpaper, WallpaperBand } from "./ChatWallpaper";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
-import { openingDockHeight, rememberDockHeight } from "./dock-height";
+import { LIST_END_AIR, openingDockHeight, rememberDockHeight } from "./dock-height";
 import { FirstDay } from "./FirstDay";
 import { GroupCover, useGroupConversation } from "./GroupCover";
 import { useListEnd } from "./list-end";
+import { replyTalkFile } from "./logic";
 import { endsOnNoAiCard, noAiBanner } from "./no-ai-banner";
 import { placeKey, placeMessage, takeHandedPlace, useReadingPlace } from "./reading-place";
 import { ConversationRowData } from "./row-data";
@@ -72,6 +74,7 @@ import { useLatest, useTurnEndTap } from "./screen/hooks";
 import { useSettled } from "./screen/opening";
 import { ChannelGreeting, DockGestureArea, DockRoom, OpeningMark, ReadMark } from "./screen/parts";
 import { firstListFrame, initialListFrame } from "./screen/reach";
+import { threadPageLoading } from "./screen/rows";
 import { useChatData } from "./screen/useChatData";
 import { useChatRows, useRowReceipts } from "./screen/useChatRows";
 import { useChatSend } from "./screen/useChatSend";
@@ -93,8 +96,6 @@ const KEYBOARD_GAP = 8;
  * frame by frame on its progress (so dragging the keyboard down closes it back too).
  */
 const DOCK_REST = 16;
-/** Air under the conversation's last message, before the composer's box. */
-const LIST_END_AIR = 22;
 /** The composer's box over its field (`ChatDock`'s `composer`): part of the gap from the list's end to the field. */
 const DOCK_TOP = 6;
 /** The dock with a one-line field and nothing over it, above its bottom padding: the box's top and the field. */
@@ -104,8 +105,8 @@ const OFFER_DONE = "done";
 /** Even if a layout never reaches us, let the list measure itself after this long (ms). */
 const LIST_UP_MAX_MS = 120;
 /**
- * Android's conversation bar is Material 3's opaque top app bar: a solid band in the bars' tone (`colors.chrome`), as
- * tall as the bar, under its clear header. iOS's bar stays clear, the conversation fading under it.
+ * The native Android bar has its own space above the list. In a split pane the bar still floats over
+ * its own band. On iOS the conversation fades under the clear header.
  */
 const OPAQUE_BAR = Platform.OS === "android";
 const ANDROID = Platform.OS === "android";
@@ -139,9 +140,13 @@ export function ChatScreen({
   /** A full-screen iPhone push, excluding native previews and in-place launches. */
   pushed?: boolean;
 }) {
-  // Measuring builds only: the screen's first render starts the opening's moments, and its first commit is one of them,
-  // as are the end of the task that made it (its views handed to the system: the push can start) and the next frame.
-  useState(() => noteChatScreen(channelId));
+  // The screen's first render starts the opening's timing (`chatOpenMs`). Measuring builds only: it starts the opening's
+  // moments too, and its first commit is one of them, as are the end of the task that made it (its views handed to the
+  // system: the push can start) and the next frame.
+  useState(() => {
+    startChatOpen();
+    noteChatScreen(channelId);
+  });
   // Synchronously hydrate this chat's tier-2 snapshot before children read queries (covers deep links & notifications).
   const orgId = useOrgId();
   useMemo(() => hydrateSavedChat(orgId, channelId), [orgId, channelId]);
@@ -225,7 +230,7 @@ function Chat({
   // They dock over the composer (`AskDock`), none ever out of view, unless the person keeps them in their messages.
   const dockOn = dockRequestsOf(useOrg().org?.chatPrefs);
   const asks = useMemo(() => new AskStore(dockOn), [dockOn]);
-  const awayAsk = useAwayAsk(asks);
+  const outOfView = useAwayAsk(asks);
 
   const data = useChatData({ channelId, threadId, orgId, meId, api, dir });
   const {
@@ -327,6 +332,10 @@ function Chat({
   }, [walled]);
   const rowData = useChatRows({ channelId, threadId, orgId, t, data });
   const { consultData, consultFolds, lineBase, rows, shownMessages, stoppedRuns, stopsMoved } = rowData;
+  const awayAsk = useMemo(() => {
+    const workTitle = questionWorkTitle(shownMessages, outOfView?.ask, threadId);
+    return workTitle && outOfView ? { ...outOfView, workTitle } : outOfView;
+  }, [shownMessages, outOfView, threadId]);
   if (PERF_BENCH) markChatOpening("rows");
   const follow = useFollowEnd({
     channelId,
@@ -423,11 +432,11 @@ function Chat({
     leavePlace,
     data,
   });
-  // "Responder" on a message whose talk is its file's comments opens them, never a quote beside them (ADR 0199).
+  // For a plain file, "Responder" opens its comments (ADR 0199). A reply to work stays in its conversation.
   const qc = useQueryClient();
   const onReply = useCallback(
     (m: Message) => {
-      const file = isThread ? null : messageTalkFile(qc, orgId, m);
+      const file = replyTalkFile(isThread, m, () => messageTalkFile(qc, orgId, m));
       if (!file) return quoteReply(m);
       openFileTalkOf(api, qc, orgId, file).catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }));
     },
@@ -558,10 +567,7 @@ function Chat({
         })
       : null;
   const connectInline = banner === null;
-  // A thread opens on its root the channel holds (`isPlaceholderData`) when it has no replies to wait for.
-  const loading = isThread
-    ? threadMessages.isLoading || (threadMessages.isPlaceholderData && (thread.data?.replyCount ?? 1) > 0)
-    : top.isLoading;
+  const loading = isThread ? threadPageLoading(threadMessages, thread.data?.replyCount, focusId) : top.isLoading;
 
   // ── Asking for notifications where it makes sense ──
   // Right after an agent says it will take a while (a long work it is still on, ADR 0121), once, under that
@@ -673,20 +679,21 @@ function Chat({
       );
   };
   const bottomPad = Math.max(insets.bottom, 10);
-  // The header floats over the conversation (glass on iOS 26, a blur before), which fades under it. On Android it is
-  // Material 3's opaque bar: a solid band in the bars' tone under it (`OPAQUE_BAR`).
+  // Only a floating header needs an inset in the list. The native Android header already laid the
+  // entire screen out below it, including the wallpaper and pinned messages.
   // Peeked at from the list (iOS's long press): no bar over it and no composer, so no room for either (no stack's
   // header there to measure: read without `useHeaderHeight`, which throws where there is none).
   const barHeight = useContext(HeaderHeightContext) ?? 0;
   // On iOS's own bar a DM's and a channel's name hangs under the bar (`NamePill`): the conversation starts below it.
   const nameDrop =
     Platform.OS === "ios" && !pane && !isThread && (dm || channel) ? nameDropOf(insets.top, barHeight, !dm) : 0;
-  const headerHeight = peeking ? 0 : barHeight + nameDrop;
+  const headerHeight = peeking || (OPAQUE_BAR && pane === null) ? 0 : barHeight + nameDrop;
   const { band: topBand, hold: topHold } = headerFade(headerHeight, insets.top, isThread);
   // Android: the bar's own band, exactly its height, the same over a background, a pinned card or the conversation.
-  const barBand = OPAQUE_BAR ? (
-    <View pointerEvents="none" style={[styles.topFade, { height: headerHeight, backgroundColor: c.chrome }]} />
-  ) : null;
+  const barBand =
+    OPAQUE_BAR && pane !== null ? (
+      <View pointerEvents="none" style={[styles.topFade, { height: headerHeight, backgroundColor: c.chrome }]} />
+    ) : null;
   // In a pane whose foot stands above the window's (ADR 0212; Android's tabs end above their bar) the keyboard, rising
   // from the window's edge, covers that much less of the conversation.
   const lift = Math.max(0, bottomPad - KEYBOARD_GAP) + (pane?.below ?? 0);
@@ -863,7 +870,11 @@ function Chat({
             focused={focused}
           />
         ) : null}
-        <View style={[styles.screen, { backgroundColor: c.bg }]} onTouchStart={markTouched} onLayout={onScreenLayout}>
+        <ChatEdgeScope
+          style={[styles.screen, { backgroundColor: c.bg }]}
+          onTouchStart={markTouched}
+          onLayout={onScreenLayout}
+        >
           {PERF_BENCH ? <OpeningMark at="wall" /> : null}
           {walled && wallSize ? (
             <ChatWallpaper
@@ -1222,7 +1233,7 @@ function Chat({
             />
           )}
           {PERF_BENCH ? <OpeningMark at="renderEnd" /> : null}
-        </View>
+        </ChatEdgeScope>
       </AskStoreProvider>
     </CodeConversation.Provider>
   );

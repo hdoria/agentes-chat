@@ -11,7 +11,7 @@ import { getMembership } from "../organizations";
 import { personLocale } from "../requester";
 import { lodiFor } from "../right-hand-proactive";
 import { acceptVoiceClip, type VoiceDeps } from "../voice";
-import { surfaceOn } from "./config";
+import { type SurfaceConfig, surfaceOn } from "./config";
 import {
   accountAmong,
   requireSenderLink,
@@ -53,6 +53,8 @@ export interface SurfacePost {
   externalId: string;
   inboundId: string;
   text?: string | null;
+  /** The address of the sender's own post on the surface (https, checked by the route): kept as `meta.via.url`. */
+  url?: string | null;
   /** Marked as forwarded from another chat: someone else's words, read as quoted text. */
   forwarded?: boolean;
   /** One of our message ids the sender quoted; dropped when it isn't in their DM. */
@@ -64,7 +66,24 @@ export interface SurfacePost {
    * workspace, instead of the current one, and the sender's choice of place stays as it was.
    */
   nudge?: string | null;
+  /** Someone else's posts the message replied to or quoted there (ADR 0322): kept beside it as outside content. */
+  context?: SurfaceContextItem[];
 }
+
+/** One post a message from the surface replied to or quoted (ADR 0322). Every field is that post's, untrusted. */
+export interface SurfaceContextItem {
+  kind: "replied_to" | "quoted";
+  /** How the surface names its author, as "@handle". */
+  author: string;
+  name?: string | null;
+  text: string;
+  url?: string | null;
+  createdAt?: string | null;
+}
+
+/** At most this many posts beside a message, each cut to `SURFACE_CONTEXT_CHARS`. */
+export const SURFACE_CONTEXT_ITEMS = 3;
+export const SURFACE_CONTEXT_CHARS = 4000;
 
 export type SurfacePosted = {
   /** `queued`: a voice note, posted by its job when its words are ready. */
@@ -104,15 +123,18 @@ async function takeLimit(rateLimiter: RateLimiter, key: string, rule: typeof PER
 }
 
 /** Order and answers: the bridge contract's `POST /messages`. */
-export async function postFromSurface(deps: SurfaceInboundDeps, input: SurfacePost): Promise<SurfacePosted> {
+export async function postFromSurface(
+  deps: SurfaceInboundDeps,
+  input: SurfacePost,
+  surface: SurfaceConfig | null = surfaceOn(),
+): Promise<SurfacePosted> {
   const { db } = deps;
-  const surface = surfaceOn();
   if (!surface) throw new NotFoundError("This sender is not linked", "surface.unlinked");
   // A key pasted in the chat is taken out here, before the message is kept, read by a model or shown in the app.
   const found = input.text ? looksLikeApiKey(input.text) : null;
   const text = found && input.text ? withoutApiKeys(input.text, HIDDEN_KEY) : (input.text ?? null);
-  const place = input.nudge ? await nudgePlace(db, input.externalId, input.nudge) : null;
-  const link = place?.link ?? (await requireSenderLink(db, input.externalId));
+  const place = input.nudge ? await nudgePlace(db, input.externalId, input.nudge, surface) : null;
+  const link = place?.link ?? (await requireSenderLink(db, input.externalId, surface));
   const { userId } = link;
   // The place is the sender's current link and its workspace, never the service's choice: what a quote or a tap
   // names can't move a message. A nudge's button is the one exception, and its place is core's own row.
@@ -151,7 +173,7 @@ export async function postFromSurface(deps: SurfaceInboundDeps, input: SurfacePo
   }
   await takeLimit(deps.rateLimiter, `surface:post:${userId}`, PER_MINUTE, "minute");
   await takeLimit(deps.rateLimiter, `surface:post-day:${userId}`, PER_DAY, "day");
-  await takeSurfaceCap({ db, rateLimiter: deps.rateLimiter, warn: deps.warn }, "posts");
+  await takeSurfaceCap({ db, rateLimiter: deps.rateLimiter, warn: deps.warn }, "posts", surface);
 
   const dm = await openPersonAgentDm(db, orgId, userId, lodi.id);
   const actor = { type: "person" as const, userId };
@@ -173,6 +195,7 @@ export async function postFromSurface(deps: SurfaceInboundDeps, input: SurfacePo
     // What the service knows the person's chat message by, for a reaction to it either way (§14): a voice note's core
     // message comes later, from its job, so the service never learns its id.
     inboundId: input.inboundId,
+    ...(input.url ? { url: input.url } : {}),
     ...(input.forwarded ? { forwarded: true } : {}),
   };
   // Files this call stored that no message will show: a refused post, or a resend that lost the race to the first.
@@ -183,6 +206,8 @@ export async function postFromSurface(deps: SurfaceInboundDeps, input: SurfacePo
         .map((id) => deleteArtifact(deps.artifacts, userId, orgId, id).catch(() => null)),
     );
   const seen = () => db.update(surfaceLinks).set({ lastSeenAt: new Date() }).where(eq(surfaceLinks.id, link.id));
+
+  const outsideContext = (input.context ?? []).slice(0, SURFACE_CONTEXT_ITEMS).map(contextItem);
 
   let voiceAsFile = false;
   if (input.voice) {
@@ -237,7 +262,12 @@ export async function postFromSurface(deps: SurfaceInboundDeps, input: SurfacePo
       replyTo: await replyInDm(db, orgId, dm.id, input.replyTo),
       clientId,
       origin: "surface",
-      meta: { via, ...surfaceWordsMeta(via), ...(found ? { keyHidden: { name: found.name } } : {}) },
+      meta: {
+        via,
+        ...surfaceWordsMeta(via),
+        ...(found ? { keyHidden: { name: found.name } } : {}),
+        ...(outsideContext.length ? { outsideContext } : {}),
+      },
     },
   ).catch(async (error: unknown) => {
     await discard();
@@ -257,8 +287,9 @@ async function nudgePlace(
   db: Database,
   externalId: string,
   deliveryId: string,
+  surface: SurfaceConfig,
 ): Promise<{ link: SenderLink; orgId: string }> {
-  const links = await senderLinks(db, externalId);
+  const links = await senderLinks(db, externalId, surface);
   if (links.length === 0) throw new NotFoundError("This sender is not linked", "surface.unlinked");
   const [nudge] = await db
     .select({ linkId: surfaceDeliveries.linkId, orgId: surfaceDeliveries.orgId })
@@ -285,4 +316,18 @@ async function replyInDm(db: Database, orgId: string, channelId: string, replyTo
       ),
     );
   return row?.id ?? null;
+}
+
+/** What a context item keeps: its fields cut to size, a key in its text hidden as in the person's own. */
+function contextItem(item: SurfaceContextItem): SurfaceContextItem {
+  const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+  const text = cut(item.text, SURFACE_CONTEXT_CHARS);
+  return {
+    kind: item.kind,
+    author: cut(item.author, 64),
+    ...(item.name ? { name: cut(item.name, 64) } : {}),
+    text: looksLikeApiKey(text) ? withoutApiKeys(text, HIDDEN_KEY) : text,
+    ...(item.url ? { url: cut(item.url, 512) } : {}),
+    ...(item.createdAt ? { createdAt: item.createdAt } : {}),
+  };
 }

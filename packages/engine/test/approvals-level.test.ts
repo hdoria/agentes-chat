@@ -517,7 +517,7 @@ describe("never", () => {
   test("at the default level the same command asks", async () => {
     await world("risky");
     const ctx = await runAs("person");
-    expect(await outcome(ctx, RUN_CODE, { id: "1" })).toBe("asked");
+    expect(await outcome(ctx, RUN_CODE, { id: "1", why: WHY })).toBe("asked");
     expect(approved).toEqual([false]);
   });
 
@@ -563,7 +563,11 @@ describe("Aprovar sempre on a command the computer holds", () => {
   test("offers the command's kind, and once kept the same kind runs the approved way with its receipt", async () => {
     await world("risky");
     const ctx = await runAs("person");
-    const first = await tools().invoke(ctx, { toolUseId: "tu_held", name: RUN_CODE.name, input: { id: "1" } });
+    const first = await tools().invoke(ctx, {
+      toolUseId: "tu_held",
+      name: RUN_CODE.name,
+      input: { id: "1", why: WHY },
+    });
     expect(first.type === "approval" && first.approval.approveAlways).toEqual({
       tool: "command",
       actions: ["gh pr merge"],

@@ -53,11 +53,13 @@ import {
   cacheApproval,
   cacheCardDelegate,
   cacheCodeSuggestion,
+  cacheContinued,
   cacheDmRead,
   cacheMessage,
   cacheMessageActions,
   cacheMessageMeta,
   cacheMessageWork,
+  cacheMovedMessages,
   cachePinned,
   cacheReceipts,
   cacheResolved,
@@ -81,6 +83,8 @@ import {
   keys,
   markStopping,
   nextPointer,
+  noteCaptchaAttempt,
+  noteCaptchaRunFinished,
   type OpenConsult,
   openConversation,
   quietRunsByChannel,
@@ -161,16 +165,6 @@ export interface LiveState {
   continued: Record<string, string | null>;
   /** Agents asking other agents right now (`agent.consulting` / `agent.consulted`), by the asking run. */
   consults: ConsultsState;
-}
-
-/** `run.continued`: someone pressed "Continuar" on a stopped answer. */
-interface RunContinuedEvent {
-  type: "run.continued";
-  channelId: string;
-  threadId: string | null;
-  runId: string;
-  newRunId: string;
-  messageId: string;
 }
 
 export interface LiveNotice {
@@ -308,12 +302,7 @@ export function createStreamsStore(
           ? { ...state.secrets, [event.secretRequest.id]: event.secretRequest }
           : state.secrets;
       const continued =
-        event.type === ("run.continued" as string)
-          ? {
-              ...state.continued,
-              [(event as unknown as RunContinuedEvent).runId]: (event as unknown as RunContinuedEvent).newRunId,
-            }
-          : state.continued;
+        event.type === "run.continued" ? { ...state.continued, [event.runId]: event.newRunId } : state.continued;
       let streams = applyChannelEvent(state.streams, event, now());
       // Tentar de novo: a new run took a message whose run failed (the server deleted that one), so its failed row goes
       // and only the new run's shows.
@@ -799,6 +788,7 @@ export function applyThreadEvent(
   event: Extract<ChannelEvent, { type: "thread.updated" }>,
 ) {
   const one = keys.threadInfo(orgId, event.threadId);
+  void qc.invalidateQueries({ queryKey: keys.conversationCoding(orgId, event.channelId) });
   if (event.change === "deleted") qc.removeQueries({ queryKey: one });
   else if (event.thread) {
     const fresh = event.thread;
@@ -809,6 +799,11 @@ export function applyThreadEvent(
     if (!qc.getQueryData(one)) void qc.invalidateQueries({ queryKey: one });
   } else void qc.invalidateQueries({ queryKey: one });
   void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
+  if (event.change === "moved" || event.change === "returned") {
+    cacheMovedMessages(qc, orgId, event.channelId, event.threadId, event.change === "moved", event);
+    // Another device may have changed the conversation that an approval opens.
+    void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
+  }
   if (["created", "context", "moved", "returned", "deleted"].includes(event.change)) {
     void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", event.channelId] });
   }
@@ -937,7 +932,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       if (event.type === "approval.created" || event.type === "approval.decided") {
         cacheApproval(qc, orgId, event.approval);
       }
-      // A file's cards and viewer, an agent's memory list.
+      // The task counts, a file's cards and viewer, an agent's memory list.
       applyConversationEvent(qc, orgId, event, api);
       // Who is in one of the conversation's live files changed (ADR 0196 §5): its cards ask again.
       applyLiveEvent(qc, orgId, event);
@@ -959,6 +954,10 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // An agent's browser request changed (ADR 0040): its card, the live view, the agent's open request.
       if (event.type === "browser.handoff.updated")
         applyBrowserHandoff(qc, orgId, event.handoff, { channelId: event.channelId, threadId: event.threadId });
+      // An agent's automatic verification: its run's browser card stays while it solves, then says how it ended.
+      if (event.type === "browser.captcha.updated") noteCaptchaAttempt(event);
+      // Its run ended: the outcome stops holding the live card, and the run's closed trail takes over at its reply.
+      if (event.type === "run.finished") noteCaptchaRunFinished(event);
       // Missions (ADR 0029): the pinned card, the cards in the thread, the lists; a task's row.
       if (event.type === "mission.updated") applyMissionEvent(qc, orgId, event);
       if (event.type === "machine.task") applyTaskEvent(qc, orgId, event.task);
@@ -1006,6 +1005,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         cacheCodeSuggestion(qc, orgId, event.channelId, event.messageId, event.suggestion);
       }
       // Act with undo: an agent message's receipts changed (made, undone, redone): replace the list.
+      if (event.type === "run.continued") cacheContinued(qc, orgId, event.channelId, event.messageId, event.newRunId);
       // A long work moved, updated or ended (ADR 0121): its anchor's line redraws; its card on the board too.
       if (event.type === "agent.work") {
         cacheMessageWork(qc, orgId, event.channelId, event.work);
@@ -1267,7 +1267,8 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number,
  * sends it to whoever has the screen open. `n` counts its gestures.
  */
 export function useDesktopPointer(agentId: string, enabled = true) {
-  const { connection } = useRealtime();
+  // A screen shown with no realtime (a call's recording view) has no pointer to follow.
+  const connection = useContext(RealtimeContext)?.connection ?? null;
   const shared = useSeat(agentId) !== undefined;
   const [pointer, setPointer] = useState<BrowserLiveState["pointer"]>(null);
   useEffect(() => {

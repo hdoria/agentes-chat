@@ -62,6 +62,33 @@ test("Anthropic's and Gemini's lists give names and limits; non-chat models, the
   ).toEqual([{ id: "gemini-5-krypton", label: "Gemini 5 Krypton", contextWindow: 1_048_576, maxOutputTokens: 65_536 }]);
 });
 
+test("MiniMax's list keeps its own M models: no older line and no other maker's model it serves", () => {
+  expect(
+    parseProviderModels("minimax", {
+      object: "list",
+      data: [
+        { id: "MiniMax-M9", object: "model", created: 1_800_000_000, owned_by: "minimax" },
+        { id: "MiniMax-M3", object: "model", owned_by: "minimax" },
+        { id: "MiniMax-M2.5", object: "model", owned_by: "minimax" },
+        { id: "DeepSeek-Flash", object: "model", owned_by: "minimax" },
+        { id: "speech-9-hd", object: "model", owned_by: "minimax" },
+      ],
+    }).map((m) => m.id),
+  ).toEqual(["MiniMax-M9", "MiniMax-M3"]);
+  // A new MiniMax model is priced at the line's dearest catalog rates until its row lands.
+  const dearest = Math.max(
+    ...Object.values(MODEL_CATALOG)
+      .filter((m) => m.provider === "minimax")
+      .map((m) => m.prices.output),
+  );
+  expect(estimatedModelInfo("minimax", { id: "MiniMax-M9" })).toMatchObject({
+    provider: "minimax",
+    estimated: true,
+    contextWindow: 200_000,
+  });
+  expect(estimatedModelInfo("minimax", { id: "MiniMax-M9" })?.prices.output).toBe(dearest);
+});
+
 test("a key's list is asked with that key, as its provider wants it sent", async () => {
   const asked: { url: string; headers: Record<string, string> }[] = [];
   const http = (async (url: string, init: RequestInit) => {
@@ -73,6 +100,11 @@ test("a key's list is asked with that key, as its provider wants it sent", async
   ).toEqual([{ id: "claude-zephyr-6" }]);
   expect(asked[0]?.url).toStartWith("https://api.anthropic.com/v1/models");
   expect(asked[0]?.headers).toMatchObject({ "x-api-key": "sk-ant-fake-key", "anthropic-workspace-id": "wrkspc_fake" });
+  await listProviderModels("minimax", { apiKey: "sk-fake-minimax-key" }, http);
+  expect(asked[1]).toEqual({
+    url: "https://api.minimax.io/v1/models",
+    headers: { authorization: "Bearer sk-fake-minimax-key", accept: "application/json" },
+  });
   const failing = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
   await expect(listProviderModels("openai", { apiKey: "sk-fake-key" }, failing)).rejects.toThrow("401");
 });

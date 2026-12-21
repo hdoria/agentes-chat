@@ -606,6 +606,13 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
             </Text>
           </Notice>
         ) : null}
+        {session.cameraStuck && session.camera ? (
+          <Notice tone="danger" icon="videoOff">
+            {t("call.tile.cameraStuck")}
+          </Notice>
+        ) : session.poorLink && session.status === "connected" ? (
+          <Notice icon="wifi">{t("call.tile.poorLink")}</Notice>
+        ) : null}
         {session.micBlocked ? (
           <Notice
             tone="danger"

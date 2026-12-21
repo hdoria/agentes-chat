@@ -12,6 +12,7 @@ import type { JudgeAnswer, JudgeQuestion } from "../judge";
 
 const EVERYONE_KEY = "everyone";
 const NOBODY_KEY = "nobody";
+const ASIDE_KEY = "aside";
 
 const RULES = `How to decide:
 - The lines come from speech recognition: punctuation is missing and names can be misheard. A word that sounds like an agent's name (a near spelling, a nickname, a wrong first letter, an extra or missing letter, the name split in two) is that agent. "Possibly said" (possiblySaid) names the agent whose name was heard in the line: when the line asks or tells something with that sound at its start or end, it is for that agent.
@@ -23,11 +24,13 @@ const RULES = `How to decide:
 - Relay: when the speaker asks agent A to ask or tell agent B something ("A, ask B ...", "A pergunta pro B ..."), both answer, A first: A asks B aloud, then B answers aloud. When the speaker tells a person to ask an agent, that agent answers.
 - About an agent: a line about an agent that calls on its knowledge or action ("X set that up, she knows better", "does he still have the numbers") gets that agent; small talk or jokes about it get nobody.
 - A line that names a person (one of the people) is for that person, even when it holds an approval or a question an agent could answer.
+- A line that calls by name someone who is not one of the agents (a person outside the call, an assistant or a tool that is not in it) is for them: nobody.
 - Everyone: a greeting to the whole room or a roll call gets every agent, in the order they are listed. So does a question each agent must answer for itself.
-- Nobody: opening a standup or a round ("let's go, what did everyone do yesterday") is said to the people, who report in turn. So are people talking among themselves, thinking aloud, jokes to the room, recapping the plan to the people, and wrapping up the meeting ("anything else?", thanks and goodbyes).`;
+- Nobody: opening a standup or a round ("let's go, what did everyone do yesterday") is said to the people, who report in turn. So are people talking among themselves, thinking aloud, jokes to the room, recapping the plan to the people, and wrapping up the meeting ("anything else?", thanks and goodbyes).
+- Keep out: when the line tells the agents to stop talking or stay out ("let's keep this between us", "we'll sort this one out ourselves"), or the people say they are discussing it among themselves, nobody answers and the agents keep out of the talk until someone calls one of them by name.`;
 
 /** Made-up examples, in the three languages calls are heard in most: none taken from a real call. */
-const EXAMPLES: { recent?: string; from: string; line: string; answer: ("Ada" | "Max")[] | "everyone" }[] = [
+const EXAMPLES: { recent?: string; from: string; line: string; answer: ("Ada" | "Max")[] | "everyone" | "aside" }[] = [
   {
     recent: "Max: The backup finished at two, no errors.",
     from: "Tom",
@@ -61,6 +64,14 @@ const EXAMPLES: { recent?: string; from: string; line: string; answer: ("Ada" | 
     line: "ok so not our bug at least",
     answer: [],
   },
+  { from: "Tom", line: "oscar can you water the plants while I'm on this", answer: [] },
+  {
+    recent: "Max: I can look at the logs for you.",
+    from: "Luísa",
+    line: "max essa decisão fica com a gente",
+    answer: "aside",
+  },
+  { from: "Inés", line: "agentes esta parte la resolvemos nosotros", answer: "aside" },
 ];
 
 const EXAMPLE_CALL = "agents: a1 = Ada, finance; a2 = Max, infrastructure; people: Luísa, Tom, Inés";
@@ -68,12 +79,13 @@ const exampleLine = (e: (typeof EXAMPLES)[number], answer: string) =>
   `${e.recent ? `Recent: "${e.recent}" ` : ""}New line from ${e.from}: "${e.line}" → ${answer}`;
 
 /** The calls' reply model's instructions: the same on every turn, the head of the cached prefix. */
-export const WHO_SYSTEM = `You decide which AI agents answer in a live voice call between people and AI agents. Given the call's agents and people, the recent lines and the new line a person just said, return the ids of the agents that should speak now, in the order they should speak, or an empty list when no agent should answer. Answer as JSON: {"answer": [ids]}.
+export const WHO_SYSTEM = `You decide which AI agents answer in a live voice call between people and AI agents. Given the call's agents and people, the recent lines and the new line a person just said, return the ids of the agents that should speak now, in the order they should speak, or an empty list when no agent should answer. Answer as JSON: {"answer": [ids]}, with "aside": true added when the agents should keep out.
 
 ${RULES}
 
 Examples (${EXAMPLE_CALL}):
 ${EXAMPLES.map((e, i) => {
+  if (e.answer === "aside") return `${i + 1}. ${exampleLine(e, JSON.stringify({ answer: [], aside: true }))}`;
   const ids = e.answer === "everyone" ? ["a1", "a2"] : e.answer.map((n) => (n === "Ada" ? "a1" : "a2"));
   return `${i + 1}. ${exampleLine(e, JSON.stringify({ answer: ids }))}`;
 }).join("\n")}
@@ -81,13 +93,20 @@ ${EXAMPLES.map((e, i) => {
 Reply with the JSON only.`;
 
 /** The router's judge's instructions: the same rules, answered as one of the question's options. */
-export const WHO_INSTRUCTIONS = `A voice call between people and AI agents. \`turn\` is what \`speaker\` just said, from speech recognition. \`recent\` came before it, oldest first. Which agent should answer \`turn\`? \`everyone\`: every agent answers. \`nobody\`: no agent answers. When two agents answer, pick the first.
+export const WHO_INSTRUCTIONS = `A voice call between people and AI agents. \`turn\` is what \`speaker\` just said, from speech recognition. \`recent\` came before it, oldest first. Which agent should answer \`turn\`? \`everyone\`: every agent answers. \`nobody\`: no agent answers. \`aside\`: no agent answers, and the agents keep out until one is called by name. When two agents answer, pick the first.
 
 ${RULES}
 
 Examples (${EXAMPLE_CALL}):
 ${EXAMPLES.map((e) =>
-  exampleLine(e, e.answer === "everyone" ? EVERYONE_KEY : e.answer.length ? e.answer.join(", then ") : NOBODY_KEY),
+  exampleLine(
+    e,
+    e.answer === "everyone" || e.answer === "aside"
+      ? e.answer
+      : e.answer.length
+        ? e.answer.join(", then ")
+        : NOBODY_KEY,
+  ),
 ).join("\n")}`;
 
 /** The judgment's kind on its usage rows (`usage_records.requested_model`) and in fakes. */
@@ -157,18 +176,29 @@ export function parseWho(text: string, keys: Map<string, string>): string[] {
   return [...new Set(ids)];
 }
 
+/** Whether the reply's first `{...}` says the agents keep out (`"aside": true`). */
+export function parseAside(text: string): boolean {
+  try {
+    return (JSON.parse(text.match(/\{[^{}]*\}/)?.[0] ?? "{}") as { aside?: unknown }).aside === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The judge's state and question for a turn, and which agent each of the question's options stands for. */
 export function whoQuestion(input: WhoInput) {
   const keys = new Map<string, string>();
   const criteria: Record<string, string> = {};
   for (const a of input.agents) {
     let key = a.name.trim() || "agent";
-    for (let n = 2; key in criteria || key === EVERYONE_KEY || key === NOBODY_KEY; n++) key = `${a.name.trim()} (${n})`;
+    for (let n = 2; key in criteria || [EVERYONE_KEY, NOBODY_KEY, ASIDE_KEY].includes(key); n++)
+      key = `${a.name.trim()} (${n})`;
     keys.set(key, a.agentId);
     criteria[key] = a.role ? `${a.name}, ${a.role}` : a.name;
   }
   criteria[EVERYONE_KEY] = "Every agent, each answering for itself.";
   criteria[NOBODY_KEY] = "No agent answers.";
+  criteria[ASIDE_KEY] = "No agent answers, and the agents keep out of the talk until one is called by name.";
   const state = {
     speaker: input.speaker,
     turn: input.turn,
@@ -181,11 +211,19 @@ export function whoQuestion(input: WhoInput) {
   return { state, questions: { to: question }, keys };
 }
 
-/** The agents that answer, in order (empty: nobody), and a short reason for logs. */
-export function whoAnswer(answer: JudgeAnswer | undefined, keys: Map<string, string>, agentIds: string[]) {
+/**
+ * The agents that answer, in order (empty: nobody), and a short reason for logs. `aside`: nobody, and the agents keep
+ * out until one is called by name (the voice service holds that).
+ */
+export function whoAnswer(
+  answer: JudgeAnswer | undefined,
+  keys: Map<string, string>,
+  agentIds: string[],
+): { answer: string[]; reason: string; aside?: boolean } {
   const pick = answer?.choice;
   const p = answer?.probabilities ?? {};
   if (pick === EVERYONE_KEY) return { answer: agentIds, reason: `everyone ${round(p[EVERYONE_KEY])}` };
+  if (pick === ASIDE_KEY) return { answer: [], aside: true, reason: `aside ${round(p[ASIDE_KEY])}` };
   const first = pick ? keys.get(pick) : undefined;
   if (!pick || !first) return { answer: [], reason: `nobody ${round(p[NOBODY_KEY])}` };
   const also = [...keys]

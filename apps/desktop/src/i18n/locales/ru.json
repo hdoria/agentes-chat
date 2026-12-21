@@ -1285,6 +1285,10 @@
     "requests": "Запросы доступа",
     "bringAllToFront": "Все окна на передний план",
     "help": "Справка",
+    "contactUs": "Связаться с нами",
+    "helpCenter": "Справочный центр",
+    "sendFeedback": "Отправить отзыв",
+    "whatsNew": "Что нового",
     "downloaded": "Загрузка завершена"
   },
   "programs": {

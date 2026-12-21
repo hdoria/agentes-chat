@@ -144,6 +144,7 @@ const handlersWith = (fx: Fixture, brain: Brain, online = true) =>
     brains: { claude_code: () => brain },
     machines: { status: async (id) => statusOf(id, online) },
     planLimitGraceMs: 50,
+    signInLookWaitMs: 300,
   });
 
 const ask = (fx: Fixture, body = "@dev oi") =>
@@ -709,7 +710,10 @@ test("a provider failure on the turn never moves: the run fails on its own accou
 
 for (const [cause, failure] of [
   ["an outage that may pass", { code: "claude_failed", message: "Overloaded", retryable: true }],
-  ["a sign-in that ended", { code: "not_logged_in", message: "Please run /login", retryable: false }],
+  [
+    "a refused sign-in the runner's look keeps active",
+    { code: "not_logged_in", message: "Please run /login", retryable: false },
+  ],
   ["its computer dropping", { code: "machine_offline", message: "The computer is offline.", retryable: true }],
 ] as const) {
   test(`${cause}, found on the turn, never moves the run, though another account of its owner has room`, async () => {
@@ -731,24 +735,41 @@ for (const [cause, failure] of [
   });
 }
 
-test("a turn the plan cut after it worked waits on its own account: a fresh session couldn't see what it did", async () => {
+/** A turn that pushed, then its plan cut it at the limit. */
+const pushThenCut: BrainEvent[] = [
+  {
+    type: "tool_call",
+    id: "c1",
+    name: "Bash",
+    input: { command: "git push origin main" },
+    executed: { content: "ok" },
+  },
+  { type: "limit", resetsAt: iso(3600_000) },
+  { type: "error", code: "plan_limit", message: "You've hit your limit", worked: true },
+];
+
+test("a turn the plan cut after it worked goes on with the next account at once, told what it already ran", async () => {
   const { fx, account } = await world();
   await account(OWN2, fx.owner.id);
-  const { brain, seen } = scripted((n) =>
-    n === 0
-      ? [
-          {
-            type: "tool_call",
-            id: "c1",
-            name: "Bash",
-            input: { command: "git push origin main" },
-            executed: { content: "ok" },
-          },
-          { type: "limit", resetsAt: iso(3600_000) },
-          { type: "error", code: "plan_limit", message: "You've hit your limit", worked: true },
-        ]
-      : answers,
-  );
+  const { brain, seen } = scripted((n) => (n === 0 ? pushThenCut : answers));
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN2]);
+  expect(seen[1]?.session?.resume).toBe(false);
+  expect(seen[1]?.session?.id).not.toBe(seen[0]?.session?.id);
+  expect(await turnPrompt(fx)).toContain("do not repeat");
+  expect(await turnPrompt(fx)).toContain("git push origin main");
+  const [run] = await runs(fx);
+  expect(run?.status).toBe("done");
+  expect(moveOf(run)).toMatchObject({ from: OWN1, to: OWN2 });
+  expect(switchOf(run)?.cause).toBe("limit");
+  expect(await notes(fx, "plan_limit_cut")).toHaveLength(0);
+  expect(await movedLines(fx)).toHaveLength(0);
+});
+
+test("a turn the plan cut after it worked, with no other account: it waits and the same session finishes it", async () => {
+  const { fx } = await world();
+  const { brain, seen } = scripted((n) => (n === 0 ? pushThenCut : answers));
   await ask(fx);
   const handlers = handlersWith(fx, brain);
   await drainOutbox(fx.db, handlers);
@@ -758,11 +779,56 @@ test("a turn the plan cut after it worked waits on its own account: a fresh sess
   expect(moveOf(run)).toBeUndefined();
   expect(await notes(fx, "plan_limit_cut")).toHaveLength(1);
 
-  // After the reset it finishes there, in the same session.
   clearPlanLimits();
   await drainOutbox(fx.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
   expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1]);
   expect(seen[1]?.session?.id).toBe(seen[0]?.session?.id ?? "");
+});
+
+test("the whole chain mid-work: each account's plan cuts the turn, then the workspace's key finishes it, told what ran", async () => {
+  const { fx, walter, account } = await world();
+  await account(WALTER_ALL, walter.id);
+  await setPlanKeyFallback(fx.db, fx.owner.id, fx.org.id, true);
+  const { brain, seen } = scripted(() => pushThenCut);
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, WALTER_ALL]);
+  const [run] = await runs(fx);
+  expect(run).toMatchObject({ status: "done", brain: "model" });
+  expect(await notes(fx, "plan_limit_cut")).toHaveLength(0);
+  expect(await notes(fx, "plan_limit_all_wait")).toHaveLength(0);
+  const said = JSON.stringify((run?.transcript as { messages?: unknown[] } | undefined)?.messages ?? []);
+  expect(said).toContain("do not repeat");
+  expect(said).toContain("git push origin main");
+  expect((await agentRow(fx))?.brainAccountId).toBe(OWN1);
+});
+
+test("a turn that finds its sign-in ended goes on with the next account once the runner's look signs it out", async () => {
+  const { fx, account } = await world();
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ lastSuccessAt: new Date() })
+    .where(eq(schema.machineAccounts.id, OWN1));
+  await account(OWN2, fx.owner.id, { lastSuccessAt: new Date() });
+  const { brain, seen } = scripted((n) => {
+    if (n > 0) return answers;
+    // The runner's check after the refusal finds the sign-in ended, a moment after the turn failed.
+    setTimeout(() => {
+      void fx.db
+        .update(schema.machineAccounts)
+        .set({ status: "signed_out" })
+        .where(eq(schema.machineAccounts.id, OWN1))
+        .then(() => {});
+    }, 50);
+    return [{ type: "error", code: "not_logged_in", message: "Please run /login", retryable: false }];
+  });
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN2]);
+  const [run] = await runs(fx);
+  expect(run?.status).toBe("done");
+  expect(switchOf(run)?.cause).toBe("signed_out");
+  expect(await movedLines(fx)).toHaveLength(0);
 });
 
 test("a run that moved resumes on the account it moved to, in its session there", async () => {
@@ -2130,7 +2196,7 @@ test("a member's routine on a plan that doesn't answer them asks its owner where
   expect(await planAsks(fx, third?.id ?? "")).toEqual([]);
 });
 
-test("a member's routine reporting to a channel asks too, never pausing; refused, that firing ends on the cause", async () => {
+test("a member's routine reporting to a channel asks too, never pausing; No ends only that firing", async () => {
   const { fx, walter } = await world();
   const { brain, seen } = scripted(() => answers);
   const handlers = handlersWith(fx, brain);
@@ -2148,7 +2214,29 @@ test("a member's routine reporting to a channel asks too, never pausing; refused
   });
   await drainOutbox(fx.db, handlers);
   expect(seen).toHaveLength(0);
-  expect(await runById(fx, run?.id ?? "")).toMatchObject({ status: "failed", error: "plan_not_shared" });
+  // Stopped by the plan's owner, not failed: no failure counts and the routine keeps its schedule.
+  expect(await runById(fx, run?.id ?? "")).toMatchObject({ status: "canceled", error: `canceled_by:${fx.owner.id}` });
+  const [slot] = await fx.db
+    .select({ status: schema.routineRuns.status, code: schema.routineRuns.code })
+    .from(schema.routineRuns)
+    .where(eq(schema.routineRuns.routineId, routine.id));
+  expect(slot).toEqual({ status: "canceled", code: "declined" });
+  const [after] = await fx.db.select().from(schema.routines).where(eq(schema.routines.id, routine.id));
+  expect(after).toMatchObject({ active: true, failuresInRow: 0, nextRunAt: row?.nextRunAt });
+  // One line under the card says so, and when it runs next.
+  const lines = (await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id)).filter(
+    (m) => m.meta.bodyCode === "routine_declined",
+  );
+  expect(lines.map((m) => m.meta.bodyParams)).toEqual([{ at: row?.nextRunAt?.toISOString() }]);
+  const failed = await fx.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "routine_failed"));
+  expect(failed).toEqual([]);
+
+  // Its next firing asks again.
+  await fire();
+  await drainOutbox(fx.db, handlers);
+  const [, next] = await agentRunsOf(fx);
+  expect(next?.status).toBe("waiting_approval");
+  expect(await planAsks(fx, next?.id ?? "")).toMatchObject([{ status: "pending" }]);
 });
 
 test("a member's routine thinks on their own plan there with nobody asked, and as before where the plan answers them", async () => {

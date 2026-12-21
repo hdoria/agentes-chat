@@ -64,6 +64,12 @@ export const APP_PAGES = {
     may: null,
     label: "settings.section.notifications",
   },
+  linked_accounts: {
+    web: "/settings/links",
+    phone: "/me/linked-accounts",
+    may: null,
+    label: "settings.section.links",
+  },
   right_hand: {
     web: "/settings/right_hand",
     phone: "/settings/right-hand",

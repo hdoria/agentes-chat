@@ -1316,8 +1316,8 @@ async function sessionAgentsIn(
 }
 
 /**
- * Whether Code has anything for this person (ADR 0215 §12): an agent they can start a session with, or an open session
- * they take part in (its agent may have left since). The apps offer Code only then; the caller checked the membership.
+ * Keep Code in its usual place while it is being retired (ADR 0320). A reachable coding agent or
+ * participation in an open session qualifies. The caller checked the workspace membership.
  */
 export async function hasCodeWork(db: Database, userId: string, orgId: string): Promise<boolean> {
   const speaker = speakerOf(await getMembership(db, userId, orgId));

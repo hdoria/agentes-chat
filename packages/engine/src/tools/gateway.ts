@@ -65,6 +65,7 @@ import { cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } fro
 import { gitVerbOf } from "../git/hosts/refs";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import { ownTyped } from "../message-origin";
+import { WITHDRAW_REQUEST_TOOL } from "../open-requests";
 import { recordRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
 import { localizePlaces, namesPlace, place } from "../places";
@@ -119,6 +120,7 @@ import {
   toolKind,
   toolPolicy,
   WHY_REFUSAL,
+  widgetRefreshCantUse,
   withWhy,
 } from "./run-policy";
 import {
@@ -584,19 +586,6 @@ const saysWhy = (tool: ToolDefinition, input: Record<string, unknown>) =>
   tool.whyAsks === true && input.why !== undefined;
 
 /**
- * The card's reason for a command the computer held for a person (`command.approval_needed`), from what the computer
- * said (`approvalMessage`: "This is a merge: a person approves it first."); null for any other result. Also null when
- * the computer named a way that needs nobody (a push to the agent's own branch and a pull request), a secret read
- * (refused, never asked) or words it doesn't know (an older runner): the agent reads them and may still ask with why.
- */
-function heldCommandReason(output: ToolOutput): string | null {
-  if (output.data?.code !== "command.approval_needed") return null;
-  const held = /^[^:]*: (.+?): a person approves it first\. (.*)$/s.exec(output.content);
-  if (!held?.[1] || held[2]?.trim() !== ASK_AGAIN) return null;
-  return `${held[1].trim()}, so the computer waits for a person's approval before running it.`;
-}
-
-/**
  * Whether the computer held a command for a person's approval, whatever else it offered: what an agent that never
  * asks runs again as approved. Not a secret read, which carries the same code but is refused, never asked.
  */
@@ -685,7 +674,29 @@ const policyFor = (
   tool: ToolDefinition,
   level = DEFAULT_APPROVALS_LEVEL,
   creatorDecides = false,
-) => (authority ? toolPolicy(authority, tool, level, creatorDecides) : ALLOWED);
+  granted = false,
+) => (authority ? toolPolicy(authority, tool, level, creatorDecides, granted) : ALLOWED);
+
+/**
+ * A widget's refresh may use a connected app's tool people let its agent run without asking (`toolPolicy`'s
+ * `granted`): an agent that never asks, or an "Aprovar sempre" rule for the whole tool where rules apply ("Só o que é
+ * arriscado"). `rules`: the agent's whole-tool rules, when already read.
+ */
+async function widgetGranted(
+  ctx: Pick<ToolContext, "db" | "orgId" | "agentId">,
+  authority: RunAuthority | null,
+  tool: ToolDefinition,
+  level: ApprovalsLevel,
+  rules?: Set<string>,
+): Promise<boolean> {
+  if (!refreshesWidget(authority) || !tool.connectionId) return false;
+  if (level === "never") return true;
+  const key = wholeToolKey(tool);
+  if (level !== "risky" || key === null) return false;
+  return (rules ?? (await levelAndWholeToolRules(ctx, true))[1]).has(key);
+}
+
+const refreshesWidget = (authority: RunAuthority | null) => authority?.kind === "routine" && !!authority.brief?.widget;
 
 /**
  * A tool as a run sees it: one the policy says asks a person becomes sensitive (its card, and the
@@ -803,6 +814,8 @@ export function createToolGateway(deps: {
   faultHint?: string;
   /** Live events (the autonomy brakes' proposal card, ADR 0131). */
   pubsub?: PubSub;
+  /** After a tool's call ran without failing: what other flows follow (a call's screen follows the computer's tools). */
+  afterTool?: (tool: ToolDefinition, ctx: ToolContext) => void;
 }) {
   const now = deps.now ?? (() => new Date());
 
@@ -838,7 +851,15 @@ export function createToolGateway(deps: {
         const current = byName.get(tool.name);
         // A connected MCP server must not shadow one of our own tools just
         // because its source appears earlier in the list.
-        if (!current || (current.connectionId && ownTool(tool))) byName.set(tool.name, tool);
+        if (!current || (current.connectionId && (ownTool(tool) || tool.wraps))) byName.set(tool.name, tool);
+      }
+    }
+    // A managed action owns its raw counterpart for this run. Other connections stay independent.
+    for (const tool of byName.values()) {
+      if (!tool.wraps || !tool.connectionId) continue;
+      for (const name of tool.wraps) {
+        const raw = byName.get(name);
+        if (raw?.connectionId === tool.connectionId && raw.connector?.via === "mcp") byName.delete(name);
       }
     }
     return byName;
@@ -871,10 +892,13 @@ export function createToolGateway(deps: {
       const key = level === "risky" && !outsideWrite(authority, t) ? wholeToolKey(t) : null;
       return key !== null && rules.has(key);
     };
+    const widgetGrants = new Set<string>();
+    if (refreshesWidget(authority))
+      for (const t of all.values()) if (await widgetGranted(ctx, authority, t, level, rules)) widgetGrants.add(t.name);
     return [...all.values()]
       .filter((t) => isAllowed(accessWithNeeds(keys, t).state))
       .flatMap((t) => {
-        const decision = policyFor(authority, t, level, decides);
+        const decision = policyFor(authority, t, level, decides, widgetGrants.has(t.name));
         if (decision.action !== "refuse") {
           return [asListed(t, decision, unaskedAtNever(level, t, authority), ruled(t))];
         }
@@ -977,6 +1001,7 @@ export function createToolGateway(deps: {
     const done = startInFlight(`tool ${tool.name}`, ctx.runId);
     try {
       const output = await tool.execute(input, ctx);
+      if (!output.isError) deps.afterTool?.(tool, ctx);
       if (output.outcome) {
         await recordOutcome(ctx.db, {
           orgId: ctx.orgId,
@@ -1697,6 +1722,8 @@ export function createToolGateway(deps: {
       await record(ctx.db, step, "tool_call", {
         ...(widgetRead ? { widgetRead } : {}),
         ...(expectedWidgetRead ? { widgetRepeat: true } : {}),
+        // Read by `create_widget` in the same run: a widget fed only by this can't update by itself.
+        ...(!widget && tool && widgetRefreshCantUse(tool) ? { widgetCantUse: true } : {}),
         // A routine's script made it (ADR 0317): no read of the agent's own, so no proof of a widget's recipe either.
         ...(ctx.byScript ? { byScript: true } : {}),
         // Only count a firing as proof when all of the agent's work can be done by a read-only script.
@@ -1839,6 +1866,10 @@ export function createToolGateway(deps: {
       };
 
       const unknown = { code: "tool.unknown" };
+      // A sealed turn trying an old request id gets the same refusal whether a local request
+      // still makes the tool available or not. Reveal nothing about cards in other conversations.
+      if (!tool && sealed?.connectionIds && call.name === WITHDRAW_REQUEST_TOOL)
+        return finish(confidentialRefusal(), "refused");
       // A person's own connection serves only them (ADR 0099 addendum): a call of its tool from any other run is a tool
       // this run doesn't have, whatever listed it. A run someone else wrote into lost it: the model hears why.
       if (unknownInDirectory || !tool || (tool.ownerUserId && tool.ownerUserId !== (await ownerOnlyPerson(ctx)))) {
@@ -1881,6 +1912,7 @@ export function createToolGateway(deps: {
         tool,
         tool.looksOnly?.(call.input) ? DEFAULT_APPROVALS_LEVEL : level,
         decides,
+        await widgetGranted(ctx, authority, tool, level),
       );
       if (decision.action === "refuse") {
         return finish(
@@ -2280,11 +2312,6 @@ export function createToolGateway(deps: {
       // Our own tools only (`schedule_action`), never a connected server's.
       if (!tool.connectionId) runCtx.prepareAhead = (request) => prepareAhead(runCtx, authority, request);
       let output = withRepo(await run(tool, call.input, runCtx));
-      // The computer held a command for a person (a merge, a deploy): the card goes out now, so it never rests on
-      // the agent calling again. Approved, it runs the approved way.
-      const held = tool.whyAsks && ctx.runId && !ctx.approved ? heldCommandReason(output) : null;
-      // Held in words this server doesn't read (an older runner): the agent that called again with why asks.
-      const stillAsks = Boolean(tool.whyAsks && ctx.runId && !ctx.approved && why) && heldForPerson(output);
       if (tool.whyAsks && !ctx.approved && heldForPerson(output)) {
         // An agent that never asks, or a kind someone approved for good ("Aprovar sempre"): the computer ran nothing
         // when it held the command, so running it again the approved way does it once. What it never runs (a push
@@ -2293,11 +2320,17 @@ export function createToolGateway(deps: {
         if (never || (await coveredBy(heldKinds))) {
           output = withRepo(await run(tool, call.input, { ...runCtx, approved: true }));
           unasked = never;
-        } else if (held || stillAsks) {
-          return askPerson(why || (held ?? ""), heldKinds[0] ?? null);
+        } else if (ctx.runId) {
+          if (why) return askPerson(why, heldKinds[0] ?? null);
+          // The computer explains which rule stopped the command. Only the agent knows what it intends to do.
+          // Keep a runner's alternative (e.g. a pull request) intact when it offered one.
+          if (output.content.trimEnd().endsWith(ASK_AGAIN))
+            return finish({
+              content: `Nothing ran and no approval was sent. Retry the same call with your explanation. ${WHY_REFUSAL}`,
+              isError: true,
+              data: { code: "tool.why_missing" },
+            });
         }
-      } else if (held || stillAsks) {
-        return askPerson(why || (held ?? ""), (await rememberKinds(tool, call.input, authority, level))[0] ?? null);
       }
       const merged = mergeAlone ?? (tool.whyAsks ? (output.data?.merge as MergeDone | undefined) : null);
       if (merged && !output.isError) await recordMergeDone(ctx, merged, tool.name).catch(() => {});

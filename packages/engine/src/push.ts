@@ -21,12 +21,14 @@ import {
   inArray,
   isNull,
   lte,
+  ne,
   notInArray,
   or,
   schema,
   sql,
 } from "@agenteschat/db";
 import { approvalTitleIn, approvalWordingOn } from "./approval-wording";
+import { phoneJoinsCalls } from "./calls/types";
 import { errorNumber } from "./errors";
 import { machineNameIn } from "./machine-names";
 import { mediaOf } from "./media";
@@ -280,6 +282,21 @@ export async function unregisterPushDevice(db: Database, userId: string, token: 
     .where(and(eq(pushDevices.userId, userId), eq(pushDevices.token, token)))
     .returning({ id: pushDevices.id });
   return rows.length > 0;
+}
+
+/**
+ * A phone app that joins calls (`version`) asked something: the person's phones still registered as too old to join
+ * take its version, so their calls ring there. The app registers again at most once a day, so its row may still name
+ * the build it was updated from. A second phone of theirs that really is that old rings too until it registers again.
+ */
+export async function notePhoneJoinsCalls(db: Database, userId: string, version: string) {
+  const phones = await db
+    .select({ id: pushDevices.id, appVersion: pushDevices.appVersion })
+    .from(pushDevices)
+    .where(and(eq(pushDevices.userId, userId), ne(pushDevices.platform, "web")));
+  const behind = phones.filter((d) => !phoneJoinsCalls(d.appVersion)).map((d) => d.id);
+  if (behind.length > 0)
+    await db.update(pushDevices).set({ appVersion: version }).where(inArray(pushDevices.id, behind));
 }
 
 export async function listPushDevices(db: Database, userId: string) {
@@ -645,7 +662,10 @@ export async function deliverPush(
       .delete(pushDevices)
       .where(and(eq(pushDevices.userId, row.userId), inArray(pushDevices.token, targets.ended)));
   }
-  const phones = deps.push ? targets.phones : [];
+  // A ring on a phone too old to join the call would open a call it can't answer: its other devices ring instead.
+  const phones = deps.push
+    ? targets.phones.filter((d) => row.kind !== "call_incoming" || phoneJoinsCalls(d.appVersion))
+    : [];
   const browsers = deps.webPush ? targets.browsers : [];
   if (phones.length === 0 && browsers.length === 0) return none;
 
@@ -728,7 +748,9 @@ export async function deliverPush(
   let sent = 0;
   const gone: string[] = [];
   const failures: { retryable: boolean; error: string; status?: number | null }[] = [];
-  let phoneRequestFailed = false;
+  // The phone request failed, or a phone refused its push for good (FCM's 400 for a malformed message): with
+  // nothing delivered, the job fails, so it is listed.
+  let phoneFailed = false;
 
   if (deps.push && phones.length > 0) {
     // How it presents and groups on an iPhone; Android takes neither.
@@ -760,11 +782,12 @@ export async function deliverPush(
       // platform this server sends nothing to (`skipped`) is no failure: it would keep the others from a retry.
       for (const r of results) {
         if (r.ok || r.unregistered || r.skipped) continue;
-        failures.push({ retryable: r.retryable === true, error: r.error ?? "not sent" });
+        if (r.retryable !== true) phoneFailed = true;
+        failures.push({ retryable: r.retryable === true, error: r.error ?? "not sent", status: r.status });
       }
     } catch (error) {
-      phoneRequestFailed = true;
       const retryable = (error as { retryable?: unknown } | null)?.retryable;
+      phoneFailed = true;
       failures.push({
         retryable: retryable !== false,
         error: String(error),
@@ -804,7 +827,7 @@ export async function deliverPush(
   }
   if (sent === 0 && failures.length > 0) {
     const retryable = failures.every((f) => f.retryable);
-    if (retryable || phoneRequestFailed) {
+    if (retryable || phoneFailed) {
       // The status a sender answered, when it is the only failure: several failures have no one status.
       const status = failures.length === 1 ? (failures[0]?.status ?? undefined) : undefined;
       throw new PushError(`push not delivered: ${failures.map((f) => f.error).join("; ")}`, retryable, status);

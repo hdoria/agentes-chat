@@ -38,13 +38,13 @@ const withoutAi = (state = seedState()) => {
 };
 /** Its right hand with the first-run list it starts with, nothing done (ADR 0162). */
 const withList = (state = seedState()) => withRightHand(state, { setup: { role: null, done: [] } });
-/** Send feedback in the person's menu, or null where there is none (Radix menus open from the keyboard here). */
+/** Send feedback in the Help menu, or null where there is none (Radix menus open from the keyboard here). */
 const feedbackItem = async () => {
-  const account = screen().getByRole("button", { name: /^Conta: / });
-  account.focus();
+  const help = screen().getByRole("button", { name: "Ajuda" });
+  help.focus();
   await act(async () => {
-    fireEvent.keyDown(account, { key: "Enter" });
-    fireEvent.keyUp(account, { key: "Enter" });
+    fireEvent.keyDown(help, { key: "Enter" });
+    fireEvent.keyUp(help, { key: "Enter" });
   });
   await settle(2);
   return screen().queryByRole("menuitem", { name: "Enviar feedback" });
@@ -182,7 +182,7 @@ describe("the welcome wizard, right after the onboarding", () => {
     expect(wizard().querySelector(".wiz__text")?.textContent).toBe("Falta só uma coisa.");
     // Feedback on: where to send it.
     expect(wizard().querySelector(".wiz-betaline")?.textContent).toBe(
-      "Conte o que faltar em Enviar feedback, no menu que abre no seu nome.",
+      "Conte o que faltar em Enviar feedback, no menu Ajuda (?) no canto inferior esquerdo.",
     );
     // A row's way there closes the wizard and opens its own place, never Connect after it.
     await press("Conectar", 8);

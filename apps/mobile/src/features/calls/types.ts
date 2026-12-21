@@ -104,6 +104,8 @@ export interface TranscriptItem {
   startMs: number;
   endMs: number;
   text: string;
+  /** `cut`: a line cut short by someone talking; `hand`, `hand_down`: a raised hand, no words. */
+  mark?: "cut" | "hand" | "hand_down" | null;
 }
 
 export type CallLook = "calm" | "natural" | "expressive";

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { LiveConsult, LiveRun, LiveWork, Message, RunConsultation, SecretRequest } from "@agenteschat/client";
+import { withContinued } from "@agenteschat/client";
 import { activitySentence, barElapsed, barFaces, barWords, facesOf } from "@agenteschat/client/lib/activity";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import { runAround, runPosition } from "@agenteschat/client/lib/chat";
@@ -59,6 +60,7 @@ import {
   tableColumnWidths,
   tableHidden,
   threadFaces,
+  threadMenuSubtitle,
   threadTitleFrom,
   turnPhrase,
   workingEntries,
@@ -75,7 +77,6 @@ import {
   turnOpener,
   turnRuns,
   turnSignature,
-  withContinued,
   withOpacity,
 } from "../../src/features/chat/turn";
 import { pacedClock } from "../../src/features/shared/logic";
@@ -93,6 +94,34 @@ describe("timeline", () => {
     const b = message({ id: "b", createdAt: at(8), threadId: "a", author: { type: "agent", id: "dev" } });
     const c = message({ id: "c", createdAt: at(5) });
     expect(mergeTimeline([a, c], [[b, a]]).map((m) => m.id)).toEqual(["a", "b", "c"]);
+  });
+
+  test("a direct choice reply shows the question once in a DM and inside the thread, in every chat style", () => {
+    for (const threadId of [null, "thread"]) {
+      const card = message({
+        id: "card",
+        threadId,
+        createdAt: at(10),
+        author: { type: "agent", id: "dev" },
+        body: "Escolha a cor",
+        meta: { artifacts: [{ id: "color", version: 1 }] },
+      });
+      const reply = message({
+        id: "answer",
+        threadId,
+        createdAt: at(9),
+        body: "Qual cor? Verde",
+        meta: { choiceReply: { id: "color", answers: [{ question: "Qual cor?", answer: "Verde" }] } },
+      });
+      for (const style of ["comfortable", "left", "bubbles", "compact"] as const) {
+        const first = (ms: Message[]) => buildRows(ms, undefined, style).find((r) => r.kind === "message");
+        expect(first([card, reply])).toMatchObject({ message: card, answeredChoiceId: "color" });
+        expect(first([card, message({ id: "other", threadId, createdAt: at(9.5) }), reply])).not.toHaveProperty(
+          "answeredChoiceId",
+        );
+        expect(first([card])).not.toHaveProperty("answeredChoiceId");
+      }
+    }
   });
 
   test("a reply to a message starts its own block, and the next one groups under it", () => {
@@ -809,6 +838,15 @@ describe("composer", () => {
       "Achei a causa: o Google mudou",
     );
   });
+  test("the thread menu shows a public channel name and omits empty or internal names", async () => {
+    const t = await translator("pt-BR");
+    const channel = { channelKind: "channel", channelName: "loja" } as const;
+    expect(threadMenuSubtitle(t, channel, false)).toBe("Thread em #loja");
+    expect(threadMenuSubtitle(t, channel, true)).toBe("Missão em #loja");
+    expect(threadMenuSubtitle(t, { ...channel, channelName: " " }, false)).toBeUndefined();
+    expect(threadMenuSubtitle(t, { channelKind: "dm", channelName: "" }, false)).toBeUndefined();
+    expect(threadMenuSubtitle(t, { channelKind: "dm", channelName: "dm-123" }, true)).toBeUndefined();
+  });
   test("thread faces: distinct, known, at most two", () => {
     expect(
       threadFaces([
@@ -826,6 +864,20 @@ describe("composer", () => {
 });
 
 describe("markdown", () => {
+  test("inline quotes keep the surrounding style and the mentions inside them", () => {
+    expect(parseInline('Falha "Sem resposta" e “Tente de novo”.')).toEqual([
+      { kind: "text", text: "Falha “Sem resposta” e “Tente de novo”." },
+    ]);
+    expect(parseInline('**"Aviso"** e _“atenção”_: "@lia chegou".')).toEqual([
+      { kind: "bold", text: "“Aviso”" },
+      { kind: "text", text: " e " },
+      { kind: "italic", text: "“atenção”" },
+      { kind: "text", text: ": “" },
+      { kind: "mention", text: "@lia" },
+      { kind: "text", text: " chegou”." },
+    ]);
+  });
+
   test("inline marks, links, mentions", () => {
     expect(parseInline("Oi @theo, veja **isto** e `npm i` em [docs](https://x)")).toEqual([
       { kind: "text", text: "Oi " },
@@ -1288,6 +1340,19 @@ describe("an agent's turn: nothing drawn while it works, its work kept for the r
     const stuck = { stepLimit: { stuck: true }, bodyCode: "stuck" };
     expect(stepLimitOf(stuck)).toEqual({ continuedRunId: null, stuck: true });
     expect(stepLimitOf(withContinued(stuck, "r4"))).toEqual({ continuedRunId: "r4", stuck: true });
+  });
+
+  test("a continuation identifies the actual interruption and leaves unrelated metadata alone", () => {
+    const workEnd = { id: "w1", status: "canceled" };
+    const canceled = { byUserId: "u1", text: "Ok" };
+    const stopped = { canceled, workEnd };
+    const next = withContinued(stopped, "r2");
+    expect(next).toEqual({ canceled: { ...canceled, continuedRunId: "r2" }, workEnd });
+    expect(withContinued(next, "stale")).toBe(next);
+    expect(withContinued({ usageWait: { closed: {} } }, "r3")).toEqual({
+      usageWait: { closed: {}, continuedRunId: "r3" },
+    });
+    expect(withContinued({ unrelated: true }, "r3")).toEqual({ unrelated: true });
   });
 
   test("a long work's end its AI provider failed: continued in its own meta", () => {

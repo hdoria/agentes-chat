@@ -136,6 +136,11 @@ const markedField = (selector) => {
 if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
 // `hang`: `{ command, ms }`: that command takes that long (an element the daemon waits for).
 if (state.hang && rest[0] === state.hang.command) await new Promise((resolve) => setTimeout(resolve, state.hang.ms));
+// `fail`: `{ command, error, code }`: that command fails with that error, as the real one words it.
+if (state.fail && rest[0] === state.fail.command) {
+  out({ success: false, data: null, error: state.fail.error, ...(state.fail.code ? { code: state.fail.code } : {}) });
+  process.exit(1);
+}
 // `orphan`: `{ command, ms }`: that command starts a process that holds this one's output open that long (its pid in
 // `orphanPid`), then never answers.
 if (state.orphan && rest[0] === state.orphan.command) {

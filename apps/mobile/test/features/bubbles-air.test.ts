@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { runAround, runPosition } from "@agenteschat/client/lib/chat";
 import { CHAT_RHYTHM } from "@agenteschat/client/lib/chat-look";
 import { BUBBLE_PAD_V } from "../../src/features/chat/bubble-cap";
+import { LIST_END_AIR } from "../../src/features/chat/dock-height";
 import {
   BUBBLE_LEAD,
   BUBBLES_EDGE,
@@ -203,7 +204,7 @@ describe("a conversation of bubbles breathes", () => {
   test("air under the last message, and a capsule that floats narrower at rest and opens with the keyboard", () => {
     const chat = chatScreenSource();
     expect(chat).toContain("listPad: { paddingTop: 8, paddingBottom: LIST_END_AIR },");
-    expect(chat).toContain("const LIST_END_AIR = 22;");
+    expect(LIST_END_AIR).toBe(22);
     // 16 more on each side with no keyboard, 0 with it open: on its progress, frame by frame.
     expect(chat).toContain("const DOCK_REST = 16;");
     expect(chat).toContain("const restSide = useDerivedValue(() => DOCK_REST * (1 - keyboardAt.progress.get()));");

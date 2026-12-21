@@ -1268,9 +1268,11 @@
       "apps": "aplikacje AI, MCP",
       "computers": "urządzenia, maszyny, komputer, telefon",
       "storage": "pliki, S3, przechowywanie",
+      "captcha": "captcha, weryfikacja, przeglądarka, HTTPS, limit",
       "import": "eksport, import, migracja",
       "audit": "dziennik, historia",
-      "captcha": "captcha, weryfikacja, przeglądarka, HTTPS, limit"
+      "contact": "pomoc, wsparcie, kontakt, pytanie, czat",
+      "feedback": "błąd, problem, pomysł, sugestia, zgłoś"
     }
   },
   "homeLayout": {
@@ -1341,6 +1343,9 @@
     "edit": "Edytuj",
     "status": "Status",
     "workspace": "Przestrzeń robocza",
+    "help": "Pomoc",
+    "helpCenter": "Centrum pomocy",
+    "whatsNew": "Co nowego",
     "workspaceMore_one": "Jeszcze {{count}}",
     "workspaceMore_few": "Jeszcze {{count}}",
     "workspaceMore_many": "Jeszcze {{count}}",
@@ -3571,7 +3576,9 @@
     "on": "Włączone",
     "codeText": "Wyślij wiadomość, która się tam otworzy, a potem wróć tutaj.",
     "openFailed": "Nie udało się otworzyć {{surface}} na tym telefonie. Zamiast tego wyślij tam kod poniżej.",
-    "orType": "Albo wyślij tam ten kod"
+    "orType": "Albo wyślij tam ten kod",
+    "appCodeText": "Zaloguj się przez {{surface}} na stronie, która się otworzy, a potem wróć tutaj.",
+    "appOpenFailed": "Nie udało się otworzyć strony na tym telefonie. Spróbuj ponownie albo połącz z komputera."
   },
   "arrival": {
     "ai": {

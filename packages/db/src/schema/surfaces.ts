@@ -36,6 +36,8 @@ export const surfaceLinks = pgTable(
     /** What the surface shows of the sender (a number, a handle). Shown only, never looked up by. */
     display: text(),
     profileName: text(),
+    /** The sender's picture there (`https://`, at most 500 characters), as the surface's service sent it. Shown only. */
+    avatarUrl: text(),
     status: text().$type<"pending" | "active">().notNull(),
     orgId: uuid().references(() => organizations.id, { onDelete: "set null" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

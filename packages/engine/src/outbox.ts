@@ -98,6 +98,12 @@ export interface ClaimOptions {
   /** Kinds this process leaves to the others: a worker process leaves `APP_JOB_KINDS` to the app. */
   skipKinds?: string[];
   /**
+   * The only kinds this process may claim: the ones it has a handler for (`processOutbox` and the pump pass their
+   * handler map's). During a rolling deploy an older process leaves a kind only newer ones know to them, instead of
+   * failing it. Undefined: every kind.
+   */
+  kinds?: string[];
+  /**
    * At most this many long jobs in this claim (`LONG_JOB_KINDS`), background ones included: the pump's
    * free long slots. Undefined: no cap (batches, tests).
    */
@@ -135,6 +141,7 @@ export const LONG_JOB_KINDS = [
   "agent.follow_up",
   "context.consolidate",
   "context.reflect",
+  "coding.poll",
   "search.reindex",
   "storage.migrate",
   "skills.update",
@@ -209,6 +216,13 @@ const backgroundJobSql = sql`((${outbox.kind} = 'routine.run' and not exists (
  */
 const orphanedRunJobSql = sql`(${outbox.kind} = 'agent_run.execute' and exists (
   select 1 from ${schema.agentRuns} r where r.id = ${runOfJob} and r.status = 'running'))`;
+
+/**
+ * The kinds a process may claim (`ClaimOptions.kinds`). Only what it claims and what it waits on are limited to them:
+ * the jobs other processes run still count against a workspace's cap.
+ */
+const handledSql = (kinds: string[] | undefined) =>
+  kinds === undefined ? sql`true` : kinds.length > 0 ? inArray(outbox.kind, kinds) : sql`false`;
 
 const LEASE_LOST = "lease expired on the final attempt";
 
@@ -290,7 +304,7 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
   const at = sql`${now.toISOString()}::timestamptz`;
   const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
       or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql}))
-    and ${filter}`;
+    and ${filter} and ${handledSql(options.kinds)}`;
   // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
   // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.
@@ -478,7 +492,7 @@ export interface JobContext {
 export type JobHandler = (job: OutboxJob, ctx: JobContext) => Promise<void>;
 export type JobHandlers = Record<string, JobHandler>;
 
-const isRetryable = (error: unknown) => {
+export const isRetryable = (error: unknown) => {
   if (error instanceof PermanentJobError) return false;
   const flag = (error as { retryable?: unknown } | null)?.retryable;
   return typeof flag === "boolean" ? flag : true;
@@ -525,7 +539,7 @@ async function runJob(db: Database, handlers: JobHandlers, job: OutboxJob, optio
 
 /** Claims one batch and runs it (jobs in parallel). Returns how many jobs were attempted. */
 export async function processOutbox(db: Database, handlers: JobHandlers, options: ProcessOptions): Promise<number> {
-  const jobs = await claimJobs(db, options);
+  const jobs = await claimJobs(db, { ...options, kinds: Object.keys(handlers) });
   await Promise.all(jobs.map((job) => runJob(db, handlers, job, options)));
   return jobs.length;
 }
@@ -733,15 +747,20 @@ export async function claimLaneAlarm(db: Database, lane: Lane, now: Date): Promi
   return rows.length > 0;
 }
 
-/** How long the oldest job still due in each lane (`laneJobs`) has waited (0: none waits). */
-async function oldestDueMs(db: Database, now: Date, lanes: Record<Lane, SQL>): Promise<Record<Lane, number>> {
+/** How long the oldest job still due in each lane (`laneJobs`), of the kinds it may claim, has waited (0: none waits). */
+async function oldestDueMs(
+  db: Database,
+  now: Date,
+  lanes: Record<Lane, SQL>,
+  kinds?: string[],
+): Promise<Record<Lane, number>> {
   const at = sql`${now.toISOString()}::timestamptz`;
   const age = (lane: SQL) =>
     sql<number | null>`1000 * extract(epoch from ${at} - min(${outbox.nextAttemptAt}) filter (where ${lane}))::float8`;
   const [row] = await db
     .select({ quick: age(lanes.quick), long: age(lanes.long), background: age(lanes.background) })
     .from(outbox)
-    .where(sql`${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}`);
+    .where(sql`${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at} and ${handledSql(kinds)}`);
   return { quick: Number(row?.quick ?? 0), long: Number(row?.long ?? 0), background: Number(row?.background ?? 0) };
 }
 
@@ -821,6 +840,7 @@ export function createOutboxPump(
       if (free <= 0) return 0;
       const jobs = await claimJobs(db, {
         ...options,
+        kinds: Object.keys(handlers),
         onTiming,
         batchSize: free,
         maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
@@ -852,7 +872,10 @@ export function createOutboxPump(
       while (running.size > 0) await Promise.all(running);
     },
     async tune({ now = new Date(), lateBeats = 0, rssBytes = process.memoryUsage().rss } = {}) {
-      const [due, dbMs] = [await oldestDueMs(db, now, laneJobs(options.skipKinds)), await poolMs(db)];
+      const [due, dbMs] = [
+        await oldestDueMs(db, now, laneJobs(options.skipKinds), Object.keys(handlers)),
+        await poolMs(db),
+      ];
       const waited = (lane: Lane) => Math.max(percentile(waits[lane], 0.9), due[lane]);
       const w = { quick: waited("quick"), long: waited("long"), background: waited("background") };
       // Background work waiting for its share waits for the long lane to grow too.

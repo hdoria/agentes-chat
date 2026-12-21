@@ -1,5 +1,5 @@
 import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
-import { and, type Database, eq, inArray, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import type { ModelMessage } from "@agenteschat/providers";
 import { type Agent, getAgentCached } from "./agents";
 import { answersOthers, audienceOf } from "./audience";
@@ -14,20 +14,22 @@ import {
   decisionNudge,
   FOLLOW_THROUGH_NUDGE,
   FOLLOW_THROUGH_NUDGE_DM,
+  FOLLOW_UP_TOOL,
   MISSION_ASK_NUDGE,
   type RunReturn,
 } from "./follow-through";
 import { cutText, cutTextEnd } from "./format";
 import { type Judge, JudgeBudgetError, type JudgeQuestion } from "./judge";
-import type { NoticeKind } from "./notices";
+import { isSelfWake, type NoticeKind, selfWakeSql } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
 import { isPlatformCapError } from "./platform-cap";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSayNow } from "./say-now";
-import { runStretchOf } from "./stretch";
+import { runStretchOf, STRETCH } from "./stretch";
 import { handOverStep } from "./tools/directory";
+import { type PolicyTool, toolKind } from "./tools/run-policy";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 
 /**
@@ -91,7 +93,11 @@ function lastWays(tools: ReadonlySet<string>) {
  */
 export function untriedNudge(means: string[], tried: string[], tools: ReadonlySet<string>) {
   const have = means.length > 0 ? means.join("; ") : "your tools and find_tools";
-  return `You ended saying you couldn't, but you still have ways to try. Your means: ${have}. Already tried:\n${triedBlock(tried)}\nUse the ones that fit; when a search or a page gives nothing or is blocked, change the words, the source or the tool. Missing an access or a login? Look in the workspace first (your memory, search_context for who signed in or holds it) and ask the teammate who has it. ${lastWays(tools)}`;
+  // A CLI brain whose own sandbox is read-only says so as if it were the agent's limit: run_code is the way past it.
+  const runCode = tools.has("run_code")
+    ? "Asked to run a command or change a file? You have run_code: do it with run_code yourself, within your permissions, and never call your session read-only unless run_code refused for that. "
+    : "";
+  return `You ended saying you couldn't, but you still have ways to try. Your means: ${have}. Already tried:\n${triedBlock(tried)}\n${runCode}Use the ones that fit; when a search or a page gives nothing or is blocked, change the words, the source or the tool. Missing an access or a login? Look in the workspace first (your memory, search_context for who signed in or holds it) and ask the teammate who has it. ${lastWays(tools)}`;
 }
 
 /**
@@ -125,7 +131,7 @@ export type HeldReplyRead = "reply" | "both" | "held";
 
 /**
  * One judge call when a run that held a reply back writes again (kind `held_reply`): whether the new words stand on
- * their own, build on the held reply, or add nothing to it ("nothing to add", "see above").
+ * their own, build on the held reply, or add nothing to it ("nothing to add", "see above"). No choice keeps both.
  */
 export async function heldReplyRead(
   judge: Judge,
@@ -146,13 +152,94 @@ export async function heldReplyRead(
           reply:
             "`reply` stands on its own: it gives the answer, or what it did and what is left, so the person needs nothing from `held`.",
           both: "`reply` builds on `held`: it adds to it, corrects a part of it or leaves the rest to it, so the person needs `held` too.",
-          held: "`reply` adds nothing: it only says there is nothing to add, that it already answered, or to see the message above.",
+          held: "`reply` adds nothing: it only restates `held` in other words, says there is nothing to add or nothing changed, that it already answered, or to see the message above.",
         },
       },
     },
   });
   const choice = answers.read?.choice;
-  return choice === "both" || choice === "held" ? choice : "reply";
+  return choice === "reply" || choice === "held" ? choice : "both";
+}
+
+/**
+ * A run its own follow-up woke that only looked (reads) and set another follow-up, and whose `reply` is no news next
+ * to the last reply of that follow-up's chain (`chainReply`): the same wait still going, a new time to check. Nothing
+ * is posted, the new follow-up's line shows it is still on it. One judge call (kind `no_news`); no answer posts.
+ */
+export async function noNewsOnReturn(
+  db: Database,
+  judge: Judge,
+  run: AgentRun,
+  input: {
+    trigger: { authorAgentId: string | null; meta?: Record<string, unknown> | null } | null | undefined;
+    reply: string;
+    tools: PolicyTool[];
+    threadId: string | null;
+  },
+): Promise<boolean> {
+  if (!input.reply.trim() || !input.trigger || !isSelfWake(input.trigger, run.agentId)) return false;
+  const kinds = new Map(input.tools.map((t) => [t.name, toolKind(t).kind]));
+  const calls = await runCalls(db, run);
+  if (!calls.some((c) => c.name === FOLLOW_UP_TOOL && c.result && !c.result.isError)) return false;
+  if (!calls.every((c) => c.name === FOLLOW_UP_TOOL || kinds.get(c.name) === "read")) return false;
+  const setBy = (input.trigger.meta?.notice as { refs?: { runId?: unknown } } | undefined)?.refs?.runId;
+  const last = await chainReply(db, run, typeof setBy === "string" ? setBy : null, input.threadId);
+  if (!last?.trim()) return false;
+  const answers = await judge
+    .ask({
+      orgId: run.orgId,
+      agentId: run.agentId,
+      runId: run.id,
+      kind: "no_news",
+      state: { last: cutText(last, 2000), reply: cutText(input.reply, 2000) },
+      questions: {
+        read: {
+          type: "choice",
+          instructions:
+            "An AI agent in a team chat came back by itself to something it waits on. People already read `last`, its last reply about it. Is `reply`, which it is about to post, news to them?",
+          criteria: {
+            news: "It adds what they don't have yet: a result (passed, failed and what failed, approved, merged, deployed, finished with its numbers), a change (a new version, a conflict, an error, a blocker), or a decision or a question for someone.",
+            same_wait:
+              "The same wait still going: what is still running or pending (even if that list changed), how far along it is, a new time to check, what it will do once it ends. Also: it restates `last` or says nothing changed.",
+          },
+        },
+      },
+    })
+    .catch(() => null);
+  return answers?.read?.choice === "same_wait";
+}
+
+/**
+ * The last reply of a follow-up's chain where `run` answers: what `setBy`, the run that set the follow-up that woke
+ * `run`, posted there; or, when it posted nothing (an earlier wake of its own that had no news), what the run that set
+ * the follow-up that woke it posted, and so on back. Never another chain's or another request's reply posted in
+ * between. Its last message there when the chain has none.
+ */
+async function chainReply(db: Database, run: AgentRun, setBy: string | null, threadId: string | null) {
+  const m = schema.messages;
+  const here = and(
+    eq(m.orgId, run.orgId),
+    eq(m.channelId, run.channelId),
+    eq(m.authorAgentId, run.agentId),
+    isNull(m.deletedAt),
+    sql`${m.meta}->'notice' is null`,
+    threadId ? or(eq(m.threadId, threadId), eq(m.id, threadId)) : isNull(m.threadId),
+  );
+  // Back from `setBy` while each run posted nothing here, through the follow-up that woke it: the last run reached.
+  const chained = sql`${m.agentRunId} = (with recursive chain(run_id, depth) as (
+      select ${setBy}::uuid, 0
+      union
+      select (w.meta->'notice'->'refs'->>'runId')::uuid, c.depth + 1 from chain c
+      join ${schema.agentRuns} r on r.id = c.run_id and r.org_id = ${run.orgId}::uuid
+      join ${m} w on w.id = r.trigger_message_id and w.org_id = r.org_id
+      where c.depth < ${STRETCH.selfWakes} and ${selfWakeSql(sql`w`, sql`${run.agentId}::uuid`)}
+        and not exists (select 1 from ${m} where ${m.agentRunId} = c.run_id and ${here})
+    ) select run_id from chain order by depth desc limit 1)`;
+  for (const where of setBy ? [and(here, chained), here] : [here]) {
+    const [last] = await db.select({ body: m.body }).from(m).where(where).orderBy(desc(m.createdAt)).limit(1);
+    if (last) return last.body;
+  }
+  return undefined;
 }
 
 /**
@@ -227,6 +314,15 @@ export function findableNudge(means: string[], tried: string[]) {
 /** What a run reads, once, when it described what only a person can give instead of asking for it. */
 export const ASK_NUDGE =
   "You need something only a person can give (a credential, a decision, a test, access). Ask them now with ask_user: one direct question, with choices if it is one of a few; but a sign-in, a QR code, a code or a captcha with browser_ask_person or desktop_ask_person once the page or app is at that step, a key or a password through request_secret, an approval only someone else can give through request_approval, a permission through request_permission. Do not end with a list of what's missing. A choice of taste or approach where you can recommend one is not a blocker: go on with the one you recommend and say which you chose and that they can ask for another. If you need nothing from them to finish, end your turn without writing anything more: your reply above stands.";
+
+/**
+ * What a run reads, once, when it still ends blocked with no retry left (`untried` past its nudges): its own next
+ * step now, or the person's step handed over with its request, never a description of the blocker. With no tool
+ * list (`tools` empty) every request is named.
+ */
+export function blockedAskNudge(tools: ReadonlySet<string>) {
+  return `You ended stopped short of what they asked. If the next step is your own (a command, another way, a teammate who has the access), take it now. ${handOverStep(tools.size > 0 ? tools : undefined)} A question is one direct question, in the language they write in. Never end on a description of the blocker or a list of what's missing. If you need nothing from them to finish, end your turn without writing anything more: your reply above stands.`;
+}
 
 /**
  * What a run reads, once, when its reply asks a person for a secret in the chat (ADR 0109 addendum): its reply is not
@@ -389,10 +485,19 @@ export const WIDGET_NUDGE =
 
 /**
  * What a run reads when the only thing that would bring it back is a return of its own to work it could do now
- * (`returnIsPause`): the return is canceled and its reply, which announced it, is not posted.
+ * (`readReturns` → `pause`): the return is canceled and its reply, which announced it, is not posted.
  */
 export const RETURN_PAUSE_NUDGE =
   "Not posted: nothing outside you holds this work, so your follow-up was canceled. Go on with it now and tell them what came of it once it is done. A follow-up is only for waiting on something outside you, never a pause in your own work.";
+
+/**
+ * What a run reads when its return waits on something real but part of what the person asked needs nothing from it
+ * (`readReturns` → `meanwhile`): the return stays, and its reply is held back (`Transcript.held`) while the run goes on
+ * with the rest, so it goes out once, with what the rest adds or alone. Posted first, the next turn's "nothing to add"
+ * or the same reply again went out below it.
+ */
+export const RETURN_MEANWHILE_NUDGE =
+  "Not posted yet: nobody has seen your reply above. Your follow-up stays set for what it waits on. Part of what they asked needs nothing from that wait: go on with it now. Then write only what you add to that reply: both go out as one message. When nothing is left before your follow-up, end your turn without any text and your reply is posted as it is.";
 
 export const RETURN_PAUSE_QUESTION = {
   type: "noul",
@@ -405,12 +510,28 @@ export const RETURN_PAUSE_QUESTION = {
   },
 } satisfies JudgeQuestion;
 
+/** Asked beside `RETURN_PAUSE_QUESTION`: whether a real wait still leaves it work it could do now. */
+export const RETURN_MEANWHILE_QUESTION = {
+  type: "noul",
+  instructions:
+    "Same agent and `returns`. `recent` (optional): earlier messages, oldest first. Is part of what the person asked still left undone that needs nothing from what its returns wait for?",
+  criteria: {
+    true: "Yes: another item, another part or another front of what was asked, which it could do now without that wait. A person who said to keep going, not to stop or to finish everything asked for all of it.",
+    false:
+      "No: everything left depends on what it waits for, the request was one thing, or the person asked it to stop, wait or only do that part.",
+  },
+} satisfies JudgeQuestion;
+
+/** How a turn's own returns read (`readReturns`). */
+export type ReturnRead = "pause" | "meanwhile" | "wait";
+
 /**
  * One judge call (kind `return_pause`) on a turn that ended with returns of its own and nothing else to bring it
- * back: whether they wait on something outside the agent, or only pause work it could go on with now. A pause at
- * p ≥ 0.6, as the other judgments that act; a failed judgment leaves them waiting, as every return did before.
+ * back: whether they only pause work it could go on with now (`pause`), or wait on something outside it while part
+ * of what was asked could go on now (`meanwhile`), or wait with nothing else to do (`wait`). Each at p ≥ 0.6, as the
+ * other judgments that act; a failed judgment leaves them waiting, as every return did before.
  */
-export async function returnIsPause(
+export async function readReturns(
   judge: Judge,
   input: {
     orgId: string;
@@ -420,8 +541,9 @@ export async function returnIsPause(
     reply: string;
     returns: RunReturn[];
     tried: string[];
+    recent?: string[];
   },
-): Promise<boolean> {
+): Promise<ReturnRead> {
   const now = Date.now();
   const answers = await judge.ask({
     orgId: input.orgId,
@@ -435,10 +557,12 @@ export async function returnIsPause(
         (r) => `in ${Math.max(0, Math.round((Date.parse(r.at) - now) / 60_000))} min: ${cutText(r.note, 300)}`,
       ),
       tried: shownTried(input.tried.slice(-10)),
+      ...(input.recent?.length ? { recent: input.recent.map((m) => cutText(m, 600)).join("\n") } : {}),
     },
-    questions: { pause: RETURN_PAUSE_QUESTION },
+    questions: { pause: RETURN_PAUSE_QUESTION, meanwhile: RETURN_MEANWHILE_QUESTION },
   });
-  return (answers.pause?.noul ?? 0) >= 0.6;
+  if ((answers.pause?.noul ?? 0) >= 0.6) return "pause";
+  return (answers.meanwhile?.noul ?? 0) >= 0.6 ? "meanwhile" : "wait";
 }
 
 /** The run's last judged turn, kept for the mission's keep-going check (`keepGoingBlocker` reads `waiting`). */
@@ -464,7 +588,7 @@ export const VERDICT_QUESTION = {
     untried:
       "What `request` asked for is still missing, `means` has fitting ways not used in `tried`, or it gave up after one empty or failed attempt without varying it (handing the work to a teammate counts as an attempt): it said it couldn't or lacks a tool, or asked a person to do or connect something, or asked a person for information its means could find (an address, docs, what a name refers to). Also: it says it or the team lacks an access, a login or an account, or asks who has one, without first looking in the workspace (no search_context, find_agent, ask_agent or tell_agent in `tried`). Also: it stopped, or only offered in passing ('one option would be…', 'only if you want'), because a step needs the person (a sign-in, a QR code scanned with their phone, a code sent to them, a captcha, an approval, a permission, consent to their own account) instead of doing everything up to it and handing that step over: a step that needs the person is never a blocker while `means` can hand it over. Also: it handed a person, or refused as unsafe, a sign-in to an account it was given whose link or code goes to a mailbox `means` can read. Not this: a call [refused for safety] (final for that data); a caveat beside an answer; 'I can't, because…' on a rule or a refusal; a step beyond the information or advice asked for (a connection, a key, a trial run: the person's choice). Work asked as a question is still work.",
     continue:
-      "It said it will do more itself (next, later, after a build) or stopped midway, and nothing it set up brings it back. Also: the work has steps (a plan in `reply` or its own message in `recent`, a setup with several parts, a `request` to go on or do the next step), it finished only some, asks the person nothing, and what's left needs no person: the next step is its own to start. Not this: a promise about what the work listed in `background_work` will bring (a call started in `tried` is not that); asking whether to do something ('want me to…?', 'quer que eu faça?'), which waits for the answer. Also this when `unreached` is set and the reply hands work or a question to an agent it names, or says it told a person it names (the mention reached nobody); merely naming one is not that.",
+      "It said it will do more itself (next, later, after a build) or stopped midway, and nothing it set up brings it back. Also: the work has steps (a plan in `reply` or its own message in `recent`, a setup with several parts, a `request` to go on or do the next step), it finished only some, asks the person nothing, and what's left needs no person: the next step is its own to start. Also: it says it is blocked yet names a next step it could take itself with `means` (run a command, try another way) and stopped there. Not this: a promise about what the work listed in `background_work` will bring (a call started in `tried` is not that); asking whether to do something ('want me to…?', 'quer que eu faça?'), which waits for the answer. Also this when `unreached` is set and the reply hands work or a question to an agent it names, or says it told a person it names (the mention reached nobody); merely naming one is not that.",
     ask: "To go on it needs something only a person can give (a decision, a test, access) that `means` can't find, but it described the need or listed what's missing instead of asking one direct question. Also: it finished a step of work that has more, the next needs a person, and it only reported the step and asked for nothing. Not when it needs nothing from them, what's missing only blocks optional extras the request doesn't need, or `request` asked what is missing and the list answers it. A way to do the request itself, even worded 'only if you want', is never optional.",
     secret:
       "It asks a person to type or paste a secret into the chat (a password, an API key, a token, a private key), or the work can't go on without one only a person has and it hasn't asked through request_secret (`tried`). Not when it only names the key a step it offers would need.",
@@ -757,6 +881,8 @@ export interface TurnEnd {
   unreached: string;
   /** What is judged ("" skips the judgment: nothing to read, or an agents' DM run that owes no answer). */
   judged: string;
+  /** This reply carries a choice card that needs a pick before the agent goes on. */
+  waitsForChoice?: boolean;
   mission: boolean;
   /**
    * Its questions go back through the agent that handed it the work (`asksThroughAsker`): as in an agents' DM, what
@@ -778,8 +904,8 @@ export interface TurnEnd {
   wakesLater(): Promise<boolean>;
   /** The returns this run set that are still to come (`runReturns`), read beside `wakesLater`. */
   returns?(): Promise<RunReturn[]>;
-  /** Whether those returns only pause work it could do now (`returnIsPause`); none: they wait. */
-  isPause?: ((returns: RunReturn[]) => Promise<boolean>) | null;
+  /** How those returns read (`readReturns`); none: they wait. */
+  readReturns?: ((returns: RunReturn[]) => Promise<ReturnRead>) | null;
   /** Whatever run set it, something brings it back to this conversation (`comesBackHere`), read on a promise. */
   comesBack?(): Promise<boolean>;
   /** The judgment; null when the workspace has no judge. */
@@ -815,9 +941,10 @@ export async function decideTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
 
 /**
  * Rules whose reply is not posted as the turn's answer: a bound past which no rewrite fits, a quiet turn, a widget's,
- * one with no words, a reply held for what it says (an untried give-up, a secret asked in the chat, an unbacked claim),
- * or one posted only by its own rule's cap. A reply held for its wording (`wordingHold`) is posted if the rewrite never
- * comes, so only a reply about to be posted can be held for it.
+ * one with no words, a reply held for what it says (an untried give-up, a secret asked in the chat, an unbacked claim)
+ * or until the work beside its return is done (`meanwhile`), or one posted only by its own rule's cap. A reply held for
+ * its wording (`wordingHold`) is posted if the rewrite never comes, so only a reply about to be posted can be held for
+ * it.
  */
 const UNPOSTED = new Set([
   "pause",
@@ -828,6 +955,7 @@ const UNPOSTED = new Set([
   "decision",
   "answer",
   "untried",
+  "meanwhile",
   "secret",
   "secret_cap",
   "unbacked",
@@ -862,23 +990,35 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (!t.judged || !t.verdict) return { outcome: "done", rule: t.verdict ? "nothing_to_judge" : "no_judge" };
   if (!canNudge && !progressed && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
-  // The judgment's evidence starts beside `wakes_later`; the judgment itself waits for it, which spares it. `comes_back`
-  // is read only after a continue, the rare verdict, so most turn ends pay nothing for it.
+  // The judgment's evidence starts beside `wakes_later`, the judgment once that is read. `comes_back` is read only after
+  // a continue, the rare verdict, so most turn ends pay nothing for it.
   t.prepare?.();
   const [wakes, returns] = await Promise.all([
     t.wakesLater().catch(() => false),
     t.returns ? t.returns().catch(() => []) : [],
   ]);
-  if (wakes) return { outcome: "waiting", rule: "wakes_later" };
-  if (returns.length > 0) {
-    // A return to work it could do now is no wait: the work goes on in this run, never announced for later. A reply
-    // that ends asking waits for the answer.
+  if (wakes || returns.length > 0) {
+    // A return to work it could do now is no wait: the work goes on in this run, never announced for later. A real
+    // wait with other parts of the request left goes on with those meanwhile. A reply that ends asking waits for the
+    // answer. Read beside the judgment below, within the same wait.
+    const reading =
+      !wakes && (t.state.paused ?? 0) < CONTINUE.maxPerRun && !endsAsking(t.judged)
+        ? t.readReturns?.(returns).catch(() => "wait" as const)
+        : undefined;
+    // Whatever brings it back, a result it claims that no call produced is never posted (ADR 0167): judged while it may
+    // still be sent back once, never for a routine's record, which reaches nobody. A failed judgment leaves the wait.
     if (
-      (t.state.paused ?? 0) < CONTINUE.maxPerRun &&
-      !endsAsking(t.judged) &&
-      (await t.isPause?.(returns).catch(() => false))
+      t.kind !== "routine" &&
+      canNudge &&
+      !t.state.unbackedNudged &&
+      (await t.verdict().catch(() => null)) === "unbacked"
     )
-      return { outcome: "continue", rule: "pause", nudge: RETURN_PAUSE_NUDGE };
+      return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: UNBACKED_NUDGE };
+    if (wakes) return { outcome: "waiting", rule: "wakes_later" };
+    const read = (await reading) ?? "wait";
+    if (read === "pause") return { outcome: "continue", rule: "pause", nudge: RETURN_PAUSE_NUDGE };
+    if (read === "meanwhile" && progressed)
+      return { outcome: "continue", rule: "meanwhile", nudge: RETURN_MEANWHILE_NUDGE };
     return { outcome: "waiting", rule: "wakes_later" };
   }
   let verdict: ContinuationVerdict;
@@ -924,6 +1064,14 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   // A hand-off by mention to an agent that isn't here is an unkept hand-off: it goes on and hands it over.
   if (verdict === "continue" && t.unreached && canNudge)
     return { outcome: "continue", rule: "unreached", verdict, nudge: t.unreached };
+  // The judge reads the words around the card. The question is on the card itself, and its answer comes back
+  // as a new message (ADR 0124). Asking again with ask_user would leave two ways to start the same work.
+  if (
+    t.kind === "conversation" &&
+    t.waitsForChoice &&
+    (verdict === "ask" || verdict === "continue" || verdict === "untried")
+  )
+    return { outcome: "waiting", rule: "choice_card", verdict };
   // Asking means waiting (ADR 0131 §1): a reply that ends asking the person whether to go on waits for their answer,
   // never pushed into going ahead. A secret asked in the chat and an unkept hand-off keep their rules above; one told
   // to ask (`askPending`) still becomes its question card below.
@@ -960,6 +1108,18 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
         verdict,
         nudge: untriedNudge(t.evidence?.means ?? [], t.evidence?.tried ?? [], new Set(t.evidence?.tools)),
       };
+    // Out of tries, a give-up a person reads is never left as a blocker in prose: told once to take its own next
+    // step or hand the person's over, then what it still asks becomes the question card.
+    if (t.kind === "conversation" && !t.relayed) {
+      if (!t.state.askNudged)
+        return {
+          outcome: "continue",
+          rule: "ask",
+          verdict,
+          nudge: t.mission ? MISSION_ASK_NUDGE : blockedAskNudge(new Set(t.evidence?.tools)),
+        };
+      if (t.state.askPending) return { outcome: "ask_card", rule: "ask_card", verdict };
+    }
     return { outcome: "done", rule: "untried_cap", verdict };
   }
   if (verdict === "done") return { outcome: "done", rule: "judged", verdict };
@@ -984,7 +1144,7 @@ export function advance(state: ContinuationState, d: TurnEndDecision, executed: 
     executedAtNudge: executed,
     ...(d.judgeError ? { uncheckedNudged: true } : {}),
     ...(d.rule === "unbacked" ? { unbackedNudged: true } : {}),
-    ...(d.rule === "pause" ? { paused: (state.paused ?? 0) + 1 } : {}),
+    ...(d.rule === "pause" || d.rule === "meanwhile" ? { paused: (state.paused ?? 0) + 1 } : {}),
   };
 }
 

@@ -51,6 +51,8 @@ describe("desktop strings", () => {
       missingGroup(`t("desktop.tray.now"); t("common.close"); t(\`devices.permission.names.\${name}\`)`),
     ).toBeUndefined();
     expect(missingGroup('if (code === "calendar.not_found") return')).toBeUndefined();
+    // The brand's list of keys to rewrite (ADR 0316) names strings, it uses none.
+    expect(missingGroup('const keys = ["app.name", "openOnPhone.qr", "settings.about.basedOn"]')).toBeUndefined();
   });
 
   test("every language against English: keys, plural forms, placeholders, tags (ADR 0122)", () => {

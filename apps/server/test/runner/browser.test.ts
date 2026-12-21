@@ -361,6 +361,7 @@ test("only the computer's Google Chrome is driven, at its standard path on each 
     "--disable-features=SigninPromoOnAvatarPill,MacAppCodeSignClone",
     "--restore-last-session",
     "--enable-unsafe-swiftshader",
+    "--hide-crash-restore-bubble",
   ]);
 });
 
@@ -2266,6 +2267,36 @@ test.if(posix)("stop closes the agent's browser and its Chrome; a second stop fi
   expect(t.chromes[2]?.profile).toBe(t.chromes[0]?.profile);
 });
 
+test.if(posix)(
+  "a command the daemon held past its read timeout (EAGAIN) stops that Chrome, and the next command starts a new one",
+  async () => {
+    const t = setup();
+    await t.act("open", ["https://a.example"]);
+    t.page({
+      fail: {
+        command: "press",
+        code: "outcome_unknown",
+        error:
+          "Failed to read: Resource temporarily unavailable (os error 11) (the command reached the daemon but no response came back; it may or may not have run, so it was not retried)",
+      },
+    });
+    const hung = await t.act("press", ["Enter"]);
+    expect(hung).toMatchObject({ success: false });
+    expect(hung.error).toContain("stopped answering");
+    expect(hung.error).not.toContain("os error");
+    expect(t.chromes[0]?.killed).toBe(true);
+    // A refused connection (os error 111) is not the held daemon: Chrome stays.
+    t.page({ fail: { command: "press", error: "Failed to connect: Connection refused (os error 111)" } });
+    await t.act("open", ["https://a.example"]);
+    expect(t.chromes).toHaveLength(2);
+    expect(await t.act("press", ["Enter"])).toMatchObject({
+      success: false,
+      error: expect.stringContaining("os error 111"),
+    });
+    expect(t.chromes[1]?.killed).toBe(false);
+  },
+);
+
 test.if(posix)("an idle browser's Chrome stops, but not while someone watches or a help request is open", async () => {
   let now = 1_000_000;
   const t = setup({ now: () => now, idleMs: 60_000 });
@@ -2835,6 +2866,35 @@ test.if(posix)(
     expect(await open()).toMatchObject({ success: true });
   },
 );
+
+test.if(posix)("a Chrome the runner had to stop starts with no restore bubble, in its person's language", async () => {
+  const t = setup();
+  const folder = await t.folder();
+  const prefs = path.join(folder, ".agentes", "browser", "Default", "Preferences");
+  mkdirSync(path.dirname(prefs), { recursive: true });
+  // Its last Chrome was killed, and an agent's site once set its languages to another one's.
+  writeFileSync(
+    prefs,
+    JSON.stringify({
+      profile: { exit_type: "Crashed", exited_cleanly: false },
+      intl: { accept_languages: "es-ES,es" },
+    }),
+  );
+  const agent = { ...dev, lang: "pt-BR" };
+  expect(
+    await t.manager.act(agent, folder, {
+      op: "browser.act",
+      command: "open",
+      args: ["https://a/"],
+      timeoutSeconds: 30,
+    }),
+  ).toMatchObject({ success: true });
+  const written = JSON.parse(readFileSync(prefs, "utf8"));
+  expect(written.profile).toMatchObject({ exit_type: "Normal", exited_cleanly: true });
+  expect(written.intl.accept_languages).toBe("pt-BR,pt,en-US,en");
+  expect(t.chromes[0]?.args).toContain("--lang=pt-BR");
+  expect(t.chromes[0]?.args).toContain("--hide-crash-restore-bubble");
+});
 
 /** The agent's desktop as the browser sees it, starting in `startMs`. */
 function fakeDesktop(startMs = 0): NonNullable<BrowserManagerOptions["desktops"]> {

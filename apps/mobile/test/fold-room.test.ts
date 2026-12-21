@@ -223,6 +223,6 @@ describe("the fold in the app (ADR 0212)", () => {
     );
     expect(dock.indexOf("<Animated.View style={[styles.float, floatRest]}", wrap)).toBeGreaterThan(wrap);
     // The box's background stays across the screen: it fills the box whatever its padding (`DockBox`).
-    expect(dock).toContain('<View pointerEvents="none" style={[StyleSheet.absoluteFill, lead && styles.groundLead]}>');
+    expect(dock).toContain('<View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: fade.top }]}>');
   });
 });

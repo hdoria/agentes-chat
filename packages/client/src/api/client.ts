@@ -470,6 +470,7 @@ import type {
   WorkspaceBootPart,
   WorkspaceLimits,
   WorkspaceMode,
+  WorkThreadResult,
   XcodeFixView,
 } from "./types";
 
@@ -709,13 +710,14 @@ export interface ApiClient {
   };
   /** Linking an outside chat surface to my account (ADR 0187). Per person, not per organization. */
   surfaces: {
-    /** The surface, whether I may link it, and my links; the "off" shape when the server bridges none. */
+    /** The surfaces, whether I may link each, and my links; the "off" shape when the server bridges none. */
     list(): Promise<SurfaceLinks>;
     /**
-     * A code to type on the surface, answering in `orgId` once confirmed. `surface.off` (404), `surface.not_allowed`
-     * or `forbidden` (403), `surface.no_assistant` (409), `rate_limited` (429).
+     * A code for `surface` (an id of `list().surfaces`; left out, the chat surface), answering in `orgId` once
+     * confirmed. `surface.off` (404), `surface.not_allowed` or `forbidden` (403), `surface.no_assistant` (409),
+     * `rate_limited` (429).
      */
-    mintCode(orgId: string): Promise<SurfaceLinkCode>;
+    mintCode(orgId: string, surface?: string): Promise<SurfaceLinkCode>;
     /**
      * The pending link's sender is me. An `asked` link takes `digits`, the two the surface's chat shows, checked
      * against all my waiting requests: the answer is the one they confirm, which may be another than `linkId`. Digits
@@ -1198,6 +1200,8 @@ export interface ApiClient {
      * `run.agent_busy` (the agent already works in that conversation).
      */
     continueRun(orgId: string, runId: string): Promise<{ runId: string }>;
+    /** Set the destination of a live job and its pending cards. */
+    setWorkThread(orgId: string, runId: string, inThread: boolean): Promise<WorkThreadResult>;
     /** Runs still active in a channel (reconciles the live rows); `null` while the server lacks the endpoint. */
     activeRuns(orgId: string, channelId: string): Promise<ActiveRun[] | null>;
     /** The questions agents asked other agents from a conversation, latest first; `[]` while the server lacks it. */

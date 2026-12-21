@@ -30,6 +30,7 @@ import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
 import { type BrakeOutcome, brakeWakes, callableAgents, endsAsking, LATER_JOB, notCallableText } from "./brakes";
 import { canceledBy, stopRun } from "./cancel";
 import { isConfidential, isConfidentialRun, threadIsConfidential } from "./confidential";
+import { getChannelCached } from "./context";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { INBOX_JOB, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm, personAgentDmKey } from "./dms";
@@ -685,7 +686,7 @@ export async function sendNote(
           ),
         )
         .limit(1);
-      if (open) return { message, consultationId: open.id };
+      if (open) return { message, consultationId: open.id, trace: null };
     }
     const [row] = await tx
       .insert(agentConsultations)
@@ -716,8 +717,7 @@ export async function sendNote(
         askerReadOutside: relays,
       })
       .returning();
-    // A heads-up asks nothing: it leaves no trace.
-    return { message, consultationId, trace: row && !input.headsUp ? await traceHandOff(tx, row) : null };
+    return { message, consultationId, trace: row ? await traceHandOff(tx, row) : null };
   });
 }
 
@@ -1181,6 +1181,28 @@ export async function answersOpen(db: Executor, run: Pick<AgentRun, "id" | "orgI
         eq(agentConsultations.orgId, run.orgId),
         eq(agentConsultations.targetRunId, run.id),
         eq(agentConsultations.status, "open"),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Whether the run answers another agent's question (`ask_agent`): its answer is all that goes out, through the agent
+ * that asked, so it gets no tool that posts on its own (`post_message`, `say_now`). A handed task (`tell_agent`) keeps
+ * them: posting can be the work. Such a run is always in the two agents' DM, so no other run reads the table.
+ */
+export async function answersQuestion(ctx: Pick<ToolContext, "orgId" | "channelId" | "runId"> & { db: Executor }) {
+  const channel = await getChannelCached(ctx.db as Database, ctx.orgId, ctx.channelId);
+  if (!ctx.runId || !channel || !isAgentOnlyDm(channel)) return false;
+  const [row] = await ctx.db
+    .select({ id: agentConsultations.id })
+    .from(agentConsultations)
+    .where(
+      and(
+        eq(agentConsultations.orgId, ctx.orgId),
+        eq(agentConsultations.targetRunId, ctx.runId),
+        eq(agentConsultations.kind, "question"),
       ),
     )
     .limit(1);
@@ -3680,17 +3702,68 @@ async function traceDm(tx: Executor, c: Pick<AgentConsultationRow, "orgId" | "as
 /**
  * The quiet row a hand-off leaves in the DM of the agent that got it with the person behind it (`hand_off`, a quiet
  * notice: no unread, no notification), so that DM shows the request and opens the exchange. Written once, as it is
- * asked; its state changes in place as it closes (`settleHandOffTrace`). Marked `readOutside` like the note it copies.
- * Returns the message to publish after the commit, or null when no person would read it there (`traceDm`) or they
- * have no DM with that agent.
+ * asked; its state changes in place as it closes (`settleHandOffTrace`). A heads-up (closed as it is written,
+ * `delivered`) leaves one too, already closed: news handed on for the person is still one agent reaching another.
+ * Marked `readOutside` like the note it copies. Returns the message to publish after the commit, or null when no
+ * person would read it there (`traceDm`) or they have no DM with that agent.
  */
-export async function traceHandOff(
-  tx: Executor,
-  c: Pick<
-    AgentConsultationRow,
-    "id" | "orgId" | "kind" | "askerRunId" | "askerAgentId" | "targetAgentId" | "question" | "createdAt"
-  >,
+export async function traceHandOff(tx: Executor, c: TraceOf & Pick<AgentConsultationRow, "id">) {
+  return writeTrace(tx, c, { consultationId: c.id });
+}
+
+type TraceOf = Pick<
+  AgentConsultationRow,
+  | "orgId"
+  | "kind"
+  | "askerRunId"
+  | "askerAgentId"
+  | "targetAgentId"
+  | "question"
+  | "createdAt"
+  | "status"
+  | "answeredAt"
+  | "closeReason"
+>;
+
+/**
+ * An agent's @mention that woke other agents in a channel or thread for a person leaves the same trace in that person's
+ * DM with each agent it woke, by `traceHandOff`'s rules, already closed: the reply is in the channel, where the person
+ * reads it. `refs.mention` names the message, and the line opens it where it was written. A run's earlier line for that
+ * agent (a hand-off, another mention) is the line: none is added.
+ */
+export async function traceMention(
+  deps: { db: Database; pubsub?: PubSub },
+  message: Pick<Message, "orgId" | "id" | "channelId" | "threadId" | "authorAgentId" | "body" | "createdAt">,
+  askerRunId: string,
+  agentIds: readonly string[],
 ) {
+  if (!message.authorAgentId) return;
+  for (const targetAgentId of new Set(agentIds)) {
+    const trace = await writeTrace(
+      deps.db,
+      {
+        orgId: message.orgId,
+        kind: "question",
+        askerRunId,
+        askerAgentId: message.authorAgentId,
+        targetAgentId,
+        question: message.body,
+        createdAt: message.createdAt,
+        status: "answered",
+        answeredAt: message.createdAt,
+        closeReason: null,
+      },
+      {
+        mention: message.id,
+        mentionIn: message.channelId,
+        ...(message.threadId ? { mentionThread: message.threadId } : {}),
+      },
+    );
+    if (trace && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(trace)).catch(() => {});
+  }
+}
+
+async function writeTrace(tx: Executor, c: TraceOf, ids: Record<string, string>) {
   const to = await traceDm(tx, c);
   if (!to) return null;
   // Only a DM the person already has: opening one would put an empty conversation at the top of their lists.
@@ -3705,9 +3778,11 @@ export async function traceHandOff(
       ),
     );
   if (!dm) return null;
-  // One line per piece of work: the run's later asks of the same agent fold into its first.
+  // One line per piece of work: the run's later asks of the same agent fold into its newest line. One still out after
+  // that line closed (a heads-up, an answered question) gets its own, or its state would never show; the apps fold
+  // the closed one into it when they sit together (`talkFolds`).
   const [folded] = await tx
-    .select({ id: messages.id })
+    .select({ status: sql<string | null>`${messages.meta}->'notice'->'refs'->>'status'` })
     .from(messages)
     .where(
       and(
@@ -3718,22 +3793,25 @@ export async function traceHandOff(
         sql`${messages.meta}->'notice'->'refs'->>'askerRunId' = ${c.askerRunId}`,
       ),
     )
+    .orderBy(desc(messages.createdAt))
     .limit(1);
-  if (folded) return null;
+  if (folded && (c.status !== "open" || folded.status === "open")) return null;
   const notice: Notice = {
     kind: "hand_off",
     text: `"${cutText(c.question, 300)}"`,
     from: `@${await handleOf(tx, c.orgId, c.askerAgentId)}`,
     refs: {
-      consultationId: c.id,
+      ...ids,
       askerAgentId: c.askerAgentId,
       askerRunId: c.askerRunId,
       agentId: c.targetAgentId,
       ...(to.askedIn ? { askedIn: to.askedIn } : {}),
-      status: "open",
+      status: c.status,
+      ...(c.answeredAt ? { answeredAt: c.answeredAt.toISOString() } : {}),
       question: cutText(c.question, TRACE_QUESTION_MAX),
       createdAt: c.createdAt.toISOString(),
       ...(c.kind === "note" ? { kind: "note" } : {}),
+      ...(c.closeReason === "delivered" ? { headsUp: "1" } : {}),
     },
   };
   const { message } = await deliverNotice(tx, {

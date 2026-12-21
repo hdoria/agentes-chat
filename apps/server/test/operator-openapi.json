@@ -202,6 +202,13 @@
                       },
                       "totalMs": {
                         "type": "integer"
+                      },
+                      "queries": {
+                        "type": "number",
+                        "description": "SQL statements per request, on average. Absent: recorded before they were counted."
+                      },
+                      "maxQueries": {
+                        "type": "integer"
                       }
                     },
                     "required": ["route", "count", "p95Ms", "maxMs", "totalMs"]
@@ -239,11 +246,23 @@
                       },
                       "reconnects": {
                         "$ref": "#/components/schemas/OperatorClientVitalStat"
+                      },
+                      "chatOpenMs": {
+                        "$ref": "#/components/schemas/OperatorClientVitalStat"
+                      },
+                      "chatOpenFetchMs": {
+                        "$ref": "#/components/schemas/OperatorClientVitalStat"
+                      },
+                      "historyPageMs": {
+                        "$ref": "#/components/schemas/OperatorClientVitalStat"
+                      },
+                      "mediaFirstPaintMs": {
+                        "$ref": "#/components/schemas/OperatorClientVitalStat"
                       }
                     },
                     "required": ["reports"]
                   },
-                  "description": "What the apps that reported to it over its last minute measured, by platform (`ios`, `android`, `web`, and the desktop app on each system: `macos`, `windows`, `linux`): cold start to the first screen and to the first rows, JavaScript stalls, heap, the desktop's web view memory (`webviewBytes`), reads after each return to the app, socket reconnects. Null: no report."
+                  "description": "What the apps that reported to it over its last minute measured, by platform (`ios`, `android`, `web`, and the desktop app on each system: `macos`, `windows`, `linux`): cold start to the first screen and to the first rows, JavaScript stalls, heap, the desktop's web view memory (`webviewBytes`), reads after each return to the app, socket reconnects, and each conversation opened, older page read and picture or video shown (`chatOpenMs`, `chatOpenFetchMs`, `historyPageMs`, `mediaFirstPaintMs`). Null: no report."
                 },
                 "machineHellosBusy": {
                   "type": "integer",
@@ -637,6 +656,13 @@
             "default": null,
             "required": ["gb"],
             "description": "Not a limit: the computer's disk another plan gives, in GB. Once its disk is almost full, the web app offers it to whoever pays (`payerUserId`) and tells other owners and admins to ask them, and the email to them says it; never on the phone. Null (or left out): nothing offered."
+          },
+          "mcpCallsPer10Min": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 1000000,
+            "default": null,
+            "description": "Calls one connection of an AI app (Claude, ChatGPT…) may make to `/mcp` in 10 minutes, on top of 120 a minute. Past it the call gets 429 with `Retry-After`. Null (or left out): the server's `APPS_MCP_CALLS_PER_10_MIN`."
           }
         },
         "required": ["members", "storageBytes", "uploadBytesPerDay", "platformUsdPerMonth"],
@@ -10921,7 +10947,7 @@
       "put": {
         "tags": ["Operator"],
         "summary": "Set a workspace's limits",
-        "description": "All at once. Enforced where each is used: joining and inviting (`org.members_full`), every file written to this server's storage (`storage.full`, `storage.daily_full`), the platform's AI (within a minute), each paid connector call (`connector.capped`). Lowering one takes nothing away: people stay, files stay, only what is new is refused. Allowed whatever the workspace's standing. Setting what is already set changes nothing, `updatedAt` included.",
+        "description": "All at once. Enforced where each is used: joining and inviting (`org.members_full`), every file written to this server's storage (`storage.full`, `storage.daily_full`), the platform's AI (within a minute), each paid connector call (`connector.capped`), each call to `/mcp` (429). Lowering one takes nothing away: people stay, files stay, only what is new is refused. Allowed whatever the workspace's standing. Setting what is already set changes nothing, `updatedAt` included.",
         "parameters": [
           {
             "schema": {
@@ -13705,6 +13731,7 @@
       "get": {
         "tags": ["Operator"],
         "summary": "CAPTCHA outcomes, actual spend and latency, without solution artifacts",
+        "description": "`outcomes.attempts`: attempts by end state and reason. `outcomes.beforeAttempt`: browser_solve calls that ended before an attempt existed (no challenge, unsupported or ambiguous, no form, a policy refusal), by reason and challenge kind; a site or provider filter leaves them out.",
         "parameters": [
           {
             "schema": {
@@ -13973,9 +14000,53 @@
                     },
                     "groupsMore": {
                       "type": "boolean"
+                    },
+                    "outcomes": {
+                      "type": "object",
+                      "properties": {
+                        "attempts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": ["string", "null"]
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": ["state", "reason", "count"]
+                          }
+                        },
+                        "beforeAttempt": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "reason": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": ["string", "null"]
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": ["reason", "kind", "count"]
+                          }
+                        }
+                      },
+                      "required": ["attempts", "beforeAttempt"]
                     }
                   },
-                  "required": ["from", "to", "totals", "month", "days", "groups", "groupsMore"]
+                  "required": ["from", "to", "totals", "month", "days", "groups", "groupsMore", "outcomes"]
                 }
               }
             }

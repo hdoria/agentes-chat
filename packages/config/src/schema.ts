@@ -645,6 +645,12 @@ export const envVars = {
       "Calls a minute one workspace's incoming webhooks (its Telegram bots) may take, counted once the call's workspace is known, so one busy workspace can't take the whole server's share. 0 = no limit.",
     section: "Security",
   },
+  APPS_MCP_CALLS_PER_10_MIN: {
+    schema: z.coerce.number().int().min(1).default(1000),
+    description:
+      "Calls one connection of an AI app (Claude, ChatGPT…) may make to `/mcp` in 10 minutes, on top of 120 a minute; past it the call gets 429 with `Retry-After`. A workspace's own limit, set through the operator API (`mcpCallsPer10Min`), takes its place.",
+    section: "Security",
+  },
   SUMMARY_MODEL: {
     schema: modelId.default("claude-haiku-5-5"),
     description:
@@ -1575,6 +1581,47 @@ export const envVars = {
     section: "Chat surfaces",
     example: "you@example.com",
   },
+  SURFACES: {
+    schema: z
+      .string()
+      .optional()
+      .transform((value, ctx) => {
+        if (value === undefined || !value.trim()) return undefined;
+        try {
+          return JSON.parse(value) as unknown;
+        } catch {
+          ctx.addIssue({ code: "custom", message: "must be a JSON array" });
+          return z.NEVER;
+        }
+      })
+      .pipe(
+        z
+          .array(
+            z
+              .object({
+                token: z.string().min(32, "each token must be at least 32 characters"),
+                id: z
+                  .string()
+                  .regex(/^[a-z0-9][a-z0-9_-]{0,31}$/, "lower-case letters, digits, - and _, at most 32")
+                  .optional(),
+                name: z.string().trim().min(1).max(32),
+                openUrl: z
+                  .url({ protocol: /^https$/ })
+                  .refine((url) => url.split("{text}").length === 2, "must hold {text} once"),
+                only: z.array(z.email().transform((e) => e.toLowerCase())).optional(),
+                reply: z.enum(["chat", "app"]).optional(),
+              })
+              .strict(),
+          )
+          .optional(),
+      ),
+    description:
+      'More chat surfaces beside the one of `SURFACE_*` (ADR 0322), as a JSON array of `{ "token", "id"?, "name", "openUrl", "only"?, "reply"? }`: each one\'s own bridge token (at least 32 characters, different from every other token), name, open address and list of who may link it, as `SURFACE_BRIDGE_TOKEN`, `SURFACE_NAME`, `SURFACE_OPEN_URL` and `SURFACE_ONLY` set them for the first one. The token a call to `/api/surface/v1` carries says which surface it speaks for. `reply` says where the assistant\'s answers are read: `chat` (default) on the surface, as for `SURFACE_*`; `app` in the apps alone, for a public place such as a social network: nothing is ever sent there, and its service only links people, posts their messages and ends links. A server bridges at most one `chat` surface, `SURFACE_*` counted. `id` is what stored links are keyed by: lower-case letters, digits, `-` and `_`, the lower-cased name when absent (required when the name is not plain ASCII), so a name a person reads differently from its key (a symbol, capitals) keeps the links when it changes. A surface already in use that adds `id` sets it to its lower-cased name of before, or its links, codes and messages\' `meta.via` stay behind. Ids differ from each other and from the lower-cased `SURFACE_NAME`. Unset (default): only `SURFACE_*`, if set.',
+    section: "Chat surfaces",
+    example:
+      '[{"token":"<output of openssl rand -base64 48>","id":"social","name":"Example Social","openUrl":"https://bridge.example.com/link?code={text}","reply":"app"}]',
+    secret: true,
+  },
   SUPPORT_EMAIL: {
     schema: z.email().optional(),
     description:
@@ -1609,7 +1656,7 @@ export const envVars = {
   SUPPORT_CHAT_URL: {
     schema: z.url().optional(),
     description:
-      "A Chatwoot-compatible support chat (optional): the address of its server. With `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, the apps show Chat with us, which opens that server's chat page (`/widget`) in a panel, signed in as the person (their id, name and email, the workspace's id, their role and the app's version). Any of the three unset (default): no chat, and no page loads anything from it.",
+      "A Chatwoot-compatible support chat (optional): the address of its server. With `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, the apps show Contact us, which opens that server's chat page (`/widget`) in a panel, signed in as the person (their id, name and email, the workspace's id, their role and the app's version). Any of the three unset (default): no chat, and no page loads anything from it.",
     section: "Operator",
     example: "https://chat.example.com",
   },

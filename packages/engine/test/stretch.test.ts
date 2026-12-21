@@ -10,6 +10,8 @@ import {
   FOLLOW_UP_TOOL,
   getMessage,
   insertMessage,
+  invokeToolForRun,
+  OWN_STRETCH_REFUSAL,
   openAgentDm,
   postPersonMessage,
   postStretchCard,
@@ -476,7 +478,9 @@ test("an agent's own follow-ups: 50 wakes run, then one card in its own inbox ro
   const runs = await runsOf(f);
   expect(runs.map((r) => r.hop)).toEqual([1, ...Array(STRETCH.selfWakes).fill(2)]);
   expect(runs.every((r) => r.status === "done" && r.stretchId === asked.id)).toBe(true);
-  expect(f.provider.calls.some((c) => lastText(c.request).includes(STRETCH_REFUSAL))).toBe(true);
+  // Its own wakes held it, not other agents: the refusal says so.
+  expect(f.provider.calls.some((c) => lastText(c.request).includes(OWN_STRETCH_REFUSAL))).toBe(true);
+  expect(f.provider.calls.some((c) => lastText(c.request).includes(STRETCH_REFUSAL))).toBe(false);
   const [card, ...more] = await cardsOf(f);
   expect(more).toEqual([]);
   if (!card) throw new Error("no card");
@@ -545,6 +549,122 @@ test("an agent's own follow-ups don't count, but another agent's wake-ups in tha
     limit: STRETCH.unattendedRuns,
   });
   expect(await stretchStop(f.db, f.org.id, root.id, ada.id)).not.toBeNull();
+});
+
+test("past the limit agents filled, an agent's own check where it answers is set and wakes it at its hop; one that answers an agent is not", async () => {
+  f = await setup({ followUps: true });
+  const { theo } = await team(f);
+  const root = await f.db.transaction((tx) =>
+    insertMessage(tx, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: theo.id, runId: null, hop: 1, stretchId: null },
+      body: "Dev, acompanha o deploy.",
+    }),
+  );
+  // Dev works three links down a chain agents started, and their wake-ups filled the stretch.
+  const runAt = async (channelId: string, triggerMessageId: string) => {
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId,
+        threadRootId: root.id,
+        triggerMessageId,
+        trigger: "mention",
+        hop: 3,
+        stretchId: root.id,
+        status: "running",
+      })
+      .returning();
+    if (!run) throw new Error("no run");
+    return run;
+  };
+  const here = await runAt(f.general.id, root.id);
+  await fillStretch(f, theo.id, root.id, root.id, STRETCH.unattendedRuns);
+  const deps = { db: f.db, pubsub: f.pubsub, tools: f.tools };
+  const followUp = (runId: string) =>
+    invokeToolForRun(
+      deps,
+      { orgId: f.org.id, agentId: f.agent.id, runId, machineId: "" },
+      {
+        id: `fu-${runId}`,
+        name: FOLLOW_UP_TOOL,
+        input: { minutes: 5, note: "Check the deploy.", about: "ver o deploy" },
+      },
+    );
+  const pauses = async () =>
+    (await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, STRETCH_JOB))).length;
+
+  const set = await followUp(here.id);
+  expect(set.result.isError).toBeUndefined();
+  expect(await pauses()).toBe(0);
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, here.id));
+  await f.db
+    .update(schema.outbox)
+    .set({ nextAttemptAt: new Date() })
+    .where(and(eq(schema.outbox.kind, FOLLOW_UP_JOB), eq(schema.outbox.status, "pending")));
+  await drain(f);
+  // It wakes at the hop of the run that set it, no deeper, and nothing holds it.
+  const woken = (await runsOf(f)).filter((r) => r.agentId === f.agent.id && r.id !== here.id);
+  expect(woken.map((r) => ({ hop: r.hop, stretchId: r.stretchId, status: r.status }))).toEqual([
+    { hop: 3, stretchId: root.id, status: "done" },
+  ]);
+  expect(await cardsOf(f)).toEqual([]);
+  // Agents waking each other there still stop at the limit.
+  expect(await stretchStop(f.db, f.org.id, root.id, theo.id)).not.toBeNull();
+
+  // Another agent spoke where it answers since it set the next one: its wake could answer that agent on and on, so
+  // the limit holds it.
+  const nudged = await f.db.transaction((tx) =>
+    insertMessage(tx, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: theo.id, runId: null, hop: 2, stretchId: root.id },
+      body: "Dev, olha o deploy de novo.",
+    }),
+  );
+  const again = await runAt(f.general.id, nudged.id);
+  expect((await followUp(again.id)).result.isError).toBeUndefined();
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, again.id));
+  const [line] = (await f.db.select().from(schema.messages)).filter(
+    (m) =>
+      (m.meta.notice as { kind?: string; refs?: { state?: string } } | undefined)?.refs?.state === "pending" &&
+      m.authorAgentId === f.agent.id,
+  );
+  await f.db.transaction((tx) =>
+    insertMessage(tx, {
+      orgId: f.org.id,
+      channelId: line?.channelId ?? "",
+      ...(line?.threadId ? { threadId: line.threadId } : {}),
+      author: { type: "agent", agentId: theo.id, runId: null, hop: 2, stretchId: root.id },
+      body: "O deploy de staging ainda roda.",
+    }),
+  );
+  await f.db
+    .update(schema.outbox)
+    .set({ nextAttemptAt: new Date() })
+    .where(and(eq(schema.outbox.kind, FOLLOW_UP_JOB), eq(schema.outbox.status, "pending")));
+  await drain(f);
+  expect((await runsOf(f)).filter((r) => r.agentId === f.agent.id)).toHaveLength(3);
+  expect(await pauses()).toBe(1);
+
+  // In the agents' DM what it says then goes to the agent that asked: that loop still stops, and it hears plainly
+  // that the check is not set.
+  const dm = await openAgentDm(f.db, f.org.id, theo.id, f.agent.id);
+  const note = await f.db.transaction((tx) =>
+    insertMessage(tx, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: theo.id, runId: null, hop: 2, stretchId: root.id },
+      body: "Me avisa quando o deploy terminar.",
+    }),
+  );
+  const between = await followUp((await runAt(dm.id, note.id)).id);
+  expect(between.result).toMatchObject({ isError: true });
+  expect(between.result.content).toStartWith(`Follow-up NOT set: ${STRETCH_REFUSAL}`);
+  expect(await pauses()).toBe(2);
 });
 
 test("a tool refused at the limit: the agent says what is left, and the run Continuar starts reads that it may go on", async () => {

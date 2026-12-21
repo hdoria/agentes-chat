@@ -1341,7 +1341,7 @@ report replaces it. These are all its fields:
 | `lastDay.runs`, `lastDay.toolCalls` | Agent runs started, and tool calls they made, in the last 24 hours. |
 | `lastDay.desktopMinutes`, `lastDay.terminalMinutes` | Minutes people watched or controlled agents' desktops, and had terminals open, in the last 24 hours. |
 | `lastDay.models` | For each AI provider and model used in the last 24 hours (the 50 most used): `provider`, `model`, `calls`, `inputTokens` (cached ones included) and `outputTokens`. A model that isn't in agentes.chat's model list (a name someone typed, a deployment, a fine-tune) goes as `other`. |
-| `lastDay.clientVitals` | How fast the apps ran since the last report, for each platform that said: the phone apps (`ios`, `android`), browsers (`web`) and the desktop app on each system (`macos`, `windows`, `linux`). How many speed reports came (`reports`), and for each measure how many values (`n`) with their median (`p50`) and 95th percentile (`p95`): the opening, to the first screen (`coldStartMs`: the desktop app from its start) and to the first rows (`firstRowsMs`), how late the app's JavaScript ran (`jsLagP95Ms`, `jsLagMaxMs`), its JavaScript heap (`heapBytes`), the memory behind the desktop app's window (`webviewBytes`), the reads after each return to the app (`getsPerReturn`) and the realtime connection's reconnects (`reconnects`). The apps send these numbers to their own server, about once at each start and each return to them, with nobody's id; the server keeps a sample of a few hundred of each until the report goes (none with `TELEMETRY=off`). |
+| `lastDay.clientVitals` | How fast the apps ran since the last report, for each platform that said: the phone apps (`ios`, `android`), browsers (`web`) and the desktop app on each system (`macos`, `windows`, `linux`). How many speed reports came (`reports`), and for each measure how many values (`n`) with their median (`p50`) and 95th percentile (`p95`): the opening, to the first screen (`coldStartMs`: the desktop app from its start) and to the first rows (`firstRowsMs`), how late the app's JavaScript ran (`jsLagP95Ms`, `jsLagMaxMs`), its JavaScript heap (`heapBytes`), the memory behind the desktop app's window (`webviewBytes`), the reads after each return to the app (`getsPerReturn`), the realtime connection's reconnects (`reconnects`), how long a conversation took to open (`chatOpenMs`, and `chatOpenFetchMs` for those that waited for the server), to read an older page of it (`historyPageMs`) and to show a picture or video in it (`mediaFirstPaintMs`). The apps send these numbers to their own server, about once at each start and each return to them and every few minutes while conversations are being opened, with nobody's id; the server keeps a sample of a few hundred of each until the report goes (none with `TELEMETRY=off`). |
 
 It never holds messages, files, names, emails, hostnames, paths, prompts, IP addresses, the sites agents'
 browsers visit, or ids of workspaces, people or computers (the request itself comes from your server's
@@ -1441,7 +1441,8 @@ party only when you turn that service on:
 | Apple Push Notification service | An iPhone signed in to the instance (through the relay above, or directly with `APNS_KEY`) | For each push to that iPhone: its device token, the app's bundle id, the title, the line of text and what the notification opens. Directly, each request also carries a token signed with the APNs key. |
 | Your browser's push service (Google, Mozilla, Apple, Microsoft) | Someone turns on **Notifications in this browser** (`WEB_PUSH=off` hides it) | For each push to that browser: the notification encrypted to that browser (RFC 8291), which the push service can't read, the instance's public key, and a contact for the instance: `PUBLIC_URL` when it is a public https address, else the `EMAIL_FROM` address, else agentes.chat's site. |
 | A Sentry-compatible server you choose | `SENTRY_DSN`, `SENTRY_WEB_DSN`, `SENTRY_DESKTOP_DSN`, `SENTRY_MOBILE_DSN` | Error reports, below. |
-| A Chatwoot-compatible support chat you choose | `SUPPORT_CHAT_URL`, `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, all three | When a signed-in person opens **Chat with us**, their browser or phone loads that server's chat page and sends it their id (signed with `SUPPORT_CHAT_HMAC_TOKEN` by this server), name and email, the workspace's id, their role and the app's version, then what they write there. Nothing before they open it. |
+| A Chatwoot-compatible support chat you choose | `SUPPORT_CHAT_URL`, `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, all three | When a signed-in person opens **Contact us**, their browser or phone loads that server's chat page and sends it their id (signed with `SUPPORT_CHAT_HMAC_TOKEN` by this server), name and email, the workspace's id, their role and the app's version, then what they write there. Nothing before they open it. |
+| The picture host of a bridged surface | A surface (`SURFACE_*` or `SURFACES`) whose service sends the sender's picture when it links them | When an account with a linked sender who has a picture opens **Linked accounts** or the link's confirm step, their browser or phone loads that picture straight from the address the service sent (https only): the host gets the viewer's IP address and user agent and when they looked, no referrer and no cookie of this server. Nothing when the service sends no picture: the apps show initials. |
 | Tailscale | `COMPOSE_PROFILES=tailscale`, or the desktop app's **Reach it from your phone and teammates** | Its coordination server keeps the server's name, tailnet addresses and public keys, as for any device in your tailnet. Connections are encrypted end to end (WireGuard), through Tailscale's relays when no direct path exists; with Funnel, visitors' connections pass through Tailscale's servers, still encrypted to this server. The HTTPS certificate comes from Let's Encrypt, which publishes the server's name in the public Certificate Transparency log. |
 
 **Error reports (optional).** With `SENTRY_DSN` (a project's DSN on a Sentry-compatible server), the
@@ -2374,8 +2375,11 @@ anyone who holds both can read those keys.
 
 **Every day, to a bucket.** The `backup` service dumps the database at 03:00 UTC to a bucket on
 Cloudflare R2 or another S3-compatible store, and deletes dumps older than `BACKUP_RETENTION_DAYS`
-(14 by default). To lose less than a day if the server is lost, dump more often:
-`BACKUP_INTERVAL_HOURS=6` dumps at 03:00, 09:00, 15:00 and 21:00 UTC, and `1` every hour. Each dump is
+(14 by default). Continuous backups (below) lose at most about a minute instead, and restore to any moment.
+To lose less than a day with dumps, dump more often:
+`BACKUP_INTERVAL_HOURS=6` dumps at 03:00, 09:00, 15:00 and 21:00 UTC, and `1` every hour. To dump at
+hours of your choice instead, such as the quiet hours of your users, `BACKUP_HOURS` lists them in UTC
+(`BACKUP_HOURS=2,8` dumps at 02:00 and 08:00 UTC) and replaces `BACKUP_INTERVAL_HOURS`. Each dump is
 the whole database, so with hourly dumps a shorter `BACKUP_RETENTION_DAYS` keeps the bucket small. While
 a dump runs, an upgrade's migration that changes a table waits for it to end, and the app's requests to
 that table wait behind the migration: once a dump takes minutes, upgrade between dumps.
@@ -2425,6 +2429,77 @@ docker compose run --rm backup list    # the dumps in the bucket
 
 The dumps cover the database, files kept in Postgres included. Files in an S3 bucket stay there;
 files in the `files` volume need the commands below.
+
+**Continuous backups (restore to any moment).** With `BACKUP_MODE=pitr` the same service keeps a copy that
+is never more than about a minute behind, and restores the database as it was at any moment of the last
+`BACKUP_RETENTION_DAYS` days (7 in this mode). Postgres copies each piece of its write-ahead log (WAL) into
+the `walspool` volume as it fills, and at least once a minute; the service uploads each one to the bucket
+with [WAL-G](https://github.com/wal-g/wal-g), under `pitr/`, and deletes it from the volume once it is
+there. Once a day, at `BACKUP_BASE_HOUR` UTC (`03` by default), it also takes a base backup: a copy of the
+data directory, read at `BACKUP_DISK_RATE_LIMIT` MiB/s at most (120; `0` for no limit), which takes no lock,
+so upgrades never wait for it. It keeps the base backups of the window plus one, and the WAL they need. It
+needs Postgres in this compose file (it reads the data directory); with a Postgres elsewhere, keep dumps.
+
+Encrypt it: create an OpenPGP key pair on another machine, without a passphrase, and keep the private half
+apart from the server and the bucket, as with age above (without it, nothing can be restored):
+
+```sh
+export GNUPGHOME=$(mktemp -d)
+gpg --batch --passphrase '' --quick-gen-key 'agentes.chat backups' rsa3072 cert,encr never
+gpg --armor --export > backup-public.asc
+(umask 077 && gpg --armor --export-secret-keys > backup-private.asc)
+```
+
+Then, on the server, with `backup-public.asc` copied beside `.env` (the key goes in on one line):
+
+```sh
+echo "BACKUP_PGP_PUBLIC_KEY='$(awk 1 ORS='\\n' backup-public.asc)'" >> .env
+printf 'BACKUP_MODE=pitr\nPOSTGRES_ARCHIVE_MODE=on\n' >> .env
+docker compose up -d
+```
+
+`POSTGRES_ARCHIVE_MODE=on` restarts Postgres once (a few seconds of failed requests; pick a quiet
+moment), and the first base backup starts right away. Set both together, and only with the `backup` profile
+on and a bucket set: with archiving on and nothing uploading, the `walspool` volume grows until the disk is
+full. The service refuses `pitr` while archiving is off and says so in `docker compose logs backup`; when
+the bucket can't be reached, the WAL waits in the volume and goes up once it can. What it did last, for a
+look or a monitor (`spool_files` that keeps growing means uploads are failing):
+
+```sh
+docker compose exec backup backup.sh status   # newest base backup, newest WAL uploaded, last errors, spool size
+docker compose exec backup backup.sh list     # the base backups in the bucket
+docker compose exec backup backup.sh verify   # WAL-G's check that the WAL in the bucket has no gap
+```
+
+Dumps and continuous backups share the bucket and its settings; `docker compose run --rm backup now`
+still takes a dump, before a big upgrade for example, and the dumps already there expire as before.
+
+**Restore to a moment** with everything stopped. The restore moves the data directory's files aside
+(`before-restore-<time>` in the same volume), fetches the newest base backup that ends before the target,
+and replays the WAL up to it: a moment in UTC (`--time 2026-10-20T14:05:00Z`), a restore point made
+earlier with `select pg_create_restore_point('name')` (`--name name`, from the newest base backup unless
+`--base` names an older one from `list`), or everything uploaded (`--latest`). The private key goes in on
+stdin, for this run only:
+
+```sh
+docker compose stop
+BACKUP_PGDATA_MODE=rw docker compose run --rm --no-deps -T backup restore --time 2026-10-20T14:05:00Z < backup-private.asc
+docker compose up -d
+docker compose exec backup backup.sh base
+```
+
+The last line starts a new base backup at once: the restored database writes on a new timeline, and later
+restores are quicker from a base backup taken on it. The `files` volume needs its own restore, as below.
+Once the restored instance looks right, delete what the restore set aside:
+
+```sh
+BACKUP_PGDATA_MODE=rw docker compose run --rm --no-deps --entrypoint sh backup -c 'rm -rf /var/lib/postgresql/before-restore-*'
+```
+
+On a new server: the compose file and the old `.env`, `POSTGRES_ARCHIVE_MODE=off docker compose up -d --wait
+postgres` (archiving off, so the empty database's WAL never goes up under the names of the old one's) and
+`docker compose stop`, then the restore above. Rehearse it now and then on another machine: a backup that
+was never restored is a guess.
 
 **By hand**, on the server:
 

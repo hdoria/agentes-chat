@@ -1,8 +1,18 @@
-import { useApi, useArchivedChannels, useAuthConfig, useIssues, useMe, useOverview } from "@agenteschat/client";
+import {
+  useApi,
+  useArchivedChannels,
+  useAuthConfig,
+  useIssues,
+  useMe,
+  useOverview,
+  useSurfaceLinks,
+} from "@agenteschat/client";
 import { showsAbout } from "@agenteschat/client/lib/about";
 import { can } from "@agenteschat/client/lib/permissions";
+import { linksShown } from "@agenteschat/client/lib/surface-links";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
+import { changelogUrl, docsUrl } from "@agenteschat/i18n/docs";
+import { appLocale, isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { useMutation } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -49,8 +59,15 @@ import { YouSkyCover } from "../you-sky/YouSkyCover";
 import { AboutPage } from "./AboutPage";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearanceScreen";
-import { ApprovalsPage } from "./ApprovalsPage";
-import { offersReferrals, openIssuesWithMe, type WorkRow, workRows, workspacesBeyond } from "./logic";
+import {
+  type HelpRow,
+  helpRows,
+  offersReferrals,
+  openIssuesWithMe,
+  type WorkRow,
+  workRows,
+  workspacesBeyond,
+} from "./logic";
 import {
   ActivityPage,
   LanguagePage,
@@ -61,7 +78,9 @@ import {
 } from "./PreferencePages";
 import { useChangePhoto } from "./parts";
 import { useMePickers } from "./pickers";
+import { LinkedAccountsPage } from "./SurfaceLink";
 import { ME_FALLBACK, type MePageHref, meSplit } from "./split";
+import { SUPPORT_CHAT_ROUTE } from "./support-chat";
 import { useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
 
 /** Opens a screen over this page with the platform's push (back comes here), in either size. */
@@ -77,7 +96,7 @@ const EDIT_ICON = Platform.OS === "android";
 const ME_PAGE_VIEWS = {
   "/me/status": () => <StatusScreen />,
   "/me/notifications": () => <NotificationsPage />,
-  "/me/approvals": () => <ApprovalsPage />,
+  "/me/linked-accounts": () => <LinkedAccountsPage />,
   "/me/start": () => <StartPage />,
   "/me/appearance": () => <AppearancePage />,
   "/me/activity": () => <ActivityPage />,
@@ -118,7 +137,7 @@ let horizonArrived = false;
  * Você, pushed from your avatar, as the phone's own settings: the bar reads "Você" with Editar on the right, and the
  * magnifier beside it finds any setting by name, yours or the workspace's (`SettingsSearchScreen`); the
  * workspace's sky as a band with your photo hanging from it (a tap changes it), your name, your @ and workspace; then
- * grouped lists on the grouped gray, one value per row. Status first (ADR 0084). The workspace as one row: where you
+ * grouped lists on the grouped gray, one value per row. Status first (ADR 0084), then Help. The workspace as one row: where you
  * are, how many more and the unread elsewhere, opening the list by server (ADR 0154), with the workspace's settings
  * under it. Your agents, alive (a working one says what it does), "Ver todos" to the Agentes tab. Your work includes
  * Calendar and its routines. Drive has its own tab. The rest of the workspace lives in Settings. The
@@ -178,6 +197,7 @@ function MePage() {
   const overview = useOverview(org.orgId).data;
   const archived = useArchivedChannels(org.orgId).data?.length ?? 0;
   const push = usePushSwitch().on;
+  const surfaceLinks = useSurfaceLinks().data;
   const server = useAuthConfig().data;
   const about = showsAbout(server);
   const toast = useToast();
@@ -267,8 +287,7 @@ function MePage() {
         onPress={() => open("/settings/skills")}
       />
     ) : null,
-    // Code (ADR 0215): the sessions where agents program, as the web's sidebar tool; only where it has anything for me
-    // (§12: an agent that programs on a computer, or an open session of mine).
+    // As in the web sidebar, keep access to existing sessions for their participants.
     code: overview?.code ? (
       <GroupedRow key="code" icon="code" label={t("shell.code")} chevron onPress={() => open("/coding")} />
     ) : null,
@@ -319,6 +338,46 @@ function MePage() {
           onPress={() => open("/archived-channels")}
         />
       ) : null,
+  };
+  // The site's pages in the app's language; the support chat and the feedback form are sheets over this page.
+  const siteLocale = appLocale([i18n.language], true) ?? "en";
+  const help: Record<HelpRow, ReactNode> = {
+    contact: (
+      <GroupedRow
+        key="contact"
+        icon="comment"
+        label={t("supportChat.open")}
+        chevron
+        onPress={() => pushScreen(SUPPORT_CHAT_ROUTE)}
+      />
+    ),
+    docs: (
+      <GroupedRow
+        key="docs"
+        icon="book"
+        label={t("mobile.me.helpCenter")}
+        chevron
+        onPress={() => openPage(docsUrl(siteLocale))}
+      />
+    ),
+    feedback: (
+      <GroupedRow
+        key="feedback"
+        icon="message"
+        label={t("feedback.open")}
+        chevron
+        onPress={() => pushScreen("/feedback")}
+      />
+    ),
+    news: (
+      <GroupedRow
+        key="news"
+        icon="sparkle"
+        label={t("mobile.me.whatsNew")}
+        chevron
+        onPress={() => openPage(changelogUrl(siteLocale))}
+      />
+    ),
   };
   // Sons and Aparência, a few fixed choices, change in their row through the app's picker (the one in use checked);
   // Idioma, one of many, is a pushed list of its own.
@@ -426,6 +485,10 @@ function MePage() {
             <StatusRow />
           </GroupedList>
 
+          {/* Help near the top, in words: where to reach the team and read up, never at the list's foot. */}
+          <GroupedHeader>{t("mobile.me.help")}</GroupedHeader>
+          <GroupedList>{helpRows(server).map((key) => help[key])}</GroupedList>
+
           <GroupedHeader>{t("mobile.me.workspace")}</GroupedHeader>
           <GroupedList>
             {org.org ? (
@@ -484,18 +547,17 @@ function MePage() {
               chevron
               onPress={() => open("/me/notifications")}
             />
-            {/* Who approves for me, and whom I approve for (ADR 0139); a personal workspace lists it in Settings ›
-                Advanced instead (ADR 0159 §3). */}
-            {personal ? null : (
+            {/* The outside apps linked to the account (ADR 0187, ADR 0322), for one some bridged surface lets link. */}
+            {linksShown(surfaceLinks) ? (
               <GroupedRow
-                key="approvals"
-                icon="shield"
-                label={t("settings.section.approvals")}
-                {...lit("/me/approvals")}
+                key="links"
+                icon="link"
+                label={t("settings.section.links")}
+                {...lit("/me/linked-accounts")}
                 chevron
-                onPress={() => open("/me/approvals")}
+                onPress={() => open("/me/linked-accounts")}
               />
-            )}
+            ) : null}
             {org.org ? (
               <GroupedRow
                 key="start"
@@ -559,21 +621,6 @@ function MePage() {
               />
             ) : null}
           </GroupedList>
-
-          {server?.supportChat ? (
-            <>
-              <View style={styles.gapBig} />
-              <GroupedList>
-                <GroupedRow
-                  key="supportChat"
-                  icon="comment"
-                  label={t("supportChat.open")}
-                  chevron
-                  onPress={() => pushScreen("/me/support-chat")}
-                />
-              </GroupedList>
-            </>
-          ) : null}
 
           <View style={styles.gapBig} />
           <GroupedList>

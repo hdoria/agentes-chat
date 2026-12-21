@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { listenResumedTopic, orgTopic } from "@agenteschat/adapters";
 import { schema } from "@agenteschat/db";
+import { publishUserEvent } from "@agenteschat/engine";
 import { createLogger } from "../src/logger";
 import {
   authorizeSubscription,
@@ -692,6 +693,32 @@ test("a new message reaches the other members' sockets as `channel.activity` wit
   expect(a.frames.some((f) => (f.event as { threadId?: string } | undefined)?.threadId === root.id)).toBe(false);
   a.ws.close();
   o.ws.close();
+});
+
+test("a call rings on the web and a newer phone, never on a phone app too old to join it", async () => {
+  const owner = browser(t);
+  const { user } = (await (await signUp(owner, "owner@example.com")).json()) as { user: { id: string } };
+  const { orgId, channelId } = await seedOrg(owner);
+  const phoneAt = async (version: string) => {
+    const phone = browser(t);
+    await phone("/api/auth/sign-in/email", { json: { email: "owner@example.com", password: "correct horse battery" } });
+    const headers = { "x-agentes-client": "mobile", "x-agentes-app-version": version };
+    await phone(`/api/app/organizations/${orgId}/calls/available`, { origin: null, headers });
+    // The app's socket carries its header and cookie, no version.
+    return connect(wsUrl(orgId), { cookie: phone.cookie(), "x-agentes-client": "mobile" });
+  };
+  const sockets = [connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() }), await phoneAt("0.1.30")];
+  const old = await phoneAt("0.1.29");
+  await Promise.all([...sockets, old].map((c) => c.next((f) => f.type === "ready")));
+
+  const callId = crypto.randomUUID();
+  for (const type of ["call.ringing", "call.ring_ended"])
+    await publishUserEvent(t.adapters.pubsub, orgId, user.id, { type, callId, channelId } as never);
+  const heard = (type: string) => (f: Record<string, unknown>) => (f.event as { type?: string })?.type === type;
+  for (const c of sockets) await c.next(heard("call.ringing"));
+  await old.next(heard("call.ring_ended"));
+  expect(old.frames.some(heard("call.ringing"))).toBe(false);
+  for (const c of [...sockets, old]) c.ws.close();
 });
 
 test("a socket subscribed to no channel hears of the agents and channels the workspace makes, ids left out", async () => {

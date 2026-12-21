@@ -175,19 +175,17 @@ export function planModelUsage(
 }
 
 /** The sign-ins whose limits the computer reads (mirror of `USAGE_PROBE_KINDS` in `@agenteschat/adapters`). */
-const READ_KINDS: readonly string[] = ["claude_code", "codex"];
+const READ_KINDS: readonly string[] = ["claude_code", "codex", "antigravity"];
 
 /**
- * "MiniMax não mostra o uso por aqui": the plan's maker has no usage endpoint we can read (`plans.ts` `usage`), a
- * Gemini account, whose usage is never read (`USAGE_PROBE_KINDS`), with where to see it, or a sign-in no probe reads
- * (Grok Build, Cursor, Devin CLI), whose limits only show once it refuses a request. Null for a plan we read, and for
- * a Claude Code or Codex sign-in, which its CLI reports.
+ * "MiniMax não mostra o uso por aqui": the plan's maker has no usage endpoint we can read (`plans.ts` `usage`), or a
+ * sign-in no probe reads (Grok Build, Cursor, Devin CLI), whose limits only show once it refuses a request. Null for a
+ * plan we read, and for a Claude Code, Codex or Gemini sign-in, which its CLI reports.
  */
 export function notSharedText(
   t: TFunction,
   account: { kind?: string | null; provider?: string | null },
 ): string | null {
-  if (account.kind === "antigravity") return t("aiAccounts.usage.geminiNotShared");
   const plan = planOf(account.provider);
   if (plan) return plan.usage ? null : t("aiAccounts.usage.notShared", { maker: plan.maker });
   return account.kind && !READ_KINDS.includes(account.kind)

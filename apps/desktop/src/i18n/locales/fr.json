@@ -1280,6 +1280,10 @@
     "requests": "Demandes d'accès",
     "bringAllToFront": "Tout ramener au premier plan",
     "help": "Aide",
+    "contactUs": "Nous contacter",
+    "helpCenter": "Centre d'aide",
+    "sendFeedback": "Envoyer un retour",
+    "whatsNew": "Nouveautés",
     "downloaded": "Téléchargement terminé"
   },
   "programs": {

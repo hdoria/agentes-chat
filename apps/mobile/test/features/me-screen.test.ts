@@ -12,7 +12,7 @@ const rowsUnder = (screen: string, header: string) => {
 };
 
 describe("Você stays a short list", () => {
-  test("Preferences holds about seven rows: how the app looks and sounds is one Aparência page", () => {
+  test("Preferences holds about eight rows: how the app looks and sounds is one Aparência page", () => {
     const me = src("me/MeScreen.tsx");
     expect(rowsUnder(me, "mobile.me.preferences")).toBeLessThanOrEqual(8);
     expect(me).toContain('onPress={() => open("/me/appearance")}');

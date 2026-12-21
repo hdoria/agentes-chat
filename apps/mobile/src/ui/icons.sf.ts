@@ -50,6 +50,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   globe: { sf: "globe" },
   out: { sf: "rectangle.portrait.and.arrow.right", fill: "rectangle.portrait.and.arrow.right.fill" },
   code: { sf: "chevron.left.forwardslash.chevron.right" },
+  terminal: { sf: "terminal", fill: "terminal.fill" },
   bold: { sf: "bold" },
   italic: { sf: "italic" },
   strike: { sf: "strikethrough" },

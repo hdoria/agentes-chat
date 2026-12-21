@@ -88,6 +88,8 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
     expect(where("vault")).toBe("Configurações");
     expect(where("roles")).toBe("Configurações › Pessoas");
     expect(where("aiAccounts")).toBe("Configurações › IA e uso");
+    // Who approves for me: Advanced's first row, as the web's list, no longer a preference of Você.
+    expect(where("approvals")).toBe("Configurações › Avançado");
     // A personal workspace (ADR 0159 §3): its short list under Configurações, the rest under Avançado.
     const personal = settingsIndex({ org: org([...ALL, "manage_roles"], { mode: "personal" }), others: 0 });
     expect(personal.find((e) => e.id === "usage")?.path.map(t)).toEqual(["Configurações"]);

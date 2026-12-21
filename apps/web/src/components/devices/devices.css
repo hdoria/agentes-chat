@@ -62,28 +62,25 @@ html:not([data-pointer]) .dv-status-tip:focus-visible {
 
 /* ---------- Device row (on .ac-list__row) -------------------------------------------
    portrait · name over kind · status pill over its detail · who can use it (an icon, whose it is in its hint) · ⋯
-   Every column's first line is one 22 box, so the second lines share a baseline. The columns start where two lines
-   centre on the portrait, and a column that wraps grows down: its pill never rises above the portrait's top. */
+   Computer and phone badges stay on the name's first line, even when it wraps. The two controls centre in the row. */
 .ac-list__row.dv-row {
+  --dv-lead: 48px;
   --dv-col-status: 148px;
   --dv-col-people: 24px;
   --dv-lines: calc(22px + 2px + 18px);
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) var(--dv-col-status) var(--dv-col-people) var(--control-h-sm);
+  grid-template-columns: var(--dv-lead) minmax(0, 1fr) var(--dv-col-status) var(--dv-col-people) var(--control-h-sm);
   align-items: start;
   column-gap: var(--space-3);
   position: relative;
 }
 .dv-row__main,
-.dv-row__status,
-.dv-row__people {
+.dv-row__status {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
   min-width: 0;
-  min-height: var(--dv-lines);
-  margin-block-start: calc((48px - var(--dv-lines)) / 2);
 }
 .dv-row__name {
   display: flex;
@@ -107,40 +104,69 @@ a.dv-row__detail {
   font-size: var(--text-sm);
   line-height: 18px;
 }
-/* The access icon on the name's first line: a 22 row it centres in, on the capitals (the hint's `centred`). */
-.dv-row__people {
-  flex-direction: row;
+/* Keep the access hint and settings on the same centre, even when the name wraps. */
+.dv-row__people,
+.dv-row__end {
+  display: flex;
+  align-self: center;
   align-items: center;
   justify-content: center;
-  min-height: 22px;
 }
 .dv-access__line {
   display: block;
 }
-/* A phone drawing and a browser globe both fit a narrow column beside the name. */
-.dv-row:is(.dv-row--phone, .dv-row--browser) {
-  grid-template-columns: 24px minmax(0, 1fr) var(--dv-col-status) var(--dv-col-people) var(--control-h-sm);
+/* In All, browser names line up with computer names. The Browsers filter already says what they are,
+   and their badges need only their own width, leaving the rest for the name. */
+.dv-row.dv-row--browser {
+  grid-template-columns: minmax(0, 1fr) var(--dv-col-people) var(--control-h-sm);
+  align-items: center;
 }
-:is(.dv-row--phone, .dv-row--browser) > .dv-pic {
-  width: 24px;
+.dv-list[data-filter="browsers"] .dv-row--browser {
+  --dv-lead: 24px;
+  --dv-col-status: max-content;
+}
+.dv-list[data-filter="browsers"] .dv-row__kind {
+  display: none;
+}
+.dv-browser-identity {
+  min-width: 0;
+  gap: var(--space-3);
+}
+.dv-browser-identity > .dv-pic {
+  width: var(--dv-lead);
+  height: auto;
+}
+.dv-browser-line {
+  flex: 1;
+  gap: var(--space-1) var(--space-3);
+}
+.dv-browser-line .dv-row__name {
+  line-height: inherit;
+  text-wrap: balance;
+}
+.dv-row.dv-row--phone {
+  --dv-lead: 24px;
+}
+.dv-row--phone > .dv-pic {
+  width: var(--dv-lead);
   overflow: hidden;
 }
-/* The globe sits on the name's first line, above the device kind. */
-.dv-row--browser > .dv-pic {
-  align-items: flex-start;
-  padding-top: var(--space-1);
-}
-/* A row's name rises to the portrait's top (`.ac-captop`) only where it leads lines under it (a phone's width, a
-   computer asking to join): on a wide row it centres on its status pill's line. */
 @media (width > 640px) {
+  /* Narrower, the action line puts the badge under the name when the two no longer fit side by side. */
+  .dv-browser-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--dv-col-status);
+    justify-items: start;
+  }
+  .dv-row:not(.dv-row--ask) > .dv-row__main,
+  .dv-row__status {
+    min-height: var(--dv-lines);
+    margin-block-start: calc((var(--control-h-lg) - var(--dv-lines)) / 2);
+  }
+  /* The name rises to the portrait's top only on a phone or for a computer asking to join. */
   .dv-row:not(.dv-row--ask) .dv-row__name.ac-captop {
     margin-block-start: 0;
   }
-}
-.dv-row__end {
-  display: flex;
-  justify-content: flex-end;
-  margin-block-start: calc((48px - var(--control-h-sm)) / 2);
 }
 
 /* A phone under its host: indented to the host's text column, with an elbow from the host's portrait,
@@ -183,17 +209,12 @@ a.dv-row__detail {
    Phones indent less, the elbow keeps its 4.5 gap to the phone. */
 @media (width <= 640px) {
   .ac-list__row.dv-row {
-    grid-template-columns: 48px minmax(0, 1fr) var(--control-h-sm);
+    grid-template-columns: var(--dv-lead) minmax(0, 1fr) var(--control-h-sm);
     row-gap: var(--space-2);
   }
   .dv-row__kind,
   .dv-row__people {
     display: none;
-  }
-  .dv-row__main,
-  .dv-row__status {
-    min-height: 0;
-    margin-block-start: 0;
   }
   .dv-row__name {
     min-height: 0;
@@ -207,25 +228,25 @@ a.dv-row__detail {
     column-gap: var(--space-2);
   }
   .dv-row__end {
-    grid-column: 3;
+    grid-column: -2;
     grid-row: 1;
   }
-  .dv-row:is(.dv-row--phone, .dv-row--browser) {
-    grid-template-columns: 24px minmax(0, 1fr) var(--control-h-sm);
+  .dv-row.dv-row--phone {
     row-gap: 2px;
   }
   .dv-row.dv-row--browser {
-    row-gap: var(--space-1);
+    --dv-lead: 24px;
+    grid-template-columns: minmax(0, 1fr) var(--control-h-sm);
   }
-  .dv-row--browser > .dv-pic {
-    height: auto;
-    padding-top: 0;
+  .dv-browser-identity,
+  .dv-browser-line {
+    column-gap: var(--space-2);
   }
   .dv-row--phone > .dv-pic,
-  :is(.dv-row--phone, .dv-row--browser) > .dv-row__end {
+  .dv-row--phone > .dv-row__end {
     grid-row: 1 / span 2;
   }
-  :is(.dv-row--phone, .dv-row--browser) > .dv-row__status {
+  .dv-row--phone > .dv-row__status {
     grid-column: 2;
   }
   .ac-list__row.dv-row--child {
@@ -1055,8 +1076,6 @@ a.dv-chiplink:hover {
   .dv-row--ask > .dv-row__main {
     display: flex;
     grid-column: 2;
-    min-height: 0;
-    margin-block-start: 0;
   }
 }
 @media (width <= 640px) {

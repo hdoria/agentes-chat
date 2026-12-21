@@ -149,7 +149,7 @@
   };
   /**
    * What the eye reads as the content of a box: its words, its icons, and anything with a surface of its own (a key cap,
-   * a count). An icon stands in the kit's square, so it counts as that, except a ✕ whose plate shows only on hover: that
+   * a count, a face's gradient). An icon stands in the kit's square, so it counts as that, except a ✕ whose plate shows only on hover: that
    * one counts as what it draws.
    */
   const contentRect = (box) => {
@@ -178,6 +178,8 @@
         tag === "img" ||
         tag === "canvas" ||
         !node.childNodes.length ||
+        // A person's face is its gradient plate (`background-image`), not the initials centred in it.
+        style(node).backgroundImage !== "none" ||
         (hasSurface(style(node)) && !node.matches("[class*='remove']"))
       ) {
         rects.push(node.getBoundingClientRect());
@@ -1234,9 +1236,9 @@
         }
       }
     },
-    /** A bubble's status fits its body. Its hover clock fits the row even before it fades in. */
+    /** A bubble's status and the time in it fit their box. Its hover clock fits the row even before it fades in. */
     stampout(out) {
-      for (const stamp of document.querySelectorAll(".ac-msg__stamp, .ac-msg__bubble-time")) {
+      for (const stamp of document.querySelectorAll(".ac-msg__stamp, .ac-msg__bubble-time, .ac-msg__in-time")) {
         const s = stamp.getBoundingClientRect();
         if (!s.width || !s.height) continue;
         const b = stamp.parentElement.getBoundingClientRect();
@@ -1252,9 +1254,9 @@
           });
       }
     },
-    /** Even when revealed on hover, the clock in the opposite margin must clear the words. */
+    /** The time in a bubble, and the clock in the opposite margin even when revealed on hover, clear the words. */
     stampover(out) {
-      for (const stamp of document.querySelectorAll(".ac-msg__stamp, .ac-msg__bubble-time")) {
+      for (const stamp of document.querySelectorAll(".ac-msg__stamp, .ac-msg__bubble-time, .ac-msg__in-time")) {
         if (style(stamp).position !== "absolute") continue;
         const s = stamp.getBoundingClientRect();
         if (!s.width || !s.height) continue;
@@ -1849,8 +1851,9 @@
       }
     },
     /**
-     * A ring (an inset shadow, an outline, a border on both sides of a corner) whose corner meets the rounded inside
-     * corner of the box clipping it is rounded as much, or the clip cuts it there. A row filled at rest (selected,
+     * A ring (an inset shadow, an outline, a border on both sides of a corner, a masked line like an agent's aura) whose
+     * corner meets the rounded inside corner of the box clipping it is rounded exactly as much: less and the clip cuts
+     * it there, more and it curves off the corner, leaving what the box shows past it. A row filled at rest (selected,
      * current) inside a rounded box, clear of its edges, has rounded corners of its own.
      */
     corner(out) {
@@ -1863,7 +1866,10 @@
       for (const el of document.body.querySelectorAll("*")) {
         if (!seen(el) || el.closest("svg")) continue;
         const s = style(el);
-        const ringed = s.boxShadow.includes("inset") || (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0);
+        const ringed =
+          s.boxShadow.includes("inset") ||
+          (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) ||
+          (s.maskImage !== "none" && /exclude|xor/.test(s.maskComposite || s.webkitMaskComposite || ""));
         const lined = (side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== "none";
         const rung = CORNERS.filter(([, v, h]) => ringed || (lined(v) && lined(h)));
         const clip = rung.length ? clipperOf(el) : null;
@@ -1882,7 +1888,7 @@
             const want = parseFloat(cs[`border${name}Radius`]) - parseFloat(cs[`border${v}Width`]);
             if (!(want > 0.5) || Math.abs(at[v] - edge[v]) > 1 || Math.abs(at[h] - edge[h]) > 1) continue;
             const own = parseFloat(s[`border${name}Radius`]);
-            if (own < want - 0.5)
+            if (Math.abs(own - want) > 0.5)
               out.push({ rule: "corner", node: el, el: sig(el), box: sig(clip), side: name, px: own, want });
           }
         }
@@ -2521,6 +2527,16 @@
      * action: it stays beside its title. The fix is the kit's `.ac-actline`, which puts the actions under the words.
      */
     squeeze(out) {
+      // A docked request is itself one button. Its "View" still has to yield to the action's words, even if
+      // only one word would wrap. The control check below deliberately skips words inside buttons.
+      for (const row of document.querySelectorAll(".rq-stub")) {
+        const what = row.querySelector(".rq-stub__what");
+        const view = row.querySelector(".rq-stub__where");
+        if (!what || !view || !seen(what)) continue;
+        const lines = lineCount(textRects(what));
+        if (lines > 1 && sameLine(what.getBoundingClientRect(), view.getBoundingClientRect()))
+          out.push({ rule: "squeeze", node: what, el: sig(what), box: sig(row), lines, text: words(what) });
+      }
       const ACT =
         "button,[role=button],a.ac-btn,a[class*='btn'],select,[role=switch],[role=combobox],[role=menuitem],[role=tab],input[type=checkbox],input[type=radio]";
       // A close, and the ⋯ the kit keeps beside it (`.ac-details__close`), stay beside the title by design.

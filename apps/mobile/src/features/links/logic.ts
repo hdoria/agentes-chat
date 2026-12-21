@@ -343,7 +343,7 @@ export function notificationHref(
   if (n.kind === "proposal_waiting" || n.kind === "proposal_applied") return IMPROVEMENTS_HREF;
   // Someone who joined: Membros, where they now are (the app has no "say hi" of its own for them).
   if (n.kind === "invitation_accepted") return "/me/members";
-  // Who approves for whom (ADR 0139): Perfil › Aprovações, where it is set and declined.
+  // Who approves for whom (ADR 0139): Configurações › Avançado › Aprovações, where it is set and declined.
   if (n.kind === "approval_cover") return "/me/approvals";
   // What the right hand does without asking: its own settings.
   if (n.kind === "right_hand_paused") return "/settings/right-hand";

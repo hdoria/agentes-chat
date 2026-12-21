@@ -126,7 +126,9 @@ const idOf = (value: unknown) => (typeof value === "string" ? value : undefined)
  */
 export function logJobFailure(log: Logger, job: OutboxJob, error: unknown, outcome: "retry" | "failed") {
   const transient = (error as { retryable?: unknown } | null)?.retryable === true && outcome === "retry";
-  const quiet = isHandback(error) || isExpectedError(error) || transient;
+  // `reported`: its handler already sent it to the error reports, grouped by what failed (`runCaptchaJobOrGiveUp`).
+  const reported = (error as { reported?: unknown } | null)?.reported === true;
+  const quiet = isHandback(error) || isExpectedError(error) || transient || reported;
   (quiet ? log.warn : log.error)("outbox job failed", {
     kind: job.kind,
     jobId: job.id,

@@ -908,7 +908,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Ripristina nella versione che ha fatto il backup o in una più recente.",
+          "Ripristina nella versione che ha fatto il backup o in una più recente. Per backup continui che ripristinano a qualsiasi momento (`BACKUP_MODE=pitr`, con WAL-G), vedi la guida completa qui sotto.",
         ],
       },
       {

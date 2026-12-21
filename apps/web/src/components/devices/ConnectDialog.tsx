@@ -40,6 +40,8 @@ export type ConnectStep = "choose" | "this" | "server" | "computer" | "link" | "
 export interface ConnectStart {
   step: ConnectStep;
   hostId?: string | null;
+  /** A service that needs a computer can supply its prerequisites and skip unrelated device types. */
+  computerSetup?: string;
 }
 
 /**
@@ -55,6 +57,7 @@ export function ConnectDialog({ start, onClose }: { start: ConnectStart | null; 
   useEffect(() => {
     if (start) setStep(start.step);
   }, [start]);
+  const computerSetup = start?.computerSetup;
   const fromChooser = start?.step === "choose";
   const back = fromChooser ? () => setStep("choose") : undefined;
   const flowProps = { onClose, onBack: back, setTitle };
@@ -66,13 +69,18 @@ export function ConnectDialog({ start, onClose }: { start: ConnectStart | null; 
     <Dialog
       open={start !== null}
       onOpenChange={(o) => !o && onClose()}
-      title={step === "choose" ? t("devices.connect") : (title ?? t("devices.connect"))}
+      title={
+        step === "choose"
+          ? t(computerSetup ? "devices.connectComputer" : "devices.connect")
+          : (title ?? t("devices.connect"))
+      }
+      description={step === "choose" ? computerSetup : undefined}
       leading={step === "choose" ? undefined : <FlowMark step={step} />}
       closeLabel={t("common.close")}
     >
       {start !== null &&
         (step === "choose" ? (
-          <Chooser onPick={setStep} onClose={onClose} />
+          <Chooser onPick={setStep} onClose={onClose} computersOnly={!!computerSetup} />
         ) : step === "this" ? (
           <LinkFlow
             key={step}
@@ -121,7 +129,15 @@ const thisLabel = (platform: ReturnType<typeof platformOf>) =>
       ? "devices.choose.thisPc"
       : "devices.choose.thisComputer";
 
-function Chooser({ onPick, onClose }: { onPick: (step: ConnectStep) => void; onClose: () => void }) {
+function Chooser({
+  onPick,
+  onClose,
+  computersOnly,
+}: {
+  onPick: (step: ConnectStep) => void;
+  onClose: () => void;
+  computersOnly: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const platform = platformOf(navigator.userAgent);
@@ -210,7 +226,7 @@ function Chooser({ onPick, onClose }: { onPick: (step: ConnectStep) => void; onC
                   t("devices.choose.server"),
                   t("devices.choose.serverLine"),
                 ),
-                ...(supportsBrowsers
+                ...(supportsBrowsers && !computersOnly
                   ? [
                       option(
                         "browser",
@@ -224,25 +240,27 @@ function Chooser({ onPick, onClose }: { onPick: (step: ConnectStep) => void; onC
             />
           </div>
         </section>
-        <section aria-labelledby="dv-ch-phones">
-          <GroupHeading level={3} id="dv-ch-phones" title={t("devices.choose.phones")} />
-          <OptionLinks
-            options={[
-              option(
-                "android",
-                <ProviderLogo id="android" size="sm" className="dv-tile" />,
-                t("devices.choose.android"),
-                t("devices.choose.androidLine"),
-              ),
-              option(
-                "iphone",
-                <ProviderLogo id="apple" size="sm" className="dv-tile" />,
-                t("devices.choose.iphone"),
-                t("devices.choose.iphoneLine"),
-              ),
-            ]}
-          />
-        </section>
+        {!computersOnly && (
+          <section aria-labelledby="dv-ch-phones">
+            <GroupHeading level={3} id="dv-ch-phones" title={t("devices.choose.phones")} />
+            <OptionLinks
+              options={[
+                option(
+                  "android",
+                  <ProviderLogo id="android" size="sm" className="dv-tile" />,
+                  t("devices.choose.android"),
+                  t("devices.choose.androidLine"),
+                ),
+                option(
+                  "iphone",
+                  <ProviderLogo id="apple" size="sm" className="dv-tile" />,
+                  t("devices.choose.iphone"),
+                  t("devices.choose.iphoneLine"),
+                ),
+              ]}
+            />
+          </section>
+        )}
       </DialogBody>
       <DialogFooter note={<HelpLink slug="computers">{t("devices.how")}</HelpLink>}>
         <Button onClick={onClose}>{t("common.cancel")}</Button>

@@ -190,3 +190,110 @@ another agent handed it) was never heard by it, and the agent went on with the o
 - **News about a work's own item** (ADR 0156's events): a merge or a comment on the pull request a live work opened
   reaches that work's run at its next step (`deliverNoticeToRun`), not a second run beside it. A work held on a decision
   (its own merge's approval) still gets one: that run reads nothing new until the decision comes.
+
+## Addendum 2026-12-20. Background work stays in the conversation
+
+A person could ask in a DM, see progress and a question move under an unfamiliar message, get the answer back
+in the DM, and click a choice there that sent the next turn back under the progress message. A correction sent
+to both places could even produce two answers. The server had coupled freeing the conversation's slot to
+opening a thread. A thread also became a second, implicit address for tools and replies.
+
+**Keep the conversation until the requester chooses a different one.** The existing reply policy selects the main timeline or a thread when a turn
+starts. Both voluntary and automatic background work keep that address. An active exchange postpones the
+automatic change until the last line, question, decision or message read from a person is four minutes old.
+Moving a conversation explicitly still works. Keep existing threads, including work already using its own
+thread and hand-offs between agents. No history is copied or rewritten.
+
+- **An optional action on the progress card.** A person who asked for a live or queued job in the main
+  conversation can choose “Continue in a thread”. Nothing waits for this decision. The progress card
+  becomes the root, opens the thread and stays in the main conversation as the way back into the work.
+  With earlier replies, “Continue in this thread” reuses their thread. Opening the replies alone changes no destination.
+  Closing the panel only changes what the person sees. “Continue in the main chat” on the thread's
+  root brings the job back. Both clients use the same choices. Only the requester can move the work
+  on the card. Lodi and connected MCP apps cannot move it on their behalf. Work that started in another thread,
+  legacy progress threads, hand-offs and confidential conversations keep their existing rules.
+- **One destination for new messages and open decisions.** The server checks the requester and their
+  current permission to post. Each action sets a destination, so duplicate clicks are safe. The run,
+  work, unanswered questions, pending approvals, secret forms and their inbox links change together.
+  The same message ids keep each decision actionable once. No new notification or agent turn is needed.
+  A card with replies or an approval shared with another run prevents the move. Answered cards, earlier
+  updates and other jobs stay where they were. A live job appears in Threads before its first reply.
+  Returning to the chat leaves no empty entry behind. Existing replies, titles and thread state survive.
+  On return the server tells every open client whether a thread remains, its reply count and whether
+  it is idle. The sidebar and the link below the card stop asking for a reply there before the list
+  refreshes. A different job can still be waiting there. Each reader's personal status stays private.
+  A discussion under the card keeps the work's title in Threads and Recents unless it has its own name.
+- **A move during generation.** The worker and the move lock the same run before posting a card or
+  report. A delayed worker reads the current destination in that transaction. A delayed notification
+  reads the card's current location. The apps remove moved messages from the old list before refreshing
+  both views, so a saved chat cannot put the question back above the wrong composer.
+- **One progress card.** In the main timeline a progress update refreshes the anchor's latest line and the
+  task board. If the anchor is gone, post the update in the conversation. Keep progress messages in real
+  threads. The card names the job and opens the pending question or approval, then the result, by its
+  actual message and thread. Missing, confidential and inaccessible messages keep their usual visibility
+  rules. On Android the native stack reserves the conversation bar's height so the list cannot cover the
+  title, Back and the menu when returning from a thread. The iPhone's floating bar stays as it was.
+- **A reply goes where it was made.** On web and phone, Reply on an inline job quotes it in the same
+  conversation. Starting a thread is a separate action. A choice or interactive block on a report replies
+  beside that report even if the channel preference changed. For older jobs, require the exact artifact on
+  the public report before redirecting an answer away from the old progress thread.
+- **Keep parallel requests apart.** In the main conversation, a decision and a report quote the original
+  request when it is safe to show it. The server resolves quotes of a work card or report from stored messages.
+  An intermediate message such as a file preview before a question carries `workReply`. Reply quotes it in
+  place and addresses its stored run's job only while the conversation matches. It never selects a question.
+  The file's own comments remain available separately.
+  A correction to a particular job cannot be forwarded to or stop another one. A new request can start while
+  the first is waiting. A background question there accepts a response on its card, a direct quote, or a
+  matching typed option when a single asking run has one visible question offering it. A bare reply with
+  two asking runs settles neither. A quote of a live progress card narrows the choice to that job. Two
+  questions on the same job offering that option still need a specific question. A removed, moved or
+  expired card cannot take an option. These rules follow a job into its card's thread and back. Another
+  request in that thread can start its own task while the first question remains open. Foreground
+  questions and jobs started inside existing threads still accept free text.
+- **One report.** A draft reopened by a correction or a turn-end check stays private until the run ends.
+  A revised report replaces it. If the agent ends silently the saved wording still goes out with the files.
+  For short requests read during the work, check whether the same visible report explicitly covers each one
+  before starting another turn. This check is limited to the requester's own plain text and a successful
+  report in the same conversation. Require a calibrated score of at least 0.95 for each request. A binary
+  yes gives no measure of confidence. Skip the check for more than eight messages, requests over 2,000
+  characters or a report over 12,000 characters. Never judge a truncated text. Recheck the messages in
+  the transaction and record the covered ids on that run. An unread request, another person's words,
+  a stop, uncertain coverage or a failed check still gets follow-up. Identical words in two deliberate
+  conversations are independent.
+- **One recovery action.** When the conversation shows a failed work with Continue, the original
+  request drops the separate retry for that exact run. An unrelated failure, a newer run and a report
+  outside the loaded history keep their own receipts. The card points to the report with its reason.
+  Key, model and support actions stay beside it. Continuing marks that report as resumed in every
+  open client so it cannot still ask the person to start over. A different job, another answer or a
+  temporary busy response cannot dismiss Continue. The requester can resume their own job even when
+  someone else owns the agent or started the thread. The server still checks every attempt.
+- **Stopping has one visible outcome.** The cancellation endpoint, the worker and recovery can all observe
+  the same stop. The work owns its final message and, for an interrupted run that can resume, its Continue
+  action. Keep drafts in the transcript. An old run cannot close an already resumed job or continue again
+  from an obsolete failure. If a run reads confidential data after it starts, its private progress and
+  action receipts must stay off the shared card and the public stop message.
+
+The DM list keeps the most recent activity, including replies in a thread. A preview from a thread carries its
+label on first load and on live updates. The next main message clears the label. This leaves unread counts and
+the content permitted in a preview unchanged. ADR 0172 covers concurrent questions in the two places.
+
+The regression suite uses two overlapping jobs, a correction arriving during a model turn, interactive
+reports, old cards and a channel that changes preferences. Run `bun run --cwd apps/web build` followed by
+`bun run check:work-conversation` for the browser flow and `bun run check:work-conversation --transfer`
+for DM and channel moves, reload, approval and final delivery. Run `bun run check:work-conversation --safety-net`
+separately to exercise the real four-minute timer.
+
+## Addendum 2026-12-20. Follow-ups in a legacy progress thread
+
+After a work reported home, its agent could keep going in the work's own thread: a timer a turn set there
+(`follow_up`), an answer a turn there waited on. Each result landed under the anchor, where nobody looks once the
+report says the work ended.
+
+- **The closing message goes home.** A run its trigger's notice woke (`meta.notice`), whose closing message would go in
+  the own thread of an ended work of its agent (`endedWorkThread`), posts that message where the report went
+  (`workThread` in the executor). What it says on the way, its cards and lines stay in the thread.
+- **A person in the thread is answered there.** A run a person's message started keeps answering where they wrote.
+- **A thread the requester chose stays the destination.** The work reports there, so a later timer's answer
+  stays there too. The rule for an automatic progress thread applies only to older work with `ownThread`.
+  If the requester moves the work while a timer or another agent's answer is arriving, the notice and the
+  turn it wakes use the destination on the locked run, even if the work finished during delivery.

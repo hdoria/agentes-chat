@@ -4,6 +4,7 @@ import {
   useWidgetLacksAi,
   widgetCardStatus,
   widgetFailureText,
+  widgetLastRunText,
   widgetStepActivity,
   widgetWaitFix,
   widgetWaiting,
@@ -89,9 +90,10 @@ export function useWidgetCardParts(
     step: widgetStepActivity(t, widget.step) ?? undefined,
     working: { building: t("widgets.doing.building"), updating: t("widgets.doing.updating") },
     words,
-    footer: waiting ? (
-      <WidgetFoot widget={widget} name={name} now={now} resolving={resolving} onResolve={onResolve} />
-    ) : undefined,
+    footer:
+      waiting || (widget.lastRun && status === "ok") ? (
+        <WidgetFoot widget={widget} name={name} now={now} resolving={resolving} onResolve={onResolve} />
+      ) : undefined,
     failure,
   };
 }
@@ -239,6 +241,18 @@ export function WidgetFoot({
               {t("usageCard.continue")}
             </button>
           ) : null}
+        </span>
+      </span>
+    );
+  // Its latest slot didn't redo it (still in line, or passed and why): said in place, so a widget that stops updating
+  // never only looks old.
+  const last = resolving ? null : widget.lastRun;
+  if (last && widget.status === "ok")
+    return (
+      <span className="wg__wait ac-iconline" role="status">
+        <Icon name={last.status === "queued" ? "clock" : "pause"} size={14} />
+        <span>
+          {widgetLastRunText(t, last)} · {relativeTime(t, i18n.language, last.at, new Date(now))}
         </span>
       </span>
     );

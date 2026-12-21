@@ -134,6 +134,8 @@ export const APP_PAGES = {
   skills: "Skills",
   storage: "File storage",
   notifications: "Their notifications",
+  linked_accounts:
+    "Their accounts on outside apps linked to agentes.chat (a chat app, a social network): link, unlink, the workspace that answers there, the unread reminder",
   right_hand: "Your own settings (name, AI, budget, who may use you)",
   import: "Importing agents",
   approvals: "Approvals, waiting and decided",

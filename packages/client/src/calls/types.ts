@@ -199,6 +199,8 @@ export interface CallTranscriptItem {
   endMs: number;
   text: string;
   lang: string | null;
+  /** `cut`: a line cut short by someone talking (`text` is what played); `hand`, `hand_down`: a hand, no words. */
+  mark?: "cut" | "hand" | "hand_down" | null;
 }
 
 export interface CallRecapOwner {

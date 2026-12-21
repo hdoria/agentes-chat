@@ -55,20 +55,20 @@ describe("a pull to the left shows the times", () => {
     expect(row).toContain('me: { paddingLeft: 64, paddingRight: BUBBLES_EDGE, alignItems: "flex-end" },');
   });
 
-  test("bubbles hold no time and no mark: the pull shows them, beside every bubble", () => {
+  test("a bubble with words holds its time and mark after them; the pull shows them beside a card, a file, a voice", () => {
     const row = src("features/chat/MessageRow.tsx");
-    expect(row).not.toContain("styles.stamp");
+    expect(row).toContain("<View style={styles.stamp}>");
     expect(row).not.toContain("bubbleLine");
-    // Mine slides over with the pull; its time and what became of it come in at the edge.
-    expect(row).toContain("<SwipeSlide on={bubbled} style={styles.meSlide}>");
+    // Mine without words in it slides over with the pull; its time and what became of it come in at the edge.
+    expect(row).toContain("<SwipeSlide on={bubbled && !stamped} style={styles.meSlide}>");
     expect(row).toContain("<ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} />\n        </SwipeTime>");
     // Someone else's has its time there too, and gives way, face and body together, only when too wide.
-    expect(row).toMatch(/\{hasBubble \|\| compact \? \(\s+<SwipeTime>/);
+    expect(row).toMatch(/\{\(hasBubble && !stamped\) \|\| compact \? \(\s+<SwipeTime>/);
     expect(row).toContain("<View onLayout={inBubble ? lane.onArea : undefined}>");
     expect(row).toContain("lane.onBubble?.(e);");
     // Face and body move as one (`RowLanes`): giving way in bubbles while the row is a bubble, sliding in compact, and
     // no style on the UI thread in the looks that hold their time.
-    expect(row).toContain('move={bubbled ? "giveWay" : compact ? "slide" : null}');
+    expect(row).toContain('move={bubbled && !stamped ? "giveWay" : compact ? "slide" : null}');
     expect(row).toContain("bodyStyle={[styles.body, { gap: rhythm.part }]}");
     const lanes = src("features/chat/swipe-time.tsx");
     expect(lanes).toContain("const moved = bubble ? giveWay.style : undefined;");
@@ -97,5 +97,34 @@ describe("a pull to the left shows the times", () => {
     const chat = chatScreenSource();
     expect(chat).toContain("const timePan = useSwipeTimePan(timePull, timesOnPull(rowLook.style), stillRows);");
     expect(chat).toContain("<SwipeTimeFrame pull={timePull} gesture={timePan}>");
+  });
+});
+
+describe("a bubble's time after its words", () => {
+  test("it stands on the last line only when the words end in a line of words", async () => {
+    const { endsInWords } = await import("../../src/features/chat/logic");
+    expect(endsInWords("Ok")).toBe(true);
+    expect(endsInWords("Two things:\n- the first\n- the second")).toBe(true);
+    expect(endsInWords("The log:\n```\nerror at line 42\n```")).toBe(false);
+    expect(endsInWords("| a | b |\n|---|---|\n| 1 | 2 |")).toBe(false);
+    expect(endsInWords("> a quote")).toBe(false);
+  });
+
+  test("the last line keeps the time's room, unseen, and the time is read once; the fold puts it beside See more", () => {
+    const text = src("features/chat/MessageText.tsx");
+    expect(text).toContain("stamp && i === blocks.length - 1 ?");
+    expect(text).toContain('<Text variant="caption" style={styles.room}>');
+    expect(text).toContain('room: { color: "transparent" },');
+    // The room, nested in the words, is read with them: the time drawn over it is hidden from a screen reader, unless
+    // no room was drawn (words that end in code, or folded to an agent's lead).
+    const row = src("features/chat/MessageRow.tsx");
+    expect(row).toMatch(
+      /\.\.\.\(spoken\s*\? \{\}\s*: \{ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const \}\)/,
+    );
+    const clipped = src("features/chat/ClippedMessage.tsx");
+    expect(clipped).toContain("<View style={stamp ? styles.moreRow : undefined}>");
+    expect(clipped).toContain("{stamp?.(lead != null || !lift)}");
+    expect(clipped).toContain("{stamp(!lift)}");
+    expect(clipped).toContain("marginTop: -lift");
   });
 });

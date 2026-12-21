@@ -56,6 +56,8 @@ export interface FakeRoom {
   mics?: boolean[];
   /** Each device the app moved to, in order (filled in by the fake). */
   devices?: string[];
+  /** Each noise suppression the app asked for, in order (filled in by the fake). */
+  noises?: string[];
   /** The connection's round trip (ms); 42 when left out. */
   rtt?: number;
   /** Who speaks now, said once the room is up (my own identity too): for the small window and my caption line. */
@@ -347,6 +349,9 @@ export function fakeCallMedia(api: ApiClient): ConnectCallMedia {
       },
       setDevice: async (kind, id) => {
         room.devices = [...(room.devices ?? []), `${kind}:${id ?? "system"}`];
+      },
+      setNoise: async (noise) => {
+        room.noises = [...(room.noises ?? []), noise];
       },
       rtt: async () => room.rtt ?? 42,
       // Mirrors the room: a camera turning on with a background this browser can't run comes on plain, said once.

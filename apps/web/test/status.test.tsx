@@ -22,6 +22,8 @@ const go = async (path: string, state = seedState()) => {
 };
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
 const account = () => screen().getByRole("button", { name: /^Conta: / });
+/** My line (or how I appear), after my name in my face's tip. */
+const lineOf = () => account().getAttribute("title")?.split(" · ").slice(1).join(" · ");
 const badgeOf = (el: Element | null | undefined) => el?.querySelector(".ac-presence")?.getAttribute("data-presence");
 const press = async (el: Element, key: string) => {
   await act(async () => {
@@ -31,13 +33,14 @@ const press = async (el: Element, key: string) => {
   await settle(2);
 };
 /**
- * The account menu (Enter on the row puts focus on its first option, "Definir status") → its menu beside (→) → what
+ * The account menu (Enter on my face puts focus on my own row, ↓ on "Definir status") → its menu beside (→) → what
  * I'm up to: "O que você está fazendo?", or my line once I wrote one.
  */
 const openDialog = async () => {
   const row = account();
   row.focus();
   await press(row, "Enter");
+  await press(document.activeElement as HTMLElement, "ArrowDown");
   expect(document.activeElement?.textContent).toContain("Definir status");
   await press(document.activeElement as HTMLElement, "ArrowRight");
   const status = screen().getAllByRole("menu")[1] as HTMLElement;
@@ -51,10 +54,10 @@ const setStatusCalls = (state: ReturnType<typeof seedState>) =>
   state.calls.filter((c) => c.method === "orgs.setStatus").map((c) => c.args as [string, StatusInput]);
 
 describe("Definir status", () => {
-  test("a suggestion fills the line, its end and how you appear; Salvar sends them to the account row", async () => {
+  test("a suggestion fills the line, its end and how you appear; Salvar sends them to my face's tip", async () => {
     const { state } = await go(`c/${ENG_ID}`);
     // Nothing written: the row says how I appear.
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Disponível");
+    expect(lineOf()).toBe("Disponível");
     expect(badgeOf(account())).toBe("online");
     const dialog = await openDialog();
     expect(dialog.textContent).not.toContain("Como as pessoas te veem");
@@ -93,7 +96,7 @@ describe("Definir status", () => {
     expect(screen().queryByRole("dialog", { name: "Definir status" })).toBeNull();
     expect(screen().getByText("Status salvo")).toBeTruthy();
     expect(account().getAttribute("aria-label")).toBe("Conta: Walter · Em reunião");
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toContain("Em reunião");
+    expect(lineOf()).toContain("Em reunião");
     expect(badgeOf(account())).toBe("busy");
   });
 
@@ -126,7 +129,7 @@ describe("Definir status", () => {
     await click(within(dialog).getByRole("button", { name: "Limpar status" }));
     await settle(4);
     expect(setStatusCalls(state)[1]).toEqual([ORG_ID, { availability: "auto", status: null }]);
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Disponível");
+    expect(lineOf()).toBe("Disponível");
   });
 
   test("Aparecer como alone: hidden, its tip says others see you offline; the toast, how you appear", async () => {
@@ -145,7 +148,7 @@ describe("Definir status", () => {
     expect(screen().getByText("Você aparece como oculto")).toBeTruthy();
     // To myself: hidden (the dotted outline), and the row says so under my name.
     expect(badgeOf(account())).toBe("hidden");
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Oculto");
+    expect(lineOf()).toBe("Oculto");
   });
 
   test("a line whose end has passed reads as none", async () => {
@@ -156,7 +159,7 @@ describe("Definir status", () => {
     ]);
     await go(`c/${ENG_ID}`, state);
     // Its time is up: how I appear instead.
-    expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Disponível");
+    expect(lineOf()).toBe("Disponível");
   });
 });
 

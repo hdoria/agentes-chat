@@ -292,3 +292,20 @@ sidebar's foot in a team's workspace, on top in a personal one), beside Chat wit
 where this server offers it. The sidebar keeps no row for either and the Beta mark is gone (`feedback.mark`). A
 personal workspace's Settings gear, which shared Send feedback's line, keeps that line alone. The welcome wizard's
 line says where the item is (`arrival.welcome.ready.feedback`).
+
+## Addendum (2026-12-19): a Help menu, and you as a tile
+
+Help sat inside the menu a person's name opens, where nobody looks for it. Now:
+
+- **Help.** A "?" tile at the foot of a team's tool column opens the Help menu: Contact us (renamed from Chat with us: the
+  support chat, else the server's support email or who runs it, as the desktop app's Help menu does), Help center (the docs' index), Send feedback (where this server takes
+  it) and, under a line, What's new (the site's changelog). The two site pages open in a new tab. A personal
+  workspace's sidebar has the same tile beside its Settings gear at the bottom (under More on its rail). Go to finds
+  the same four in a Help group for "help", "support", "contact" and the like (`help.keywords`), shown only for a
+  typed query. The person's menu no longer holds Contact us or Send feedback.
+- **You.** In a team's workspace the card at the sidebar's foot is gone: your face is a tile at the tool column's foot,
+  under Help, its menu opening on its right with you on top (your face, name and line, which opens your profile), then
+  Set status, Settings, this computer's settings in the desktop app, Affiliates where offered, Open on another device
+  and Sign out. The sidebar's foot holds only the call while in one, with the microphone and the sound on the call's
+  card; out of a call there is no microphone or sound anywhere in the sidebar.
+- The welcome wizard's line says where Send feedback is now (`arrival.welcome.ready.feedback`).

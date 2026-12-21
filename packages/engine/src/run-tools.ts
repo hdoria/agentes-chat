@@ -19,10 +19,11 @@ import { APPROVAL_PAUSE_NEXT, getChannelCached } from "./context";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
+import type { ContactOffer } from "./feedback-tools";
 import { pgSafeStringify } from "./format";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
-import { insertMessage, type Message, messageView } from "./messages";
+import { insertMessage, type Message, messageView, workRequest } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
 import { notifyQuestion } from "./notification-producers";
 import {
@@ -50,6 +51,7 @@ import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from 
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
+import { lockWorkPlace } from "./work-thread";
 
 const { agentRuns, agents, agentWorks, approvals, agentQuestions, secretRequests, machineTasks, messages } = schema;
 
@@ -131,6 +133,8 @@ export interface ToolSideEffects {
   reacted?: boolean;
   /** It sent a GIF or its sticker (`send_gif`, `send_sticker`, ADR 0091): an empty final reply posts nothing. */
   mediaSent?: boolean;
+  /** What `post_message` posted at its own conversation's top level: its reply, so saying it again posts nothing. */
+  repliedHere?: string;
   /** A mission `report` card was posted: it is the answer, an empty final reply posts nothing. */
   reported?: boolean;
   /** Nobody called it by name and it called `pass` (reply-policy.ts): the run ends without a message. */
@@ -151,6 +155,8 @@ export interface ToolSideEffects {
   routineRuns?: StartedRoutineRun[];
   /** A report it offered about the app (`offer_feedback`, ADR 0160 §12), for its next reply (`meta.feedbackOffer`). */
   feedbackOffer?: PendingFeedbackOffer;
+  /** A Contact us button for its next reply (`offer_contact_us`, `meta.contactOffer`). */
+  contactOffer?: ContactOffer;
   /** A call refused for a switch off on its computer (`ToolOffError`): its reply's one-click card (`meta.toolOff`). */
   toolOff?: { machineId: string; tool: string };
   /** The line it told them on the way (`say_now`, ADR 0207): never its reply, which it still owes. */
@@ -261,6 +267,8 @@ export type ArtifactLink = {
   id: string;
   version: number;
   title: string;
+  /** Only on the pending reply: an attached choice card already asks the person (ADR 0124). */
+  waitsForChoice?: true;
   /** A picture's size (`pictureSize`): its card's box before it loads. */
   width?: number;
   height?: number;
@@ -326,6 +334,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (suggestion) t.codeSuggestion = suggestion;
   if (data.reacted) t.reacted = true;
   if (data.mediaSent) t.mediaSent = true;
+  if (typeof data.repliedHere === "string") t.repliedHere = data.repliedHere.trim();
   if (data.reported) t.reported = true;
   // Only the `pass` tool's `{ reason }` (reply-policy.ts) ends the run without a message: a phone flow's `passed` says
   // whether its test did, and never swallows the reply.
@@ -375,6 +384,8 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   }
   const offer = pendingFeedbackOfferOf(data.feedbackOffer);
   if (offer) t.feedbackOffer = offer;
+  const contact = data.contactOffer as Partial<ContactOffer> | undefined;
+  if (typeof contact?.forUserId === "string") t.contactOffer = { forUserId: contact.forUserId };
   const off = data.toolOff as { machineId?: unknown; tool?: unknown } | undefined;
   if (off && typeof off.machineId === "string" && typeof off.tool === "string")
     t.toolOff = { machineId: off.machineId, tool: off.tool };
@@ -401,6 +412,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.codeSuggestion) t.codeSuggestion = e.codeSuggestion;
   if (e.reacted) t.reacted = true;
   if (e.mediaSent) t.mediaSent = true;
+  if (e.repliedHere) t.repliedHere = e.repliedHere;
   if (e.reported) t.reported = true;
   if (e.passed) t.passed = e.passed;
   if (e.repo) t.repo = e.repo;
@@ -411,6 +423,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.tasks?.length) t.tasks = [...(t.tasks ?? []), ...e.tasks];
   if (e.routineRuns?.length) t.routineRuns = [...(t.routineRuns ?? []), ...e.routineRuns];
   if (e.feedbackOffer) t.feedbackOffer = e.feedbackOffer;
+  if (e.contactOffer) t.contactOffer = e.contactOffer;
   if (e.toolOff) t.toolOff = e.toolOff;
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
   if (e.views?.length) t.views = e.views.reduce(withView, t.views ?? []);
@@ -424,6 +437,7 @@ const hasEffects = (e: ToolSideEffects) =>
       e.codeSuggestion ||
       e.reacted ||
       e.mediaSent ||
+      e.repliedHere ||
       e.reported ||
       e.passed ||
       e.repo ||
@@ -434,6 +448,7 @@ const hasEffects = (e: ToolSideEffects) =>
       e.tasks?.length ||
       e.routineRuns?.length ||
       e.feedbackOffer ||
+      e.contactOffer ||
       e.toolOff ||
       e.saidNow?.length ||
       e.views?.length,
@@ -1013,7 +1028,12 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
   // A question is answered by a reply where it was asked: in a confidential thread (ADR 0190) that is under its
   // root. The message that asked carries the thread's mark, and only then is the thread's row read.
   const confidential = isConfidential(trigger?.meta) && (await threadIsConfidential(tx, run.orgId, run.threadRootId));
-  const home = brief?.deliverTo ?? { channelId: run.channelId, threadId: replyThreadOf({ ...run, confidential }) };
+  // Whoever acquires the run first either moves these exact cards or posts them at the new destination.
+  const place = !brief && !confidential ? await lockWorkPlace(tx, run) : null;
+  const home = brief?.deliverTo ?? {
+    channelId: run.channelId,
+    threadId: place ? place.threadId : replyThreadOf({ ...run, confidential }),
+  };
   // A consulted run asks from the agents' DM, or a handed task's conversation the person isn't in
   // (`asksThroughAsker`), which no person reads: its questions and secret requests go where the person behind it
   // asked, like its approvals (the gateway already placed those).
@@ -1024,6 +1044,11 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       ? await consultationOrigin(tx, run.orgId, run.id)
       : null;
   const asked = origin ? { channelId: origin.channelId, threadId: origin.threadId } : home;
+  // Several works may ask in the same timeline, out of order. Each card points back to its own request.
+  const request =
+    run.workId && !confidential && !brief && !origin && !home.threadId
+      ? await workRequest(tx, run.orgId, run.channelId, run.workId)
+      : null;
   const card = async (
     to: { channelId: string; threadId: string | null },
     body: string,
@@ -1035,7 +1060,11 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       threadId: to.threadId,
       author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
       body,
-      meta: { ...meta, ...extra },
+      meta: {
+        ...meta,
+        ...extra,
+        ...(request && to.channelId === run.channelId && !to.threadId ? { replyTo: request } : {}),
+      },
     });
     // Act with undo (ADR 0037): what the run changed so far rides on its first message (its receipts).
     if ((await linkRunActions(tx, run.orgId, run.id, message.id)) > 0) out.withReceipts.push(message.id);
@@ -1077,7 +1106,10 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
 
   // A work's question names no one: it is its asker's, or another person's answer would move it on their access.
   const [work] = run.workId
-    ? await tx.select({ asker: agentWorks.requestedByUserId }).from(agentWorks).where(eq(agentWorks.id, run.workId))
+    ? await tx
+        .select({ asker: agentWorks.requestedByUserId })
+        .from(agentWorks)
+        .where(and(eq(agentWorks.orgId, run.orgId), eq(agentWorks.id, run.workId)))
     : [];
   // Someone who can't read where the card goes could never answer it: it waits on the room instead.
   const reader = async (userId: string | null | undefined) =>
@@ -1140,11 +1172,12 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
           }
         : home;
     // Several requests of the agent in one conversation share one card: this one joins it, live.
+    const threadRootId = place && to === home ? place.threadRootId : approval.threadRootId;
     const joined = await openApprovalCard(tx, {
       orgId: run.orgId,
       agentId: run.agentId,
       channelId: to.channelId,
-      threadRootId: approval.threadRootId,
+      threadRootId,
       runId: run.id,
       exceptId: approval.id,
       tool: approval.tool,
@@ -1156,6 +1189,7 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       .set({
         messageId,
         afterIds,
+        threadRootId,
         // A routine's approval lives where its card is: decided, announced and listed there.
         ...(brief ? { channelId: home.channelId, threadRootId: home.threadId ?? messageId } : {}),
       })

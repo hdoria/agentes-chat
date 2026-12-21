@@ -96,11 +96,11 @@ function CallStrip({ title, channelId }: { title: string; channelId: string }) {
   if (!calls) return null;
   const count = members.length + joining.length;
   // The conversation's header above already names it: the bar says how many are in the call. While it connects the
-  // room has reported nobody yet, so the bar says Connecting alone rather than "0 in the call".
+  // room has reported nobody yet, so the bar says Connecting alone, with the faces the call says are there.
   return (
     <section className="call-strip" aria-label={title} data-channel={channelId}>
       <span className="call-strip__who">
-        {count > 0 ? <b>{t("call.people", { count })}</b> : null}
+        {count > 0 && status !== "connecting" ? <b>{t("call.people", { count })}</b> : null}
         {status === "connected" ? (
           <CallClock since={startedAt} />
         ) : status === "connecting" ? (
@@ -140,8 +140,9 @@ function CallStrip({ title, channelId }: { title: string; channelId: string }) {
 
 /**
  * What a conversation shows about its call (ADR 0297): a bar while this tab is in it, whose Open goes to the call's own
- * page; someone else's call to join; how the last one ended; a problem with its way out.
- * Nothing while calls are off for the workspace.
+ * page; someone else's call to join; why the last one ended, when that needs saying; a problem with its way out.
+ * Nothing while no call goes on (the header's call button starts one), nor while calls are off for the workspace.
+ * `voice`: the call's own page, which offers to start one.
  */
 export function ConversationCall({ channelId, voice = false }: { channelId: string; voice?: boolean }) {
   const { t } = useTranslation();
@@ -161,13 +162,19 @@ export function ConversationCall({ channelId, voice = false }: { channelId: stri
     openCall(channelId);
     void calls.start(channelId);
   };
-  if (mine && s.ended) {
+  // Why it ended here, when that needs saying: moved to another device or taken out, always; ended for quiet or for
+  // everyone, unless a call goes on here now. Never my own leaving: a call still going shows to join, with who is in it.
+  const ended =
+    mine && (s.ended === "moved" || s.ended === "removed" || ((s.ended === "idle" || s.ended === "ended") && !live))
+      ? s.ended
+      : null;
+  if (ended) {
     return (
       <div className="call-notice" role="status">
-        <p>{t(`call.ended.${s.ended}`)}</p>
+        <p>{t(`call.ended.${ended}`)}</p>
         <div className="call-notice__acts">
           <Button size="sm" icon={"call"} onClick={join}>
-            {t(s.ended === "moved" ? "call.ended.joinHere" : "call.ended.again")}
+            {t(ended === "moved" ? "call.ended.joinHere" : "call.ended.again")}
           </Button>
           <CloseButton onClick={calls.clearEnded} />
         </div>

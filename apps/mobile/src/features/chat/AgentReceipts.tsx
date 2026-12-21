@@ -83,6 +83,49 @@ export function FilesTextOnlyFix({ message: m }: { message: Message }) {
   );
 }
 
+/** The same key, model and report actions stay available when the job's report owns recovery. */
+export function FailureActions({
+  failedAgent,
+  code,
+  runId,
+}: {
+  failedAgent: string;
+  code: string | undefined;
+  runId: string | undefined;
+}) {
+  const { t } = useRowEnv();
+  const { orgId, org } = useOrg();
+  const meId = useRowMeId();
+  const dir = useRowDirectory();
+  const held = usePlanHold(orgId, org) !== null;
+  const fix = failedRunFix(code, {
+    keys: can(org, "manage_credentials") && !held,
+    admin: managesAgent(dir.agentById.get(failedAgent)),
+    owner: ownsIn(dir.memberById, meId, dir.agentById.get(failedAgent)),
+  });
+  return (
+    <>
+      {fix ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          label={t(fix === "useKey" ? "noAi.rightHand.useKey" : `usageCard.${fix}`)}
+          onPress={() =>
+            fix === "useKey"
+              ? opensAgentBrain(dir.agentById.get(failedAgent), meId, dir.memberById)
+                ? openAgentBrain(failedAgent, { at: "key" })
+                : openConnectAi({ agentId: failedAgent, intent: "api_key" })
+              : fix === "changeModel"
+                ? openAgentModel(failedAgent)
+                : openAgentAi(failedAgent)
+          }
+        />
+      ) : null}
+      {runId ? <ReportProblemButton place="run" context={{ runId }} /> : null}
+    </>
+  );
+}
+
 /**
  * Under a person's latest message, for what asks something of you (./agent-receipts.ts says what): the agents'
  * receipt as one quiet line. A tap opens the sheet with each agent and its state, and the line's action: send it
@@ -137,14 +180,6 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
     line.words?.key === "receipts.failed" && line.words.agents.length === 1 ? line.words.agents[0] : null;
   const failure = failedAgent ? receipt?.failures?.[failedAgent] : undefined;
   const why = failedAgent && failure ? runFailureLine(t, name(failedAgent), failure, language) : null;
-  const fix =
-    failedAgent && failure
-      ? failedRunFix(failure.code, {
-          keys: can(org, "manage_credentials") && !held,
-          admin: managesAgent(dir.agentById.get(failedAgent)),
-          owner: ownsIn(dir.memberById, meId, dir.agentById.get(failedAgent)),
-        })
-      : null;
   // Retry sends my words again: only under my own message. Connect: for who can connect one.
   const action =
     line.action === "retry"
@@ -236,24 +271,8 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
           onPress={act}
         />
       ) : null}
-      {fix && failedAgent ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          label={t(fix === "useKey" ? "noAi.rightHand.useKey" : `usageCard.${fix}`)}
-          onPress={() =>
-            fix === "useKey"
-              ? opensAgentBrain(dir.agentById.get(failedAgent), meId, dir.memberById)
-                ? openAgentBrain(failedAgent, { at: "key" })
-                : openConnectAi({ agentId: failedAgent, intent: "api_key" })
-              : fix === "changeModel"
-                ? openAgentModel(failedAgent)
-                : openAgentAi(failedAgent)
-          }
-        />
-      ) : null}
-      {failedAgent && receipt?.runOf?.[failedAgent] ? (
-        <ReportProblemButton place="run" context={{ runId: receipt.runOf[failedAgent] }} />
+      {failedAgent ? (
+        <FailureActions failedAgent={failedAgent} code={failure?.code} runId={receipt?.runOf?.[failedAgent]} />
       ) : null}
       {mine && !held && receipt?.noAi && receipt.server?.kept ? <KeptAnswer messageId={m.id} /> : null}
     </Animated.View>

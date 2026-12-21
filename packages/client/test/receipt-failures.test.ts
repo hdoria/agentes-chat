@@ -3,6 +3,7 @@ import { resources } from "@agenteschat/i18n";
 import i18next, { type TFunction } from "i18next";
 import type { Message } from "../src/api/types";
 import { failedRunFix, filesTextOnlyOf, runErrorWords, runFailureLine, runFailureParts } from "../src/lib/errors";
+import { receiptBesideWork, workFailuresShown } from "../src/lib/long-work";
 import { serverBody } from "../src/lib/message-body";
 import { applyReceiptEvent, failureSaidUnder, seedReceipt } from "../src/realtime/receipts";
 
@@ -14,6 +15,73 @@ const handled = {
   runId: "r1",
   status: "failed" as const,
 };
+
+describe("a visible work failure owns the recovery action", () => {
+  const end = { status: "failed", errorCode: "run.provider_down" };
+  const row = { author: { type: "agent" as const, id: "ada" }, agentRunId: "r1", meta: { workEnd: end } };
+  const receipt = applyReceiptEvent({}, { ...handled, errorCode: end.errorCode }).m1;
+
+  test("only the exact report displaces retry, before and after Continue", () => {
+    expect(receipt?.runOf).toEqual({ ada: "r1" });
+    for (const workEnd of [end, { ...end, continuedRunId: "r2" }]) {
+      expect(receiptBesideWork(receipt, workFailuresShown([{ ...row, meta: { workEnd } }]))).toBeUndefined();
+    }
+    expect(receiptBesideWork(receipt, workFailuresShown([]))).toBe(receipt);
+    expect(receiptBesideWork(receipt, workFailuresShown([{ ...row, agentRunId: "other" }]))).toBe(receipt);
+    expect(receipt?.agents).toEqual([["ada", "failed"]]);
+  });
+
+  test("a pending, unrelated, or non-recoverable message cannot hide a real failure", () => {
+    expect(
+      workFailuresShown([
+        { ...row, local: "pending" },
+        { ...row, author: { type: "person", id: "u" } },
+        { ...row, agentRunId: null },
+        { ...row, meta: { workEnd: { ...end, errorCode: "run.stuck" } } },
+        { ...row, meta: { workEnd: { ...end, status: "done" } } },
+      ]),
+    ).toBeUndefined();
+    const shown = workFailuresShown([row]);
+    const unknown = { routed: true, agents: receipt?.agents ?? [] };
+    expect(receiptBesideWork(unknown, shown)).toBe(unknown);
+    const newer = { ...unknown, runOf: { ada: "r2" } };
+    expect(receiptBesideWork(newer, shown)).toBe(newer);
+    expect(receiptBesideWork({ ...unknown, agents: [["ada", "no_ai"]], runOf: { ada: "r1" } }, shown)?.agents).toEqual([
+      ["ada", "no_ai"],
+    ]);
+  });
+
+  test("other agents keep their own failures and work in progress", () => {
+    const shown = workFailuresShown([row]);
+    for (const phase of ["failed", "claimed", "handled", "queued", "no_ai"] as const) {
+      const other = receiptBesideWork(
+        {
+          routed: true,
+          agents: [
+            ["ada", "failed"],
+            ["ben", phase],
+          ],
+          runOf: { ada: "r1", ben: "r3" },
+        },
+        shown,
+      );
+      expect(other?.agents).toEqual([["ben", phase]]);
+    }
+    expect(
+      receiptBesideWork(
+        {
+          routed: true,
+          agents: [
+            ["ada", "failed"],
+            ["ben", "seen"],
+          ],
+          runOf: { ada: "r1" },
+        },
+        shown,
+      ),
+    ).toBeUndefined();
+  });
+});
 
 test("a failed run's reason stays on the receipt, from the event and from the list", () => {
   const heard = applyReceiptEvent({}, { ...handled, errorCode: "run.computer_failed", errorParams: { code: "x" } });

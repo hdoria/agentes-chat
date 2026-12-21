@@ -24,6 +24,7 @@ import type {
   ViewTask,
 } from "../lib/surface-view";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread";
+import { sampleVital } from "../lib/vitals";
 import { createLiveApi } from "../live/api";
 import type { PluginCatalog, PluginInstall } from "../plugins/types";
 import { consultSeeds } from "../realtime/consults";
@@ -343,6 +344,7 @@ import type {
   WorkspaceActionCardView,
   WorkspaceBoot,
   WorkspaceLimits,
+  WorkThreadResult,
   XcodeFixView,
 } from "./types";
 
@@ -854,7 +856,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     surfaces: {
       list: () => request<SurfaceLinks>("/api/app/me/surface-links"),
-      mintCode: (orgId) => request<SurfaceLinkCode>(`${org(orgId)}/surface-link/code`, { json: {} }),
+      mintCode: (orgId, surface) =>
+        request<SurfaceLinkCode>(`${org(orgId)}/surface-link/code`, { json: surface ? { surface } : {} }),
       confirm: (linkId, digits) =>
         request<SurfaceLink>(`/api/app/me/surface-links/${enc(linkId)}/confirm`, { json: digits ? { digits } : {} }),
       remove: (linkId) => request<void>(`/api/app/me/surface-links/${enc(linkId)}`, { method: "DELETE" }),
@@ -1270,6 +1273,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       continueRun: (orgId, runId) =>
         request<{ runId: string }>(`${org(orgId)}/runs/${enc(runId)}/continue`, { json: {} }),
+      setWorkThread: (orgId, runId, inThread) =>
+        request<WorkThreadResult>(`${org(orgId)}/runs/${enc(runId)}/work-thread`, {
+          json: { inThread },
+        }),
       activeRuns: async (orgId, channelId) => {
         const askedAt = Date.now();
         const res = await nullOn(404, () =>
@@ -1439,7 +1446,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const path = `${org(orgId)}/channels/${enc(channelId)}/messages`;
         const { threadId, before, after, around, limit, onCards } = options;
         const query = { threadId, before, after, around, limit, include: onCards ? "cards" : undefined };
+        const asked = performance.now();
         const { messages, cards } = await request<{ messages: Message[]; cards?: MessageCards }>(path, { query });
+        if (before && !threadId) sampleVital("historyPageMs", performance.now() - asked);
         steerStore.seed(channelId, messages);
         if (cards) onCards?.(cards);
         return messages;

@@ -10,6 +10,7 @@ import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { transformSync } from "@babel/core";
 import { act, cleanup, render } from "@testing-library/react";
 import { reactCompilerPreset } from "@vitejs/plugin-react";
+import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { CallMediaContext, type ConnectCallMedia } from "@/calls/media";
 import { createI18n } from "@/i18n";
@@ -108,6 +109,10 @@ const members: CallMember[] = [
   })),
 ];
 
+// The recorder's page is 720 tall (its `#root` fills it): a stage left to the content's height has no room for a
+// shared screen's main tile, which takes only the room it is given.
+const Page = ({ children }: { children: ReactNode }) => <div style={{ height: 720 }}>{children}</div>;
+
 /** A recorder file as the production build compiles it (vite.config.ts): TSX parsed as written, then the React Compiler. */
 function built(file: string): string {
   const path = new URL(`../src/recorder/${file}`, import.meta.url).pathname;
@@ -181,6 +186,7 @@ describe("the recording view", () => {
             />
           </CallMediaContext.Provider>
         </I18nextProvider>,
+        { wrapper: Page },
       );
       await settle(8);
       await act(() => new Promise((r) => setTimeout(r, 50)));
@@ -214,6 +220,57 @@ describe("the recording view", () => {
     } finally {
       globalThis.fetch = browserFetch;
     }
+  });
+
+  test("cameras and screens drawn before the media connected still show once it does", async () => {
+    const attached: string[] = [];
+    const connect: ConnectCallMedia = async (_join, options) => {
+      // A room event brings the members while the media is still connecting: their tiles draw first.
+      options.on.members(members);
+      await new Promise((r) => setTimeout(r, 30));
+      return {
+        setMic: async () => {},
+        setCamera: async () => {},
+        setScreen: async () => {},
+        setBackground: async () => {},
+        previewCamera: async () => () => {},
+        setCameraDevice: async () => {},
+        attachVideo: (identity, source) => {
+          attached.push(`${identity} ${source}`);
+          return () => {};
+        },
+        level: () => ({ current: 0 }),
+        setVolume: () => {},
+        setHand: async () => {},
+        setAgentCamera: async () => {},
+        disconnect: () => {},
+      };
+    };
+    window.__agentesRecorder = { token: "secret" };
+    const client = createRecorderClient(
+      "secret",
+      async () => new Response(new ReadableStream({ start: () => {} }), { status: 200 }),
+    );
+    const queryClient = recorderQueryClient();
+    const api = recorderApi(client);
+    seedRecorderSession(queryClient, api, session);
+    render(
+      <I18nextProvider i18n={createI18n("en")}>
+        <CallMediaContext.Provider value={connect}>
+          <RecordingViewRoot
+            session={session}
+            client={client}
+            api={api}
+            queryClient={queryClient}
+            onSession={() => {}}
+          />
+        </CallMediaContext.Provider>
+      </I18nextProvider>,
+      { wrapper: Page },
+    );
+    await settle(8);
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(attached.sort()).toEqual(["u:u-ana camera", "u:u-bo screen"]);
   });
 
   test("a tile that fails to draw never blanks the film", async () => {
@@ -263,6 +320,7 @@ describe("the recording view", () => {
             />
           </CallMediaContext.Provider>
         </I18nextProvider>,
+        { wrapper: Page },
       );
       await settle(8);
       await act(() => new Promise((r) => setTimeout(r, 50)));
@@ -274,7 +332,7 @@ describe("the recording view", () => {
     expect(disconnected).toBe(0);
   });
 
-  test("an agent sharing its computer is filmed as its face with its chip", async () => {
+  test("an agent sharing its computer is filmed showing it, through the recording's own grant", async () => {
     const sharing = members.map((m) =>
       m.identity === `a:${agents[2]?.id}`
         ? { ...m, screenOn: true }
@@ -300,10 +358,33 @@ describe("the recording view", () => {
       };
     };
     window.__agentesRecorder = { token: "secret" };
-    const client = createRecorderClient(
-      "secret",
-      async () => new Response(new ReadableStream({ start: () => {} }), { status: 200 }),
-    );
+    const asked: string[] = [];
+    const running = {
+      available: true,
+      reason: null,
+      detail: null,
+      running: true,
+      startedAt: null,
+      controllerUserId: null,
+      handoff: null,
+      viewers: 0,
+      canControl: false,
+      held: false,
+      browserOnDesktop: true,
+    };
+    const client = createRecorderClient("secret", async (url) => {
+      asked.push(url);
+      if (url.startsWith("/api/recorder/v1/desktop/")) return new Response(JSON.stringify(running), { status: 200 });
+      return new Response(new ReadableStream({ start: () => {} }), { status: 200 });
+    });
+    const sockets: string[] = [];
+    const filming = {
+      ...client,
+      socket: (url: string) => {
+        sockets.push(url);
+        return new EventTarget() as unknown as ReturnType<typeof client.socket>;
+      },
+    };
     const queryClient = recorderQueryClient();
     const api = recorderApi(client);
     seedRecorderSession(queryClient, api, session);
@@ -312,19 +393,26 @@ describe("the recording view", () => {
         <CallMediaContext.Provider value={connect}>
           <RecordingViewRoot
             session={session}
-            client={client}
+            client={filming}
             api={api}
             queryClient={queryClient}
             onSession={() => {}}
           />
         </CallMediaContext.Provider>
       </I18nextProvider>,
+      { wrapper: Page },
     );
     await settle(8);
-    await act(() => new Promise((r) => setTimeout(r, 50)));
+    await act(() => new Promise((r) => setTimeout(r, 100)));
     const view = document.querySelector("[data-recording-view]");
     expect(document.querySelectorAll("[data-call-identity]")).toHaveLength(5);
     expect(view?.textContent).toContain("Iris is sharing the screen");
-    expect(view?.querySelector(".call-agent-screen")).toBeNull();
+    expect(view?.querySelector(".call-agent-screen")).not.toBeNull();
+    expect(asked).toContain(`/api/recorder/v1/desktop/${agents[2]?.id}`);
+    expect(asked.every((url) => url.startsWith("/api/recorder/v1/"))).toBe(true);
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]).toContain("/api/desktop?");
+    expect(sockets[0]).toContain(`agentId=${agents[2]?.id}`);
+    expect(sockets[0]).toContain("mode=watch");
   });
 });

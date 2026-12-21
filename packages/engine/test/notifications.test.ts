@@ -133,6 +133,23 @@ test("mentions, DMs, filters and counts; the actor never hears their own action"
   expect(await notificationCountsByOrg(deps(), bia.id)).toEqual([{ orgId: f.org.id, unread: 2, waiting: 0 }]);
 });
 
+test("nothing of a conversation rings someone while they are in its live call", async () => {
+  f = await setup();
+  const { bia, caio } = await people();
+  const [call] = await f.db.insert(schema.calls).values({ orgId: f.org.id, channelId: f.general.id }).returning();
+  if (!call) throw new Error("no call");
+  await f.db
+    .insert(schema.callParticipants)
+    .values({ orgId: f.org.id, callId: call.id, kind: "person", userId: bia.id, state: "in" });
+  await post(f.owner.id, "@bia @caio the numbers are in");
+  expect((await inbox(bia.id)).items).toEqual([]);
+  expect((await inbox(caio.id)).items.map((n) => n.kind)).toEqual(["mention"]);
+  // Once she leaves the call, it rings her again.
+  await f.db.update(schema.callParticipants).set({ state: "left" }).where(eq(schema.callParticipants.callId, call.id));
+  await post(f.owner.id, "@bia one more thing");
+  expect((await inbox(bia.id)).items.map((n) => n.kind)).toEqual(["mention"]);
+});
+
 test("an agent's answer reaches the person who asked, merged per conversation; reading it there resolves it", async () => {
   f = await setup();
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
@@ -153,6 +170,21 @@ test("an agent's answer reaches the person who asked, merged per conversation; r
   // Read in the conversation: it leaves the inbox.
   await markChannelRead(f.db, f.owner.id, f.org.id, dm.id, new Date(), f.pubsub);
   expect((await inbox(f.owner.id)).items).toEqual([]);
+});
+
+test("reading a DM leaves an agent's answer in one of its threads in the inbox until that thread is read", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const root = await post(f.owner.id, "Faz o relatório?", undefined, dm.id);
+  await post(f.owner.id, "E o gráfico?", root.id, dm.id);
+  const answers = async () =>
+    (await inbox(f.owner.id)).items.filter((n) => n.kind === "agent_reply").map((n) => n.source.threadId ?? "top");
+  expect((await answers()).sort()).toEqual([root.id, "top"].sort());
+
+  await markChannelRead(f.db, f.owner.id, f.org.id, dm.id, new Date(), f.pubsub);
+  expect(await answers()).toEqual([root.id]);
+  await markThreadRead(deps(), f.owner.id, f.org.id, root.id);
+  expect(await answers()).toEqual([]);
 });
 
 test("reading a channel or DM reads what was said to me there; it stays in the inbox, read", async () => {

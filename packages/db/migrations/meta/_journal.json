@@ -3242,6 +3242,48 @@
       "when": 1797644951350,
       "tag": "0478_captcha_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 479,
+      "version": "7",
+      "when": 1797738788532,
+      "tag": "0479_outbox_open_created",
+      "breakpoints": true
+    },
+    {
+      "idx": 480,
+      "version": "7",
+      "when": 1797744398091,
+      "tag": "0480_connected_coding",
+      "breakpoints": true
+    },
+    {
+      "idx": 481,
+      "version": "7",
+      "when": 1797776362682,
+      "tag": "0481_call_utterance_mark",
+      "breakpoints": true
+    },
+    {
+      "idx": 484,
+      "version": "7",
+      "when": 1797790987155,
+      "tag": "0484_surface_link_avatar",
+      "breakpoints": true
+    },
+    {
+      "idx": 486,
+      "version": "7",
+      "when": 1797802326400,
+      "tag": "0486_captcha_outcome_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 491,
+      "version": "7",
+      "when": 1797852644164,
+      "tag": "0491_mcp_calls_limit",
+      "breakpoints": true
     }
   ]
 }

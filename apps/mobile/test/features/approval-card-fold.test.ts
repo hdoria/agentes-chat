@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { approvalDetail, approvalPlace, whereOnCard } from "@agenteschat/client/lib/approval-review";
 import { approvalTitle } from "@agenteschat/client/lib/approval-words";
 import type { AskKind } from "../../src/features/chat/ask-store";
-import { askTitleOf, askWaitingLine } from "../../src/features/chat/logic";
+import { askReasonLines, askTitleOf, askWaitingLine } from "../../src/features/chat/logic";
 import { hasOwnMark } from "../../src/features/connectors/logic";
 import { APPROVAL_STATES, PREVIEW_APPROVALS } from "../../src/features/preview/approval-states";
 import { translator } from "./fixtures";
@@ -33,6 +33,15 @@ const between = (source: string, from: string, to: string) => {
 };
 
 describe("the approval card in a conversation", () => {
+  test("the reason stays whole before deciding in the conversation and the dock, even with a details sheet", () => {
+    for (const inRow of [true, false]) {
+      expect(askReasonLines("approval", false, inRow, true)).toBeUndefined();
+      expect(askReasonLines("approval", false, inRow, false)).toBeUndefined();
+      expect(askReasonLines("approval", true, inRow, true)).toBe(inRow ? 3 : 1);
+      expect(askReasonLines("secret", false, inRow, true)).toBe(inRow ? 3 : 1);
+    }
+  });
+
   test("the first line: in a conversation what it asks, nothing before it; away from one the agent's face and its words", () => {
     const cards = src("chat/cards.tsx");
     // The card of one request and the card of several say it away from a conversation ("Asks for your approval"), in
@@ -335,6 +344,15 @@ describe("the approval card in a conversation", () => {
       expect([a.id, line]).toEqual([a.id, whereOnCard(approvalPlace(a), title, github).card]);
       expect([a.id, /: |=/.test(line)]).toEqual([a.id, false]);
     }
+    expect(
+      approvalDetail({ tool: "request_permission", params: { permission: "browser:use" }, detail: "" }, { t: pt }),
+    ).toBe("O acesso fica ativo até ser revogado.");
+    const access = APPROVAL_STATES.find((s) => s.name === "10-connector-access")?.approval;
+    if (!access) throw new Error("Missing connector access preview");
+    expect(approvalTitle(pt, access)).toContain("GitHub");
+    expect(approvalDetail(access, { t: pt })).toBe(
+      "O acesso inclui todas as ferramentas deste conector e vale até ser revogado. As regras de aprovação continuam valendo.",
+    );
     // The Drive permission notice also appears in the conversation. It names the public audience and duration
     // without exposing the identifiers or approval snapshot that the server needs to run the request.
     const permission = approvalDetail(

@@ -45,7 +45,7 @@ describe("a request card at its worst", () => {
     const card = screen().getByRole("group", { name: "Pedido de aprovação" });
     // In Bolhas the request is the agent's bubble itself: its why the muted line under its title (ADR 0273, addendum of
     // 2026-12-14, second round).
-    expect(card.querySelector(".rq__why code.ac-inlinecode")?.textContent).toBe(
+    expect(card.querySelector(".rq__why--whole code.ac-inlinecode")?.textContent).toBe(
       "bun test apps/web/test/request-card.test.tsx",
     );
     expect(card.querySelector(".rq__why strong")?.textContent).toBe("aprovação");

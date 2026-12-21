@@ -1,3 +1,4 @@
+import { codingToolBaseName } from "@agenteschat/providers/coding";
 import type { TFunction } from "i18next";
 import type { ConnectorDef, Message, OrgSummary, Run, RunStep } from "../api/types";
 import type { LiveCode, LiveOutput, LivePhase, LiveRun, LiveStep, LiveWork } from "../realtime/streams";
@@ -522,8 +523,8 @@ export function replyStopOf(canceled: unknown): ReplyStop {
 }
 
 /**
- * A message of a stopped run (`meta.canceled`, `true` or an object) ends with the server's English "_Stopped by
- * Walter._": that line leaves the text, and the apps word the stop in the person's language from the meta.
+ * A message of a stopped run (`meta.canceled`, `true` or an object) ends with the server's line ("_Stopped by
+ * Walter._", in the language of whom the agent works for): that line leaves the text, and the apps word the stop in the person's language from the meta.
  */
 export function splitCanceled(
   body: string,
@@ -550,7 +551,10 @@ export function stopsMovedOn(
 ): Set<string> {
   const busy = new Set(working);
   const moved = new Set<string>();
-  const stops = messages.filter((m) => m.author.type === "agent" && m.agentRunId && m.meta?.canceled);
+  // Another job's reply says nothing about this stop. A background job is resumed by its own Continue event.
+  const stops = messages.filter(
+    (m) => m.author.type === "agent" && m.agentRunId && m.meta?.canceled && !m.meta.workEnd,
+  );
   for (const stop of stops) {
     const wroteAgain = (m: (typeof messages)[number]) =>
       m.author.type === "agent" &&
@@ -644,7 +648,8 @@ export function toolHint(tool: string, activity: Activity, detail?: string | nul
   // Never what the phrase already says ("Abriu a skill relatorio", "Rodou: Rerun the tests").
   if (detail?.trim()) return detail.trim() === activity.app ? null : detail.trim();
   if (activity.kind !== "consulting") return null;
-  const name = tool.trim().replace(/^mcp__[^_]+(?:_[^_]+)*?__/, "");
+  // Recognize the coding route before the hint turns underscores into spaces.
+  const name = codingToolBaseName(tool.trim()).replace(/^mcp__[^_]+(?:_[^_]+)*?__/, "");
   // A connector may share its service name with a mailbox (Gmail): only `mail_` tools are a mailbox's.
   if (
     activity.service === "mail" ||

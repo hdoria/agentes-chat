@@ -451,9 +451,8 @@ describe("a message whose talk is its file's comments (ADR 0199, addendum of 202
     expect(row).toContain("const talkFile = talkFileOf(artifactRefs(meta), () => oneFile);");
     expect(row).toContain("const thread = talkFile ? undefined : threadIn;");
     expect(row).toContain("const replying = talkFile ? undefined : replyingIn;");
-    // Responder in the conversation pushes the comments; in a thread it quotes as before.
+    // Only a file selected for Reply opens its comments.
     const screen = src("features/chat/ChatScreen.tsx");
-    expect(screen).toContain("const file = isThread ? null : messageTalkFile(qc, orgId, m);");
     expect(screen).toContain("if (!file) return quoteReply(m);");
     expect(screen).toContain("openFileTalkOf(api, qc, orgId, file)");
     // No "Responder em thread" on it: its comments are where its talk goes. A thread it started earlier keeps

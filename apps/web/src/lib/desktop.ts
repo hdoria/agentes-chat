@@ -517,6 +517,11 @@ export const thisMac = {
    */
   openWorkspace: (server: string, orgId: string, account?: string) =>
     invoke<unknown>({ kind: "openWorkspace", server, orgId, ...(account ? { account } : {}) }),
+  /**
+   * The server's support chat may load in this window's frame: the app asks the server where it is (never this page)
+   * and answers its origin. Only apps that say `supportChat`; refused where the server has none.
+   */
+  supportChat: () => invoke<{ url: string }>({ kind: "supportChat" }),
   /** The app's own speed numbers (`DesktopVitals`); an older app refuses. */
   vitals: () => invoke<DesktopVitals>({ kind: "vitals" }),
   /** The app's own window to add a workspace: a new one on agentes.chat, or the team's server. */
@@ -563,6 +568,10 @@ export function openThisDeviceSettings(section?: ThisDeviceSection, focus?: This
 /** The app's own windows follow the site's language (`locale` in `window.__agentesDesktop`); older apps refuse it. */
 export const desktopFollowsLocale = () =>
   inDesktopApp() && (window as { __agentesDesktop?: { locale?: unknown } }).__agentesDesktop?.locale === true;
+
+/** The app frames the server's support chat once asked (`supportChat` in `window.__agentesDesktop`); older apps don't. */
+export const desktopFramesSupportChat = () =>
+  inDesktopApp() && (window as { __agentesDesktop?: { supportChat?: unknown } }).__agentesDesktop?.supportChat === true;
 
 /** The app lists every server's workspaces (`workspaces` in `window.__agentesDesktop`, ADR 0154); older apps don't. */
 export const desktopListsWorkspaces = () =>

@@ -311,6 +311,17 @@ export const Widget = z
       description: "What its latest update cost (“This test cost $0.01”); null on a plan or before it is known.",
     }),
     step: WidgetStep,
+    lastRun: z
+      .object({
+        status: z.enum(["queued", "skipped", "superseded", "missed"]),
+        code: z.string().nullable(),
+        at: z.string(),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "Its routine's latest slot when it hasn't redone the widget since: still in line, or passed without a run, with the routine ledger's code (why).",
+      }),
     createdAt: z.string(),
     updatedAt: z.string(),
   })

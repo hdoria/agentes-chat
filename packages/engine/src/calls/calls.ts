@@ -33,6 +33,7 @@ export const CALL_RECAP_JOB = "call.recap";
 export const CALL_SWEEP_JOB = "call.sweep";
 export const CALL_SAY_JOB = "call.say";
 export const CALL_RING_TIMEOUT_JOB = "call.ring_timeout";
+export const CALL_SCREEN_OFF_JOB = "call.screen_off";
 
 /** How long a call rings on the people it rings before it counts as missed. */
 export const RING_MS = 45_000;
@@ -73,6 +74,16 @@ type CallRow = typeof calls.$inferSelect;
 type ChannelRow = typeof channels.$inferSelect;
 
 const nowOf = (deps: Pick<CallsDeps, "now">) => deps.now?.() ?? new Date();
+
+/** The people in this conversation's live call right now (none when no call is live there). */
+export async function peopleInLiveCall(db: Executor, channelId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ userId: callParticipants.userId })
+    .from(callParticipants)
+    .innerJoin(calls, eq(calls.id, callParticipants.callId))
+    .where(and(eq(calls.channelId, channelId), eq(calls.state, "live"), eq(callParticipants.state, "in")));
+  return new Set(rows.flatMap((r) => (r.userId ? [r.userId] : [])));
+}
 
 let configCache: { voice: VoiceService; at: number; value: VoiceServiceConfig } | null = null;
 

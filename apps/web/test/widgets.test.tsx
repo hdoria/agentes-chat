@@ -448,6 +448,17 @@ describe("My Home as a mural (ADR 0135)", () => {
     expect(toasts.some((t) => t.includes("Esperando o plano de Ada renovar"))).toBe(true);
   });
 
+  test("a slot that didn't redo the widget says so in its foot, in the routines' words, until an update redoes it", async () => {
+    const s = setup();
+    Object.assign(s.sales, { lastRun: { status: "skipped", code: "previous_running", at: ago(30) } });
+    await open(`/org/${ORG_ID}/home`, s);
+    const line = widget("Vendas hoje").querySelector(".wg__wait");
+    expect(line?.getAttribute("role")).toBe("status");
+    expect(line?.textContent).toContain("Pulada: a anterior ainda estava rodando");
+    // Its data stays as it was.
+    expect(widget("Vendas hoje").querySelector(".wk-num")?.textContent).toBe("R$18.420");
+  });
+
   test("a refresh paused near its plan's limit: Continue now lets it go on", async () => {
     const s = setup();
     const wait = waitOf({ code: "usage_pause", resetsAt: soon(90), canContinue: true });

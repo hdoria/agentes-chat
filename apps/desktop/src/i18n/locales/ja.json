@@ -1270,6 +1270,10 @@
     "requests": "アクセスのリクエスト",
     "bringAllToFront": "すべてを手前に移動",
     "help": "ヘルプ",
+    "contactUs": "お問い合わせ",
+    "helpCenter": "ヘルプセンター",
+    "sendFeedback": "フィードバックを送る",
+    "whatsNew": "新機能",
     "downloaded": "ダウンロード完了"
   },
   "programs": {

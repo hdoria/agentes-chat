@@ -901,7 +901,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Restore into the version that took the dump, or a newer one.",
+          "Restore into the version that took the dump, or a newer one. For continuous backups that restore to any moment (`BACKUP_MODE=pitr`, with WAL-G), see the full guide below.",
         ],
       },
       {

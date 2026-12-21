@@ -129,12 +129,6 @@ export function useThreadControls() {
   const dir = useDirectory(org.id);
   const [asking, setAsking] = useState<{ threads: ThreadInfo[]; action: "close" | "archive" } | null>(null);
 
-  /** Stops the agent runs still going in these threads (the same "Parar" as the chat's). */
-  const stopWork = async (threads: ThreadInfo[]) => {
-    await stopThreadWork(api, org.id, threads);
-    void qc.invalidateQueries({ queryKey: keys.threads(org.id) });
-  };
-
   const run = async (threads: ThreadInfo[], action: ThreadAction, options: { undo?: boolean } = {}) => {
     // All at once: each thread shows its change as it is asked, not after the one before it answered.
     const answers = await Promise.all(
@@ -162,6 +156,13 @@ export function useThreadControls() {
     return done;
   };
 
+  const stopAndRun = async (threads: ThreadInfo[], action: "close" | "archive") => {
+    const stopped = await stopThreadWork(api, org.id, threads);
+    void qc.invalidateQueries({ queryKey: keys.threads(org.id) });
+    if (!stopped) return toast.show(t("agentComputer.kept.stopFailed"), "error");
+    await run(threads, action);
+  };
+
   /** Asks first when someone is still working in a thread that would close or be archived. */
   const request = (threads: ThreadInfo[], action: ThreadAction) => {
     if ((action === "close" || action === "archive") && threads.some(hasThreadWork)) {
@@ -186,7 +187,7 @@ export function useThreadControls() {
           onClick={() => {
             const a = asking;
             setAsking(null);
-            if (a) void stopWork(a.threads).then(() => run(a.threads, a.action));
+            if (a) void stopAndRun(a.threads, a.action);
           }}
         >
           {t(`threads.work.stop.${asking?.action ?? "close"}`)}

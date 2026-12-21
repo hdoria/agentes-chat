@@ -1,4 +1,3 @@
-import { gradientOf } from "@agenteschat/ui/agent/engine";
 import { cameraSceneMeta } from "@agenteschat/ui/camera/catalog";
 import type { OfficeView } from "@agenteschat/ui/camera/office";
 import type { TFunction } from "i18next";
@@ -13,7 +12,7 @@ import { useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { AgentCamera, reactionFace } from "./AgentCamera";
 import { HandChip, HandFace } from "./hand";
-import { faceGaze, gazeOf, nameMarks, rippleModeOf, type Tile } from "./logic";
+import { faceGaze, gazeOf, nameMarks, rippleModeOf, type Tile, tileRing } from "./logic";
 import { type FaceState, videoOf, watchVideo } from "./session";
 
 /** A round call control: 56 across, its words under it; on while `on` (it keeps its plate), red for leaving. */
@@ -123,7 +122,7 @@ export function CallTile({
   /** An agent showing its screen: a tap opens its computer. */
   onWatch: (agentId: string) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const dir = useDirectory();
   const agent = tile.kind === "agent" ? dir.anyAgent(tile.id) : undefined;
   const name = tile.me
@@ -132,7 +131,7 @@ export function CallTile({
   const chip = chipText(t, tile, name);
   const look = agent ? agentLook(agent) : null;
   // The agent's own tone: its colour's name ("sky", "violet") is no colour React Native draws as ours.
-  const ring = tile.speaking ? (look ? gradientOf(look.color)[0] : colors.ink) : colors.line;
+  const ring = tileRing(tile.speaking, tile.hand !== null, look?.color, scheme === "dark", colors);
   const size = Math.round(width * 0.4);
   const now = Date.now();
   const gaze = face ? gazeOf(face.gaze, viewer, tile.identity) : undefined;

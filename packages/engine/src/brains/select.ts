@@ -12,7 +12,7 @@ import {
   OPENCODE_PROTOCOL,
   type PlanUsage,
 } from "@agenteschat/adapters";
-import { and, desc, type Executor, eq, isNotNull, ne, schema, sql } from "@agenteschat/db";
+import { and, desc, type Executor, eq, inArray, isNotNull, ne, schema, sql } from "@agenteschat/db";
 import { AUTO_MODEL, isAutoModel } from "@agenteschat/providers";
 import {
   autoPlanModel,
@@ -744,24 +744,35 @@ export async function brainAccountFor(
 }
 
 /**
- * Whether the plan may think for this agent (ADR 0059 §3): an account that serves its owner (`accountServesSql`). The
- * computer's own sign-in thinks only for agents of the person who connected it.
+ * Whether the plan may think for this agent (ADR 0059 §3): an account that serves its owner (`accountServesSql`). With
+ * no one person as its owner, an account that serves someone holding its owner role, or one everyone uses. The
+ * computer's own sign-in thinks only for agents of the person who connected it (or who holds the agent's owner role).
  */
 export async function planIsOwners(
   db: Executor,
-  agent: Pick<Agent, "orgId" | "ownerUserId"> & Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>,
+  agent: Pick<Agent, "orgId" | "ownerUserId"> &
+    Partial<Pick<Agent, "ownerRoleId" | "brainAccountId" | "brainAccountLentBy">>,
   machineId: string,
   account: Pick<BrainAccount, "id"> | undefined,
 ): Promise<boolean> {
-  const owner = agent.ownerUserId;
-  if (!owner) return false;
-  if (account) return accountServes(db, agent.orgId, account.id, owner);
+  const people = agent.ownerUserId
+    ? [agent.ownerUserId]
+    : await (await import("../audience")).agentOwnerIds(db, agent.orgId, {
+        ownerUserId: null,
+        ownerRoleId: agent.ownerRoleId ?? null,
+      });
+  if (account) {
+    for (const person of agent.ownerUserId ? people : [...people, null])
+      if (await accountServes(db, agent.orgId, account.id, person)) return true;
+    return false;
+  }
+  if (people.length === 0) return false;
   const { machines, organizationMembers: members } = schema;
   const rows = await db
     .select({ id: machines.id })
     .from(machines)
     .innerJoin(members, and(eq(members.orgId, machines.orgId), eq(members.userId, machines.pairedByUserId)))
-    .where(and(eq(machines.orgId, agent.orgId), eq(machines.id, machineId), eq(machines.pairedByUserId, owner)));
+    .where(and(eq(machines.orgId, agent.orgId), eq(machines.id, machineId), inArray(machines.pairedByUserId, people)));
   return rows.length > 0;
 }
 

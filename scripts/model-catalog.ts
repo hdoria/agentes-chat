@@ -44,8 +44,19 @@ export interface NewModel {
 
 const same = (id: string) => id.toLowerCase().replaceAll(".", "-");
 
-/** The provider's API id: Anthropic writes versions with dashes (`claude-opus-5-5`), the rest as OpenRouter does. */
-const apiId = (provider: ProviderId, name: string) => (provider === "anthropic" ? name.replaceAll(".", "-") : name);
+/**
+ * The provider's API id: Anthropic writes versions with dashes (`claude-opus-5-5`), MiniMax capitalizes each word
+ * (`minimax-m3.1-flash` → `MiniMax-M3.1-Flash`), the rest as OpenRouter does.
+ */
+const apiId = (provider: ProviderId, name: string) =>
+  provider === "anthropic"
+    ? name.replaceAll(".", "-")
+    : provider === "minimax"
+      ? name
+          .split("-")
+          .map((w) => (w === "minimax" ? "MiniMax" : w.charAt(0).toUpperCase() + w.slice(1)))
+          .join("-")
+      : name;
 
 export function newModels(
   body: unknown,

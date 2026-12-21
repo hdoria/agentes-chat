@@ -87,6 +87,41 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       throw new ConfigError([`SURFACE_BRIDGE_TOKEN must differ from ${other}`]);
     }
   }
+  const extra = config.SURFACES ?? [];
+  const unkeyed = extra.find((s) => !s.id && [...s.name.toLowerCase()].some((c) => c.charCodeAt(0) > 0x7f));
+  if (unkeyed) {
+    throw new ConfigError([
+      `SURFACES: "${unkeyed.name}" is not plain ASCII, so it can't be the key its links are stored by: set its "id"`,
+    ]);
+  }
+  const surfaceIds = [
+    config.SURFACE_BRIDGE_TOKEN ? config.SURFACE_NAME?.toLowerCase() : undefined,
+    ...extra.map((s) => s.id ?? s.name.toLowerCase()),
+  ].filter((id): id is string => Boolean(id));
+  if (new Set(surfaceIds).size !== surfaceIds.length) {
+    throw new ConfigError([
+      "SURFACES: every surface needs its own id (its lower-cased name when it has none, SURFACE_NAME's included)",
+    ]);
+  }
+  const chats = extra.filter((s) => s.reply !== "app").length + (config.SURFACE_BRIDGE_TOKEN ? 1 : 0);
+  if (chats > 1) {
+    throw new ConfigError([
+      'SURFACES: at most one surface replies on the chat (SURFACE_* counts as one): set "reply": "app"',
+    ]);
+  }
+  // Each surface's token speaks for that surface alone: shared, one service could post as another's senders.
+  const otherTokens = [
+    config.OPERATOR_API_TOKEN,
+    config.OPERATOR_API_READ_TOKEN,
+    config.OPERATOR_API_REVEAL_TOKEN,
+    config.SURFACE_BRIDGE_TOKEN,
+    config.VOICE_SERVICE_TOKEN,
+    config.VOICE_BRIDGE_TOKEN,
+  ].filter(Boolean);
+  const extraTokens = extra.map((s) => s.token);
+  if (new Set(extraTokens).size !== extraTokens.length || extraTokens.some((t) => otherTokens.includes(t))) {
+    throw new ConfigError(["SURFACES: every token must differ from the others and from every other token"]);
+  }
   const voiceSet = [config.VOICE_SERVICE_URL, config.VOICE_SERVICE_TOKEN, config.VOICE_BRIDGE_TOKEN].filter(Boolean);
   if (voiceSet.length > 0 && voiceSet.length < 3) {
     throw new ConfigError([
@@ -249,6 +284,21 @@ export function supportChatOf(
   } = config;
   return url && websiteToken && hmacToken ? { url: new URL(url).origin, websiteToken, hmacToken } : null;
 }
+
+/**
+ * How this server's emails tell people where to get help: its support chat, a reply when replies reach someone
+ * (`EMAIL_REPLY_TO`), else `SUPPORT_EMAIL`.
+ */
+export const emailHelpOf = (
+  config: Pick<
+    Config,
+    "SUPPORT_CHAT_URL" | "SUPPORT_CHAT_WEBSITE_TOKEN" | "SUPPORT_CHAT_HMAC_TOKEN" | "EMAIL_REPLY_TO" | "SUPPORT_EMAIL"
+  >,
+) => ({
+  chat: supportChatOf(config) !== null,
+  replies: Boolean(config.EMAIL_REPLY_TO),
+  email: config.SUPPORT_EMAIL ?? null,
+});
 
 /** What signs the link to the referral service (ADR 0192): its own secret, else the billing link's. */
 export const referralsLinkSecret = (config: Pick<Config, "REFERRALS_LINK_SECRET" | "BILLING_LINK_SECRET">) =>

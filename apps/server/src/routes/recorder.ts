@@ -2,9 +2,11 @@ import { channelTopic, recorderTopic } from "@agenteschat/adapters";
 import {
   avatarFile,
   type CallsEngine,
+  desktopStatus,
   listMembers,
   NotFoundError,
   RECORDER_STOP,
+  recorderAgentViewer,
   recorderAuth,
   recorderMediaStep,
   recorderSession,
@@ -72,6 +74,19 @@ export function registerRecorderRoutes(api: OpenAPIHono, deps: AppDeps) {
       return apiError(c, 400, "invalid_request", issue?.message ?? "Invalid request", issueParams(issue));
     }
     return c.json(await recorderMediaStep(engine(), token, parsed.data), 200);
+  });
+
+  // An agent's computer the call shows, watch only (`/api/desktop` takes the same secret): its state, as the person
+  // who started the recording would see it.
+  api.get("/recorder/v1/desktop/:agentId", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const token = bearer(c);
+    if (!(await deps.adapters.rateLimiter.consume(`recorder-desktop:${token.slice(0, 36)}`, SESSIONS)).allowed) {
+      return apiError(c, 429, "rate_limited", "Slow down");
+    }
+    const { userId, orgId } = await recorderAgentViewer(engine(), token, c.req.param("agentId"));
+    const desktop = { db: deps.db, hub: deps.extras?.sandbox?.machines?.hub, streams: deps.extras?.streams };
+    return c.json(await desktopStatus(desktop, userId, orgId, c.req.param("agentId")), 200);
   });
 
   api.get("/recorder/v1/events", async (c) => {

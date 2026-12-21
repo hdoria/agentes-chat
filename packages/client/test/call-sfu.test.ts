@@ -177,6 +177,111 @@ describe("one device's media through the forwarding unit", () => {
     expect(session.sessionId).toBe("s2");
     const reopen = server.requests.filter((r) => r.op === "open")[1];
     expect(reopen).toMatchObject({ op: "open", tracks: [{ name: "mic" }] });
+    // Bo's voice moves to the new connection in place: never a moment with nothing to play.
+    expect(got.map((g) => g[2])).toEqual(["track-100", "track-101"]);
+    await session.close();
+  });
+
+  test("a rebuild whose new session doesn't list my camera publishes it again; one that lists everything doesn't", async () => {
+    const { server, peers, session } = await setup();
+    await session.publish("camera", { kind: "video", enabled: true, id: "camera" });
+    server.dropOnOpen = ["camera"];
+    peers[0]?.setConnection("failed");
+    await until(
+      () => server.tracks.some((t) => t.identity === ME && t.name === "camera") && session.sessionId === "s2",
+    );
+    const after = server.requests.slice(server.requests.findLastIndex((r) => r.op === "open"));
+    expect(after[1]).toMatchObject({ op: "publish", sessionId: "s2", tracks: [{ name: "camera", mid: "1" }] });
+    expect(after.filter((r) => r.op === "publish")).toHaveLength(1);
+    expect(
+      server.tracks
+        .filter((t) => t.identity === ME)
+        .map((t) => t.name)
+        .sort(),
+    ).toEqual(["camera", "mic"]);
+    peers[1]?.setConnection("failed");
+    await until(() => session.sessionId === "s3");
+    await settle();
+    expect(server.requests.slice(server.requests.findLastIndex((r) => r.op === "open")).map((r) => r.op)).not.toContain(
+      "publish",
+    );
+    await session.close();
+  });
+
+  test("someone coming or going while a subscription step is refused: tried again, the session kept", async () => {
+    const { server, peers, got, statuses, session } = await setup([track("u:bo", "mic")]);
+    peers[0]?.setConnection("connected");
+    server.failNext = { op: "subscribe", code: "call.media_refused" };
+    server.tracks = [track("u:bo", "mic"), track("u:cy", "mic")];
+    server.version++;
+    session.apply(server.list());
+    await until(() => got.some((g) => g[0] === "u:cy"));
+    expect(got.at(-1)).toEqual(["u:cy", "mic", expect.stringMatching(/^track-/)]);
+    expect(server.ops().filter((op) => op === "open")).toHaveLength(1);
+    expect(session.sessionId).toBe("s1");
+    expect(peers).toHaveLength(1);
+    expect(statuses).toEqual([]);
+    await session.close();
+  });
+
+  test("an answer the media server didn't take rebuilds; the old connection plays until the new one has the voices", async () => {
+    const { server, peers, got, statuses, session } = await setup([track("u:bo", "mic")]);
+    peers[0]?.setConnection("connected");
+    server.failNext = { op: "answer", code: "call.service_down" };
+    server.tracks = [track("u:bo", "mic"), track("u:cy", "mic")];
+    server.version++;
+    session.apply(server.list());
+    await until(() => session.sessionId === "s2" && got.filter((g) => g[0] === "u:bo").length === 2);
+    expect(peers[0]?.closed).toBe(true);
+    // My connection stayed up through it: no Reconnecting.
+    expect(statuses).toEqual([]);
+    expect(got.filter((g) => g[2] === null)).toEqual([]);
+    expect(peers[1]?.transceivers[0]?.sent).toEqual(mic());
+    await session.close();
+  });
+
+  test("out of the call after being away past the presence window: joined again, never ended", async () => {
+    let joins = 0;
+    const refresh = async () => {
+      joins++;
+      return {
+        iceServers: [{ urls: "stun:fresh.example.com" }],
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      };
+    };
+    const { server, peers, statuses, session } = await setup([], { mic: mic() }, { refresh });
+    server.failNext = { op: "open", code: "call.not_in" };
+    peers[0]?.setConnection("failed");
+    await until(() => statuses.at(-1) === "connected");
+    expect(statuses).toEqual(["reconnecting", "connected"]);
+    expect(joins).toBe(1);
+    expect(server.ops().filter((op) => op === "open")).toHaveLength(3);
+    await session.close();
+  });
+
+  test("taken out while connected ends the session, with no join to take the seat back", async () => {
+    let joins = 0;
+    const refresh = async () => {
+      joins++;
+      return { iceServers: [], expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+    };
+    const { server, peers, statuses, session } = await setup([], { mic: mic() }, { refresh });
+    peers[0]?.setConnection("connected");
+    server.failNext = { op: "state", code: "call.not_in" };
+    session.setState({ mic: true, camera: false, screen: false });
+    await settle();
+    expect(statuses).toEqual(["ended"]);
+    expect(joins).toBe(0);
+    expect(server.ops().filter((op) => op === "open")).toHaveLength(1);
+  });
+
+  test("a track asked again is unsubscribed and subscribed anew", async () => {
+    const { server, got, session } = await setup([track("u:bo", "camera", 1, ["h"])]);
+    session.want("u:bo", "camera", "h");
+    await until(() => got.length > 0);
+    session.resubscribe("u:bo", "camera");
+    await until(() => got.length > 2);
+    expect(server.ops().slice(-3)).toEqual(["unsubscribe", "subscribe", "answer"]);
     expect(got.map((g) => g[2])).toEqual(["track-100", null, "track-101"]);
     await session.close();
   });

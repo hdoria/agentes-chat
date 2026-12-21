@@ -909,7 +909,7 @@ export const helpRu: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Восстанавливайте в ту версию, которая сделала дамп, или в более новую.",
+          "Восстанавливайте в ту версию, которая сделала дамп, или в более новую. Непрерывные резервные копии с восстановлением на любой момент (`BACKUP_MODE=pitr`, с WAL-G) описаны в полном руководстве ниже.",
         ],
       },
       {

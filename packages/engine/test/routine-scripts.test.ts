@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { and, countQueries, eq, schema } from "@agenteschat/db";
 import { issuedBy } from "@agenteschat/db/testing";
 import { type ModelRequest, ProviderError, systemText } from "@agenteschat/providers";
@@ -30,6 +30,7 @@ import {
 import type { RunAuthority } from "../src/authority";
 import type { createFakeJudge } from "../src/judge";
 import { scriptWork } from "../src/routine-scripts/guards";
+import { SCRIPT_LIMITS, setScriptSliceMs } from "../src/routine-scripts/sandbox";
 import { firingsPerWeek, settleFiring } from "../src/routine-scripts/store";
 import { addRunStep } from "../src/runs";
 import { REFUSALS, scriptAnswerAllows, toolKind } from "../src/tools/run-policy";
@@ -102,6 +103,10 @@ interface Plan {
   /** It hands its report off first, then proposes its scripts. */
   reportFirst?: boolean;
 }
+
+// The slice is wall time a loaded runner's pause can trip; routine-script-sandbox.test.ts tests it.
+beforeAll(() => setScriptSliceMs(SCRIPT_LIMITS.wallMs));
+afterAll(() => setScriptSliceMs());
 
 let f: Fixture;
 let plan: Plan = {};

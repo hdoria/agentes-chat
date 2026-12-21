@@ -25,6 +25,14 @@ async function translator(lng: "pt-BR" | "en"): Promise<TFunction> {
 /** What the phone's ProviderLogo draws for a brain line: the mark's id, or null (no logo). */
 const drawn = (line: { mark: string | null }) => (line.mark ? markOf(line.mark) : null);
 
+test("the coding card and setup use the official app marks in both themes", () => {
+  for (const id of ["t3", "orca"] as const) {
+    expect(markOf(id)).toBe(id);
+    for (const scheme of ["light", "dark"] as const)
+      expect(markShapes(id, scheme, "ink")?.shapes).toEqual([{ d: PROVIDER_MARKS[id].path, fill: "ink" }]);
+  }
+});
+
 describe("Outro provedor", () => {
   test("a workspace's own endpoint draws the generic server mark, never a letter", () => {
     expect(markOf("custom")).toBe("custom");

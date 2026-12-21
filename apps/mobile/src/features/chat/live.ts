@@ -17,11 +17,13 @@ import {
   cacheApproval,
   cacheCardDelegate,
   cacheCodeSuggestion,
+  cacheContinued,
   cacheDmRead,
   cacheMessage,
   cacheMessageActions,
   cacheMessageMeta,
   cacheMessageWork,
+  cacheMovedMessages,
   cachePinned,
   cacheReceipts,
   cacheResolved,
@@ -42,13 +44,14 @@ import {
   type LiveRun,
   type Message,
   markStopping,
+  noteCaptchaAttempt,
+  noteCaptchaRunFinished,
   type OpenConsult,
   openConversation,
   quietRunsByChannel,
   type ReactionCount,
   type ReceiptsState,
   readConversationListsOncePerBurst,
-  readList,
   recheckRuns,
   reconcileConsults,
   reconcileRuns,
@@ -78,7 +81,6 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { callRecordingUpdateOf } from "../calls/recording";
 import { useConnection, useMeId } from "../shared/hooks";
-import { withContinued } from "./turn";
 
 /**
  * A conversation, live: subscribes to its channel while the screen is open,
@@ -254,19 +256,6 @@ function cacheReactions(
   });
 }
 
-/**
- * A stopped reply was continued (my own "Continuar"; others' arrive as `run.continued`, `useContinuedRun`):
- * its "Continuar" goes away in every loaded list of the channel (`meta.canceled.continuedRunId`).
- */
-export function cacheContinued(qc: QueryClient, orgId: string, channelId: string, messageId: string, newRunId: string) {
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === messageId)) return data;
-    return list.map((m) => (m.id === messageId ? { ...m, meta: withContinued(m.meta, newRunId) } : m));
-  });
-}
-
 /** A question was asked or answered: its card (`meta.question`) in every loaded list of the channel. */
 function cacheQuestion(qc: QueryClient, orgId: string, channelId: string, question: AgentQuestion) {
   if (!question.messageId) return;
@@ -360,13 +349,6 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
     case "message.resolved":
       cacheResolved(qc, orgId, event.channelId, event.messageId, event.resolved);
       break;
-    case "agent.run":
-    case "run.finished":
-      // "Working now" on Home, and the task manager (an agent's DM header counts its tasks here too), paced with the
-      // same run's `agent.status` on the workspace's topic (`applyWorkspaceEvent`).
-      readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
-      readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });
-      break;
     case "message.reactions":
       cacheReactions(qc, orgId, channelId, event.messageId, event.reactions);
       break;
@@ -385,6 +367,9 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       // An agent's receipts changed (undone, redone, a new one): replace the list.
       cacheMessageActions(qc, orgId, channelId, event.messageId, event.actions);
       break;
+    case "run.continued":
+      cacheContinued(qc, orgId, channelId, event.messageId, event.newRunId);
+      break;
     case "agent.work":
       // A long work moved, updated or ended (ADR 0121): its anchor's line redraws.
       cacheMessageWork(qc, orgId, channelId, event.work);
@@ -397,9 +382,15 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       // The thread lists, which hold the links under their roots (`linkThreads`): a thread made or opened by a reply
       // changes nothing else here (its root comes as a message of its own).
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.conversationCoding(orgId, channelId) });
       // Messages left the conversation for a thread or came back (moved, returned, a thread taken apart), or a range's
       // root changed: the message lists read again, and the pins, which list messages wherever they are. The rest under
       // the channel's key (members, roster, questions) is untouched by a thread.
+      if (event.change === "moved" || event.change === "returned") {
+        cacheMovedMessages(qc, orgId, event.channelId, event.threadId, event.change === "moved", event);
+        // Another device may have changed the conversation that an approval opens.
+        void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
+      }
       if (["context", "moved", "returned", "deleted"].includes(event.change)) {
         refreshMessageLists(qc, orgId, event.channelId);
         void qc.invalidateQueries({ queryKey: keys.pins(orgId, event.channelId) });
@@ -451,6 +442,14 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
         cacheMessageMeta(qc, orgId, channelId, handoff.id, () => ({ browserHandoff: handoff }));
       break;
     }
+    case "browser.captcha.updated":
+      // An agent's automatic verification: its run's browser card stays while it solves, then says how it ended.
+      noteCaptchaAttempt(event);
+      break;
+    case "run.finished":
+      // The run's closed trail takes over from its live verification card.
+      noteCaptchaRunFinished(event);
+      break;
     case "machine.task":
       if (event.task.threadId) void qc.invalidateQueries({ queryKey: keys.threadTasks(orgId, event.task.threadId) });
       if (event.task.missionId) void qc.invalidateQueries({ queryKey: keys.mission(orgId, event.task.missionId) });
@@ -706,7 +705,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
       dispatch({ type: "event", event, at: Date.now() });
       applyToCache(qc, orgId, channelId, event, meRef.current);
       applyMembershipEvent(qc, orgId, event);
-      // A file's cards (a deleted one says so) and an agent's memory list, as on the web.
+      // The task counts, a file's cards and an agent's memory list, as on the web.
       applyConversationEvent(qc, orgId, event, api);
     });
     // Left: shown again, it reads what it missed, as on the web. Back from the background, `onSubscribed` above does.

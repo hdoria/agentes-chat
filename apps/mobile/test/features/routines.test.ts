@@ -113,8 +113,9 @@ describe("what a routine is", () => {
     expect(routineTitle({ name: chat, prompt: chat })).toBe("Primeira linha curta");
     const words = (n: number) => Array.from({ length: n }, () => "abcdefghi").join(" ");
     expect(routineTitle({ name: words(7), prompt: words(7) })).toBe(`${words(6)}…`);
-    // A name over 80 characters is cut too, whatever the prompt.
+    // Long names stay short on rows and are shown in full on the routine's own screen.
     expect(routineTitle({ name: words(9), prompt: "x" })).toBe(`${words(6)}…`);
+    expect(routineTitle({ name: words(9), prompt: "x" }, "details")).toBe(words(9));
   });
 
   test("every N minutes, kept as a cron", () => {
@@ -183,7 +184,7 @@ describe("its script (ADR 0317)", () => {
       status: "retired",
       retired: { reason: "failing", at: NOW.toISOString(), byUserId: null },
     });
-    expect(choices({ script: retired })).toMatchObject({ read: true, back: null });
+    expect(choices({ script: retired })).toMatchObject({ read: false, back: null });
     // Who only reads the routine never sends it back; who may not read its instructions never sees the code.
     expect(choices({ canManage: false, script: script() })).toMatchObject({ read: true, back: null });
     expect(choices({ canSeeDetails: false, script: script({ summary: null }) })).toMatchObject({
@@ -394,6 +395,29 @@ describe("the form", () => {
       at: "2026-11-02T12:00:00.000Z",
       timezone: SP,
     });
+  });
+
+  test("editing the habit permission keeps the exact instructions and schedule, with no change for readers", () => {
+    const r = routine({
+      id: "r",
+      name: "  Status  ",
+      prompt: "  Conte as novidades.  ",
+      scriptable: true,
+      scriptsAllowed: false,
+    });
+    const saved = JSON.stringify(toApiRule(ruleOf(r, SP, today)));
+    const original = draftOf(r, SP, today);
+    expect(original.scriptsAllowed).toBe(false);
+    expect(draftChanges(r, original, saved)).toEqual({});
+    const changed = { ...original, scriptsAllowed: true };
+    expect(draftChanges(r, changed, saved)).toEqual({ scriptsAllowed: true });
+    for (const other of [
+      { ...r, canManage: false },
+      { ...r, scriptable: false },
+    ]) {
+      expect(draftOf(other, SP, today).scriptsAllowed).toBeUndefined();
+      expect(draftChanges(other, changed, saved)).toEqual({});
+    }
   });
 
   test("editing sends only what changed", () => {
@@ -640,16 +664,17 @@ describe("the rule in words (the web's sentence, on the phone)", () => {
       "A cada 6 horas, a partir das 06:00",
     );
     expect(ruleSentence(t, "pt-BR", defaultRule(SP, new Date(2026, 9, 28, 15)), now, false)).toBe(
-      "Toda semana, qua, às 09:00",
+      "Toda quarta às 09:00",
     );
   });
 
   test("its times in the reader's language's clock, as the web's", async () => {
     const t = await translator("en");
+    expect(ruleSentence(t, "en", base, now, false)).toBe("Every Monday at 9:00\u00a0AM");
     const monthly: RecurrenceRule = { ...base, freq: "monthly", byMonthDay: [1], times: ["08:00", "17:30"] };
-    expect(ruleSentence(t, "en", monthly, now, false)).toBe("Every month on day 1, at 8:00 AM and 5:30 PM");
+    expect(ruleSentence(t, "en", monthly, now, false)).toBe("Every month on day 1, at 8:00\u00a0AM and 5:30\u00a0PM");
     const third: RecurrenceRule = { ...base, freq: "monthly", byWeekday: ["TU"], bySetPos: 3 };
-    expect(ruleSentence(t, "en", third, now, false)).toBe("Every month on the 3rd Tuesday, at 9:00 AM");
+    expect(ruleSentence(t, "en", third, now, false)).toBe("Every month on the 3rd Tuesday, at 9:00\u00a0AM");
   });
 
   test("a proposed agent's routine: its rule in words, else the schedule as the agent wrote it", async () => {

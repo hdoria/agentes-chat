@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isFeminineName } from "@agenteschat/i18n/format";
+import { clockHour, isFeminineName } from "@agenteschat/i18n/format";
 import { type AppLocale, localeInfo } from "@agenteschat/i18n/locale";
 /**
  * At most `max` UTF-16 units of `text`, never half of a pair (an emoji) at the end: Postgres refuses jsonb that
@@ -104,6 +104,20 @@ export function fromNow(at: Date, now = Date.now()) {
   return hours < 48 ? `in ${hours} h` : `in ${Math.round(hours / 24)} days`;
 }
 
+/**
+ * "16:24", or "3 Jan at 16:24" when `at` is 20 hours away or more, in `timeZone` (an unknown zone throws), for the
+ * English the agents read.
+ */
+export function untilClock(at: Date, now: Date, timeZone = "UTC") {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    ...(at.getTime() - now.getTime() < 20 * 3600_000 ? {} : { day: "numeric", month: "short" }),
+  }).format(at);
+}
+
 /** "1 file", "3 files", for the English the agents read. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -120,6 +134,42 @@ export const firstOf = (items: string[], max: number) =>
  * Spanish `¿`. Greek's `;` is left out: it is also a semicolon.
  */
 export const hasQuestionMark = (text: string) => /[?？؟¿]/.test(text);
+
+/** Words of four letters or more, lowercased: what two paragraphs that say the same thing share. */
+const longWords = (text: string) => new Set(text.toLowerCase().match(/\p{L}[\p{L}\p{N}'’-]{3,}/gu) ?? []);
+
+/** The label a paragraph opens with ("Current:", "**After:**", "Option B:"), lowercased; none for plain prose. */
+const labelOf = (paragraph: string) =>
+  paragraph
+    .match(/^\s*(?:\*\*|__)?([\p{L}\p{N}][\p{L}\p{N} '’-]{0,30}?)(?:\*\*|__)?\s*:(?:\*\*|__)?\s/u)?.[1]
+    ?.toLowerCase();
+
+/**
+ * A reply that says the same thing twice: a computer brain's turn joins what it wrote before a call with what it wrote
+ * after, and after the call it often restates the first in full. A prose paragraph and the next one, at least as long,
+ * that share nearly all their words both ways are one said twice: the earlier is dropped. Both ways, so parallel
+ * paragraphs (two environments, two options written alike) both stay. A labeled paragraph whose next one doesn't open
+ * with the same label is a pair put side by side on purpose ("Current:" then "Suggested:"), however alike: both stay.
+ * Code is left as it is.
+ */
+export function dropRestated(text: string): string {
+  if (text.includes("```")) return text;
+  const paragraphs = text.split(/\n\s*\n/);
+  if (paragraphs.length < 2) return text;
+  const kept = paragraphs.filter((p, i) => {
+    const next = paragraphs[i + 1];
+    if (!next || next.length < p.length || /^\s*(?:[-*+>|#]|\d+[.)]\s)/.test(p)) return true;
+    const label = labelOf(p);
+    if (label && label !== labelOf(next)) return true;
+    const mine = longWords(p);
+    if (mine.size < 6) return true;
+    const theirs = longWords(next);
+    let shared = 0;
+    for (const w of mine) if (theirs.has(w)) shared++;
+    return shared / mine.size < 0.8 || shared / theirs.size < 0.8;
+  });
+  return kept.length === paragraphs.length ? text : kept.join("\n\n");
+}
 
 /** A person's first name, from their whole name. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
@@ -267,7 +317,9 @@ export function dayAndTime(at: Date, timeZone: string, locale: AppLocale) {
   return {
     day: kept(new Intl.DateTimeFormat(tag, { timeZone, dateStyle: "long" }).format(at)),
     time: kept(
-      new Intl.DateTimeFormat(tag, { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(at),
+      new Intl.DateTimeFormat(tag, { timeZone, hour: clockHour(tag), minute: "2-digit", timeZoneName: "short" }).format(
+        at,
+      ),
     ),
   };
 }

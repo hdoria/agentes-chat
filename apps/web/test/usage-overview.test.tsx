@@ -367,7 +367,8 @@ test("at the limit: every account says where it stands, one seat's logins as one
   ).toBe("97% livre");
   // A maker that doesn't tell its usage says so, never an empty row.
   expect(text(row(/^Conta sem nome/))).toContain("não mostra o uso por aqui");
-  expect(text(row(/^gemino/))).toContain("O Google não mostra o uso por aqui.");
+  // Gemini's usage is read: its row never says Google doesn't share it.
+  expect(text(row(/^gemino/))).not.toContain("não mostra o uso por aqui");
   // The same seat's three logins on three computers are one row, its newest reading the one it shows.
   const dora = row(/^Claude \(dora@/);
   expect(text(dora)).toContain("Team · 3 logins");

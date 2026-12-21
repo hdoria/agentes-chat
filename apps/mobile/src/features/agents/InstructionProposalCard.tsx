@@ -141,6 +141,9 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
   }, [store, first.id, asking, inDock, dockedHere]);
   const make = () =>
     decide.mutate({ accept: rows.map((p) => p.id) }, { onSuccess: () => store?.settle(first.id), onError: failed });
+  // Dismiss beside it, as on the web: a change nobody wants never stays waiting on them.
+  const dismiss = () =>
+    decide.mutate({ refuse: rows.map((p) => p.id) }, { onSuccess: () => store?.settle(first.id), onError: failed });
   const makeLabel = t(deleting ? "rightHand.remove.deleteNow" : "proposals.makeChange");
   const sentence = (
     <Text variant="small" tone={tone}>
@@ -240,7 +243,24 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
             <AskButtons
               request
               primary={
-                <Button variant="primary" size="ask" label={makeLabel} loading={decide.isPending} onPress={make} />
+                <Button
+                  variant="primary"
+                  size="ask"
+                  label={makeLabel}
+                  loading={decide.isPending && Boolean(decide.variables?.accept)}
+                  disabled={decide.isPending}
+                  onPress={make}
+                />
+              }
+              secondary={
+                <Button
+                  variant="secondary"
+                  size="ask"
+                  label={t("rightHand.card.dismiss")}
+                  loading={decide.isPending && Boolean(decide.variables?.refuse)}
+                  disabled={decide.isPending}
+                  onPress={dismiss}
+                />
               }
             />
           </AskFoot>
@@ -256,7 +276,17 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
           // Led by an action's words, the line starts on the sentence's edge (RowAction pads its word 4 each side).
           <View style={[styles.foot, asking ? styles.asks : null, !asking && !state ? styles.onEdge : null]}>
             {asking ? (
-              <Button variant="primary" size="ask" label={makeLabel} loading={decide.isPending} onPress={make} />
+              <Button
+                variant="primary"
+                size="ask"
+                label={makeLabel}
+                loading={decide.isPending && Boolean(decide.variables?.accept)}
+                disabled={decide.isPending}
+                onPress={make}
+              />
+            ) : null}
+            {asking ? (
+              <RowAction label={t("rightHand.card.dismiss")} disabled={decide.isPending} onPress={dismiss} />
             ) : null}
             {state ? (
               <Text variant="footnote" tone="muted" style={styles.state}>

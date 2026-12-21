@@ -41,8 +41,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
 import { loopStyle } from "@/agent/loop";
-import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, TOUCH, useReducedMotion, useTheme } from "@/ui";
-import { FIELD_COLUMNS } from "@/ui/Composer";
+import { CHROME_MAX_SCALE, haptics, Icon, liquidHere, PixelStop, Text, TOUCH, useReducedMotion, useTheme } from "@/ui";
+import { ComposerBackdrop, FIELD_COLUMNS } from "@/ui/Composer";
+import { composerGlass } from "@/ui/field-surface";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
@@ -497,7 +498,9 @@ function useLinePiece(): LinePiece {
 export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: StyleProp<ViewStyle> }) {
   const { t } = useTranslation();
   const dir = useRowDirectory();
-  const { colors: c } = useTheme();
+  const theme = useTheme();
+  const glass = composerGlass(liquidHere, theme);
+  const c = theme.colors;
   const reduced = useReducedMotion();
   const piece = useLinePiece();
   const entries = workingEntries(
@@ -513,11 +516,12 @@ export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: Sty
       <Animated.View
         entering={reduced ? undefined : LINE_IN}
         exiting={reduced ? undefined : LINE_OUT}
-        style={[styles.pill, styles.typingPill]}
+        style={[styles.pill, glass ? styles.typingGlass : styles.typingPill]}
         accessible
         accessibilityLiveRegion="polite"
         accessibilityLabel={activitySentence(t, entries)}
       >
+        {glass ? <ComposerBackdrop radius={16} /> : null}
         {someoneTypes(entries) && !bothAtIt(entries) ? <TypingDots color={c.muted} /> : null}
         <TurningWords entries={entries} piece={piece} reduced={reduced} />
       </Animated.View>
@@ -808,6 +812,7 @@ const styles = StyleSheet.create({
   },
   // People typing: one line of words, as the web's 20px (the agents' line is 28 for its faces).
   typingPill: { minHeight: 20 },
+  typingGlass: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 12, paddingVertical: 4 },
   stack: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   // The field's "+" column, the face (and its aura) in its middle.
   lead: { width: FIELD_COLUMNS.button, alignItems: "center", flexShrink: 0 },

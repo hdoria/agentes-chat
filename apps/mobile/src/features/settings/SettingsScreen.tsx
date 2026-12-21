@@ -2,6 +2,7 @@ import { useOrg } from "@/providers/org";
 import { ConnectorsScreen } from "../connectors/ConnectorsScreen";
 import { DevicesScreen } from "../devices/DevicesScreen";
 import { AccountPage } from "../me/AccountPage";
+import { ApprovalsPage } from "../me/ApprovalsPage";
 import { InvitesScreen } from "../members/InvitesScreen";
 import { MembersPage } from "../members/MembersPage";
 import { RolesScreen } from "../roles/RolesScreen";
@@ -44,6 +45,7 @@ const SETTINGS_PAGE_VIEWS = {
   "/settings/import": () => <ImportScreen />,
   "/settings/audit": () => <AuditScreen agentId={null} />,
   "/me/account": () => <AccountPage />,
+  "/me/approvals": () => <ApprovalsPage />,
   "/settings/advanced": () => <AdvancedScreen />,
 } satisfies SplitPages;
 

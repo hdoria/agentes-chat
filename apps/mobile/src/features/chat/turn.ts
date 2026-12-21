@@ -157,17 +157,6 @@ export function stepLimitOf(
   return { continuedRunId: typeof id === "string" ? id : null, stuck: stuck === true };
 }
 
-/**
- * The reply's meta once it was continued (the `run.continued` event; also optimistic): `meta.canceled`,
- * `meta.stepLimit` on a reply at the step limit, or `meta.workEnd` on a long work's end.
- */
-export function withContinued(meta: Record<string, unknown> | undefined, newRunId: string): Record<string, unknown> {
-  const key = meta?.canceled ? "canceled" : meta?.stepLimit ? "stepLimit" : meta?.workEnd ? "workEnd" : "canceled";
-  const c = meta?.[key];
-  const base = c && typeof c === "object" ? (c as Record<string, unknown>) : {};
-  return { ...(meta ?? {}), [key]: { ...base, continuedRunId: newRunId } };
-}
-
 // ── A tool line's open view ──────────────────────────────────────────────────
 
 /** What a call printed, as one text: its end when long (the open line shows the newest output). */

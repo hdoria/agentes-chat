@@ -75,6 +75,7 @@ import {
   WIDGET_TITLE_MAX,
   type WidgetDetailView,
   type WidgetFormat,
+  type WidgetLastRunView,
   type WidgetRow,
   type WidgetSchedule,
   type WidgetSize,
@@ -284,6 +285,7 @@ function toWidgetView(
   wait: WidgetWaitView | null,
   lastFailureCode: string | null = null,
   step: WidgetStepView | null = null,
+  last: LastSlot | null = null,
 ): WidgetView {
   const schedule: WidgetSchedule = isWidgetSchedule(row.schedule) ? row.schedule : "manual";
   const status: WidgetStatus = isStatus(row.status) ? row.status : "building";
@@ -323,9 +325,29 @@ function toWidgetView(
     draft: row.draft,
     lastCostUsd: lastCostNano && lastCostNano > 0 ? lastCostNano / 1e9 : null,
     step: status === "building" || status === "updating" ? step : null,
+    lastRun: lastRunOf(row, status, last),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+/** A widget routine's latest slot (`routine_runs`), as `widgetViews` reads it. */
+type LastSlot = { status: string; code: string | null; createdAt: Date; finishedAt: Date | null };
+
+const PASSED = new Set(["skipped", "superseded", "missed"]);
+
+/**
+ * What its routine's latest slot says when the widget shows nothing of it: in line while the widget isn't being redone
+ * (its run not started yet), or passed without a run since it was last redone. Read fresh with every view, so it
+ * never outlives the slot that made it.
+ */
+function lastRunOf(row: WidgetRow, status: WidgetStatus, last: LastSlot | null): WidgetLastRunView | null {
+  if (!last || status === "building" || status === "updating") return null;
+  if (last.status === "queued" || last.status === "starting")
+    return { status: "queued", code: last.code, at: last.createdAt.toISOString() };
+  const at = last.finishedAt ?? last.createdAt;
+  if (!PASSED.has(last.status) || (row.refreshedAt && row.refreshedAt >= at)) return null;
+  return { status: last.status as WidgetLastRunView["status"], code: last.code, at: at.toISOString() };
 }
 
 /**
@@ -392,6 +414,23 @@ export async function widgetViews(
       );
     for (const u of last) lastFailure.set(u.widgetId, u.failureCode);
   }
+  // Each routine's latest slot: a widget that is neither being redone nor failed says what became of it.
+  const lastSlot = new Map<string, LastSlot>();
+  const quiet = [...new Set(rows.flatMap((r) => (r.routineId && r.status === "ok" ? [r.routineId] : [])))];
+  if (quiet.length > 0) {
+    for (const s of await db
+      .selectDistinctOn([routineRuns.routineId], {
+        routineId: routineRuns.routineId,
+        status: routineRuns.status,
+        code: routineRuns.code,
+        createdAt: routineRuns.createdAt,
+        finishedAt: routineRuns.finishedAt,
+      })
+      .from(routineRuns)
+      .where(inArray(routineRuns.routineId, quiet))
+      .orderBy(routineRuns.routineId, desc(routineRuns.createdAt), desc(routineRuns.id)))
+      lastSlot.set(s.routineId, s);
+  }
   const busy = rows.flatMap((r) =>
     r.routineId && (r.status === "building" || r.status === "updating") ? [r.routineId] : [],
   );
@@ -428,6 +467,7 @@ export async function widgetViews(
         wait,
         lastFailure.get(r.id) ?? null,
         steps.get(r.id) ?? null,
+        r.routineId ? (lastSlot.get(r.routineId) ?? null) : null,
       );
     }),
   );

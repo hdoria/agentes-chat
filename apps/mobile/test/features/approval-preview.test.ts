@@ -16,13 +16,14 @@ import {
   PREVIEW_THREAD_ANSWER,
   PREVIEW_THREAD_BACKGROUND,
   PREVIEW_THREAD_QUESTION,
+  previewThreadTimes,
 } from "../../src/features/preview/thread-stand-in";
 import { translator } from "./fixtures";
 
 const app = (path: string) => readFileSync(join(import.meta.dir, "../../app", path), "utf8");
 
 describe("the approval card's preview (preview/kit/approval)", () => {
-  test("nine states in the order asked: three waiting, approved, refused, canceled, a long one, another's, several", () => {
+  test("a message for every state, from a single command to ongoing connector access", () => {
     expect(APPROVAL_STATES.map((s) => [s.name, s.approval.status])).toEqual([
       ["1-waiting-own-tool", "pending"],
       ["2-waiting-connector", "pending"],
@@ -33,6 +34,7 @@ describe("the approval card's preview (preview/kit/approval)", () => {
       ["7-long", "pending"],
       ["8-waiting-someone-else", "pending"],
       ["9-several", "pending"],
+      ["10-connector-access", "pending"],
     ]);
     // Each its own message, with no words: the card is the whole message, as an agent's request comes.
     for (const { approval, also } of APPROVAL_STATES) {
@@ -50,7 +52,7 @@ describe("the approval card's preview (preview/kit/approval)", () => {
         expect(later.createdAt > approval.createdAt).toBe(true);
       }
     }
-    expect(PREVIEW_APPROVALS).toHaveLength(11);
+    expect(PREVIEW_APPROVALS).toHaveLength(12);
     // Another agent's, decided by someone else: the reader can't decide it, and it says who does.
     const other = APPROVAL_STATES.find((s) => s.name === "8-waiting-someone-else")?.approval;
     expect([other?.agentId, other?.canDecide]).toEqual([PREVIEW_AGENT_LONG, false]);
@@ -79,8 +81,25 @@ describe("the approval card's preview (preview/kit/approval)", () => {
     expect(names("4-7")).toEqual(["4", "5", "6", "7"]);
     expect(names("8-9")).toEqual(["8", "9"]);
     expect(names("6")).toEqual(["6"]);
-    expect(names("5-12")).toEqual(["5", "6", "7", "8", "9"]);
-    for (const all of [undefined, "", "x", "12", "3-1"]) expect(names(all)).toHaveLength(9);
+    expect(names("5-12")).toEqual(["5", "6", "7", "8", "9", "10"]);
+    for (const all of [undefined, "", "x", "12", "3-1"]) expect(names(all)).toHaveLength(10);
+  });
+
+  test("the thread preview keeps the agent's bubbles together when opened just after local midnight", () => {
+    // At 00:50 the background message and answer used to land at 23:59 and 00:00, on either side of a day divider.
+    for (const minute of [49, 50, 51, 52]) {
+      const times = previewThreadTimes(new Date(2026, 0, 1, 0, minute).getTime());
+      const rows = previewRows(
+        [
+          { ...PREVIEW_THREAD_QUESTION, createdAt: times.question },
+          { ...PREVIEW_THREAD_BACKGROUND, createdAt: times.background },
+          { ...PREVIEW_THREAD_ANSWER, createdAt: times.answer },
+        ],
+        "bubbles",
+      );
+      expect(rows.map((row) => row.run)).toEqual(["solo", "start", "end"]);
+      expect(new Date(times.question).toDateString()).toBe(new Date(times.handed).toDateString());
+    }
   });
 
   test("drawn by the conversation's own rows, on a cache of its own, walking a step per card", () => {

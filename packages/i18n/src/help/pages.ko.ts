@@ -904,7 +904,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "덤프를 만든 버전이나 그보다 새 버전에 복원하세요.",
+          "덤프를 만든 버전이나 그보다 새 버전에 복원하세요. 원하는 시점으로 복원할 수 있는 연속 백업(`BACKUP_MODE=pitr`, WAL-G 사용)은 아래 전체 가이드를 참고하세요.",
         ],
       },
       {

@@ -9,7 +9,7 @@ import {
   useStageLinger,
 } from "@agenteschat/client";
 import { callIdentity, parseCallIdentity, voiceBackDate } from "@agenteschat/client/lib/call-card";
-import { capTiles, fitSquares, fitTiles, raisedHands } from "@agenteschat/client/lib/call-grid";
+import { capTiles, fitSquares, fitTiles, raisedHands, screenOrder } from "@agenteschat/client/lib/call-grid";
 import { callInvitees } from "@agenteschat/client/lib/call-invite";
 import { myCaptionPending, speakerOrder } from "@agenteschat/client/lib/call-room";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
@@ -48,6 +48,7 @@ import { useOpenConversation } from "./conversation";
 import { cameraSupported, screenShareSupported } from "./media";
 import { useRecordControl } from "./recording";
 import { useStageWork } from "./stage-work";
+import { MicPanel } from "./VoicePanel";
 
 /** An agent's live file on the stage: its editors load only when work comes on. */
 const CallWorkView = lazy(() => import("./CallWork"));
@@ -71,10 +72,15 @@ export function useVoiceBackOn(): string {
 
 /** Who shows on the stage: the room's people and agents, then agents still waiting for a voice and people it rings. */
 export function useStageMembers(channelId: string): { members: CallMember[]; joining: CallMember[] } {
-  const { org } = useOrg();
-  const members = useCallState((s) => s.members);
+  const { org, me } = useOrg();
+  const roomMembers = useCallState((s) => s.members);
+  const connecting = useCallState((s) => s.status === "connecting" && s.channelId === channelId);
+  const micOn = useCallState((s) => s.micOn);
   const call = useChannelCall(org.id, channelId);
   return useMemo(() => {
+    // While my device connects the room says nothing yet: me and who the call says is in it hold their tiles, never a
+    // blank stage that fills in later.
+    const members = roomMembers.length || !connecting ? roomMembers : waitingRoom(call, me.user.id, micOn);
     const inRoom = new Set(members.map((m) => m.identity));
     const joining = (call?.participants ?? [])
       .filter(
@@ -99,7 +105,26 @@ export function useStageMembers(channelId: string): { members: CallMember[]; joi
     const voices = new Map((call?.participants ?? []).map((p) => [callIdentity(p.kind, p.id), p.voice]));
     const inCall = members.map((m) => (m.kind === "agent" ? { ...m, voice: voices.get(m.identity) ?? m.voice } : m));
     return { members: inCall, joining };
-  }, [members, call]);
+  }, [roomMembers, connecting, micOn, me.user.id, call]);
+}
+
+/** Me first, then the people and agents the call has in it, as tiles while my device connects. */
+function waitingRoom(call: ReturnType<typeof useChannelCall>, meId: string, micOn: boolean): CallMember[] {
+  const tile = (kind: "person" | "agent", id: string, mine: boolean): CallMember => ({
+    identity: callIdentity(kind, id),
+    kind,
+    id,
+    speaking: false,
+    micOn: mine ? micOn : true,
+    cameraOn: false,
+    screenOn: false,
+    activity: kind === "agent" ? "listening" : null,
+    voice: null,
+    hand: null,
+    quiet: false,
+  });
+  const others = (call?.participants ?? []).filter((p) => p.state === "in" && !(p.kind === "person" && p.id === meId));
+  return [tile("person", meId, true), ...others.map((p) => tile(p.kind, p.id, false))];
 }
 
 /**
@@ -365,6 +390,7 @@ export function CallControls({
         }}
         muted={!s.micOn}
         onMute={calls.toggleMic}
+        afterMic={compact ? undefined : <MicPanel />}
         cameraOff={!s.cameraOn}
         onCamera={calls.toggleCamera}
         afterCamera={compact || !cameraSupported() ? undefined : <CameraPanel />}
@@ -507,24 +533,29 @@ function StageWork({ channelId, work }: { channelId: string; work: CallWork }) {
   );
 }
 
-/** Under an agent's live work, the people in a strip of small tiles: face, name, ring and hand, no chip. */
-function WorkStrip({ channelId, plain }: { channelId: string; plain: boolean }) {
+/**
+ * Under an agent's live work or a shared screen, the people in a strip of small tiles: face, name, ring and hand, no
+ * chip. `except`: the one on the main tile.
+ */
+function WorkStrip({ channelId, plain, except }: { channelId: string; plain: boolean; except?: string }) {
   const { t } = useTranslation();
   const { members, joining } = useStageMembers(channelId);
   const me = useOrg().me.user.id;
   const back = useVoiceBackOn();
   return (
     <section className="call-stage__strip" data-call-tiles aria-label={t("call.work.people")}>
-      {members.map((m) => (
-        <CallTile
-          key={m.identity}
-          member={m}
-          me={m.kind === "person" && m.id === me}
-          voiceBackOn={back}
-          small
-          plain={plain}
-        />
-      ))}
+      {members
+        .filter((m) => m.identity !== except)
+        .map((m) => (
+          <CallTile
+            key={m.identity}
+            member={m}
+            me={m.kind === "person" && m.id === me}
+            voiceBackOn={back}
+            small
+            plain={plain}
+          />
+        ))}
       {joining.map((m) => (
         <CallTile key={m.identity} member={m} joining voiceBackOn={back} small plain={plain} />
       ))}
@@ -532,9 +563,33 @@ function WorkStrip({ channelId, plain }: { channelId: string; plain: boolean }) 
   );
 }
 
+/** The newest screen someone else shares in the call, held across renders so an earlier one keeps its place. */
+function useSharedScreen(channelId: string): CallMember | null {
+  const { members } = useStageMembers(channelId);
+  const me = `u:${useOrg().me.user.id}`;
+  const order = useRef<string[]>([]);
+  order.current = screenOrder(order.current, members, me);
+  const newest = order.current.at(-1);
+  return members.find((m) => m.identity === newest) ?? null;
+}
+
+/** A shared screen as the stage's main tile, as big as the room holds, the people in a strip under it. */
+function ScreenStage({ channelId, member, plain }: { channelId: string; member: CallMember; plain: boolean }) {
+  const back = useVoiceBackOn();
+  return (
+    <>
+      <div className="call-stage__main" data-call-tiles>
+        <CallTile member={member} voiceBackOn={back} plain={plain} />
+      </div>
+      <WorkStrip channelId={channelId} plain={plain} except={member.identity} />
+    </>
+  );
+}
+
 /**
  * The call on its page: every tile as big as the room allows, captions under them, the controls at the foot. An agent's
- * live file takes the stage while it works on it, the people a strip under it.
+ * live file takes the stage while it works on it, the people a strip under it; so does a screen someone shares, the
+ * newest when several do.
  */
 export function CallStage({
   channelId,
@@ -547,16 +602,11 @@ export function CallStage({
   controls?: boolean;
 }) {
   const { t } = useTranslation();
-  const status = useCallState((s) => s.status);
   const { org } = useOrg();
   const work = useStageWork(useStageLinger(useChannelCall(org.id, channelId)));
+  const screen = useSharedScreen(channelId);
   return (
     <section className="call-stage" aria-label={t("call.stage")} data-work={work ? "" : undefined}>
-      {status === "connecting" && (
-        <p className="call-stage__status" role="status">
-          {t("call.connecting")}
-        </p>
-      )}
       <CallDrop />
       <div className="call-stage__room">
         {work ? (
@@ -564,6 +614,8 @@ export function CallStage({
             <StageWork channelId={channelId} work={work} />
             <WorkStrip channelId={channelId} plain={!controls} />
           </>
+        ) : screen ? (
+          <ScreenStage channelId={channelId} member={screen} plain={!controls} />
         ) : (
           <CallGrid channelId={channelId} onMore={onMore} plain={!controls} />
         )}

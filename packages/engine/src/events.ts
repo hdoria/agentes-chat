@@ -65,7 +65,7 @@ export interface MemoryUpdate {
 import type { AgentQuestion } from "./questions";
 import type { AgentRun, RunStatus } from "./runs";
 import type { SecretRequestView } from "./secrets";
-import type { ThreadChange, ThreadInfo, ThreadState } from "./threads";
+import type { ThreadAfterReturn, ThreadChange, ThreadInfo, ThreadState } from "./threads";
 
 /** Which step of the router's chain picked the agents for a message nobody mentioned (ADR 0074). */
 export type DecidedBy =
@@ -139,6 +139,17 @@ export function decidedByOf(strategy: string, authorUserId: string | null): Deci
  * Documented for the web app in docs/adr/0010-realtime.md.
  */
 /** `threadId` null on agent events = the main timeline (DMs are flat). */
+/** What people see of a verification attempt: never its provider, token or charge. */
+export interface CaptchaAttemptView {
+  attemptId: string;
+  runId: string;
+  agentId: string;
+  /** `solving` while it is open (checked, sent to be solved, applied, verified); then how it ended. */
+  phase: "solving" | "passed" | "needs_person" | "cancelled" | "failed";
+  /** Still `solving`, but its form went: the site's answer is awaited (`CAPTCHA_SHOWN_PROTOCOL`). */
+  sent?: true;
+}
+
 export type ChannelEvent =
   /**
    * A message was committed. `message` is omitted when too large for pub/sub: read it over HTTP. Its thread and run
@@ -620,6 +631,13 @@ export type ChannelEvent =
       threadId: string | null;
       handoff: BrowserHandoffView;
     }
+  /** An agent's automatic browser verification started, moved to a fallback, or ended (`captchaPhaseOf`). */
+  | {
+      type: "browser.captcha.updated";
+      channelId: string;
+      threadId: string | null;
+      captcha: CaptchaAttemptView;
+    }
   /** An issue of this channel was created or changed, or got a comment. */
   | { type: "issue.created" | "issue.updated"; channelId: string; issue: IssueView }
   | { type: "issue.deleted"; channelId: string; issueId: string; number: number }
@@ -671,6 +689,8 @@ export type ChannelEvent =
       /** Without `following` (each person reads their own from the API). */
       thread?: Omit<ThreadInfo, "following" | "unread">;
       messageIds?: string[];
+      /** After returning a job to the chat. Null when no thread remains in the list. */
+      threadAfterReturn?: ThreadAfterReturn;
     }
   /** Someone reacted or took a reaction back: the message's reactions now (replace, don't merge). */
   | { type: "message.reactions"; channelId: string; messageId: string; reactions: ReactionCount[] }

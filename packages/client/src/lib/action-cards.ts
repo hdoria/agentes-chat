@@ -970,6 +970,7 @@ export function workspaceActionCardOf(raw: unknown): WorkspaceActionCard | null 
       why: typeof c.params.why === "string" ? c.params.why : "",
       ...(c.params.refused === true ? { refused: true } : {}),
       ...(c.params.self === true ? { self: true } : {}),
+      ...(c.params.stale === true ? { stale: true } : {}),
     },
     state: c.state === "applied" || c.state === "dismissed" ? c.state : "pending",
     decidedByUserId: typeof c.decidedByUserId === "string" ? c.decidedByUserId : null,

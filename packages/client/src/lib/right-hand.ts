@@ -241,7 +241,13 @@ export type RightHandSentence =
   | "surface.row.none"
   | "surface.row.unlinkText"
   | "surface.row.unlinkTextShared"
-  | "surface.nudge.hint";
+  | "surface.nudge.hint"
+  | "surface.app.consent"
+  | "surface.app.title"
+  | "surface.app.doneText"
+  | "surface.app.hint"
+  | "surface.app.none"
+  | "surface.app.unlinkText";
 
 /**
  * A sentence that names the right hand: by `name`, else the generic words in lower case, capitalized only where the

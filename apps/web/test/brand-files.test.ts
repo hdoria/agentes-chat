@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { existsSync, readdirSync } from "node:fs";
+import { codingStoreApps } from "@agenteschat/client/lib/coding-store";
 import { POSTGRES_MARK } from "@agenteschat/client/lib/databases";
 import { PROVIDER_MARKS } from "@agenteschat/ui/brand/marks";
 import { cleanup, render } from "@testing-library/react";
@@ -20,6 +21,15 @@ afterEach(() => cleanup());
 const PUBLIC = new URL("../public/", import.meta.url).pathname;
 
 describe("the brand files the app serves", () => {
+  test("coding connector covers and thread logos use the same marks", async () => {
+    for (const app of codingStoreApps) {
+      const svg = await Bun.file(PUBLIC + app.iconUrl.slice(1)).text();
+      const mark = PROVIDER_MARKS[app.provider];
+      if (!("path" in mark)) throw new Error(`No path for ${app.label}`);
+      expect(svg).toContain(`<path d="${mark.path}"`);
+    }
+  });
+
   test("every SVG is a drawing on the 24×24 grid that runs nothing and loads nothing", async () => {
     const svgs = ["brands/", "connectors/"].flatMap((dir) =>
       readdirSync(PUBLIC + dir)

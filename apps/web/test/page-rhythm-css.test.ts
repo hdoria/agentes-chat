@@ -100,9 +100,9 @@ test("every page starts at the page's top and side: lists, Settings, the wiki, t
 
 test("in the sidebar your name keeps one line", async () => {
   const layout = topLevel(await read("layout.css"));
-  // The account row at a team's foot and a personal workspace's top row: the name on one line, cut to an ellipsis
-  // (the button's label and title say it whole), so the face never stands beside more than it and your line.
-  for (const selector of [".sidebar__user-name", ".sidebar__org-name"]) {
+  // A personal workspace's top row: the name on one line, cut to an ellipsis (the button's label and title say it
+  // whole), so the face never stands beside more than it.
+  for (const selector of [".sidebar__org-name"]) {
     expect([
       last(layout, selector, "overflow"),
       last(layout, selector, "text-overflow"),

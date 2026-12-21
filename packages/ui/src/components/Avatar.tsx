@@ -224,6 +224,8 @@ export function Avatar({
   // A photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
   const letters = initials ?? initialsOf(name);
+  // A photo that doesn't load (a picture hosted elsewhere that moved) shows the initials, never a broken image.
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <span
       className={cx(
@@ -268,8 +270,16 @@ export function Avatar({
         />
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
-      ) : imageUrl ? (
-        <img src={imageUrl} alt="" loading="lazy" decoding="async" />
+      ) : imageUrl && broken !== imageUrl ? (
+        // No referrer: a photo hosted elsewhere (an outside surface's picture) learns nothing of the page showing it.
+        <img
+          src={imageUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setBroken(imageUrl)}
+        />
       ) : (
         // One letter in a stack: a second one was cut by the face over the tile's end.
         <span className="ac-avatar__initials">{stacked ? firstLetter(letters) : letters}</span>

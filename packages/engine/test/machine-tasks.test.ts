@@ -1168,9 +1168,9 @@ describe("tasks sign in with their agent's own account (ADR 0041 §5.1, protocol
     expect(await refused(bia, "claude")).toBe(
       "Claude Code has nothing to sign in with on MacBook: you have no Claude account there, and nobody signs Claude Code in on that computer itself. Tell the person: your owner can connect a Claude account on your page (until then do this work with run_code or a shell task).",
     );
-    // Dev has an account for the other CLI there: he hears which executor signs in.
+    // Dev thinks with the other CLI, on his account there: he hears which executor he asked for and his own.
     expect(await refused(dev, "codex")).toContain(
-      'Your own account there signs in Claude Code: start the task with executor "claude".',
+      'You asked for executor "codex"; you think with Claude Code: start the task with executor "claude", or leave executor out.',
     );
     // His own account does sign Claude Code in there.
     await start(dev, "claude");
@@ -1251,6 +1251,20 @@ describe("tasks sign in with their agent's own account (ADR 0041 §5.1, protocol
     if (outcome?.type !== "result") throw new Error("expected a result");
     expect(outcome.output).toMatchObject({ isError: true, data: { code: "task.no_sign_in" } });
     expect(outcome.output.content).toStartWith("Not started: Claude Code has nothing to sign in with on MacBook");
+    // An agent that thinks with Codex: a prompt with no executor is Codex's, and asking for Claude Code by name
+    // hears its own CLI is the way.
+    await f.db.update(schema.agents).set({ brain: "codex" }).where(eq(schema.agents.id, f.agent.id));
+    const startAs = async (input: Record<string, unknown>) => {
+      const out = await f.tools?.invoke(ctx, { toolUseId: crypto.randomUUID(), name: "start_task", input });
+      if (out?.type !== "result") throw new Error("expected a result");
+      return out.output.content;
+    };
+    expect(await startAs({ title: "Build", prompt: "Build the app" })).toStartWith(
+      "Not started: Codex has nothing to sign in with on MacBook",
+    );
+    expect(await startAs({ title: "Build", prompt: "Build the app", executor: "claude" })).toContain(
+      'You asked for executor "claude"; you think with Codex: start the task with executor "codex", or leave executor out.',
+    );
     expect(runner.started).toHaveLength(0);
   });
 });

@@ -110,12 +110,12 @@ import {
   setRestrictionNotices,
   setServerLending,
   setServerStartedAt,
-  setSurface,
+  setSurfaces,
   setWakeAtRunStart,
   setWorkspaceComputers,
   shareCacheInvalidations,
-  surfaceFromConfig,
   surfaceRoomFiles,
+  surfacesFromConfig,
   vapidKeys,
   vapidSubject,
   widenDmHowTos,
@@ -192,7 +192,7 @@ export function applyBootSwitches(config: Config) {
   setMessageLinkBase(config.PUBLIC_URL);
   // The operator API's events feed records only while that API is on (ADR 0056).
   enableOperatorEvents(Boolean(config.OPERATOR_API_TOKEN));
-  setSurface(surfaceFromConfig(config));
+  setSurfaces(surfacesFromConfig(config).map((s) => s.surface));
   // What the server itself says of an approval (a push, an outside chat surface) reads as the apps' cards do.
   setApprovalWording(approvalWording);
   // Where each workspace gets its own computer, the computers people bring are targets, never agents' homes.
@@ -951,7 +951,7 @@ async function boot(
   if (operator && config.OPERATOR_API_TOKEN) {
     log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
   }
-  if (operator && config.SURFACE_BRIDGE_TOKEN) {
+  if (operator && surfacesFromConfig(config).length > 0) {
     log.info("chat surface bridge listening", { url: `http://${config.HOST}:${operator.port}${SURFACE_PREFIX}` });
   }
   if (engine.sessions) log.info("session screening on: screens are read while people are in control (ADR 0076)");

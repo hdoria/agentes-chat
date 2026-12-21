@@ -1,4 +1,6 @@
 import { and, type Executor, eq, notInArray, type SQL, schema, sql } from "@agenteschat/db";
+import { serverText } from "@agenteschat/i18n";
+import type { AppLocale } from "@agenteschat/i18n/locale";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@agenteschat/providers";
 import { wakeLineOfRun } from "./approval-order";
 import { emptyAnswer } from "./brains/failure-causes";
@@ -148,6 +150,18 @@ export const COMPUTER_BUSY = "computer_busy" as const;
 export const STUCK_ERROR = "stuck" as const;
 /** A run's error when its computer's disk is full (`saysDiskFull`): every turn there fails until someone frees space. */
 export const DISK_FULL = "disk_full" as const;
+/**
+ * A run's error when its computer's AI program started twice, each with a fresh tool token, without the tools of
+ * agentes.chat (`lostAgentesTools`): the program on that computer needs a restart or an update.
+ */
+export const COMPUTER_TOOLS = "computer_tools" as const;
+
+/**
+ * Claude Code's words when the tools of agentes.chat never reached it (their MCP server didn't start or didn't list
+ * any): `MCP tool mcp__agentes__permission_prompt … not found. Available MCP tools: none`.
+ */
+export const lostAgentesTools = (said: string) =>
+  /\bmcp__agentes__\w+\b[^\n]{0,200}\bnot found\b|\bAvailable MCP tools: none\b/i.test(said);
 /**
  * A run's error when its computer kept failing while the platform was restarting or recovering it
  * (`platformRecovering`): its words say that it is being brought back and to send the message again then.
@@ -406,6 +420,7 @@ export function runErrorDetail(error: string | null | undefined): {
     COMPUTER_BUSY,
     STUCK_ERROR,
     DISK_FULL,
+    COMPUTER_TOOLS,
     COMPUTER_RECOVERING,
     PLAN_NOT_SHARED,
     // A Codex turn on a Windows computer where no sandbox holds its commands (the runner's own words say what to do).
@@ -512,9 +527,14 @@ export type StopActor = { type: "person"; id: string; agentId?: string } | { typ
 export const stopError = (actor: StopActor) =>
   actor.type === "system" ? actor.reason : `${CANCELED_BY}${actor.id}${actor.agentId ? `|agent:${actor.agentId}` : ""}`;
 
-/** The stop written under what the agent wrote, in the message's body; the apps say it from `meta.canceled`. */
-export const stopNote = (person?: string | null, stopper?: string | null) =>
-  `_Stopped${person ? ` by ${stopper ? `${stopper} for ` : ""}${person}` : ""}._`;
+/**
+ * The stop written under what the agent wrote, in the message's body (what a linked chat and the agent read later), in
+ * `locale`; the apps say it from `meta.canceled`. Named by the agent that stopped it, as the apps name it, else the person.
+ */
+export const stopNote = (locale: AppLocale, person?: string | null, stopper?: string | null) => {
+  const name = stopper || person;
+  return `_${name ? serverText(locale, "run.canceledBy", { name }) : serverText(locale, "run.canceled")}._`;
+};
 
 /** A person's stop read back from its run's error (`stopError`); null for any other error. */
 export function personStopOf(error: string | null | undefined) {

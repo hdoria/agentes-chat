@@ -5,6 +5,7 @@ import {
   ForbiddenError,
   NotFoundError,
   type RunnerLink,
+  recorderAgentViewer,
   requireCodeSession,
   SHARED_SEAT,
   type Stream,
@@ -39,6 +40,8 @@ import { personUpgrade, UUID } from "./ws";
  *   close code the panel turns into a state (`STREAM_CLOSE`).
  *   A page opened from an outside chat (ADR 0187 §12) has no session: it names `agentes.view` as the socket's first
  *   subprotocol and its secret as the second, and gets its own agent's desktop alone, as the linked person.
+ *   A call's recording view names `agentes.recorder` and the recording's secret the same way, and gets the desktop of
+ *   an agent in that call, watch only, as the person who started the recording.
  * - `GET /api/machines/stream` is the runner's data socket for one stream: a
  *   request with an Origin is refused, so no web page opens one. Its first
  *   frame, `stream.hello`, carries the machine's token and the stream's id.
@@ -58,6 +61,8 @@ export interface ViewerSocketData {
   input: StreamInput & { sessionToken: string };
   /** A page opened from an outside chat: its secret stands where a session would, and is checked the same way. */
   viewSecret?: string;
+  /** A call's recording view: the recording's secret, checked again as a session would be. */
+  recorderToken?: string;
   stream: Stream | null;
   sessionValidatedAt: number;
   sessionCheckInFlight: Promise<boolean> | null;
@@ -96,6 +101,15 @@ export const VIEW_PROTOCOL = "agentes.view";
 export function viewSocketSecret(headers: Headers): string | null {
   const [first, secret] = (headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim());
   return first === VIEW_PROTOCOL && secret && /^[A-Za-z0-9_-]{20,200}$/.test(secret) ? secret : null;
+}
+
+/** The subprotocol a call's recording view names first; the recording's secret is the second. */
+export const RECORDER_PROTOCOL = "agentes.recorder";
+
+/** The recording's secret of a recording view's socket, from its subprotocols. */
+export function recorderSocketToken(headers: Headers): string | null {
+  const [first, token] = (headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim());
+  return first === RECORDER_PROTOCOL && token && /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{20,200}$/i.test(token) ? token : null;
 }
 
 /** What a viewer's address asks for; null when it is malformed. */
@@ -163,6 +177,13 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     return { id: view.userId, control: view.control === true };
   }
 
+  /** The person a recording view watches an agent's desktop as; null for anything else. */
+  async function recorderViewer(token: string, orgId: string, agentId: string, request: StreamRequest | null) {
+    if (request?.kind !== "desktop" || request.mode !== "watch") return null;
+    const viewer = await recorderAgentViewer({ db: deps.db }, token, agentId).catch(() => null);
+    return viewer?.orgId === orgId ? viewer : null;
+  }
+
   async function liveViewerSession(ws: Socket, force = false): Promise<boolean> {
     const data = ws.data;
     if (data.kind !== "stream.viewer" || ws.readyState !== 1) return false;
@@ -177,6 +198,15 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     data.sessionCheckStartedAt = Date.now();
     const check = (async () => {
       try {
+        if (data.recorderToken) {
+          const { orgId, agentId, request } = data.input;
+          if (!(await recorderViewer(data.recorderToken, orgId, agentId, request))) {
+            closeViewer(ws, STREAM_CLOSE.forbidden, "recording over");
+            return false;
+          }
+          data.sessionValidatedAt = Date.now();
+          return true;
+        }
         if (data.viewSecret) {
           const { orgId, agentId, request } = data.input;
           if (!(await viewPerson(data.viewSecret, orgId, agentId, request))) {
@@ -219,6 +249,27 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
       }
       const q = url.searchParams;
       const orgId = q.get("orgId") ?? "";
+      const recorderToken = recorderSocketToken(req.headers);
+      if (recorderToken) {
+        if (!(await requestOriginAllowed(deps.db, origins, req.headers))) {
+          return new Response("Cross-origin WebSocket refused", { status: 403 });
+        }
+        const agentId = q.get("agentId") ?? "";
+        const request = viewerRequest(url.pathname, q);
+        const viewer = await recorderViewer(recorderToken, orgId, agentId, request);
+        if (!viewer || !request) return new Response("This recording can't open that", { status: 403 });
+        const data: ViewerSocketData = {
+          kind: "stream.viewer",
+          input: { userId: viewer.userId, orgId, agentId, request, sessionToken: "", preview: true },
+          recorderToken,
+          stream: null,
+          sessionValidatedAt: 0,
+          sessionCheckInFlight: null,
+          sessionCheckStartedAt: 0,
+          sessionTimer: null,
+        };
+        return upgraded(server.upgrade(req, { data, headers: { "Sec-WebSocket-Protocol": RECORDER_PROTOCOL } }));
+      }
       const viewSecret = viewSocketSecret(req.headers);
       if (viewSecret) {
         if (!(await requestOriginAllowed(deps.db, origins, req.headers))) {

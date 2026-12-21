@@ -1,4 +1,5 @@
 import { type Widget, type WidgetSpec, widgetWaiting } from "@agenteschat/client";
+import { clockHour } from "@agenteschat/client/lib/format";
 import { dark, light, type ThemeColors } from "@agenteschat/tokens";
 import { contrastOf, mixHex } from "@agenteschat/ui/agent/engine";
 import { curvePieces } from "@agenteschat/ui/sky/chart";
@@ -177,7 +178,7 @@ export function homeCard(
     lines: data.lines.map(line).filter(Boolean),
     stamp:
       at && Number.isFinite(at.getTime())
-        ? at.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+        ? at.toLocaleString(locale, { day: "numeric", month: "short", hour: clockHour(locale), minute: "2-digit" })
         : "",
     status,
     light: readableInk(typeof color === "string" ? widgetTones(color, false).stroke : color.light, light),

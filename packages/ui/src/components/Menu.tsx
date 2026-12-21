@@ -503,11 +503,25 @@ export function MenuNote({ children }: { children: ReactNode }) {
 
 /**
  * A small uppercase heading over a group of items ("Lembrar de novo"). `plain`: a group's own name under a section's
- * heading (a server's, an account's address), in its own case and led by its `icon`.
+ * heading (a server's, an account's address), in its own case and led by its `icon`, on one line: `title` holds its
+ * whole text for when an ellipsis cuts it.
  */
-export function MenuHeading({ children, plain, icon }: { children: ReactNode; plain?: boolean; icon?: IconName }) {
+export function MenuHeading({
+  children,
+  plain,
+  icon,
+  title,
+}: {
+  children: ReactNode;
+  plain?: boolean;
+  icon?: IconName;
+  title?: string;
+}) {
   return (
-    <DropdownMenu.Label className={cx("ac-menu__heading", plain && "ac-menu__heading--plain", icon && "ac-iconline")}>
+    <DropdownMenu.Label
+      className={cx("ac-menu__heading", plain && "ac-menu__heading--plain", icon && "ac-iconline")}
+      title={title}
+    >
       {icon && <Icon name={icon} size={14} />}
       {children}
     </DropdownMenu.Label>

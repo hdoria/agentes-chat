@@ -194,7 +194,9 @@ describe("a message from an older page follows its pin", () => {
   test("the screen builds its list from the older pages as pinned", () => {
     const chat = chatScreenSource();
     expect(chat).toContain("const olderPinned = useMemo(() => pinnedAsListed(above, pinsData), [above, pinsData]);");
-    expect(chat).toContain("return mergeTimeline(gap ? olderPinned : [...olderPinned, ...(top.data ?? [])], []);");
+    expect(chat).toContain(
+      "return withoutMovedRequests(mergeTimeline(gap ? olderPinned : [...olderPinned, ...(top.data ?? [])], []));",
+    );
     expect(chat.indexOf("const pinsData = usePins(orgId, channelId, member).data;")).toBeLessThan(
       chat.indexOf("const olderPinned = "),
     );

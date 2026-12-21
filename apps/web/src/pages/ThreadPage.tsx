@@ -131,6 +131,7 @@ export function ThreadPage({
         createdAt: thread.createdAt,
       }}
       chrome={{
+        onSeeInChannel,
         // A mission's thread: its header is the mission's (no card floating over the messages).
         header: headless ? (
           () => null

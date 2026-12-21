@@ -847,7 +847,7 @@ async function backgroundWorksOf(db: Database, rows: IssueRow[], reader?: string
     // A card shown to everyone reaches past its work's conversation: what the work asks in there stays in there. So
     // does a DM's for an administrator, who sees the task and never the DM.
     const asks = channelOf.get(l.issueId) === v.channelId && !closed.has(v.channelId);
-    out.set(l.issueId, asks ? v : { ...v, question: null });
+    out.set(l.issueId, asks ? v : { ...v, question: null, approval: null, threadId: v.homeThreadId });
   }
   return out;
 }

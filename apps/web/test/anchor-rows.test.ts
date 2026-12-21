@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
+import { centerChatItem } from "../src/chat/anchor";
 
 setupDom();
 
@@ -39,5 +40,53 @@ describe("what the list may anchor on (layout.css)", () => {
     expect(anchor("old")).toBe("none");
     expect(anchor("new")).toBe("auto");
     document.head.innerHTML = "";
+  });
+});
+
+describe("landing on a card or a message", () => {
+  const painted = () => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+  const box = (top: number, bottom: number) =>
+    Object.assign(document.createElement("div"), { getBoundingClientRect: () => ({ top, bottom }) });
+  const card = (list: HTMLElement, top: number) => {
+    const item = box(top, top + 300);
+    const calls: ScrollIntoViewOptions[] = [];
+    item.scrollIntoView = (opts) => {
+      if (typeof opts === "object") calls.push(opts);
+    };
+    list.append(item);
+    return { item, calls };
+  };
+
+  test("an offscreen question centers immediately and again when the surrounding rows have their real heights", async () => {
+    const list = box(100, 700);
+    const far = card(list, -2100);
+    centerChatItem(list, far.item, true);
+    expect(far.calls).toEqual([{ block: "center" }]);
+    await painted();
+    expect(far.calls).toEqual([{ block: "center" }, { block: "center" }]);
+  });
+
+  test("a later tap in this pane wins, while the other pane and reduced motion keep their destinations", async () => {
+    const list = box(100, 700);
+    const other = box(100, 700);
+    const old = card(list, -1200);
+    const current = card(list, 660);
+    const quiet = card(other, 660);
+    centerChatItem(list, old.item, true);
+    centerChatItem(other, quiet.item, false);
+    centerChatItem(list, current.item, true);
+    await painted();
+    expect(old.calls).toHaveLength(1);
+    expect(current.calls).toEqual([{ block: "center", behavior: "smooth" }]);
+    expect(quiet.calls).toEqual([{ block: "center" }, { block: "center" }]);
+  });
+
+  test("a card removed or moved to another pane before the frame cannot pull the screen away", async () => {
+    const list = box(100, 700);
+    const moved = card(list, 1200);
+    centerChatItem(list, moved.item, true);
+    box(200, 800).append(moved.item);
+    await painted();
+    expect(moved.calls).toHaveLength(1);
   });
 });

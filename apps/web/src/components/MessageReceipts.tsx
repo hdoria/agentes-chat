@@ -14,6 +14,7 @@ import {
 import { errorText, runFailureParts } from "@agenteschat/client/lib/errors";
 import { joinNames, sentAtLine } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { receiptBesideWork } from "@agenteschat/client/lib/long-work";
 import { mayConnectAi, noAiReceiptLine, plansNotYoursOf } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { retryAnswer } from "@agenteschat/client/lib/retry-answer";
@@ -137,11 +138,22 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
  * failure, no AI connected) or what nobody can (the AI provider is down, it retries by itself; the plan or budget has to renew): then the whole
  * receipt is a line under the message (`part="line"`), so the text still follows the name.
  */
-export function MessageReceipts({ message, part }: { message: Message; part: "check" | "line" }) {
+export function MessageReceipts({
+  message,
+  part,
+  reportedFailures,
+}: {
+  message: Message;
+  part: "check" | "line";
+  reportedFailures?: ReadonlySet<string> | undefined;
+}) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
-  const receipt = useLive((s) => s.receipts[message.id]);
+  const receipt = receiptBesideWork(
+    useLive((s) => s.receipts[message.id]),
+    reportedFailures,
+  );
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   // Waiting for the agent's next pause: no mark at all. It was sent, and a spinner or a clock beside its time reads as
   // a message that never arrived; the agent's row says when it reads it.

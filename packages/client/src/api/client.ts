@@ -470,6 +470,7 @@ import type {
   WorkspaceBootPart,
   WorkspaceLimits,
   WorkspaceMode,
+  WorkThreadResult,
   XcodeFixView,
 } from "./types";
 
@@ -1199,6 +1200,8 @@ export interface ApiClient {
      * `run.agent_busy` (the agent already works in that conversation).
      */
     continueRun(orgId: string, runId: string): Promise<{ runId: string }>;
+    /** Set the destination of a live job and its pending cards. */
+    setWorkThread(orgId: string, runId: string, inThread: boolean): Promise<WorkThreadResult>;
     /** Runs still active in a channel (reconciles the live rows); `null` while the server lacks the endpoint. */
     activeRuns(orgId: string, channelId: string): Promise<ActiveRun[] | null>;
     /** The questions agents asked other agents from a conversation, latest first; `[]` while the server lacks it. */

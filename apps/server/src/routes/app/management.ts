@@ -94,6 +94,7 @@ import {
   setShowActivity,
   setStartPage,
   setWorkspaceApprovalsLevel,
+  setWorkThread,
   sidebarPlaceAllowed,
   speakerOf,
   speechOwnerIn,
@@ -140,6 +141,7 @@ import {
   StartChoice,
   Wallpaper,
   WorkState,
+  WorkView,
 } from "./schemas";
 
 const usd = (nano: number | null) => (nano === null ? null : nanoUsdToUsd(nano));
@@ -2043,6 +2045,37 @@ export function managementRoutes(deps: AppDeps) {
       const out = await continuePausedRuns({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, runIds);
       if (out.continued > 0) deps.wakeWorkers?.();
       return c.json(out, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/runs/{runId}/work-thread",
+      tags: ["Usage"],
+      security,
+      summary: "Continue a live job in its progress card's thread or return it to the main conversation",
+      description:
+        "Only the requester. Open questions and approvals follow the work. Setting the same destination twice is safe.",
+      request: { params: OrgParams.extend({ runId: z.uuid() }), body: body(z.object({ inThread: z.boolean() })) },
+      responses: {
+        200: json(
+          z.object({
+            work: WorkView,
+            messageIds: z.array(z.uuid()),
+            threadAfterReturn: z.object({ replyCount: z.number().int(), idle: z.boolean() }).nullable().optional(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, runId } = c.req.valid("param");
+      const { inThread } = c.req.valid("json");
+      return c.json(
+        await setWorkThread({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, runId, inThread),
+        200,
+      );
     },
   );
 

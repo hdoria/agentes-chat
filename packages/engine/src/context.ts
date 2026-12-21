@@ -976,7 +976,8 @@ export async function buildRunContext(
       ? null
       : openTasksBrief(db, run.orgId, agent.id, run.channelId, options.issueTools === true, personal).catch(() => null);
   // Its background work in this conversation (ADR 0121): a new run knows it, to pass messages on or stop it.
-  const works = options.routine || run.background || run.workId ? null : workBrief(db, run).catch(() => null);
+  const works =
+    options.routine || run.background || run.workId ? null : workBrief(db, run, triggerRows[0]).catch(() => null);
   // Its returns for this person wherever they wait: one this run makes moot ends here, not at its time.
   const returns =
     options.followUp && !options.routine && !run.background ? returnsBrief(db, run).catch(() => null) : null;
@@ -1025,7 +1026,7 @@ export async function buildRunContext(
   const openRequests =
     options.toolsAvailable && !options.routine && !run.background && !isAgentOnlyDm(channel)
       ? Promise.all([
-          openRequestsOf(db, run.orgId, agent.id, run.channelId),
+          openRequestsOf(db, run),
           openApprovalsOf(db, run.orgId, agent.id, run.channelId).catch(() => []),
         ]).then(
           ([rows, cards]) => openRequestsBlock(rows, cards),
@@ -1036,8 +1037,8 @@ export async function buildRunContext(
   // theirs. Read where it could ask one, as its own open requests are.
   const waitingOnThem =
     openRequests && trigger.authorType === "person" && trigger.authorUserId
-      ? waitingOnPerson(db, run.orgId, trigger.authorUserId, agent.id, run.channelId).then(
-          (rows) => waitingOnPersonBlock(rows, run.channelId),
+      ? waitingOnPerson(db, run.orgId, trigger.authorUserId, agent.id, run.channelId, replyThreadOf(run)).then(
+          (rows) => waitingOnPersonBlock(rows, run.channelId, replyThreadOf(run)),
           () => null,
         )
       : null;

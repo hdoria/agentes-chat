@@ -642,8 +642,8 @@ export function ChatHeader({
     : undefined;
   return (
     <>
-      {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
-          system's scroll edge never makes one look different from another. */}
+      {/* Panes and iOS float the header over the conversation. A native Android stack keeps its
+          opaque bar above the list, including on the way back from a thread. */}
       {menuBar ? (
         <MenuBar
           title={title}
@@ -744,8 +744,8 @@ export function MenuBar({
   return (
     <PushedHeader
       title={pill ?? title}
-      plate
-      solid={false}
+      plate={IOS}
+      solid={!IOS}
       {...(shown ? { actions: [more] } : {})}
       {...(shown && lead ? { lead } : {})}
     />

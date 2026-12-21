@@ -19,6 +19,11 @@ export const inChannelRun = (r: SQL) =>
 export const inConversationRun = (r: SQL, threadId: string | null) =>
   threadId ? sql`${r}.thread_root_id = ${threadId}::uuid` : inChannelRun(r);
 
+// A click or a direct reply to a work has an address already. The server writes these fields.
+// Apply the same constraint when starting a new run, adding to a running one and checking a waiting one.
+const fixedConversation = (meta?: Record<string, unknown> | null) =>
+  Boolean(meta?.choiceReply || meta?.blockReply || meta?.replyToWorkId);
+
 /**
  * SQL: a run asked by a message in `channelId` (in the thread `threadId`, null for the main timeline) answers in the
  * thread under that message (`agent_runs.reply_in_thread`, ADR 0214): asked in a regular channel's main timeline
@@ -29,6 +34,7 @@ export const repliesInThreadSql = (
   threadId: string | null,
   meta?: Record<string, unknown> | null,
 ) => {
+  if (fixedConversation(meta)) return sql<boolean>`false`;
   // A message of one picture, video, PDF or page has no thread under it, its comments being its talk: it is answered
   // in the channel (ADR 0199, addendum of 2026-12-14).
   const file = threadId ? null : oneFileOf(meta);
@@ -67,19 +73,25 @@ export type Arrival =
   | { thread: string | SQL }
   /** New in the main timeline, from `userId`. `several`: it calls other agents too. */
   | { main: { userId: string | null; several: boolean | SQL } }
-  /** In the main timeline, handed on from a run that answered there (`placeAfter`). */
-  | { main: "handed" };
+  /** Already addressed to the main timeline, by a card or a run that answered there (`placeAfter`). */
+  | { main: "inline" };
+
+export const mainArrival = (
+  userId: string | null,
+  several: boolean | SQL,
+  meta?: Record<string, unknown> | null,
+): Arrival => (fixedConversation(meta) ? { main: "inline" } : { main: { userId, several } });
 
 /**
  * SQL: the join rule (ADR 0214 §5). A message that arrives `at` may join the run `r`; each caller adds which states of
- * a run take it. In a thread, the runs of that thread. Handed on in the main timeline, only the runs that answer there
+ * a run take it. In a thread, the runs of that thread. For a fixed main-timeline reply, only the runs that answer there
  * (`inChannelRun`). New in the main timeline, those runs too, and a run that answers under a message of the main
  * timeline when `userId` asked it (`askedBy`), however it went on; anyone else's call starts a run under their own.
  * `several`, in a channel that replies in threads: the message joins no run, so every agent it calls answers under it.
  */
 export const joinsRun = (r: SQL, at: Arrival): SQL => {
   if ("thread" in at) return sql`(${r}.thread_root_id = ${at.thread}::uuid)`;
-  if (at.main === "handed") return inChannelRun(r);
+  if (at.main === "inline") return inChannelRun(r);
   const { userId, several } = at.main;
   // An automatic hand-off thread holds the work of one request. Even its asker may start another one in the
   // main timeline while it runs. Replies inside the thread still reach it above.
@@ -102,11 +114,19 @@ export const workKeepsThread = (r: SQL) =>
  * the background gets an answer now: a running work never takes their message, a reply turn of its own answers it and
  * passes a change on with `steer_work` (ADR 0121 addendum 2026-11-06). Only a work waiting on something a person's
  * message moves (browser help, another agent's answer), never on its computer, line or plan, still takes it, and only
- * from who asked for it: anyone else's runs after the work, as them, so it never acts on the asker's access.
+ * from who asked for it. In a shared timeline it must target this work explicitly. Anyone else's runs after the work, as them, so it never acts on the asker's access.
  */
-export const workTakesPersonMessage = (r: SQL, userId: string | null) =>
-  sql`(${r}.work_id is null or (${r}.status = 'waiting_input' and coalesce(${r}.state, ${r}.transcript)->'waitingForBrain' is null and ${workKeepsThread(r)}
-    and exists (select 1 from agent_works w where w.id = ${r}.work_id and w.requested_by_user_id = ${userId})))`;
+export const workTakesPersonMessage = (r: SQL, userId: string | null, target: SQL = sql`null`) =>
+  sql`((${r}.work_id is null and (${target} is null or exists (
+      select 1 from messages mt where mt.org_id = ${r}.org_id and mt.id = ${r}.trigger_message_id
+        and mt.meta->>'replyToWorkId' = ${target})))
+    or (${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null
+      and coalesce(${r}.state, ${r}.transcript)->'waitingForBrain' is null
+      and exists (select 1 from agent_works w where w.org_id = ${r}.org_id and w.id = ${r}.work_id
+        and w.requested_by_user_id = ${userId}
+        and ((${target} is null and (w.own_thread or w.how = 'handed'))
+          or (w.id::text = ${target} and not exists (
+            select 1 from agent_questions q where q.org_id = ${r}.org_id and q.run_id = ${r}.id and q.status = 'open'))))))`;
 
 /**
  * SQL: the run `r` waits on its plan's limit or its budget (a conversation's catch-up): like a run waiting for its

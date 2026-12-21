@@ -41,6 +41,25 @@ export type Row =
 
 export const rowKey = (r: Row) => r.key;
 
+/**
+ * A live event may have seeded the thread with just its root. Opening at a specific reply (for
+ * example a moved question) must wait for that read even when the cached count still says zero.
+ * An empty thread opened at its root can show it at once. Never keep skeletons after a failed read.
+ */
+export function threadPageLoading(
+  read: {
+    data: readonly Pick<Message, "id">[] | undefined;
+    isLoading: boolean;
+    isPlaceholderData: boolean;
+    isFetching: boolean;
+  },
+  replyCount: number | undefined,
+  focusId: string | null,
+) {
+  if (read.isLoading || (read.isPlaceholderData && (replyCount ?? 1) > 0)) return true;
+  return read.isFetching && !!focusId && read.data?.length === 1 && read.data[0]?.id !== focusId;
+}
+
 /** Use the same message for a page on the phone and one that arrives after the list mounts. */
 export function unreadKey(
   rows: readonly Row[],

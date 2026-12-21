@@ -132,6 +132,39 @@ test("in an agents' DM, where no person waits, a reply judged untried is still h
   await assertInvariants(w);
 });
 
+for (const [rule, verdict, draft] of [
+  ["untried", "untried", "Não consegui encontrar as notas de novembro."],
+  ["promise", "continue", "Vou conferir as notas de novembro e já te envio o total."],
+] as const)
+  test(`background work replaces its ${rule} draft without telling the agent it was already posted`, async () => {
+    const answer = "Conferi as notas. Em novembro entraram 12 pedidos.";
+    const w = await world({
+      agents: ["rui"],
+      dmWith: "rui",
+      setup: { workTools: true },
+      judge: { followThrough: (s) => (s.reply === draft ? verdict : "done"), heldReply: () => "both" },
+      script: {
+        rui: [
+          { calls: [{ name: "work_in_background", input: { title: "Os pedidos", say: "Vou conferir as notas." } }] },
+          { text: draft },
+          { text: answer },
+        ],
+      },
+    });
+    await w.say("Quantos pedidos entraram em novembro?");
+    await w.settle();
+    expect(await nudges(w, rule)).toBe(1);
+    const after = requestsOf(w, "rui").at(-1) ?? [];
+    const instruction = textOf(after.at(-1)?.content ?? "");
+    expect(instruction).toContain("Your draft has not been sent.");
+    expect(instruction).not.toContain("Posted: they have read your reply above.");
+    const posts = await w.posts("rui");
+    expect(posts.map((p) => p.body)).toEqual(["Vou conferir as notas.", answer]);
+    expect(posts[1]?.meta.workEnd).toBeDefined();
+    expect(posts[1]?.threadId).toBe(posts[0]?.threadId);
+    await assertInvariants(w);
+  });
+
 test("work asked out loud in a call: a reply judged untried is held back, and only the answer goes out", async () => {
   const GIVE_UP = "Não tenho como ver o relatório de vendas daqui.";
   const ANSWER = "Achei o relatório: novembro fechou em alta de 4%.";

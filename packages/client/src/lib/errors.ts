@@ -348,6 +348,7 @@ const KNOWN = {
   "mission.unavailable": "errors.mission.unavailable",
   "mission.machine_changed": "errors.mission.machineChanged",
   "run.not_continuable": "errors.run.notContinuable",
+  "work.cannot_move": "work.moveFailed",
   "run.agent_busy": "errors.run.agentBusy",
   "run.continue_forbidden": "errors.run.continueForbidden",
   "run.cancel_forbidden": "errors.run.cancelForbidden",

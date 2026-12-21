@@ -20,7 +20,7 @@ import {
 } from "@agenteschat/client/lib/consult-group";
 import { consultationsOf } from "@agenteschat/client/lib/consultations";
 import { handedTasksOf, linedTasksOf, taskConversationOf } from "@agenteschat/client/lib/issues";
-import { handedReportsShown } from "@agenteschat/client/lib/long-work";
+import { handedReportsShown, receiptBesideWork, workFailuresShown } from "@agenteschat/client/lib/long-work";
 import { supersededBrainNotices } from "@agenteschat/client/lib/machine-outages";
 import { talkFolds } from "@agenteschat/client/lib/talk-line";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
@@ -440,7 +440,8 @@ export function useRowReceipts({
     [receiptId, receiptSteered, receiptMine, rows, rowLook.faces, rowLook.style],
   );
   // The line redraws when what it shows changes, not on every event that touches the receipt (typing).
-  const receiptNow = receiptId ? live.receipts[receiptId] : undefined;
+  const reported = useMemo(() => workFailuresShown(shownMessages), [shownMessages]);
+  const receiptNow = receiptId ? receiptBesideWork(live.receipts[receiptId], reported) : undefined;
   const receiptKey = receiptNow
     ? JSON.stringify([
         receiptNow.agents,
@@ -465,10 +466,13 @@ export function useRowReceipts({
       ),
     [shownMessages],
   );
-  const fanNow = fanned.map((m) => [m.id, live.receipts[m.id]] as const);
+  const fanNow = fanned.flatMap((m) => {
+    const shown = receiptBesideWork(live.receipts[m.id], reported);
+    return shown ? [[m.id, shown] as const] : [];
+  });
   const fanKey = JSON.stringify(fanNow);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `fanKey` stands for the receipts
-  const receipts: ReceiptsState = useMemo(() => Object.fromEntries(fanNow.filter(([, r]) => r)), [fanKey]);
+  const receipts: ReceiptsState = useMemo(() => Object.fromEntries(fanNow), [fanKey]);
   return { receiptId, receipt, markAt, receipts };
 }
 

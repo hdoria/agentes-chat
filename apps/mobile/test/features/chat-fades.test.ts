@@ -66,11 +66,15 @@ test("on iOS the floating day stays above the conversation's soft edge", () => {
   expect(wall).toContain("positions={[0, from, 1]}");
 });
 
-test("on Android the top is Material 3's opaque bar: a solid band in the bars' tone, exactly the bar's height", () => {
+test("the native Android stack reserves its header, only a pane draws a band over its messages", () => {
   const chat = chatScreenSource();
   expect(chat).toContain('const OPAQUE_BAR = Platform.OS === "android";');
+  expect(src("features/chat/screen/ChatHeader.tsx")).toMatch(
+    /<PushedHeader\s+title=\{pill \?\? title\}\s+plate=\{IOS\}\s+solid=\{!IOS\}/,
+  );
+  expect(chat).toContain("const headerHeight = peeking || (OPAQUE_BAR && pane === null) ? 0 : barHeight + nameDrop;");
   expect(chat).toMatch(
-    /const barBand = OPAQUE_BAR \? \(\s*<View pointerEvents="none" style=\{\[styles\.topFade, \{ height: headerHeight, backgroundColor: c\.chrome \}\]\} \/>\s*\) : null;/,
+    /const barBand =\s*OPAQUE_BAR && pane !== null \? \(\s*<View pointerEvents="none" style=\{\[styles\.topFade, \{ height: headerHeight, backgroundColor: c\.chrome \}\]\} \/>\s*\) : null;/,
   );
   // In place of both the soft edge and a background's band (over a background too, no edge under it); iOS keeps them.
   expect(chat).toContain("OPAQUE_BAR ? null : walled && wallSize ? (");

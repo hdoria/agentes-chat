@@ -551,7 +551,10 @@ export function stopsMovedOn(
 ): Set<string> {
   const busy = new Set(working);
   const moved = new Set<string>();
-  const stops = messages.filter((m) => m.author.type === "agent" && m.agentRunId && m.meta?.canceled);
+  // Another job's reply says nothing about this stop. A background job is resumed by its own Continue event.
+  const stops = messages.filter(
+    (m) => m.author.type === "agent" && m.agentRunId && m.meta?.canceled && !m.meta.workEnd,
+  );
   for (const stop of stops) {
     const wroteAgain = (m: (typeof messages)[number]) =>
       m.author.type === "agent" &&

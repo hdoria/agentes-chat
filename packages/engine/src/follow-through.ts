@@ -222,9 +222,8 @@ const steeredBy = (runId: SQL, workId: SQL) =>
 
 /**
  * Whatever run set it, the agent comes back to this conversation by itself: a follow-up still to come (the person's,
- * in the main timeline), a reminder that runs it here, long work of its own whose updates come here
- * (`updatesThreadOf`: a work asked in the main timeline talks in its own thread, so a new request there beside it
- * still gets its nudge), or long work this run passed a message on to (`steer_work`), wherever it reports. Only for a
+ * in the main timeline), a reminder that runs it here, work in this particular thread, or work this run passed a
+ * message on to (`steer_work`). Independent jobs sharing a main timeline say nothing about a fresh request. Only for a
  * promise already made: `wakesLater` alone decides whether a turn is judged at all, or every turn beside a running
  * work would go unread.
  */
@@ -245,7 +244,8 @@ export async function comesBackHere(db: Executor, run: AgentRun) {
               eq(agentWorks.agentId, run.agentId),
               eq(agentWorks.channelId, run.channelId),
               or(
-                sql`(case when ${agentWorks.how} = 'handed' then ${agentWorks.handedThreadId} when ${agentWorks.ownThread} then ${agentWorks.anchorMessageId} else ${agentWorks.homeThreadId} end) is not distinct from ${threadId}::uuid`,
+                sql`(case when ${agentWorks.how} = 'handed' then ${agentWorks.handedThreadId} is not distinct from ${threadId}::uuid
+                  else coalesce(${agentWorks.homeThreadId}, ${agentWorks.anchorMessageId}) = ${threadId}::uuid end)`,
                 steeredBy(sql`${run.id}::uuid`, sql`${agentWorks.id}::text`),
               ),
               inArray(agentWorks.status, ["queued", "live"]),

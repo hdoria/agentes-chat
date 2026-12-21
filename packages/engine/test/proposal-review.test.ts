@@ -10,6 +10,7 @@ import {
   listNotifications,
   listProposals,
   MissingCredentialError,
+  postPersonMessage,
   proposeChange,
   proposeFromItem,
   SETTLE_JOB,
@@ -642,12 +643,17 @@ describe("a left-out change never stays waiting on a click", () => {
   test("the agent that proposed it lists it as open and withdraws it", async () => {
     f = await setup();
     const id = await leftOut("Responda em alemão.");
-    const open = await openRequestsOf(f.db, f.org.id, f.agent.id, f.general.id);
+    const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev retire a proposta",
+    });
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, message.id));
+    if (!run) throw new Error("missing run");
+    const open = await openRequestsOf(f.db, run);
     expect(open.map((r) => [r.id, r.kind])).toEqual([[id, "change"]]);
     // Another agent can't take it back.
     expect(await withdrawProposal({ db: f.db, pubsub: f.pubsub }, crypto.randomUUID(), id)).toBe(false);
     expect(await withdrawProposal({ db: f.db, pubsub: f.pubsub }, f.agent.id, id)).toBe(true);
-    expect(await openRequestsOf(f.db, f.org.id, f.agent.id, f.general.id)).toEqual([]);
+    expect(await openRequestsOf(f.db, run)).toEqual([]);
     expect((await view(id))?.applicable).toBe(false);
     expect(await row(id)).toMatchObject({ status: "rejected", decidedByAgentId: f.agent.id, review: null });
   });

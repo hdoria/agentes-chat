@@ -1,5 +1,6 @@
 import { opensAtLastRead } from "@agenteschat/client/lib/chat-look";
 import { useConversationWaits } from "@agenteschat/client/lib/conversation-waits";
+import { visibleRequestIds } from "@agenteschat/client/lib/long-work";
 import { answerIds, shownWhole } from "@agenteschat/client/lib/message-length";
 import { lastPostedId } from "@agenteschat/client/lib/timeline";
 import { type ConversationWait, waitingOpen } from "@agenteschat/client/lib/waiting";
@@ -79,6 +80,7 @@ export function useFollowEnd({
     | "rowLook"
     | "roster"
     | "thread"
+    | "threadMessages"
     | "top"
     | "toLatest"
     | "unlisted"
@@ -254,11 +256,18 @@ export function useFollowEnd({
   // The same function whatever the rows: the line above the composer isn't drawn again by each message.
   const seeAsk = useLatest(() => void holdAt(awayAsk?.ask.messageId));
   // Requests without a loaded card, here or from one of the agents in this conversation.
-  const loaded = useMemo(() => new Set(rows.flatMap((r) => (r.kind === "message" ? [r.message.id] : []))), [rows]);
+  const loaded = useMemo(
+    () => new Set(rows.flatMap((r) => (r.kind === "message" ? visibleRequestIds(r.message, !!threadId) : []))),
+    [rows, threadId],
+  );
+  const reading = isThread ? data.threadMessages : top;
   const { waitingHere, approvalsAway } = useConversationWaits(orgId, {
     channelId,
     threadId,
     loaded,
+    // A new root can already be in the cache when we open the thread at the pending card.
+    loading:
+      reading.isLoading || reading.isPlaceholderData || (reading.isFetching && !!focusId && !loaded.has(focusId)),
     members: data.roster.data,
     thread: data.thread.data,
     dmAgentId: dm?.with.type === "agent" ? dm.with.id : undefined,

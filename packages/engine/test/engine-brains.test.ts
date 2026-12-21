@@ -6153,13 +6153,18 @@ test("long work on a brain that reads at its turn's end (Cursor, codex exec): th
   // The nudge it never read is stale once the turn ends: its text is the report, home, in one turn.
   expect(seen).toHaveLength(1);
   const all = await fx.db.select().from(schema.messages);
-  expect(all.filter((m) => (m.meta.workUpdate as { auto?: boolean } | undefined)?.auto)).toHaveLength(1);
+  expect(all.filter((m) => m.meta.workUpdate)).toHaveLength(0);
   const report = all.filter((m) => m.body === "Migração pronta: 3 tabelas conferidas.");
   expect(report).toHaveLength(1);
   expect(report[0]?.meta.workEnd).toEqual({ id: work.id, status: "done" });
   expect(report[0]?.threadId).toBeNull();
   const [done] = await fx.db.select().from(schema.agentWorks);
-  expect(done).toMatchObject({ status: "done", resultMessageId: report[0]?.id });
+  expect(done).toMatchObject({
+    status: "done",
+    resultMessageId: report[0]?.id,
+    updateSeq: 1,
+    lastUpdateText: expect.any(String),
+  });
 });
 
 test("a computer brain's work that waits in line parks at its turn's end instead of ending, and goes on when its turn comes", async () => {

@@ -348,6 +348,7 @@ import {
   unreachedAgents,
   unreachedNote,
   unreachedPeople,
+  workRequest,
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
@@ -580,15 +581,18 @@ import {
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { withWikiLinks } from "./wiki-links";
+import { lockWorkPlace } from "./work-thread";
 import { autoMovedNote, queuedNote, workMayStart, workStartsNote } from "./work-tools";
 import {
   dropWorkNotices,
   endedWorkThread,
   endWork,
+  lastExchange,
   liveWorksHere,
   moveToBackground,
   pauseWorkTimer,
   resumeWorkTimer,
+  returnedToWork,
   takeLocalMove,
   WORK_AUTO_AFTER_CALLS,
   WORK_AUTO_AFTER_MS,
@@ -810,6 +814,8 @@ export interface Transcript {
    * pause card drops it.
    */
   heldWording?: string;
+  /** A background report reopened for more work. Only a normal, silent finish can publish this draft. */
+  workDraft?: string;
   /**
    * How many of its replies people overtook (`overtakenNote`): written while only talking, and the person wrote again
    * before they went out, so each was rewritten with the rest instead of sent. At most `OVERTAKEN_MAX`.
@@ -1819,8 +1825,8 @@ async function executeRunInner(
   const sealedAtClaim =
     isConfidential(topTrigger?.meta) && (await threadIsConfidential(db, run.orgId, run.threadRootId));
   if (sealedAtClaim) noteConfidentialRun(run.id);
-  // Where it answers. Long work (ADR 0121) moves it to its anchor's thread mid-run, a move a person asked for to
-  // another place (`adoptWork`). In a confidential thread that is under the thread's root, whatever asked.
+  // A move a person asked for can change this mid-run (`adoptWork`). Backgrounding alone keeps it in place.
+  // A confidential answer stays under its root, whatever asked.
   let replyThreadId = replyThreadOf({ ...run, confidential: sealedAtClaim });
   const where = { channelId: run.channelId, threadId: replyThreadId, agentId: run.agentId, runId: run.id };
   const tellPhase = phaseTeller(
@@ -1944,7 +1950,8 @@ async function executeRunInner(
         await pauseWorkTimer(workDeps, run).catch(() => {});
       } else {
         const [ended] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
-        if (ended) await endWork(workDeps, ended, status).catch(() => {});
+        if (ended)
+          await endWork({ ...workDeps, stoppedWhileRunning: status === "canceled" }, ended, status).catch(() => {});
       }
     }
     // Its line ends with the run (checked on read); the apps refresh now (ADR 0084 §11).
@@ -2296,7 +2303,7 @@ async function executeRunInner(
     const [w] = await db
       .select({ id: schema.agentWorks.id, homeThreadId: schema.agentWorks.homeThreadId })
       .from(schema.agentWorks)
-      .where(eq(schema.agentWorks.id, run.workId));
+      .where(and(eq(schema.agentWorks.orgId, run.orgId), eq(schema.agentWorks.id, run.workId)));
     workHome = w ?? null;
   };
   await loadWorkHome();
@@ -2986,6 +2993,8 @@ async function executeRunInner(
     // The caller read where the run answers before its last tool call may have moved it.
     followThread();
     if (ctx.confidential && threadId === null) threadId = replyThreadId;
+    const place = run.workId && !ctx.confidential ? await lockWorkPlace(tx, run) : null;
+    if (place) threadId = place.threadId;
     const tagged = report && !note ? { routine: report } : {};
     const said = note ? body : await publishable(tx, threadId, body);
     // Team actions (ADR 0064): what the run didn't repeat because the team already did it rides on its reply.
@@ -3094,6 +3103,10 @@ async function executeRunInner(
         : null;
     // Its files' cards carry their facts: the apps draw a picture or a video without asking for its details first.
     const files = listed ? await withFileFacts(tx, run.orgId, listed) : null;
+    const request =
+      run.workId && shown.workEnd && !threadId && !ctx.confidential && !shown.replyTo
+        ? await workRequest(tx, run.orgId, run.channelId, run.workId)
+        : null;
     const m = await postAgentMessage(
       tx,
       run,
@@ -3101,6 +3114,10 @@ async function executeRunInner(
       said,
       {
         ...shown,
+        ...(request ? { replyTo: request } : {}),
+        // Replying to a preview sent before a question stays beside the work. The server
+        // resolves its job from the stored run, never from a client-supplied work id.
+        ...(place?.threadId === null && !note && !shown.workEnd ? { workReply: true } : {}),
         ...(files ? { artifacts: files } : {}),
         ...runMeta,
         ...tagged,
@@ -3141,6 +3158,7 @@ async function executeRunInner(
       delete transcript.held;
       delete transcript.heldMeanwhile;
       delete transcript.heldWording;
+      delete transcript.workDraft;
       delete transcript.addsTo;
     }
     return m;
@@ -3890,7 +3908,14 @@ async function executeRunInner(
   const stopCanceled = async (partial: string, said = partial) => {
     await deferred;
     const t = transcript as Transcript;
-    const [row] = await db.select({ error: agentRuns.error }).from(agentRuns).where(eq(agentRuns.id, run.id));
+    const [row] = await db
+      .select({ error: agentRuns.error, workId: agentRuns.workId, how: schema.agentWorks.how })
+      .from(agentRuns)
+      .leftJoin(
+        schema.agentWorks,
+        and(eq(schema.agentWorks.orgId, run.orgId), eq(schema.agentWorks.id, agentRuns.workId)),
+      )
+      .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)));
     // Who stopped it (`stopError`): a person, the right hand at their word, or the system's reason.
     const stop = personStopOf(row?.error);
     const by = stop?.userId ?? null;
@@ -3922,6 +3947,20 @@ async function executeRunInner(
     // Stopped to read a message the person sent ("Parar e mandar"): they stopped nothing, so nothing here says
     // "stopped". What it wrote stays as its own message, and a run that wrote nothing posts nothing.
     const sent = by ? await stoppedToSend(db, run) : null;
+    // The cancel endpoint and this worker can finish in either order. endWork owns the one public stop
+    // message. Keep the interrupted turn for Continue without publishing unfinished words beside it.
+    if (!sent && row?.workId && row.how !== "handed") {
+      if (partial.trim() && t.messages.at(-1)?.role !== "assistant")
+        t.messages.push({ role: "assistant", content: [{ type: "text", text: partial.trim() }] });
+      t.postedUpTo = t.messages.length;
+      delete t.workDraft;
+      await addRunStep(db, run, "error", stopStep);
+      await saveTranscript(db, t);
+      await publishChannelEvent(deps.pubsub, event("canceled"));
+      await finished("canceled");
+      if (!standingErrorDetail(row.error ?? "")) await redispatchPending("canceled");
+      return;
+    }
     const [person] = by ? await db.select({ name: users.name }).from(users).where(eq(users.id, by)) : [];
     const [stopper] = stop?.agentId
       ? await db.select({ name: schema.agents.name }).from(schema.agents).where(eq(schema.agents.id, stop.agentId))
@@ -5610,6 +5649,7 @@ async function executeRunInner(
     text = await heldWords(text);
     // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
     delete t.heldWording;
+    delete t.workDraft;
     // The bridge posted its cards when it asked: what it says goes with them.
     const message = text ? await post(db, replyThreadId, text, withFallback(t, takeMemoryUpdates(t)), at) : null;
     if (message) t.postedCount++;
@@ -6348,11 +6388,21 @@ async function executeRunInner(
   let autoMoving = false;
   /** Writing its final answer: nothing left to move. */
   let closing = false;
+  /** Until then the net doesn't look again: the run and its person spoke too recently (`lastExchange`). */
+  let talkingUntil = 0;
   const autoMove = async () => {
-    if (autoMoving || closing || run.workId) return;
+    if (autoMoving || closing || run.workId || Date.now() < talkingUntil) return;
     const active = activeMs();
     if (active < autoAfterMs && (run.turns < autoAfterCalls || active < autoMinMs)) return;
     autoMoving = true;
+    // A conversation in progress stays where it is (ADR 0121, addendum of 2026-12-20): a run that spoke with its person
+    // within the same span (a line, a question, an answer) moves only once that span passes without a word.
+    const spoke = await lastExchange(db, run, new Date(Date.now() - autoAfterMs)).catch(() => null);
+    if (spoke) {
+      talkingUntil = spoke.getTime() + autoAfterMs;
+      autoMoving = false;
+      return;
+    }
     if (autoTick) clearInterval(autoTick);
     const [current] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
     if (current?.status !== "running" || !(await workEligible(db, current))) return;
@@ -7806,6 +7856,7 @@ async function executeRunInner(
         const said = await heldWords(repeatsLastPost(spoken) ? "" : spoken);
         // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
         delete t.heldWording;
+        delete t.workDraft;
         const posted = await db.transaction(async (tx) => {
           const lead = said ? await post(tx, replyThreadId, said, withFallback(t, takeMemoryUpdates(t))) : null;
           // The cards, the same way a computer brain's bridged call posts them (`postPauseCards`).
@@ -7988,6 +8039,30 @@ async function executeRunInner(
         }
         return finishBackground(kept);
       }
+      // A correction on a work's card withdrew its request and went to its inbox. The work owes the
+      // report. Don't also confirm here when that was this turn's only action. Keep any new ask or output.
+      if (
+        !run.workId &&
+        typeof triggerMessage?.meta.replyToWorkId === "string" &&
+        transcript.executedCalls &&
+        transcript.executedCalls <= 2 &&
+        !anythingPosted &&
+        !transcript.answerOwed &&
+        !transcript.reacted &&
+        !transcript.mediaSent &&
+        !transcript.artifacts?.length &&
+        !transcript.memoryUpdates?.length &&
+        !transcript.missionLink &&
+        !transcript.codeSuggestion &&
+        !transcript.held &&
+        !transcript.heldWording &&
+        !saved &&
+        updates.length === 0 &&
+        (await returnedToWork(db, run, triggerMessage.meta.replyToWorkId, transcript.executedCalls))
+      ) {
+        if (await endQuietly("pass", "The work received this correction and will answer it.")) return;
+        continue;
+      }
       // Nobody called it by name: it passed, or ended with nothing to say. Nothing is posted. (A reaction, a GIF or
       // a sticker it sent is an answer: below.) Nor when, back on its own follow-up, it only set another and says
       // nothing changed (`noNewsOnReturn`).
@@ -8034,7 +8109,7 @@ async function executeRunInner(
       const pendingOffer = Boolean(transcript.contactOffer || transcript.feedbackOffer);
       const noCards = !saved && updates.length === 0 && !pendingOffer;
       // A reply it held back (`held`, `heldWording`) is no reaction's or GIF's to replace.
-      const held = transcript.held || transcript.heldWording || "";
+      const held = transcript.held || transcript.heldWording || transcript.workDraft || "";
       const silent =
         (!held && Boolean(transcript.reacted) && restatesReaction(said)) ||
         (!held && Boolean(transcript.mediaSent) && !said && noCards) ||
@@ -8046,7 +8121,7 @@ async function executeRunInner(
       const words = silent
         ? said
         : (await heldWords(transcript.heldWording && transcript.reacted && restatesReaction(said) ? "" : said)) ||
-          (transcript.heldWording ?? "");
+          (transcript.heldWording ?? transcript.workDraft ?? "");
       // The message is the final answer only: the model's own words, this call's or its last narration since its last post.
       const written = silent ? "" : words || closingSummary(transcript);
       // It changed something (receipts, memory, files) and wrote no words: never a stand-in reply. It is asked for
@@ -8110,11 +8185,7 @@ async function executeRunInner(
         !state.requestNudged &&
         !betweenAgents &&
         granted.some((g) => g.name === WITHDRAW_REQUEST_TOOL)
-          ? openRequestNudge(
-              (await openRequestsOf(db, run.orgId, run.agentId, run.channelId).catch(() => [])).filter((r) =>
-                detachedIds.includes(r.id),
-              ),
-            )
+          ? openRequestNudge((await openRequestsOf(db, run).catch(() => [])).filter((r) => detachedIds.includes(r.id)))
           : "";
       const request = t.request ?? triggerMessage?.body ?? triggerText;
       // Only this turn's words, when they are posted: a reply it held back (`held`) was read already. A person who chose
@@ -8300,16 +8371,15 @@ async function executeRunInner(
       let keep: string | null = null;
       let addsTo: Transcript["addsTo"];
       if (decision.outcome === "continue" && decision.nudge) {
-        // A give-up judged untried in a person's conversation goes out now: they read it while the run tries again, and
-        // only what that adds goes out below it. In an agents' DM, where nobody waits on it, it is held back (`held`):
-        // it reads as unseen, and goes out if nothing better comes.
-        // Nor in a call: the call hears one answer, its last, and a first try said before it is only noise there.
-        // So does a promise it is sent to keep: a next turn that only sets a follow-up and restates it, or says nothing
-        // changed, adds nothing below it (`heldWords`).
-        const shown = (decision.rule === "untried" || decision.rule === "promise") && !betweenAgents && !callAsk;
+        // A foreground reply can already be visible while the agent tries again or keeps a promise.
+        // Calls and agents' DMs hold an untried reply. A background job keeps its draft and files
+        // together below, so its next turn must never be told the person has already read that draft.
+        const holdUntried = decision.rule === "untried" && (betweenAgents || Boolean(callAsk));
+        const shown =
+          (decision.rule === "untried" || decision.rule === "promise") && !betweenAgents && !callAsk && !run.workId;
         // A reply beside a return of its own waits for the work it goes on with now (`RETURN_MEANWHILE_NUDGE`); held
         // again later with what that work added, it keeps its mark (`heldMeanwhile`).
-        if ((decision.rule === "untried" && !shown) || decision.rule === "meanwhile") t.held = text;
+        if (holdUntried || decision.rule === "meanwhile") t.held = text;
         if (decision.rule === "meanwhile") t.heldMeanwhile = true;
         // A check that couldn't run says so in its own nudge (`uncheckedNudge`).
         const nudge = shown
@@ -8329,7 +8399,7 @@ async function executeRunInner(
         if (
           decision.rule === "decision" ||
           decision.rule === "answer" ||
-          (decision.rule === "untried" && !shown) ||
+          holdUntried ||
           decision.rule === "meanwhile" ||
           decision.rule === "secret" ||
           decision.rule === "unbacked" ||
@@ -8376,6 +8446,21 @@ async function executeRunInner(
       const still = { pending: await unreadNow(db, run.id, { awaitTriage }) };
       // At the cap this answer ends the run instead: what came in gets a run of its own.
       if ((still.pending.length > 0 && run.turns < maxTurns) || keep) {
+        // A work promises one report. A turn-end check or a message passed on while the model was writing
+        // reopens the draft. Keep its files, receipts and words together until the work actually reports. As
+        // for a wording rewrite, a complete replacement wins and silence preserves the draft. Never hold
+        // rejected text (secrets, unsupported claims, etc. have already continued above).
+        if (run.workId && !betweenAgents && text) {
+          t.workDraft = await publishable(db, replyThreadId, text);
+          delete t.heldWording;
+          t.postedUpTo = t.messages.length;
+          const note =
+            "Your draft has not been sent. Finish the work and write one complete report. If nothing changes, end without text to send the draft.";
+          appendUserText(t, note);
+          if (plan.kind !== "model") nextPrompt = [nextPrompt, note].filter(Boolean).join("\n");
+          await saveTranscript(db, t);
+          continue;
+        }
         // Overtaken (ADR 0112 addendum of 2026-11-19): a short reply of a run that only talked (no tool called yet),
         // and the person wrote again before it went out. Sent as it is it would answer a conversation that has moved
         // on. It is rewritten instead: the next turn reads what came and answers all of it in one message, as a person

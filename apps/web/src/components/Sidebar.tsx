@@ -2349,7 +2349,7 @@ function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
   const mine = last.mine ?? (last.authorType === "person" && last.authorId === me.user.id);
   return {
     time: listTime(t, i18n.language, last.createdAt),
-    text: previewBody(t, last.body, last.meta ?? null, last.mediaKind),
+    text: previewBody(t, last.body, last.meta ?? null, last.mediaKind, last.threadId),
     lead: mine ? upperFirst(t("common.you"), i18n.language) : null,
   };
 }

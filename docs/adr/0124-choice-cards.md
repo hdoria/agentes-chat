@@ -58,3 +58,16 @@ The turn controller sees a pending choice on the reply after a successful `ask_c
 card may sound like a question or a promise to continue. In a conversation the controller lets the card wait for
 the person's reply instead of prompting the agent to ask again or to start the work. A card with `go_on` lets the
 agent act on the recommendation. The marker belongs to the pending reply and stays out of the posted artifact.
+
+## Addendum 2026-12-20 — one answer in the conversation
+
+A choice on a work report takes the next turn in the report's conversation (ADR 0121). This also applies to
+a card created by older builds that kept progress under a different message. The server checks that the
+report actually contains that card. When the main conversation has a queued or active turn answering
+under a different message, a click stays in the main conversation. Apply this rule when starting a run,
+joining one in progress or checking a waiting one, for both choices and interactive blocks.
+
+If the next visible row already gives each question and answer in the person's own message, web and phone
+omit just that answered card from the agent's row. Preserve its words, other files, message actions and links.
+The card remains available on its own when either message falls outside the loaded history, another row
+intervenes, the answer is pending or edited, or the agent's message would be empty. Nothing changes in storage.

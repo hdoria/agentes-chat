@@ -323,7 +323,9 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
         meta: { interrupted: { reason: "deploy", text: said } },
       });
     let message: Awaited<ReturnType<typeof post>> | null = null;
-    if (!run.background) {
+    // Background work has its own terminal message below. A generic interruption posted first would
+    // duplicate it and could expose an unfinished report in the main conversation.
+    if (!run.background && !run.workId) {
       try {
         message = await post(threadId);
       } catch (error) {
@@ -350,7 +352,7 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
     await closeRoutineRun(deps, run, { status: "failed", code: "interrupted" }).catch(() => null);
   }
   const where = { channelId: run.channelId, threadId, agentId: run.agentId, runId: run.id };
-  const bg = run.background ? { background: true as const } : {};
+  const bg = run.background || run.workId ? { background: true as const } : {};
   if (deps.pubsub && result.message) await publishMessageCreated(deps.pubsub, messageView(result.message));
   // Its worker died: its line went with the heartbeat already (ADR 0084 §11); the apps refresh now, and so does the
   // Live Activity of the person behind it (ADR 0210).

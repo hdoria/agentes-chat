@@ -1002,8 +1002,9 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
         ...threadFaces(thread.participants, 3).filter((f) => !(f.type === "agent" && f.id === worker)),
       ].slice(0, 2)
     : threadFaces(thread.participants, 2);
-  // A return says when it comes ("Retorno às 00:32"), never for how long.
-  const held = state && state !== "later" ? workTime(i18n.language, thread.since, now) : null;
+  const work = state ? threadWorkWord(t, state, { at: thread.laterAt, locale: i18n.language, now }) : null;
+  // A return already says when it comes. Give a personal request room for "Waiting for you" on a narrow phone.
+  const held = state && state !== "later" && state !== "needsYou" ? workTime(i18n.language, thread.since, now) : null;
   // From the touch on: its replies load while the finger is down, so it opens on them, at its end.
   const prefetch = usePrefetchConversation(useOrgId());
   return (
@@ -1011,7 +1012,7 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
       onPressIn={() => prefetch(thread.channelId, thread.id)}
       onPress={() => router.push(chatHref(thread.channelId, thread.id))}
       accessibilityRole="button"
-      accessibilityLabel={t("mobile.chat.replies", { count: thread.replyCount })}
+      accessibilityLabel={[t("mobile.chat.replies", { count: thread.replyCount }), work].filter(Boolean).join(". ")}
       // A 36-point link under the message: the slop gives it the 44 a finger needs.
       hitSlop={{ top: (TOUCH - THREAD_LINK) / 2, bottom: (TOUCH - THREAD_LINK) / 2 }}
       // As wide as its words: the press area keeps the link's size.
@@ -1052,9 +1053,13 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
           <Text
             variant="footnote"
             numberOfLines={1}
-            style={[styles.bold, { color: tone === "working" ? c.agent : tone === "you" ? c.amberInk : c.muted }]}
+            style={[
+              styles.bold,
+              styles.shrink,
+              { color: tone === "working" ? c.agent : tone === "you" ? c.amberInk : c.muted },
+            ]}
           >
-            {threadWorkWord(t, state, { at: thread.laterAt, locale: i18n.language, now })}
+            {work}
           </Text>
         </View>
       ) : thread.state === "closed" ? (
@@ -1065,9 +1070,11 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
           </Text>
         </View>
       ) : null}
-      <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.shrink}>
-        {state ? (held ? ` · ${held}` : "") : ` · ${when.short(thread.lastActivityAt)}`}
-      </Text>
+      {!state || held ? (
+        <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.shrink}>
+          {state ? ` · ${held}` : ` · ${when.short(thread.lastActivityAt)}`}
+        </Text>
+      ) : null}
       <Disclosure />
     </PressScale>
   );

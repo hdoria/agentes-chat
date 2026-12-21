@@ -10,18 +10,20 @@ import {
   inArray,
   isNull,
   or,
+  rowsOf,
   schema,
   sql,
 } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { plainLines } from "@agenteschat/ui/markdown";
+import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { notifiedIds } from "./approvals";
 import { type AuthorityRun, runAuthority, samePrincipal } from "./authority";
 import { confidentialThreadSql, threadIsConfidential } from "./confidential";
 import { answersHandOffs, consultationOrigin, settleHandedWorkTrace } from "./consultations";
 import { getChannelCached } from "./context";
-import type { ContextDeps } from "./context/summaries";
+import { type ContextDeps, judgeOf } from "./context/summaries";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { eligibleChannelAgents } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
@@ -32,12 +34,13 @@ import { linkIssueToWork, setWorkIssueState } from "./issues";
 import { deliverLive, renderSteered } from "./live-steer";
 import { messageLink } from "./message-links";
 import { ownTyped } from "./message-origin";
-import { insertMessage, type Message, messageView, replyExcerpt } from "./messages";
+import { insertMessage, type Message, messageView, replyExcerpt, workRequest } from "./messages";
 import { missionOfThread } from "./missions";
+import { WITHDRAW_REQUEST_TOOL } from "./open-requests";
 import { enqueue } from "./outbox";
 import { lineLocale } from "./requester";
 import { personCanPost } from "./routine-state";
-import { ACTIVE_RUN_STATUSES, passedOnTo } from "./run-inbox";
+import { ACTIVE_RUN_STATUSES, appendToWorkInbox, markPassedOn, passedOnTo } from "./run-inbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { type RunRow, runColumns, runState } from "./run-state";
 import { type AgentRun, continuableEnd, isTerminal, personStopOf, replyThreadOf, runErrorDetail } from "./runs";
@@ -48,6 +51,7 @@ import { ago, stepLine } from "./talker-snapshot";
 import { channelReaderSql } from "./task-access";
 import { nameWork } from "./thread-assess";
 import { maskCredentials } from "./tool-detail";
+import { recordReportedAsks, reportedAsks, type WorkEndAsks } from "./work-report";
 
 const {
   agentConsultations,
@@ -58,7 +62,6 @@ const {
   agentRuns,
   channels,
   messages,
-  threadFollows,
   users,
 } = schema;
 
@@ -68,7 +71,7 @@ export type WorkStatus = "queued" | "live" | "done" | "failed" | "canceled";
 
 /**
  * Long work (ADR 0121): the run that is already working steps out of its conversation's slot, posts an anchor
- * ("Vou cuidar disso…") and keeps going, with updates in the anchor's thread and its report back where it was asked.
+ * and keeps answering where it was asked. In a main timeline progress lives on that anchor.
  */
 export const WORK_LIMITS = {
   /** Live works per agent: they share its computer and browser. Past it the work waits in line. */
@@ -127,13 +130,35 @@ type HomeFields = Pick<WorkRow, "how" | "homeThreadId" | "handedThreadId">;
  */
 export const workHomeThreadOf = (w: HomeFields) => (w.how === "handed" ? w.handedThreadId : w.homeThreadId);
 
-/** Where a work's updates go: its anchor's own thread, or the thread the ask was in. */
+/** A pre-existing work may already have an updates thread. Keep its links and replies working. */
 export const updatesThreadOf = (w: Pick<WorkRow, "ownThread" | "anchorMessageId"> & HomeFields) =>
   w.how === "handed" ? w.handedThreadId : w.ownThread ? w.anchorMessageId : w.homeThreadId;
 
+// A main timeline shows progress on the anchor itself. A hand-off can have its anchor in another conversation.
+const flatWork = (w: WorkRow) => w.how !== "handed" && updatesThreadOf(w) === null;
+
+async function progressOnAnchor(db: Executor, w: WorkRow) {
+  if (!flatWork(w)) return false;
+  // An explicit move can leave the anchor behind, as can deleting it. Then progress still has to reach
+  // the destination, where there is no inline card to update.
+  const [here] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, w.orgId),
+        eq(messages.id, w.anchorMessageId),
+        eq(messages.channelId, w.channelId),
+        isNull(messages.threadId),
+        isNull(messages.deletedAt),
+      ),
+    );
+  return Boolean(here);
+}
+
 /**
- * Whether `threadId` is the anchor's own thread of an ended work of `run`'s agent: its report went to the main
- * timeline, and nobody looks under the anchor once the work says it ended.
+ * Only a legacy work's automatic progress thread closed with a report in the main conversation.
+ * A thread the requester chose is the work's home and keeps its follow-ups.
  */
 export async function endedWorkThread(db: Executor, run: Pick<AgentRun, "orgId" | "agentId">, threadId: string) {
   const [work] = await db
@@ -211,6 +236,19 @@ export async function progressNoteOf(
 const lockWorkCaps = (tx: Executor, orgId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-works:${orgId}`}))`);
 
+/** Starting a new work and continuing one that stopped claim the same slots. */
+async function mustQueueWork(tx: Executor, run: Pick<WorkRow, "orgId" | "agentId">) {
+  await lockWorkCaps(tx, run.orgId);
+  const [live] = await tx
+    .select({
+      agent: sql<number>`count(*) filter (where ${agentWorks.agentId} = ${run.agentId})::int`,
+      org: sql<number>`count(*)::int`,
+    })
+    .from(agentWorks)
+    .where(and(eq(agentWorks.orgId, run.orgId), eq(agentWorks.status, "live")));
+  return (live?.agent ?? 0) >= WORK_LIMITS.perAgent || (live?.org ?? 0) >= perOrgCap;
+}
+
 /** A plan as the agent gave it: at most 12 steps of plain text, each with its state. */
 export function cleanPlan(input: unknown): WorkPlanItem[] | null {
   if (!Array.isArray(input)) return null;
@@ -236,7 +274,7 @@ export interface WorkView {
   state: "working" | "waiting_approval" | "waiting_input" | "paused" | "waiting_computer" | "queued" | null;
   how: "agent" | "auto" | "handed";
   anchorMessageId: string;
-  /** Where its updates are (the anchor's thread, or the thread the ask was in). */
+  /** Where to read updates. Null means the main timeline. */
   threadId: string | null;
   homeThreadId: string | null;
   runId: string | null;
@@ -251,7 +289,7 @@ export interface WorkView {
    * Waiting on an approval: who it was asked of (`notifiedIds`, as its inbox item and push went), so the apps say "your
    * approval" only to them (ADR 0084 addendum of 2026-12-18), never to whoever only asked for the work.
    */
-  approval: { askedOf: string[] } | null;
+  approval: { askedOf: string[]; messageId?: string } | null;
   plan: WorkPlanItem[];
   issue: { id: string; number: number } | null;
   resultMessageId: string | null;
@@ -340,13 +378,33 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
   const asking = runs.filter((r) => r.status === "waiting_input" && !r.code && !r.waitingMachineId).map((r) => r.id);
   const approving = runs.filter((r) => r.status === "waiting_approval").map((r) => r.id);
   const askedOf = new Map<string, Set<string>>();
+  const approvalCards = new Map<string, { channelId: string; messageId: string; threadId: string | null }>();
   if (approving.length) {
     const pending = await db
-      .select()
+      .select({
+        approval: approvals,
+        messageId: messages.id,
+        channelId: messages.channelId,
+        threadId: messages.threadId,
+      })
       .from(approvals)
-      .where(and(eq(approvals.orgId, orgId), inArray(approvals.runId, approving), eq(approvals.status, "pending")));
-    for (const a of pending) {
+      .leftJoin(
+        messages,
+        and(eq(messages.orgId, orgId), eq(messages.id, approvals.messageId), isNull(messages.deletedAt)),
+      )
+      .where(
+        and(
+          eq(approvals.orgId, orgId),
+          inArray(approvals.runId, approving),
+          eq(approvals.status, "pending"),
+          sql`${approvals.expiresAt} > now()`,
+        ),
+      )
+      .orderBy(asc(approvals.createdAt), asc(approvals.id));
+    for (const { approval: a, messageId, channelId, threadId } of pending) {
       if (!a.runId) continue;
+      if (messageId && channelId && !approvalCards.has(a.runId))
+        approvalCards.set(a.runId, { messageId, channelId, threadId });
       const ids = askedOf.get(a.runId) ?? new Set<string>();
       for (const id of await notifiedIds(db, a)) ids.add(id);
       askedOf.set(a.runId, ids);
@@ -357,19 +415,31 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
         .select({
           runId: agentQuestions.runId,
           channelId: agentQuestions.channelId,
+          threadId: agentQuestions.threadId,
           text: agentQuestions.text,
           messageId: agentQuestions.messageId,
           requestedForUserId: agentQuestions.requestedForUserId,
         })
         .from(agentQuestions)
+        .leftJoin(messages, and(eq(messages.orgId, orgId), eq(messages.id, agentQuestions.messageId)))
         .where(
           and(
             eq(agentQuestions.orgId, orgId),
             inArray(agentQuestions.runId, asking),
             eq(agentQuestions.status, "open"),
+            sql`${agentQuestions.expiresAt} > now()`,
+            // A card still being posted has no id yet. Never link to a removed or relocated one.
+            or(
+              isNull(agentQuestions.messageId),
+              and(
+                eq(messages.channelId, agentQuestions.channelId),
+                sql`${messages.threadId} is not distinct from ${agentQuestions.threadId}`,
+                isNull(messages.deletedAt),
+              ),
+            ),
           ),
         )
-        .orderBy(asc(agentQuestions.createdAt))
+        .orderBy(asc(agentQuestions.createdAt), asc(agentQuestions.id))
     : [];
   const queued = rows.filter((r) => r.status === "queued");
   const lines = queued.length
@@ -392,22 +462,28 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
           await db
             .select({ id: schema.issues.id, number: schema.issues.number })
             .from(schema.issues)
-            .where(inArray(schema.issues.id, issueIds))
+            .where(and(eq(schema.issues.orgId, orgId), inArray(schema.issues.id, issueIds)))
         ).map((i) => [i.id, i.number]),
       )
     : new Map<string, number>();
-  // A run that ended `done` with a work that didn't finish (out of steps, stuck, cut off) says why on its report.
-  const reportIds = rows.flatMap((r) => (r.status === "failed" && r.resultMessageId ? [r.resultMessageId] : []));
-  const reportCodes = reportIds.length
-    ? new Map(
-        (
-          await db
-            .select({ id: messages.id, code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'` })
-            .from(messages)
-            .where(and(eq(messages.orgId, orgId), inArray(messages.id, reportIds)))
-        ).map((m) => [m.id, m.code]),
-      )
-    : new Map<string, string | null>();
+  // A sealed reply may have been delivered under the original request. Follow the actual visible report
+  // in this channel, including after a move or continuation. A deleted result must not leave a dead link.
+  const reportIds = rows.flatMap((r) => (r.resultMessageId ? [r.resultMessageId] : []));
+  const reports = new Map(
+    (reportIds.length
+      ? await db
+          .select({
+            id: messages.id,
+            channelId: messages.channelId,
+            threadId: messages.threadId,
+            body: sql<string>`case when ${messages.meta} ? 'confidential' then '' else ${messages.body} end`,
+            code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'`,
+          })
+          .from(messages)
+          .where(and(eq(messages.orgId, orgId), inArray(messages.id, reportIds), isNull(messages.deletedAt)))
+      : []
+    ).map((m) => [m.id, m]),
+  );
   const handedIds = rows.flatMap((r) => (r.consultationId ? [r.consultationId] : []));
   const handOffs = handedIds.length
     ? new Map(
@@ -423,17 +499,6 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
         ).map((c) => [c.id, c]),
       )
     : new Map<string, { id: string; agentId: string; runId: string }>();
-  const doneIds = rows.flatMap((r) => (r.status === "done" && r.resultMessageId ? [r.resultMessageId] : []));
-  const results = doneIds.length
-    ? new Map(
-        (
-          await db
-            .select({ id: messages.id, body: messages.body })
-            .from(messages)
-            .where(and(eq(messages.orgId, orgId), inArray(messages.id, doneIds), isNull(messages.deletedAt)))
-        ).map((m) => [m.id, replyExcerpt(plainLines(m.body)[0] ?? m.body, 160)]),
-      )
-    : new Map<string, string>();
   for (const w of rows) {
     const run = runs.find((r) => r.workId === w.id);
     const status = w.status as WorkStatus;
@@ -456,10 +521,15 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
     // Only one asked in the work's own conversation: a view reaches whoever reads that one.
     const asked =
       state === "waiting_input" ? questions.find((q) => q.runId === run?.id && q.channelId === w.channelId) : undefined;
+    const approval = state === "waiting_approval" && run ? approvalCards.get(run.id) : undefined;
+    const card = approval?.channelId === w.channelId ? approval : undefined;
     const detail = status === "failed" ? runErrorDetail(run?.error) : null;
     const stop = status === "canceled" ? personStopOf(run?.error) : null;
     const handOff = w.consultationId ? handOffs.get(w.consultationId) : undefined;
-    const resultText = w.resultMessageId ? results.get(w.resultMessageId) : undefined;
+    const delivered = w.resultMessageId ? reports.get(w.resultMessageId) : undefined;
+    const report = delivered?.channelId === w.channelId ? delivered : undefined;
+    const resultText =
+      status === "done" && report?.body ? replyExcerpt(plainLines(report.body)[0] ?? report.body, 160) : null;
     out.set(w.id, {
       id: w.id,
       agentId: w.agentId,
@@ -469,8 +539,8 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       state,
       how: w.how === "auto" || w.how === "handed" ? w.how : "agent",
       anchorMessageId: w.anchorMessageId,
-      threadId: updatesThreadOf(w),
-      homeThreadId: workHomeThreadOf(w),
+      threadId: asked ? asked.threadId : card ? card.threadId : updatesThreadOf(w),
+      homeThreadId: report ? report.threadId : workHomeThreadOf(w),
       runId: run?.id ?? null,
       requestedByUserId: w.requestedByUserId,
       startedAt: w.startedAt.toISOString(),
@@ -487,19 +557,22 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
             requestedForUserId: asked.requestedForUserId,
           }
         : null,
-      approval: state === "waiting_approval" && run ? { askedOf: [...(askedOf.get(run.id) ?? [])].sort() } : null,
+      approval:
+        state === "waiting_approval" && run
+          ? { askedOf: [...(askedOf.get(run.id) ?? [])].sort(), ...(card ? { messageId: card.messageId } : {}) }
+          : null,
       plan: w.plan,
       issue: w.issueId && numbers.has(w.issueId) ? { id: w.issueId, number: numbers.get(w.issueId) as number } : null,
-      resultMessageId: w.resultMessageId,
+      resultMessageId: report?.id ?? null,
       queuePosition: state === "queued" ? Math.max(1, mine.findIndex((l) => l.id === w.id) + 1) : null,
       pausedUntil: state === "paused" ? (run?.until ?? null) : null,
       canceledByUserId: stop?.userId ?? null,
       canceledByAgentId: stop?.agentId ?? null,
-      errorCode: detail?.errorCode ?? (w.resultMessageId ? (reportCodes.get(w.resultMessageId) ?? null) : null),
+      errorCode: detail?.errorCode ?? (status === "failed" ? (report?.code ?? null) : null),
       handedBy: handOff ? { agentId: handOff.agentId, consultationId: handOff.id } : null,
       askerRunId: handOff?.runId ?? null,
       planStep: planStepOf(w.plan),
-      result: resultText && w.resultMessageId ? { text: resultText, messageId: w.resultMessageId } : null,
+      result: resultText && report ? { text: resultText, messageId: report.id } : null,
     });
   }
   return out;
@@ -608,9 +681,9 @@ export interface MoveInput {
 }
 
 /**
- * Moves a run to the background (§0), in one transaction: claims it (`work_id is null`), writes the work and its
- * anchor where the run answers now, and, for an ask in a main timeline, makes the anchor the run's thread so all it
- * does from now on lands there. The run keeps going. Null: it already moved (or ended).
+ * Release the conversation slot and post its status in one transaction. Background work changes scheduling only.
+ * The original reply target also addresses questions, approvals, artifacts and the eventual report. The anchor
+ * tracks progress, never a new conversation. Null means the run already moved or ended.
  */
 export async function moveToBackground(
   deps: { db: Database; pubsub?: PubSub; context?: ContextDeps },
@@ -641,19 +714,10 @@ export async function moveToBackground(
     // A run of a confidential thread (ADR 0190) answers there and nowhere else: an anchor of its own would be a
     // second place for what it read.
     if (await threadIsConfidential(tx, run.orgId, run.threadRootId)) return null;
-    await lockWorkCaps(tx, run.orgId);
     const home = replyThreadOf(run);
-    const ownThread = home === null;
     const requester = (await runAuthority(tx, run)).personId;
     const next = clampNext(input.nextUpdateMin);
-    const [live] = await tx
-      .select({
-        agent: sql<number>`count(*) filter (where ${agentWorks.agentId} = ${run.agentId})::int`,
-        org: sql<number>`count(*)::int`,
-      })
-      .from(agentWorks)
-      .where(and(eq(agentWorks.orgId, run.orgId), eq(agentWorks.status, "live")));
-    const queued = (live?.agent ?? 0) >= WORK_LIMITS.perAgent || (live?.org ?? 0) >= perOrgCap;
+    const queued = await mustQueueWork(tx, run);
     const workId = Bun.randomUUIDv7();
     const say = plainText(input.say || words.say, WORK_LIMITS.sayMax);
     const locale = await lineLocale(tx, run.orgId, requester, run.id);
@@ -678,7 +742,7 @@ export async function moveToBackground(
         channelId: run.channelId,
         homeThreadId: home,
         anchorMessageId: anchor.id,
-        ownThread,
+        ownThread: false,
         title,
         plan: input.plan ?? [],
         status: queued ? "queued" : "live",
@@ -692,7 +756,7 @@ export async function moveToBackground(
     if (!work) return null;
     await tx
       .update(agentRuns)
-      .set({ workId, ...(ownThread ? { threadRootId: anchor.id } : {}), updatedAt: now })
+      .set({ workId, updatedAt: now })
       .where(and(eq(agentRuns.id, run.id), isNull(agentRuns.workId)));
     if (!queued) await scheduleCheckIn(tx, work);
     // The 15-minute card (§4) doesn't wait on a missed update: a work that reports on time gets it too.
@@ -704,26 +768,6 @@ export async function moveToBackground(
       runAt: new Date(work.startedAt.getTime() + WORK_LIMITS.cardAfterMs),
       maxAttempts: 4,
     });
-    // The work's thread is named after the work, not after "Vou cuidar disso…".
-    if (ownThread) {
-      await tx
-        .insert(schema.threads)
-        .values({ orgId: run.orgId, channelId: run.channelId, rootMessageId: anchor.id, title: title || null })
-        .onConflictDoNothing({ target: [schema.threads.orgId, schema.threads.rootMessageId] });
-    }
-    // The asker follows the work's thread: its updates count as unread for them, never as a push.
-    if (requester && ownThread) {
-      await tx
-        .insert(threadFollows)
-        .values({
-          orgId: run.orgId,
-          channelId: run.channelId,
-          rootMessageId: anchor.id,
-          userId: requester,
-          following: true,
-        })
-        .onConflictDoNothing();
-    }
     return { work, anchor, queued, run, home };
   });
   if (!moved) return null;
@@ -787,15 +831,7 @@ export async function handOverWork(
   const work = await db.transaction(async (tx) => {
     const [run] = await tx.select().from(agentRuns).where(eq(agentRuns.id, target.id)).for("update");
     if (!run || run.workId || isTerminal(run.status)) return null;
-    await lockWorkCaps(tx, run.orgId);
-    const [live] = await tx
-      .select({
-        agent: sql<number>`count(*) filter (where ${agentWorks.agentId} = ${run.agentId})::int`,
-        org: sql<number>`count(*)::int`,
-      })
-      .from(agentWorks)
-      .where(and(eq(agentWorks.orgId, run.orgId), eq(agentWorks.status, "live")));
-    const queued = (live?.agent ?? 0) >= WORK_LIMITS.perAgent || (live?.org ?? 0) >= perOrgCap;
+    const queued = await mustQueueWork(tx, run);
     const [row] = await tx
       .insert(agentWorks)
       .values({
@@ -955,6 +991,40 @@ async function scheduleCheckIn(tx: Executor, work: Pick<WorkRow, "id" | "orgId" 
   });
 }
 
+/**
+ * When a run and its person last spoke since `since` (ADR 0121, addendum of 2026-12-20), or null: a message the run
+ * posted where it answers (its replies, its `say_now` lines, its cards), a question or an approval it asked or got
+ * answered, or a person's message it read as it worked. Keep the conversation's slot while they exchange
+ * messages so the next one still reaches this run directly. A quiet run can yield that slot without moving
+ * any of its replies.
+ */
+export async function lastExchange(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId">,
+  since: Date,
+): Promise<Date | null> {
+  const from = since.toISOString();
+  const [row] = rowsOf<{ at: string | Date | null }>(
+    await db.execute(sql`select greatest(
+      (select max(m.created_at) from ${messages} m
+        where m.org_id = ${run.orgId}::uuid and m.channel_id = ${run.channelId}::uuid
+          and m.author_agent_id = ${run.agentId}::uuid and m.created_at >= ${from}::timestamptz
+          and m.deleted_at is null
+          and (m.agent_run_id = ${run.id}::uuid or m.meta->'sayNow'->>'runId' = ${run.id})),
+      (select max(greatest(q.created_at, q.answered_at)) from ${agentQuestions} q
+        where q.org_id = ${run.orgId}::uuid and q.run_id = ${run.id}::uuid and (q.created_at >= ${from}::timestamptz or q.answered_at >= ${from}::timestamptz)),
+      (select max(greatest(a.created_at, a.decided_at)) from ${approvals} a
+        where a.org_id = ${run.orgId}::uuid and a.run_id = ${run.id}::uuid and (a.created_at >= ${from}::timestamptz or a.decided_at >= ${from}::timestamptz)),
+      (select max(s.created_at) from ${agentRunSteps} s
+        where s.org_id = ${run.orgId}::uuid and s.run_id = ${run.id}::uuid and s.kind = 'context' and s.created_at >= ${from}::timestamptz
+          and jsonb_typeof(s.data->'steeredMessageIds') = 'array'
+          and exists (select 1 from ${messages} pm where pm.org_id = ${run.orgId}::uuid and pm.author_type = 'person'
+            and pm.id in (select jsonb_array_elements_text(s.data->'steeredMessageIds')::uuid)))
+    ) as at`),
+  );
+  return row?.at ? new Date(row.at) : null;
+}
+
 /** The live work a run is (its newest work row), or null. */
 export async function workOfRun(db: Executor, runId: string): Promise<WorkRow | null> {
   const [row] = await db
@@ -967,11 +1037,11 @@ export async function workOfRun(db: Executor, runId: string): Promise<WorkRow | 
 
 /** `quiet`: nothing to post, and nothing wrong either (the agent reads it as a plain answer, not a refusal). */
 export type UpdateOutcome =
-  | { ok: true; message: Message; work: WorkRow }
+  | { ok: true; message: Message | null; work: WorkRow }
   | { ok: false; reason: string; quiet?: boolean; planned?: WorkRow };
 
 /**
- * `post_update` (§3): one plain line in the work's thread, at least 5 min after the last unless `important` (then a
+ * `post_update` (§3): one plain line on the anchor or in the existing thread, at least 5 min after the last unless `important` (then a
  * minute), with the next promise clamped to 5–20 min. Moves the card's plan and activity too.
  */
 export async function postWorkUpdate(
@@ -1003,7 +1073,17 @@ export async function postWorkUpdate(
           "Not posted: nothing runs in the background here, so there is no update to give. Say it in your reply (call work_in_background first for long work).",
       };
     const [locked] = await tx.select().from(agentWorks).where(eq(agentWorks.id, work.id)).for("update");
-    if (!locked) return { ok: false as const, reason: "This work ended." };
+    if (!locked || (locked.status !== "live" && locked.status !== "queued"))
+      return { ok: false as const, reason: "This work ended." };
+    // The run can have received a confidential result after starting this work. No part of the
+    // update (including title, plan or progress note) may then reach the original conversation.
+    const [run] = await tx
+      .select()
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, locked.orgId), eq(agentRuns.workId, locked.id), eq(agentRuns.id, runId)));
+    if (!run || isTerminal(run.status)) return { ok: false as const, quiet: true, reason: "This run ended." };
+    if (await threadIsConfidential(tx, run.orgId, run.threadRootId))
+      return { ok: false as const, quiet: true, reason: "Keep this update in the confidential thread." };
     // The note is the agent's own: saved whatever happens to the line, like the plan below.
     if (input.progressNote)
       await tx.update(agentWorks).set({ progressNote: input.progressNote }).where(eq(agentWorks.id, locked.id));
@@ -1028,19 +1108,19 @@ export async function postWorkUpdate(
         reason: `${noted}${planned ? "Plan saved; the line was not posted" : "Not posted"}: your last update went out ${Math.floor(since / 60_000)} min ago, which still covers it. Keep working; the next is due at ${due.toISOString().slice(11, 16)} UTC.${input.important ? "" : " A blocker or an early result can't wait: send it with important."}`,
       };
     }
-    const [run] = await tx.select().from(agentRuns).where(eq(agentRuns.id, runId));
-    if (!run) return { ok: false as const, reason: "This work ended." };
     const seq = locked.updateSeq + 1;
     const next = clampNext(input.nextUpdateMin);
     const named = title && !locked.title ? title : "";
-    const message = await insertMessage(tx, {
-      orgId: locked.orgId,
-      channelId: locked.channelId,
-      threadId: updatesThreadOf(locked),
-      author: { type: "agent", agentId: locked.agentId, runId, hop: run.hop },
-      body: text,
-      meta: { workUpdate: { id: locked.id, seq } },
-    });
+    const message = (await progressOnAnchor(tx, locked))
+      ? null
+      : await insertMessage(tx, {
+          orgId: locked.orgId,
+          channelId: locked.channelId,
+          threadId: updatesThreadOf(locked),
+          author: { type: "agent", agentId: locked.agentId, runId, hop: run.hop },
+          body: text,
+          meta: { workUpdate: { id: locked.id, seq } },
+        });
     const [updated] = await tx
       .update(agentWorks)
       .set({
@@ -1083,7 +1163,7 @@ export async function postWorkUpdate(
     }
     return out;
   }
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(out.message));
+  if (deps.pubsub && out.message) await publishMessageCreated(deps.pubsub, messageView(out.message));
   if (out.renamed)
     await publishChannelEvent(deps.pubsub, {
       type: "thread.updated",
@@ -1184,29 +1264,31 @@ async function postFallbackUpdate(
       .where(and(eq(agentWorks.id, work.id), eq(agentWorks.updateSeq, work.updateSeq), eq(agentWorks.status, "live")))
       .returning();
     if (!updated) return null;
-    const message = await insertMessage(tx, {
-      orgId: work.orgId,
-      channelId: work.channelId,
-      threadId: updatesThreadOf(work),
-      author: { type: "agent", agentId: work.agentId, runId: run.id, hop: run.hop },
-      body: autoUpdateText(locale, minutes),
-      meta: {
-        workUpdate: {
-          id: work.id,
-          seq,
-          auto: true,
-          minutes,
-          ...(line ? { kind: line.kind, subject: line.subject } : {}),
-        },
-        bodyCode: "work_auto_update",
-        bodyParams: { minutes: String(minutes), ...(line ? { kind: line.kind, subject: line.subject } : {}) },
-      },
-    });
+    const message = (await progressOnAnchor(tx, updated))
+      ? null
+      : await insertMessage(tx, {
+          orgId: updated.orgId,
+          channelId: updated.channelId,
+          threadId: updatesThreadOf(updated),
+          author: { type: "agent", agentId: work.agentId, runId: run.id, hop: run.hop },
+          body: autoUpdateText(locale, minutes),
+          meta: {
+            workUpdate: {
+              id: work.id,
+              seq,
+              auto: true,
+              minutes,
+              ...(line ? { kind: line.kind, subject: line.subject } : {}),
+            },
+            bodyCode: "work_auto_update",
+            bodyParams: { minutes: String(minutes), ...(line ? { kind: line.kind, subject: line.subject } : {}) },
+          },
+        });
     await scheduleCheckIn(tx, updated);
     return { message, work: updated };
   });
   if (!posted) return false;
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(posted.message));
+  if (deps.pubsub && posted.message) await publishMessageCreated(deps.pubsub, messageView(posted.message));
   if (posted.work.issueId)
     await setWorkIssueState(deps, posted.work, { update: posted.work.lastUpdateText ?? "" }).catch(() => null);
   await announceWork(deps.pubsub, deps.db, work.orgId, work.id);
@@ -1262,7 +1344,7 @@ export async function workQueued(db: Executor, workId: string) {
  * line starts.
  */
 export async function endWork(
-  deps: { db: Database; pubsub?: PubSub },
+  deps: { db: Database; pubsub?: PubSub; stoppedWhileRunning?: boolean },
   run: Pick<AgentRun, "id" | "orgId" | "workId" | "error" | "replyMessageId" | "hop" | "transcript">,
   runStatus: "done" | "failed" | "canceled",
   now = new Date(),
@@ -1282,11 +1364,21 @@ export async function endWork(
     const [work] = await tx
       .update(agentWorks)
       .set({ status, finishedAt: now, nextUpdateAt: null, updatedAt: now })
-      .where(and(eq(agentWorks.id, run.workId as string), isNull(agentWorks.finishedAt)))
+      .where(
+        and(
+          eq(agentWorks.orgId, run.orgId),
+          eq(agentWorks.id, run.workId as string),
+          isNull(agentWorks.finishedAt),
+          // A late worker may return from a canceled turn after the person has already continued the work.
+          sql`(select r.id from ${agentRuns} r where r.org_id = ${run.orgId}::uuid
+            and r.work_id = ${run.workId}::uuid order by r.created_at desc, r.id desc limit 1) = ${run.id}::uuid`,
+        ),
+      )
       .returning();
     if (!work) return null;
     let resultId = report?.id ?? null;
     let end: Message | null = null;
+    let receipts = false;
     // Handed work: its report was posted where it was handed the work, which no person reads. A copy goes home, as it.
     if (report && work.how === "handed" && report.channelId !== work.channelId) {
       const { memoryUpdates: _m, consulted: _c, stepLimit: _s, ...kept } = report.meta;
@@ -1313,6 +1405,13 @@ export async function endWork(
         : byUserId
           ? await tx.select({ name: users.name }).from(users).where(eq(users.id, byUserId))
           : [];
+      const request = flatWork(work) ? await workRequest(tx, work.orgId, work.channelId, work.id) : null;
+      // A worker and the cancel endpoint can finish concurrently. Carry Continue on that one end only
+      // for an interrupted turn. A canceled approval, question or queued job stays closed.
+      const canceled =
+        status === "canceled" && deps.stoppedWhileRunning && byUserId && run.transcript && work.how !== "handed"
+          ? { byUserId, ...(stop?.agentId ? { byAgentId: stop.agentId } : {}), text: last ?? "" }
+          : null;
       end = await insertMessage(tx, {
         orgId: work.orgId,
         channelId: work.channelId,
@@ -1325,6 +1424,8 @@ export async function endWork(
           .filter(Boolean)
           .join("\n\n"),
         meta: {
+          ...(request ? { replyTo: request } : {}),
+          ...(canceled ? { canceled } : {}),
           workEnd: {
             id: work.id,
             status,
@@ -1339,6 +1440,28 @@ export async function endWork(
         },
       });
       resultId = end.id;
+      if (canceled) {
+        await tx
+          .update(agentRuns)
+          .set({ replyMessageId: end.id })
+          .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)));
+      }
+      if (work.how !== "handed") {
+        // Undo belongs on the single end too, but a synthetic stop is public even if the work later
+        // read confidential data. Never attach receipts from a private or different conversation.
+        const [source] = await tx
+          .select({ id: agentRuns.id })
+          .from(agentRuns)
+          .where(
+            and(
+              eq(agentRuns.orgId, work.orgId),
+              eq(agentRuns.id, run.id),
+              eq(agentRuns.channelId, work.channelId),
+              sql`not ${confidentialThreadSql(sql`${agentRuns.orgId}`, sql`${agentRuns.threadRootId}`)}`,
+            ),
+          );
+        if (source) receipts = (await linkRunActions(tx, run.orgId, run.id, end.id)) > 0;
+      }
     }
     const [closed] = await tx
       .update(agentWorks)
@@ -1374,10 +1497,11 @@ export async function endWork(
         });
     }
     const released = await releaseQueuedWorks(tx, work.orgId);
-    return { work: closed ?? work, end, released, status, settled };
+    return { work: closed ?? work, end, released, status, settled, receipts };
   });
   if (!ended) return null;
   if (ended.end && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(ended.end));
+  if (ended.end && ended.receipts) await publishMessageActions(deps, run.orgId, ended.end.id);
   if (deps.pubsub) for (const line of ended.settled) await publishMessageCreated(deps.pubsub, messageView(line));
   if (ended.work.issueId) await setWorkIssueState(deps, ended.work, { ended: ended.status }).catch(() => null);
   await settleHandedWorkTrace(deps, ended.work).catch(() => {});
@@ -1482,11 +1606,15 @@ const ASK_QUOTE_MAX = 4000;
  * undone and didn't say why, or passes. A retry, or another replica, finds the notices already written, per person.
  */
 export async function followUpWork(
-  deps: { db: Database; pubsub?: PubSub },
+  deps: { db: Database; pubsub?: PubSub; context?: ContextDeps },
   orgId: string,
-  input: { workId: string; runId: string; messageIds: string[]; stopped?: boolean },
+  input: WorkEndAsks,
 ): Promise<Message[]> {
   if (input.messageIds.length === 0) return [];
+  // Never hold the work lock over a model call. Doubt or an unavailable judge leaves every request owed.
+  const proof = await reportedAsks(deps.db, deps.context ? judgeOf(deps.context) : undefined, orgId, input).catch(
+    () => null,
+  );
   const delivered = await deps.db.transaction(async (tx) => {
     const [work] = await tx
       .select()
@@ -1498,9 +1626,12 @@ export async function followUpWork(
       ? await tx
           .select()
           .from(agentRuns)
-          .where(and(eq(agentRuns.id, input.runId), eq(agentRuns.workId, work.id)))
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, input.runId), eq(agentRuns.workId, work.id)))
       : [];
     if (!work || !run || !isTerminal(run.status)) return [];
+    const answered = await recordReportedAsks(tx, orgId, input, proof);
+    const open = input.messageIds.filter((id) => !answered.has(id));
+    if (!open.length) return [];
     const asks = await tx
       .select({
         id: messages.id,
@@ -1515,7 +1646,7 @@ export async function followUpWork(
       .where(
         and(
           eq(messages.orgId, orgId),
-          inArray(messages.id, input.messageIds),
+          inArray(messages.id, open),
           eq(messages.authorType, "person"),
           isNull(messages.deletedAt),
         ),
@@ -1749,6 +1880,7 @@ export async function liveWorksHere(
   db: Executor,
   run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id">,
   personId?: string | null,
+  target?: string | null,
 ) {
   return db
     .select()
@@ -1770,7 +1902,7 @@ export async function liveWorksHere(
         sql`not exists (select 1 from ${agentRuns} r where r.work_id = ${agentWorks.id} and r.id = ${run.id})`,
       ),
     )
-    .orderBy(desc(agentWorks.createdAt))
+    .orderBy(...(target ? [desc(sql`${agentWorks.id}::text = ${target}`)] : []), desc(agentWorks.createdAt))
     .limit(5);
 }
 
@@ -1795,7 +1927,9 @@ async function workPlace(db: Executor, w: WorkRow) {
  */
 export async function workBrief(
   db: Executor,
-  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id"> & Partial<AuthorityRun>,
+  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id"> &
+    Partial<AuthorityRun & Pick<AgentRun, "threadRootId" | "replyInThread">>,
+  trigger?: Pick<Message, "meta">,
 ) {
   // Who is behind it: a run named without its trigger has nobody, and reads its own conversation's works alone.
   const personId = run.triggerMessageId
@@ -1807,8 +1941,26 @@ export async function workBrief(
         }).catch(() => null)
       )?.personId ?? null)
     : null;
-  const list = await liveWorksHere(db, run, personId);
+  // Context assembly has already read this message. Keep a normal turn to the same number of round trips.
+  const [source] =
+    !trigger && run.triggerMessageId
+      ? await db
+          .select({ meta: messages.meta })
+          .from(messages)
+          .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
+      : [];
+  const id = (trigger ?? source)?.meta.replyToWorkId;
+  const target = typeof id === "string" ? id : null;
+  const list = await liveWorksHere(db, run, personId, target);
   if (list.length === 0) return null;
+  const here =
+    run.threadRootId && run.triggerMessageId
+      ? replyThreadOf({
+          threadRootId: run.threadRootId,
+          triggerMessageId: run.triggerMessageId,
+          replyInThread: run.replyInThread ?? false,
+        })
+      : null;
   const now = new Date();
   // Each work's current run, newest first: parked on usage, it reads nothing new until it goes on.
   const current = await db
@@ -1840,19 +1992,23 @@ export async function workBrief(
         ? ` Plan: ${w.plan.map((p) => `[${p.state === "done" ? "x" : p.state === "doing" ? "~" : " "}] ${p.text}`).join("; ")}.`
         : "";
       const [updates, steps] = await Promise.all([
-        db
-          .select({ body: messages.body })
-          .from(messages)
-          .where(
-            and(
-              eq(messages.orgId, w.orgId),
-              eq(messages.channelId, w.channelId),
-              gte(messages.createdAt, w.startedAt),
-              sql`${messages.meta}->'workUpdate'->>'id' = ${w.id}`,
-            ),
-          )
-          .orderBy(desc(messages.createdAt))
-          .limit(BRIEF_UPDATES),
+        flatWork(w)
+          ? w.lastUpdateText
+            ? [{ body: w.lastUpdateText }]
+            : []
+          : db
+              .select({ body: messages.body })
+              .from(messages)
+              .where(
+                and(
+                  eq(messages.orgId, w.orgId),
+                  eq(messages.channelId, w.channelId),
+                  gte(messages.createdAt, w.startedAt),
+                  sql`${messages.meta}->'workUpdate'->>'id' = ${w.id}`,
+                ),
+              )
+              .orderBy(desc(messages.createdAt))
+              .limit(BRIEF_UPDATES),
         db
           .select({ kind: agentRunSteps.kind, data: agentRunSteps.data, createdAt: agentRunSteps.createdAt })
           .from(agentRunSteps)
@@ -1880,7 +2036,15 @@ export async function workBrief(
         return line ? [`${ago(now, st.createdAt)}: ${line}`] : [];
       });
       const doing = lately.length ? ` Latest steps: ${lately.join("; ")}.` : "";
-      const where = w.channelId === run.channelId ? "" : `, ${await workPlace(db, w)}`;
+      const home = workHomeThreadOf(w);
+      const where =
+        w.channelId !== run.channelId
+          ? `, ${await workPlace(db, w)}`
+          : home === here
+            ? ""
+            : home
+              ? ", in a separate thread"
+              : ", in the main conversation outside this thread";
       const state = w.status === "queued" ? "waiting in line" : (pauses[i]?.words ?? `${minutes} min in`);
       return `- work_id ${w.id}: ${w.title ? `"${w.title}"` : "(untitled)"} (${state}${where}).${plan}${told}${doing}`;
     }),
@@ -1890,6 +2054,11 @@ export async function workBrief(
     WORK_BRIEF_HEADING,
     "You are already working on this in the background (each one reports where it is by itself when it ends):",
     ...lines,
+    ...(target && list.some((w) => w.id === target)
+      ? [
+          `The person replied directly to work_id ${target}. Any change in this reply belongs to that work alone. Withdrawing its request passes the message on and the work answers. In that case don't also steer it or confirm the change.`,
+        ]
+      : []),
     `A work with a place in its line runs in that conversation, for the person behind this message: what they say here about it goes to it the same way. A person's message here comes to you, not to the work, which keeps running: answer it now. A question about the work (how it goes, what it covers, what it found): answer from the lines above, plainly, without starting that work again. If the message changes the work (a correction, a narrower or wider scope, more detail) or asks for a next step once it is done, pass it on with ${STEER_WORK_TOOL} and tell them in one short line what it answers: the work takes it on, or, from someone who didn't ask for the work, it runs once the work ends or is stopped, as them. Never say you will do it yourself later: this turn ends here. To stop one, ${STOP_WORK_TOOL}. Anything else, answer it normally here. Never poll or wait for your own work.`,
     ...(paused.length
       ? [
@@ -1897,6 +2066,32 @@ export async function workBrief(
         ]
       : []),
   ].join("\n");
+}
+
+/**
+ * The person's only change went back to the work with the withdrawn request. The agent may also have
+ * called steer_work for the very same change. Any other action keeps its own response. The gateway
+ * records these results for model calls and computer brains alike. An attempted withdrawal isn't enough.
+ */
+export async function returnedToWork(db: Executor, run: AgentRun, target: string, calls: number) {
+  const results = await db
+    .select({
+      name: sql<string>`${agentRunSteps.data}->>'name'`,
+      resumed: sql<string | null>`${agentRunSteps.data}->'data'->>'returnedToWork'`,
+      steered: sql<string | null>`${agentRunSteps.data}->'data'->>'steeredWork'`,
+    })
+    .from(agentRunSteps)
+    .where(
+      and(eq(agentRunSteps.orgId, run.orgId), eq(agentRunSteps.runId, run.id), eq(agentRunSteps.kind, "tool_result")),
+    )
+    .limit(calls + 1);
+  return (
+    results.length === calls &&
+    results.some((r) => r.name === WITHDRAW_REQUEST_TOOL && r.resumed === target) &&
+    results.every((r) =>
+      r.name === WITHDRAW_REQUEST_TOOL ? r.resumed === target : r.name === STEER_WORK_TOOL && r.steered === target,
+    )
+  );
 }
 
 /**
@@ -1932,17 +2127,27 @@ export async function steerWork(
   const [target] = await deps.db
     .select(runColumns)
     .from(agentRuns)
-    .where(eq(agentRuns.workId, work.id))
+    .where(and(eq(agentRuns.orgId, from.orgId), eq(agentRuns.workId, work.id)))
     .orderBy(desc(agentRuns.createdAt))
     .limit(1);
   if (!target) return { ok: false, reason: "That work already ended." };
   const ids = [from.triggerMessageId, ...from.pendingMessageIds];
   const people = await deps.db
-    .select({ id: messages.id, userId: messages.authorUserId, name: users.name })
+    .select({
+      id: messages.id,
+      userId: messages.authorUserId,
+      name: users.name,
+      target: sql<string | null>`${messages.meta}->>'replyToWorkId'`,
+    })
     .from(messages)
     .leftJoin(users, eq(users.id, messages.authorUserId))
     .where(and(eq(messages.orgId, from.orgId), inArray(messages.id, ids), eq(messages.authorType, "person")));
   if (people.length === 0) return { ok: false, reason: "Only a person's message can be passed on." };
+  if (people.some((m) => m.target && m.target !== workId))
+    return {
+      ok: false,
+      reason: "This message replies to a different work. Only pass it to the work the person replied to.",
+    };
   let delivered = 0;
   const kept = new Set<string>();
   for (const m of people) {
@@ -1956,8 +2161,7 @@ export async function steerWork(
         const [row] = await tx
           .update(agentRuns)
           .set({
-            pendingMessageIds: sql`case when ${m.id}::uuid = any(${agentRuns.pendingMessageIds})
-          then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${m.id}::uuid) end`,
+            pendingMessageIds: appendToWorkInbox(m.id),
           })
           .where(and(eq(agentRuns.id, target.id), inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES])))
           .returning({ id: agentRuns.id });
@@ -1978,19 +2182,8 @@ export async function steerWork(
           })
           .where(and(eq(messages.orgId, from.orgId), eq(messages.id, work.anchorMessageId)));
       }
-      // The message keeps where it went, before the live delivery renders it: the work (`steeredWorkIds`), and for the
-      // asker's, which joins its run, that run too (`steeredRunIds`, as a message that joins a run gets).
-      await tx
-        .update(messages)
-        .set({
-          meta: asker
-            ? sql`${messages.meta} || jsonb_build_object(
-              'steeredWorkIds', (coalesce(${messages.meta}->'steeredWorkIds', '[]'::jsonb) - ${work.id}::text) || jsonb_build_array(${work.id}::text),
-              'steeredRunIds', (coalesce(${messages.meta}->'steeredRunIds', '[]'::jsonb) - ${target.id}::text) || jsonb_build_array(${target.id}::text))`
-            : sql`${messages.meta} || jsonb_build_object(
-              'steeredWorkIds', (coalesce(${messages.meta}->'steeredWorkIds', '[]'::jsonb) - ${work.id}::text) || jsonb_build_array(${work.id}::text))`,
-        })
-        .where(and(eq(messages.orgId, from.orgId), eq(messages.id, m.id)));
+      // Only the asker's own message joins this run. Other people's requests wait on the work.
+      await markPassedOn(tx, from.orgId, m.id, work.id, asker ? target.id : undefined);
       return true;
     });
     if (!taken) return { ok: false, reason: "That work already ended." };
@@ -2011,8 +2204,26 @@ export async function steerWork(
   return { ok: true, delivered, kept: [...kept], paused: workPause({ status: target.status, ...wait }) };
 }
 
-/** The current run of a work, for `stop_work` (its stop goes through `cancelRun`, for whoever may). */
-export async function workRunId(db: Executor, orgId: string, agentId: string, workId: string) {
+/** A stop, like a change of scope, must match the person's direct reply. cancelRun checks who may stop it. */
+export async function workRunId(
+  db: Executor,
+  from: Pick<AgentRun, "orgId" | "agentId" | "triggerMessageId" | "pendingMessageIds">,
+  workId: string,
+) {
+  const { orgId, agentId } = from;
+  const [other] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.authorType, "person"),
+        inArray(messages.id, [from.triggerMessageId, ...from.pendingMessageIds]),
+        sql`${messages.meta}->>'replyToWorkId' <> ${workId}`,
+      ),
+    )
+    .limit(1);
+  if (other) return null;
   const [row] = await db
     .select({ id: agentRuns.id, status: agentRuns.status, agentId: agentWorks.agentId })
     .from(agentWorks)
@@ -2087,18 +2298,19 @@ export async function ensureWorkCard(
 }
 
 /** Continuar on a work's end (§7): the new run carries the same work, line and card, live again. */
-export async function reopenWork(tx: Executor, workId: string, now = new Date()) {
+export async function reopenWork(tx: Executor, work: Pick<WorkRow, "id" | "orgId" | "agentId">, now = new Date()) {
+  const queued = await mustQueueWork(tx, work);
   const [row] = await tx
     .update(agentWorks)
     .set({
-      status: "live",
+      status: queued ? "queued" : "live",
       finishedAt: null,
       resultMessageId: null,
-      nextUpdateAt: new Date(now.getTime() + WORK_LIMITS.nextDefault * 60_000),
+      nextUpdateAt: queued ? null : new Date(now.getTime() + WORK_LIMITS.nextDefault * 60_000),
       updatedAt: now,
     })
-    .where(eq(agentWorks.id, workId))
+    .where(and(eq(agentWorks.orgId, work.orgId), eq(agentWorks.id, work.id)))
     .returning();
-  if (row) await scheduleCheckIn(tx, row);
+  if (row && !queued) await scheduleCheckIn(tx, row);
   return row ?? null;
 }

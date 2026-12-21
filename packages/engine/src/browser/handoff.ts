@@ -1392,7 +1392,13 @@ export async function cancelHandoff(deps: HandoffDeps, actorId: string, orgId: s
  * longer needs it, the people asked stop waiting. A run still waiting on it resumes; the run withdrawing it
  * (`byRunId`), or one that stopped waiting on it and ended, is told nothing more (no late notice, no new run). Null: not open anymore, or a person is in control.
  */
-export async function withdrawHandoff(deps: HandoffDeps, handoffId: string, byRunId: string, reason: string | null) {
+export async function withdrawHandoff(
+  deps: HandoffDeps,
+  handoffId: string,
+  byRunId: string,
+  reason: string | null,
+  onWithdraw?: (tx: Executor) => Promise<void>,
+) {
   const [row] = await deps.db.transaction(async (tx) => {
     const rows = await tx
       .update(browserHandoffs)
@@ -1405,7 +1411,10 @@ export async function withdrawHandoff(deps: HandoffDeps, handoffId: string, byRu
         ),
       )
       .returning();
-    if (rows[0]) await syncCard(tx, rows[0]);
+    if (rows[0]) {
+      await onWithdraw?.(tx);
+      await syncCard(tx, rows[0]);
+    }
     return rows;
   });
   if (!row) return null;

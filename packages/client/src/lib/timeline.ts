@@ -1,5 +1,6 @@
 import type { Approval, Message, ReplyRef } from "../api/types";
 import type { LiveRun } from "../realtime/streams";
+import { choiceAnsweredBelow } from "./choices";
 import { messageMediaOf } from "./media";
 import {
   answeredNotices,
@@ -108,6 +109,7 @@ export type TimelineItem =
       grouped: boolean;
       /** A reply shown away from the message it answers (others came in between): that message, quoted. */
       context?: ReplyRef;
+      answeredChoiceId?: string;
     }
   | { kind: "approval"; key: string; approval: Approval }
   | { kind: "run"; key: string; run: LiveRun };
@@ -184,6 +186,13 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
     }
     if (entry.item.kind === "message") {
       const m = entry.item.message;
+      if (m.meta?.choiceReply) {
+        const above = out.at(-1);
+        if (above?.kind === "message") {
+          const id = choiceAnsweredBelow(above.message, m);
+          if (id) above.answeredChoiceId = id;
+        }
+      }
       // A routine's answer (or an automatic line: a notice) always shows its own header, and nothing groups under it.
       const routine = Boolean(routineReplyOf(m)) || isEventLine(m.meta);
       const prevRoutine = Boolean(prev && (routineReplyOf(prev) || isEventLine(prev.meta)));

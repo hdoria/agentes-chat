@@ -108,12 +108,12 @@ import {
   askReasonLines,
   askTitleOf,
   askWaitingLine,
+  awayAskNotice,
   CHAT_TEXT_MAX_SCALE,
   chatQuietOf,
   chatTitleOf,
   lineStops,
   markedParts,
-  markName,
   parseInline,
   questionOf,
   waitingNotice,
@@ -1372,15 +1372,7 @@ export function AskBar({
   const { ask, more } = away;
   const agent = dir.agentById.get(ask.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
-  const what = ask.what.replace(/\s+/g, " ").trim();
-  // The name is marked to draw in ink; the string's own tags only say where it goes.
-  const sentence = t(`ask.bar.${ask.kind}`, {
-    name: markName(name),
-    what,
-    interpolation: { escapeValue: false },
-  }).replace(/<\/?b>/g, "");
-  const parts = markedParts(sentence);
-  const plain = parts.map((p) => p.text).join("");
+  const { parts, action, label } = awayAskNotice(t, away, name);
   const stops = lineStops(
     workingEntries(runs, consults, (id) => dir.agentById.get(id)?.name ?? ""),
     runs,
@@ -1388,7 +1380,6 @@ export function AskBar({
   );
   // "See" scrolls to the card: no haptic.
   const see = onSee;
-  const label = `${plain}. ${t("ask.bar.see")}`;
   // The name leads. The rest reads like the waiting line in the card.
   const words = (
     <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE} tone="muted">
@@ -1429,7 +1420,7 @@ export function AskBar({
         </Text>
       ) : null}
       <View style={[styles.sep, { backgroundColor: c.line }]} />
-      <SeeWord onSee={see} />
+      <SeeWord onSee={see} label={action} />
       <LineStop runs={stops} onStop={onStop} />
     </Animated.View>
   );
@@ -1446,8 +1437,7 @@ export function AskBar({
  * "Ver" at the bar's end, underlined. On iOS a press of its own (its slop the 44 a finger needs), which a screen reader
  * skips: the words before it say it. On Android only the word: the whole row opens it (`BarRow`).
  */
-function SeeWord({ onSee }: { onSee: () => void }) {
-  const { t } = useTranslation();
+function SeeWord({ onSee, label }: { onSee: () => void; label: string }) {
   const c = useColors();
   const word = (
     <Text
@@ -1456,7 +1446,7 @@ function SeeWord({ onSee }: { onSee: () => void }) {
       maxFontSizeMultiplier={CHROME_MAX_SCALE}
       style={[styles.semibold, styles.see, { textDecorationColor: c.line2 }]}
     >
-      {t("ask.bar.see")}
+      {label}
     </Text>
   );
   if (ANDROID) return word;
@@ -1596,7 +1586,7 @@ export function WaitingHereBar({
           {wordsText}
         </Pressable>
       )}
-      <SeeWord onSee={onSee} />
+      <SeeWord onSee={onSee} label={t("ask.bar.see")} />
     </Animated.View>
   );
   return withNext(

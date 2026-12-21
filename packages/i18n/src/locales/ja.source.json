@@ -51850,6 +51850,39 @@
   "work.whatHappened": {
     "value": "See what happened"
   },
+  "work.resumed": {
+    "value": "Work resumed."
+  },
+  "work.failure.provider_rate_limit": {
+    "value": "Too many requests to {{provider}} right now."
+  },
+  "work.failure.provider_down": {
+    "value": "The AI at {{provider}} is down or overloaded."
+  },
+  "work.failure.provider_timeout": {
+    "value": "No answer from {{provider}} in time."
+  },
+  "work.failure.provider_unreachable": {
+    "value": "The connection from our server to {{provider}} failed."
+  },
+  "work.continueInThread": {
+    "value": "Continue in a thread"
+  },
+  "work.continueInThisThread": {
+    "value": "Continue in this thread"
+  },
+  "work.backToMain": {
+    "value": "Continue in the main chat"
+  },
+  "work.moveFailed": {
+    "value": "This task can't be moved right now."
+  },
+  "work.viewQuestion": {
+    "value": "View question"
+  },
+  "work.viewApproval": {
+    "value": "View request"
+  },
   "work.openThread": {
     "value": "Open thread"
   },

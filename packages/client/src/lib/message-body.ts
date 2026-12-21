@@ -301,7 +301,19 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
  * the message's) in the reader's language, as the chat shows it, on one plain line, never naming a computer; a GIF
  * or a sticker with no text as its word (ADR 0091: the list's `mediaKind`, or a kind its meta carries).
  */
-export function previewBody(t: TFunction, text: string, meta: Meta | null, mediaKind?: unknown): string {
+export function previewBody(
+  t: TFunction,
+  text: string,
+  meta: Meta | null,
+  mediaKind?: unknown,
+  threadId?: string,
+): string {
+  const words = previewText(t, text, meta, mediaKind);
+  // A DM lists its latest activity anywhere. Say when the preview is in one of its threads.
+  return threadId ? [t("threads.side.label"), words].filter(Boolean).join(" · ") : words;
+}
+
+function previewText(t: TFunction, text: string, meta: Meta | null, mediaKind?: unknown): string {
   // Never a voice message's words, even from a server that sent them: what was typed beside them, else its name
   // (ADR 0100).
   const typed = voiceOf(meta)?.text;

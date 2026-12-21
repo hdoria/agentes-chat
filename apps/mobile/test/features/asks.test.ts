@@ -18,7 +18,7 @@ import {
   secretRequestOf,
   timerDelay,
 } from "../../src/features/chat/ask-store";
-import { lineStops, waitingNotice, workingEntries } from "../../src/features/chat/logic";
+import { awayAskNotice, lineStops, waitingNotice, workingEntries } from "../../src/features/chat/logic";
 import { translator } from "./fixtures";
 
 const ask = (id: string, order: number, over: Partial<PendingAsk> = {}): PendingAsk => ({
@@ -405,6 +405,21 @@ describe("a request beside the working line", () => {
     since: "2026-10-31T12:00:00.000Z",
   };
   const nameOf = () => "Ada";
+
+  test("a local job names the question's task, with the same action for touch and screen readers", async () => {
+    const t = await translator("pt-BR");
+    const local = { ask: ask("q1", 1, { kind: "question" }), more: 0 };
+    const named = awayAskNotice(t, { ...local, workTitle: "Relatório da semana" }, "Ada");
+    expect(named.parts).toEqual([
+      { bold: true, text: "Ada" },
+      { bold: false, text: " · Relatório da semana" },
+    ]);
+    expect(named.action).toBe(t("work.viewQuestion"));
+    expect(named.label).toBe(`Ada · Relatório da semana. ${named.action}`);
+    expect(awayAskNotice(t, local, "Ada").label).toBe(`Ada espera uma resposta. ${t("ask.bar.see")}`);
+    const approval = { ask: ask("a1", 1), more: 0, workTitle: "Outra tarefa" };
+    expect(awayAskNotice(t, approval, "Ada").label).toBe(`Ada espera sua aprovação. ${t("ask.bar.see")}`);
+  });
 
   test("a thread gets one short link from the first render, with the full question for a screen reader", async () => {
     const t = await translator("pt-BR");

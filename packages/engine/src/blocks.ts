@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, count, type Database, eq, inArray, isNotNull, isNull, lt, schema } from "@agenteschat/db";
+import { and, count, type Database, eq, inArray, isNotNull, isNull, lt, schema, sql } from "@agenteschat/db";
 import type { BlockSpec } from "@agenteschat/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
 import {
@@ -290,21 +290,50 @@ async function replyAsPerson(
   deps: ReplyDeps,
   userId: string,
   orgId: string,
-  a: { channelId: string | null; threadId: string | null; createdBy: { id: string } },
+  a: { id: string; channelId: string | null; threadId: string | null; createdBy: { type: string; id: string } },
   text: string,
   meta: Record<string, unknown>,
   clientId?: string | null,
   quiet?: boolean,
 ): Promise<MessageView> {
   if (!a.channelId) throw new NotFoundError("Not in a conversation");
+  const byAgent = a.createdBy.type === "agent" && UUID.test(a.createdBy.id);
   const [where] = await deps.db
     .select({ kind: channels.kind, handle: agents.handle })
     .from(channels)
-    .leftJoin(agents, and(eq(agents.orgId, orgId), eq(agents.id, a.createdBy.id)))
+    .leftJoin(agents, byAgent ? and(eq(agents.orgId, orgId), eq(agents.id, a.createdBy.id)) : sql`false`)
     .where(and(eq(channels.id, a.channelId), eq(channels.orgId, orgId)));
   // Other agents may be in the channel: the answer goes to the one that asked.
   const body = where?.handle && where.kind !== "dm" ? `@${where.handle} ${text}` : text;
-  return postPersonMessage(deps, userId, orgId, a.channelId, { body, threadId: a.threadId, clientId, meta, quiet });
+  let threadId = a.threadId;
+  // Older work created a separate updates thread, then attached its cards to a report in the main timeline.
+  // Repair that specific mismatch at click time only when the original, visible report carries this exact card.
+  // A card sent in a real thread (or shared somewhere else) keeps its original audience.
+  if (threadId && byAgent) {
+    const w = schema.agentWorks;
+    const [report] = await deps.db
+      .select({ id: messages.id })
+      .from(w)
+      .innerJoin(messages, and(eq(messages.orgId, w.orgId), eq(messages.id, w.resultMessageId)))
+      .where(
+        and(
+          eq(w.orgId, orgId),
+          eq(w.channelId, a.channelId),
+          eq(w.agentId, a.createdBy.id),
+          eq(w.anchorMessageId, threadId),
+          eq(w.ownThread, true),
+          isNull(w.homeThreadId),
+          eq(messages.channelId, a.channelId),
+          eq(messages.authorAgentId, w.agentId),
+          isNull(messages.threadId),
+          isNull(messages.deletedAt),
+          sql`not (${messages.meta} ? 'confidential') and ${messages.meta}->'workEnd'->>'id' = ${w.id}::text
+          and ${messages.meta}->'artifacts' @> ${JSON.stringify([{ id: a.id }])}::jsonb`,
+        ),
+      );
+    if (report) threadId = null;
+  }
+  return postPersonMessage(deps, userId, orgId, a.channelId, { body, threadId, clientId, meta, quiet });
 }
 
 /**

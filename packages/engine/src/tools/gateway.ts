@@ -65,6 +65,7 @@ import { cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } fro
 import { gitVerbOf } from "../git/hosts/refs";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import { ownTyped } from "../message-origin";
+import { WITHDRAW_REQUEST_TOOL } from "../open-requests";
 import { recordRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
 import { localizePlaces, namesPlace, place } from "../places";
@@ -1865,6 +1866,10 @@ export function createToolGateway(deps: {
       };
 
       const unknown = { code: "tool.unknown" };
+      // A sealed turn trying an old request id gets the same refusal whether a local request
+      // still makes the tool available or not. Reveal nothing about cards in other conversations.
+      if (!tool && sealed?.connectionIds && call.name === WITHDRAW_REQUEST_TOOL)
+        return finish(confidentialRefusal(), "refused");
       // A person's own connection serves only them (ADR 0099 addendum): a call of its tool from any other run is a tool
       // this run doesn't have, whatever listed it. A run someone else wrote into lost it: the model hears why.
       if (unknownInDirectory || !tool || (tool.ownerUserId && tool.ownerUserId !== (await ownerOnlyPerson(ctx)))) {

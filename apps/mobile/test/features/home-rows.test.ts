@@ -67,6 +67,29 @@ const agentDm = (): ConversationRow => ({
 });
 
 describe("a conversation's row says it from plain values, worked out once per screen", () => {
+  test("the conversations list identifies a thread preview without moving the DM entry", async () => {
+    const ctx = await context();
+    const read = (threadId?: string) => {
+      const [row] = buildConversations({
+        channels: [],
+        threads: [],
+        dms: [
+          {
+            channelId: "c-ada",
+            with: { type: "agent", id: ada.id, name: "Ada", handle: "ada" },
+            lastMessage: { id: "msg", body: "Done", threadId, createdAt: at(5), authorType: "agent" },
+            unread: 1,
+          },
+        ],
+      });
+      if (!row) throw new Error("missing DM");
+      expect(row.key).toBe("d:c-ada");
+      return rowFacts(row, undefined, ctx);
+    };
+    expect(read("root").line).toMatchObject({ kind: "last", text: "Thread · Done" });
+    expect(read().line).toMatchObject({ kind: "last", text: "Done" });
+  });
+
   test("a screen formats a stable row once and refreshes it on a new clock or directory", async () => {
     const reader = createRowReader();
     let calls = 0;

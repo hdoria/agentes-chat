@@ -16,6 +16,7 @@ import {
   PREVIEW_THREAD_ANSWER,
   PREVIEW_THREAD_BACKGROUND,
   PREVIEW_THREAD_QUESTION,
+  previewThreadTimes,
 } from "../../src/features/preview/thread-stand-in";
 import { translator } from "./fixtures";
 
@@ -82,6 +83,23 @@ describe("the approval card's preview (preview/kit/approval)", () => {
     expect(names("6")).toEqual(["6"]);
     expect(names("5-12")).toEqual(["5", "6", "7", "8", "9", "10"]);
     for (const all of [undefined, "", "x", "12", "3-1"]) expect(names(all)).toHaveLength(10);
+  });
+
+  test("the thread preview keeps the agent's bubbles together when opened just after local midnight", () => {
+    // At 00:50 the background message and answer used to land at 23:59 and 00:00, on either side of a day divider.
+    for (const minute of [49, 50, 51, 52]) {
+      const times = previewThreadTimes(new Date(2026, 0, 1, 0, minute).getTime());
+      const rows = previewRows(
+        [
+          { ...PREVIEW_THREAD_QUESTION, createdAt: times.question },
+          { ...PREVIEW_THREAD_BACKGROUND, createdAt: times.background },
+          { ...PREVIEW_THREAD_ANSWER, createdAt: times.answer },
+        ],
+        "bubbles",
+      );
+      expect(rows.map((row) => row.run)).toEqual(["solo", "start", "end"]);
+      expect(new Date(times.question).toDateString()).toBe(new Date(times.handed).toDateString());
+    }
   });
 
   test("drawn by the conversation's own rows, on a cache of its own, walking a step per card", () => {

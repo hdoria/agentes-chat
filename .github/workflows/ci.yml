@@ -141,7 +141,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The conversation E2E shares this job's web build and has a ten-minute browser watchdog.
+    timeout-minutes: 40
     env:
       # What the stories show or the picture scripts read changed (catalog.yml and phone.yml picture a pull request
       # only when it has the label "pictures"): the catalog's own checks run below.
@@ -277,6 +278,16 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         timeout-minutes: 12
         run: bun run check:shifts --report shifts-report.md --shots shifts-shots
+      # Exercise the built app with the actual chat API, WebSocket and workers. The four-minute
+      # wall-clock check is opt-in locally. CI also covers its shorter clock cases in the engine tests.
+      - name: Background conversations (DM, channel, threads and interactive replies)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 12
+        run: bun run check:work-conversation --shots work-conversation-shots
+      - name: Move background work into a thread and back (DM and channel)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 5
+        run: bun run check:work-conversation --transfer --shots work-conversation-shots
       # A schema change without its migration fails here (drizzle-kit only diffs, no database). The
       # timeout covers drizzle-kit asking whether a column was renamed, which it can't in CI.
       - name: Migrations are up to date with the schema
@@ -346,6 +357,7 @@ jobs:
             typecheck-times.log
             shifts-report.md
             shifts-shots
+            work-conversation-shots
           if-no-files-found: ignore
           retention-days: 7
 

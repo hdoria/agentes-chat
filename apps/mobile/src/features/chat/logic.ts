@@ -20,11 +20,14 @@ import { type ActivityEntry, barEntries, type barWords, markedPieces, markInk } 
 import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import { type RunPosition, runPosition } from "@agenteschat/client/lib/chat";
 import type { ChatStyle, ChatTextSize, ChatTone } from "@agenteschat/client/lib/chat-look";
+import { choiceAnsweredBelow } from "@agenteschat/client/lib/choices";
 import type { ConsultPairItem } from "@agenteschat/client/lib/consult-group";
 import { agentsByAnyHandle } from "@agenteschat/client/lib/directory";
 import { capitalize } from "@agenteschat/client/lib/format";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { loneIdRef, splitIdRefs } from "@agenteschat/client/lib/id-refs";
 import { issueWorkOf } from "@agenteschat/client/lib/issues";
+import { replyToWorkHere, type WorkLineView } from "@agenteschat/client/lib/long-work";
 import { detailsAt, MENTION, type TableAlign, tableAt } from "@agenteschat/client/lib/markdown";
 import { messageMediaOf } from "@agenteschat/client/lib/media";
 import {
@@ -58,7 +61,7 @@ import type { TFunction } from "i18next";
 import type { AppColors, Scheme } from "@/ui/palette";
 import { type AppHref, chatHref } from "../links/logic";
 import { agentLook, previewOf } from "../shared/logic";
-import type { AskKind } from "./ask-store";
+import type { AskKind, AwayAsk } from "./ask-store";
 import { continuesReply } from "./media";
 
 /**
@@ -108,6 +111,15 @@ export function bareLineInset(
 ): number {
   if (placement === "heading") return named ? space[1] + HEADING_FACE + space[2] : 0;
   return placement ? bubbleX : 0;
+}
+
+/** Reply stays with the work even when its result includes a file. The file's comments still have their own link. */
+export function replyTalkFile(
+  inThread: boolean,
+  message: Pick<Message, "threadId" | "longWork" | "meta">,
+  fileOf: () => string | null,
+) {
+  return inThread || replyToWorkHere(message) ? null : fileOf();
 }
 
 /** A saved launch has its own thread link. Later updates stay ordinary messages. */
@@ -218,6 +230,19 @@ export const chatTitleOf = (text: ChatText) => ({ fontSize: text.fontSize, lineH
 export function workCardTop(lineHeight: number, pad: number, target: number) {
   const middle = Math.max(target / 2, pad + lineHeight / 2);
   return { title: middle - lineHeight / 2, stop: middle - target / 2 };
+}
+
+/** A pending card here already asks the question. A hand-off has its own state and facts. */
+export function workBubbleText(
+  t: TFunction,
+  work: Pick<WorkView, "threadId" | "homeThreadId" | "title">,
+  view: Pick<WorkLineView, "question" | "update">,
+  { handedTo, pendingHere }: { handedTo: string | null; pendingHere: boolean },
+) {
+  if (handedTo !== null) return { title: t("mobile.chat.handedTo", agentGrammar(handedTo)), detail: null };
+  const title = (work.threadId === work.homeThreadId && work.title) || t("mobile.chat.inBackground");
+  const text = pendingHere ? null : (view.question?.text ?? view.update);
+  return { title, detail: text ? { text, asks: Boolean(view.question) } : null };
 }
 
 /** What a request says quietly under its title (where it acts, the agent's why): a point under the words (15 on 20). */
@@ -479,6 +504,7 @@ export type ChatRow =
       elsewhere?: string;
       /** Its tasks (`meta.tasks`) a hand-off card here follows, space-joined: no chip says them again. */
       linedTasks?: string;
+      answeredChoiceId?: string;
       /** The exchanges right above that its first hand-off card stands for (`ConsultPlaces.earlier`). */
       before?: readonly ConsultPairItem[];
       /** Talk rows right before it folded into its one line ("Theo and Iris ⇄ Atlas"): every one it stands for. */
@@ -566,6 +592,10 @@ export function buildRows(
       (continuesReply(prev, m) ||
         (prev !== null && !alone && !lastAlone && !isTalkerReply(m.meta) && groupsAcross(prev, m, at - lastAt)));
     const last = rows.at(-1);
+    if (m.meta?.choiceReply && last?.kind === "message") {
+      const id = choiceAnsweredBelow(last.message, m);
+      if (id) last.answeredChoiceId = id;
+    }
     const above = grouped && last?.kind === "message" ? last : undefined;
     if (above) above.continued = true;
     rows.push({ kind: "message", key: messageKey(m), message: m, grouped, ...(above && { above: above.message }) });
@@ -881,6 +911,20 @@ export function mayStopRun(
   return root?.author.type === "person" && root.author.id === who.meId;
 }
 
+/** A continuation on any device retires the recovery row. Without permission to continue, help for a failure stays. */
+export function recoveryActions(stop: {
+  limit?: "steps" | "stuck" | "failed";
+  by: string | null;
+  may: boolean;
+  continued: string | null;
+  busy: boolean;
+  movedOn: boolean;
+}) {
+  if (stop.continued) return null;
+  // A system stop cannot resume. Keep the spinner while a request is in flight.
+  return { showContinue: stop.busy || (Boolean(stop.limit || stop.by) && stop.may && !stop.movedOn) };
+}
+
 /** Names in a sentence: in ink, or with the agent's face (shared with the web's `WorkingLine`). */
 export const markName = markInk;
 
@@ -1145,6 +1189,25 @@ export function approvalAsksMe(approval: Pick<Approval, "canDecide">, neutral = 
 /** Other approvers belong on their own line. A decision or my own actions already say whose turn it is. */
 export function askWaitingLine(waitsFor: string | null, ended: boolean) {
   return !ended && waitsFor && waitsFor !== "you" ? capitalize(waitsFor) : null;
+}
+
+/** An offscreen card here scrolls into view. Its spoken action matches the one on the button. */
+export function awayAskNotice(t: TFunction, { ask, workTitle }: AwayAsk, name: string) {
+  const title = ask.kind === "question" && workTitle;
+  const parts = title
+    ? [
+        { bold: true, text: name },
+        { bold: false, text: ` · ${title}` },
+      ]
+    : markedParts(
+        t(`ask.bar.${ask.kind}`, {
+          name: markName(name),
+          what: ask.what.replace(/\s+/g, " ").trim(),
+          interpolation: { escapeValue: false },
+        }).replace(/<\/?b>/g, ""),
+      );
+  const action = title ? t("work.viewQuestion") : t("ask.bar.see");
+  return { parts, action, label: `${parts.map((part) => part.text).join("")}. ${action}` };
 }
 
 /**

@@ -401,7 +401,12 @@ export async function afterReplyAnswered(deps: { db: Database; pubsub?: PubSub }
 }
 
 /** The agent withdraws its own open question (`withdraw_request`): the card closes and a run waiting on it goes on. */
-export async function withdrawQuestion(deps: { db: Database; pubsub?: PubSub }, agentId: string, questionId: string) {
+export async function withdrawQuestion(
+  deps: { db: Database; pubsub?: PubSub },
+  agentId: string,
+  questionId: string,
+  onWithdraw?: (tx: Executor) => Promise<void>,
+) {
   const withdrawn = await deps.db.transaction(async (tx) => {
     const [row] = await tx
       .update(agentQuestions)
@@ -411,6 +416,7 @@ export async function withdrawQuestion(deps: { db: Database; pubsub?: PubSub }, 
       )
       .returning();
     if (!row) return null;
+    await onWithdraw?.(tx);
     await syncQuestionMessage(tx, row, { ...questionView(row), withdrawn: true });
     await enqueue(tx, resumeJob(row));
     return row;

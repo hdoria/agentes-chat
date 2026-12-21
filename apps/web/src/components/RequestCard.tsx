@@ -31,6 +31,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { centerChatItem } from "@/chat/anchor";
 import { lookOf } from "@/lib/look";
 import { inlineWords } from "@/lib/markdown";
 import { softBreaks } from "@/lib/soft-breaks";
@@ -1123,8 +1124,8 @@ export function showRequest(root: HTMLElement | null, id: string, smooth: boolea
   const card = Array.from(root?.querySelectorAll<HTMLElement>("[data-ask-id]") ?? []).find(
     (el) => el.dataset.askId === id,
   );
-  if (!card) return;
-  card.scrollIntoView?.({ block: "center", behavior: smooth ? "smooth" : "auto" });
+  if (!root || !card) return;
+  centerChatItem(root, card, smooth);
   card.classList.remove("rq--flash");
   // Restarts the animation when it is asked for again.
   void card.offsetWidth;

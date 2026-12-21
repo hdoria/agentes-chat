@@ -159,7 +159,7 @@ export function rowFacts(r: ConversationRow, agent: AgentRowState | undefined, c
   const lastText = (last: LastLine | null) => {
     if (!last) return { who: "", text: "" };
     const who = last.name || (last.author ? dir.nameOf(last.author) : "");
-    return { who, text: previewBody(t, last.text, last.meta ?? null, last.mediaKind) };
+    return { who, text: previewBody(t, last.text, last.meta ?? null, last.mediaKind, last.threadId) };
   };
   /**
    * A DM with nothing in it yet: who the agent is (as its first conversation says), or a word to start. A personal

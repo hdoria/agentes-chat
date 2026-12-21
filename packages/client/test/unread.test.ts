@@ -221,6 +221,16 @@ describe("a message's line patches its row instead of reading the list again", (
     expect(qc.getQueryState(keys.channels(ORG))?.dataUpdatedAt).toBe(read);
   });
 
+  test("a DM preview knows a reply came from a thread until the main timeline speaks again", () => {
+    const qc = seeded();
+    applyUnreadEvent(qc, ORG, heard("d1", line("m1", at(5)), { dm: true, threadId: "root" }));
+    expect(dmRow(qc)?.lastMessage).toMatchObject({ id: "m1", threadId: "root" });
+    applyUnreadEvent(qc, ORG, heard("d1", line("m2", at(6)), { dm: true }));
+    expect(dmRow(qc)?.lastMessage?.id).toBe("m2");
+    expect(dmRow(qc)?.lastMessage?.threadId).toBeUndefined();
+    expect(dmRow(qc)?.unread).toBe(2);
+  });
+
   test("a DM's row takes the line as its body", () => {
     const qc = seeded();
     applyUnreadEvent(qc, ORG, heard("d1", line("m1", at(5)), { dm: true }));

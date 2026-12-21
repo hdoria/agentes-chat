@@ -50,14 +50,10 @@ describe("a voice message's play button", () => {
 });
 
 describe("the long work's line in a message", () => {
-  test("the handed work's bubble: its last update in it, a tap opens the work, Stop the round button, asked first", () => {
+  test("the work bubble opens the highest priority action and confirms stopping", () => {
     const line = src("features/chat/WorkLine.tsx");
     expect(line).not.toContain("BarAction");
     expect(line).toContain("const go = actions.filter((a) => !a.danger).sort((a, b) => a.rank - b.rank)[0];");
-    expect(line).toContain(
-      'const title = h ? t("mobile.chat.handedTo", { name: g.name, context: g.context }) : t("mobile.chat.inBackground");',
-    );
-    expect(line).toContain("const detail = h ? null : (view.question?.text ?? view.update);");
     // Stopping ends work that can't be taken back: the system's alert asks first.
     expect(line).toContain("Alert.alert(");
     expect(line).toContain('t("mobile.taskManager.stopTitle", { title: work.title }),');

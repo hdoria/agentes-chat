@@ -602,38 +602,48 @@ export const ConsecutiveRequests: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`
   },
 });
 
-export const BackgroundWork: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
-  state: workConversation,
-  play: async () => {
-    await waitFor(
-      () => {
-        checkTurn(["import"], 2);
-        checkTurn(["covers", "covers-ready"], 3);
-        checkTurn(["export"], 2);
-      },
-      { timeout: 5000 },
-    );
-    for (const card of document.querySelectorAll<HTMLElement>(".work-card")) {
-      const reply = card.closest("article")?.querySelector(".ac-msg__text");
-      if (!reply) throw new Error("Missing the message that started the job");
-      const words = document.createRange();
-      words.selectNodeContents(reply.querySelector("p") ?? reply);
-      const textLeft = words.getBoundingClientRect().left;
-      const stop = card.querySelector(".work-card__stop button")?.getBoundingClientRect();
-      if (card.dataset.tone === "working") {
-        const title = card.querySelector(".work-card__title");
-        if (!title || !stop) throw new Error("A running job needs a title and Stop");
-        const firstLine = title.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(title).lineHeight) / 2;
-        await expect(Math.abs(stop.top + stop.height / 2 - firstLine)).toBeLessThanOrEqual(1);
-        const edge = Number.parseFloat(getComputedStyle(card).getPropertyValue("--space-2"));
-        await expect(Math.abs(card.getBoundingClientRect().right - stop.right - edge)).toBeLessThanOrEqual(1);
+export const BackgroundWork: StoryObj = {
+  ...screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
+    state: workConversation,
+    play: async (context) => {
+      await waitFor(
+        () => {
+          checkTurn(["import"], 2);
+          checkTurn(["covers", "covers-ready"], 3);
+          checkTurn(["schedule", "recipients"], 3);
+          checkTurn(["export"], 2);
+        },
+        { timeout: 5000 },
+      );
+      const buttons = await within(document.body).findAllByRole("button", {
+        name: storyI18n(context).t("work.continueInThread"),
+      });
+      await expect(buttons).toHaveLength(2);
+      for (const button of buttons) await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
+      for (const card of document.querySelectorAll<HTMLElement>(".work-card")) {
+        const reply = card.closest("article")?.querySelector(".ac-msg__text");
+        if (!reply) throw new Error("Missing the message that started the job");
+        const words = document.createRange();
+        words.selectNodeContents(reply.querySelector("p") ?? reply);
+        const textLeft = words.getBoundingClientRect().left;
+        const stop = card.querySelector(".work-card__stop button")?.getBoundingClientRect();
+        if (card.dataset.tone === "working") {
+          const title = card.querySelector(".work-card__title");
+          if (!title || !stop) throw new Error("A running job needs a title and Stop");
+          const firstLine =
+            title.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(title).lineHeight) / 2;
+          await expect(Math.abs(stop.top + stop.height / 2 - firstLine)).toBeLessThanOrEqual(1);
+          const edge = Number.parseFloat(getComputedStyle(card).getPropertyValue("--space-2"));
+          await expect(Math.abs(card.getBoundingClientRect().right - stop.right - edge)).toBeLessThanOrEqual(1);
+        }
+        for (const part of card.querySelectorAll<HTMLElement>(
+          ".work-card__title, .work-card__state, .work-card__update",
+        )) {
+          await expect(Math.abs(part.getBoundingClientRect().left - textLeft)).toBeLessThanOrEqual(1);
+          await expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth + 1);
+        }
       }
-      for (const part of card.querySelectorAll<HTMLElement>(
-        ".work-card__title, .work-card__state, .work-card__update",
-      )) {
-        await expect(Math.abs(part.getBoundingClientRect().left - textLeft)).toBeLessThanOrEqual(1);
-        await expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth + 1);
-      }
-    }
-  },
-});
+    },
+  }),
+  tags: ["long-text", "phone-widths", "mid-width"],
+};

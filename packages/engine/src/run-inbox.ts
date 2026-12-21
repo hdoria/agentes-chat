@@ -41,6 +41,29 @@ const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approv
  */
 export const ACTIVE_RUN_STATUSES = ["queued", "running", "waiting_approval", "waiting_input"] as const;
 
+/** One copy even when a request withdrawal and steer_work both pass on the same message. */
+export const appendToWorkInbox = (id: string) =>
+  sql`case when ${id}::uuid = any(${agentRuns.pendingMessageIds})
+    or exists (select 1 from ${messages} m where m.org_id = ${agentRuns.orgId} and m.id = ${id}::uuid
+      and m.meta->'steeredRunIds' ? ${agentRuns.id}::text)
+    then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${id}::uuid) end`;
+
+/** Record the destination in the same transaction as the delivery. The worker reads the change as part
+ * of its job. An unfinished part still gets its own follow-up at the end. */
+export async function markPassedOn(tx: Executor, orgId: string, id: string, workId: string, runId?: string) {
+  const work = sql`jsonb_set(${messages.meta}, '{steeredWorkIds}',
+    (coalesce(${messages.meta}->'steeredWorkIds', '[]'::jsonb) - ${workId}::text) || jsonb_build_array(${workId}::text))`;
+  await tx
+    .update(messages)
+    .set({
+      meta: runId
+        ? sql`jsonb_set(${work}, '{steeredRunIds}',
+          (coalesce(${messages.meta}->'steeredRunIds', '[]'::jsonb) - ${runId}::text) || jsonb_build_array(${runId}::text))`
+        : work,
+    })
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, id)));
+}
+
 /**
  * Why a run's unread messages were handed on (kept on the run's trail). `held`: the run waits on
  * something a message can't move (an approval, a secret, a mission's decision: `holdsMessages`).

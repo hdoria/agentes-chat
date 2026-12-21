@@ -6933,41 +6933,13 @@ html:not([data-pointer]) .stop-run:focus-visible {
   margin: 0 2px 0 4px;
   background: var(--line);
 }
-/* Continue alone under an answer whose text already says why it stopped; a stopped answer's pill is `StopPill`. */
+/* Recovery under the report, including any model or key fix. A stopped answer's pill is `StopPill`. */
 p.run-canceled {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   color: var(--muted);
-}
-/* A compact button of the ruler (32px, its 30% corner), the cut corner its own. */
-.run-continue {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: var(--control-h-sm);
-  padding: 0 12px 0 10px;
-  border: 0;
-  border-radius: var(--control-r-sm) var(--control-r-sm) var(--control-r-sm) 3px;
-  background: var(--raised);
-  box-shadow: var(--card-shadow);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 650;
-  line-height: normal;
-  color: var(--ink);
-  cursor: pointer;
-}
-.run-continue:hover:not(:disabled) {
-  box-shadow: var(--card-shadow-hover);
-}
-html:not([data-pointer]) .run-continue:focus-visible {
-  outline: none;
-  box-shadow: var(--card-shadow), var(--focus-ring);
-}
-.run-continue:disabled {
-  cursor: progress;
-  opacity: 0.6;
 }
 .ac-typing__said {
   margin: 0 0 4px;

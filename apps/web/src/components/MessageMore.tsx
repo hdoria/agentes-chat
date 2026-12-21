@@ -45,7 +45,7 @@ export function MessageMoreMenu({ entries }: { entries: MessageEntries }) {
   );
 }
 
-/** "Responder" on the hover bar: the message's thread in the panel (a thread view: the composer). */
+/** The default reply action. Work offers a separate, deliberate thread action in the menu. */
 export function ReplyButton({ message }: { message: Message }) {
   const { t } = useTranslation();
   const actions = useChannelActions();
@@ -98,7 +98,13 @@ export function PersonMessageActions({
 export function useMessageMenu(
   message: Message,
   channelName: string,
-  options: { reactions: MessageReactionState; feedback?: boolean; agentName?: string; readOnly?: boolean },
+  options: {
+    reactions: MessageReactionState;
+    feedback?: boolean;
+    agentName?: string;
+    readOnly?: boolean;
+    replyInThread?: boolean;
+  },
 ) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -144,6 +150,14 @@ export function useMessageMenu(
           },
         ]
       : [];
+    if (options.replyInThread && actions?.reply && actions.openThread)
+      reply.push({
+        kind: "item",
+        id: "reply-in-thread",
+        label: t("threads.view.composer"),
+        icon: "reply",
+        run: () => actions.reply?.(message, "thread"),
+      });
     const copyLink: MenuEntry = {
       kind: "item",
       id: "copy-link",

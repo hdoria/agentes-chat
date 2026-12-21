@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { BRAND_KEPT_KEYS, SHORT_NAME_KEYS } from "@agenteschat/i18n/brand";
 import { en } from "@agenteschat/i18n/en";
 import type { LocaleStrings } from "@agenteschat/i18n/plurals";
 import { ptBR } from "@agenteschat/i18n/pt-BR";
@@ -55,9 +56,16 @@ const keep = new Set<string>(groups);
 export const desktopShared = (tree: LocaleStrings): LocaleStrings =>
   Object.fromEntries(Object.entries(tree).filter(([group]) => keep.has(group)));
 
+// The brand's lists of keys (ADR 0316) name strings to rewrite, they show none: a key there is no use of its group.
+const brandListed = new Set<string>([...SHORT_NAME_KEYS, ...BRAND_KEPT_KEYS]);
+const brandListedLiteral = /(["'`])([\w.]+)\1/g;
+
 /** A new dependency can introduce shared words, even if no window calls t() with the key directly. */
-export function missingGroup(source: string): string | undefined {
+export function missingGroup(code: string): string | undefined {
   const all: LocaleStrings = en;
+  const source = code.replace(brandListedLiteral, (literal, _quote, key: string) =>
+    brandListed.has(key) ? '""' : literal,
+  );
   for (const [, group, key] of source.matchAll(/["'`]([a-zA-Z]\w*)\.(\w+|(?=\$\{))/g)) {
     if (!group || group === "desktop" || keep.has(group) || !Object.hasOwn(all, group)) continue;
     const section = all[group];

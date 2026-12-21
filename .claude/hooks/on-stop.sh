@@ -10,6 +10,13 @@
 
 cd "$CLAUDE_PROJECT_DIR" || exit 2
 
+# O git lê o objeto de substituição (git replace, em refs/replace) no lugar do commitado, sem commit
+# nenhum, e o ls-tree, o cat-file e o diff do estado seguiriam o objeto trocado. GIT_NO_REPLACE_OBJECTS
+# desliga o replace e vence o core.useReplaceRefs de qualquer config. Pasta de objetos herdada do
+# ambiente também sai: o git leria dela um objeto com o id do commitado e outro conteúdo.
+export GIT_NO_REPLACE_OBJECTS=1
+unset GIT_REPLACE_REF_BASE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+
 # O git lê a config do repositório e a dos submódulos, que o agente pode editar, e core.fsmonitor e
 # filtros executam comando fora do sandbox. Desliga os dois para todo git deste hook e do
 # scripts/check.sh (as variáveis GIT_CONFIG_* valem nos processos filhos e nos submódulos).
@@ -37,7 +44,7 @@ disable_filters "$(git config --name-only --get-regexp '^filter\.' 2>/dev/null)"
 # submódulos. A leitura já roda com o fsmonitor desligado; o "|| :" segue para o próximo submódulo
 # quando um não tem filtro.
 disable_filters "$(git submodule foreach --quiet --recursive \
-  'git config --name-only --get-regexp "^filter\." || :' 2>/dev/null)"
+  'export GIT_NO_REPLACE_OBJECTS=1; git config --name-only --get-regexp "^filter\." || :' 2>/dev/null)"
 
 # Turno novo (o Stop não veio de um bloqueio deste hook) zera o contador de tentativas.
 input=""
@@ -99,8 +106,14 @@ elif [ "$(git hash-object -- scripts/check.sh 2>/dev/null)" != "$check_blob" ]; 
   guard="scripts/check.sh tem mudança não commitada"
 # Executa o conteúdo do blob, não o arquivo do disco: entre a conferência e a execução, um processo em
 # segundo plano poderia trocar o arquivo. O $0 segue scripts/check.sh, de onde o script tira a pasta.
-elif ! check_source="$(git cat-file blob "$check_blob")"; then
+# O "." no fim guarda as quebras de linha finais, que o $(...) cortaria.
+elif ! check_source="$(git cat-file blob "$check_blob" && echo .)"; then
   guard="scripts/check.sh do commit não pôde ser lido"
+# O git não confere o id do objeto que lê: um objeto forjado no .git/objects ou num alternate, com o id
+# do blob commitado, traria outro conteúdo. O hash dos bytes que vão rodar tem de ser o do blob.
+elif check_source="${check_source%.}" &&
+  [ "$(printf '%s' "$check_source" | git hash-object --stdin)" != "$check_blob" ]; then
+  guard="scripts/check.sh lido do git não confere com o blob do commit"
 fi
 
 # O estado numa função, e não direto no $(...): o bash 3.2 do macOS, que o Claude Code aberto por app
@@ -121,9 +134,10 @@ current_state() {
       ;;
     esac
   done
-  # Submódulo sujo aparece no diff do pai só como marcador; o conteúdo dele entra aqui.
+  # Submódulo sujo aparece no diff do pai só como marcador; o conteúdo dele entra aqui. O foreach limpa o
+  # GIT_NO_REPLACE_OBJECTS do ambiente de cada submódulo, então o comando exporta de novo.
   git submodule foreach --quiet --recursive \
-    'git rev-parse -q --verify HEAD; git diff HEAD --binary --no-ext-diff --no-textconv; git ls-files --others --exclude-standard' 2>/dev/null
+    'export GIT_NO_REPLACE_OBJECTS=1; git rev-parse -q --verify HEAD; git diff HEAD --binary --no-ext-diff --no-textconv; git ls-files --others --exclude-standard' 2>/dev/null
 }
 state="$(current_state | digest)"
 if [ -z "$guard" ]; then

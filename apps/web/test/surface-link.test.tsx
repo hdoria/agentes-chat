@@ -7,7 +7,7 @@ import { ApiError, keys, type Message, type SurfaceLink } from "@agenteschat/cli
 import { LOCALE_CODES } from "@agenteschat/i18n/locale";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs, withRightHand } from "./fake-api";
-import { renderApp, screen, settle, showIn, topDialog } from "./render";
+import { renderApp, screen, settingsPath, settle, showIn, topDialog } from "./render";
 
 afterEach(() => cleanup());
 
@@ -93,7 +93,7 @@ describe("the outside chat app's row in Contas vinculadas", () => {
       state.surface = surface;
       const app = await renderApp(`/surface-link?surface=social&result=${result}`, { api: createFakeApi(state) });
       await settle(6);
-      expect(app.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/links`);
+      expect(settingsPath(app.router)).toBe(`/org/${ORG_ID}/settings/links`);
       const dialog = dialogOf(`Fale com seu braço direito pelo ${X}`);
       expect(dialog.querySelector(".ac-alert")?.textContent).toBe(line);
       // Its sign-in page brings the person back here: it opens in this tab, with no code to type or scan.
@@ -306,7 +306,7 @@ describe("the outside chat app's row in Contas vinculadas", () => {
     // The email names Notificações, where linking was before: it opens Contas vinculadas.
     const app = await renderApp(`/org/${ORG_ID}/settings/notifications?link=asked`, { api: createFakeApi(state) });
     await settle(6);
-    expect(app.router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/links`);
+    expect(settingsPath(app.router)).toBe(`/org/${ORG_ID}/settings/links`);
     const dialog = dialogOf("Este é o seu Example Chat?");
     expect(calls(state, "surfaces.mintCode")).toEqual([]);
     expect(dialog.querySelector(".surface-sender")?.textContent).toBe(

@@ -31,7 +31,8 @@ const codeOf = (command: string, s: CommandScope = scope) => {
  * rescans from every character to the end about 64. It counts the process's CPU time, not the wall clock, so a busy
  * runner that keeps the test off the CPU does not slow it; what load still adds (cache, a shared core) stays under 2x.
  * A collection before each run keeps one read's garbage out of the next, and the best of three drops the rest. Under
- * 50 ms at full size is too short to time and far from the slow reads guarded here, which took seconds.
+ * 50 ms at full size is too short to time and far from the slow reads guarded here, which took seconds: the first such
+ * read ends the check, as each collection walks the whole heap, half a second or more once many test files share it.
  */
 const expectLinear = (n: number, read: (n: number) => unknown) => {
   const time = (size: number) => {
@@ -44,13 +45,14 @@ const expectLinear = (n: number, read: (n: number) => unknown) => {
   let small = Number.POSITIVE_INFINITY;
   let large = Number.POSITIVE_INFINITY;
   for (let i = 0; i < 3; i++) {
-    small = Math.min(small, time(n / 8));
     large = Math.min(large, time(n));
+    if (large < 50) return;
+    small = Math.min(small, time(n / 8));
   }
-  if (large >= 50) expect(large / small).toBeLessThan(24);
+  expect(large / small).toBeLessThan(24);
 };
-// Each `expectLinear` reads its input six times at two sizes; a test with several of them can outlast Bun's 5 s default
-// on a busy runner, and the preload's longer default holds only for the first file of a run.
+// Each `expectLinear` reads its input up to six times at two sizes; a test with several of them can outlast Bun's 5 s
+// default on a busy runner, and the preload's longer default holds only for the first file of a run.
 setDefaultTimeout(30_000);
 /** PowerShell's `-EncodedCommand`: base64 of the script's UTF-16LE text. */
 const encoded = (script: string) => Buffer.from(script, "utf16le").toString("base64");

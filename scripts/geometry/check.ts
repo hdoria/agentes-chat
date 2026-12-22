@@ -98,12 +98,12 @@ export function edgesOf(html: string) {
 /**
  * Few screens that still show every parent and child pair (a greedy set cover): the tests pass through thousands of near
  * copies of a page. Each pick is the screen with the most pairs none before it had, the first by name of those that tie:
- * the name is a hash of the screen's shape, so the same screens always pick the same ones. Given back by name, so
- * a slice (`sliceOf`) takes its share of the big ones, which are picked first.
+ * the name is a hash of the screen's shape, so the same screens always pick the same ones. Given back by name.
+ * The files are read off the thread that talks to the browsers, which start and test themselves meanwhile.
  * ponytail: a pair seen once counts as covered, so the same row under a longer title isn't laid out again. Measure every
  * screen if a wrap that needs a particular word count ever slips through.
  */
-export function coverage(names: string[], read: (name: string) => string) {
+export async function coverage(names: string[], read: (name: string) => string | Promise<string>) {
   // Pairs by number: a run's screens hold millions of them, and a few thousand are different.
   const pairs = new Map<string, number>();
   const left = new Set<number>();
@@ -115,7 +115,7 @@ export function coverage(names: string[], read: (name: string) => string) {
     byLeft[edges.length]?.push({ name, edges });
   };
   for (const name of names) {
-    const edges = [...edgesOf(read(name))].map((edge) => {
+    const edges = [...edgesOf(await read(name))].map((edge) => {
       const known = pairs.get(edge) ?? pairs.size;
       pairs.set(edge, known);
       left.add(known);
@@ -150,8 +150,8 @@ export function parseShard(spec?: string): { index: number; count: number } | nu
 }
 
 /**
- * The screens one slice measures: every `count`-th from its own, so each slice gets as many as the others and its share
- * of the heavy ones (the names are hashes, in no order of size). Together the slices are the whole list, once.
+ * The screens one slice measures: every `count`-th from its own, so each slice gets as many as the others and, of a list
+ * in order of weight, its share of the heavy ones. Together the slices are the whole list, once.
  */
 export function sliceOf<T>(items: T[], shard: { index: number; count: number } | null) {
   return shard ? items.filter((_, i) => i % shard.count === shard.index - 1) : items;
@@ -231,9 +231,11 @@ export async function bundleCss(out: string, order: "app" | "reverse" = "app") {
 export function writeFrame(out: string, css: string, reverse: string) {
   for (const file of ["rules.js", "fixture-a.css", "fixture-b.css"]) copyFileSync(join(HERE, file), join(out, file));
   const links = (sheets: string[]) => sheets.map((href) => `<link rel="stylesheet" href="${href}">`).join("");
-  // Layout only: no motion mid-measure, and scrollbars don't take width differently per machine.
+  // Layout only: no motion mid-measure, scrollbars don't take width differently per machine, and nothing is painted (a
+  // clear page is measured the same). The scrollbars' color stands still: the app sets it, inherited, on a scroller
+  // with the focus inside, and each focus restyled all it holds.
   const frame = (sheets: string[]) =>
-    `<!doctype html><html lang="pt-BR" data-theme="light" data-pointer><head><meta charset="utf-8">${links(sheets)}<style>*,*::before,*::after{animation:none!important;transition:none!important}</style><script src="rules.js"></script></head><body></body></html>`;
+    `<!doctype html><html lang="pt-BR" data-theme="light" data-pointer><head><meta charset="utf-8">${links(sheets)}<style>*,*::before,*::after{animation:none!important;transition:none!important}html{opacity:0!important}*{--scroll-thumb:transparent!important}</style><script src="rules.js"></script></head><body></body></html>`;
   writeFileSync(join(out, "frame.html"), frame([css, "fixture-a.css", "fixture-b.css"]));
   writeFileSync(join(out, "frame-rev.html"), frame(["fixture-b.css", "fixture-a.css", reverse]));
   return { url: `file://${join(out, "frame.html")}`, reverse: `file://${join(out, "frame-rev.html")}` };
@@ -467,7 +469,7 @@ async function findingsAt(tab: Tab, width: number) {
   const found = await tab.run<Finding[]>("geometry.detect()");
   if (!found.some((f) => f.rule === "sliver")) return found;
   await tab.resize(width, HEIGHT + TALLER);
-  return lasting(found, await tab.run<Finding[]>("geometry.detect()"), width);
+  return lasting(found, await tab.run<Finding[]>('geometry.detect(["sliver"])'), width);
 }
 
 /**
@@ -593,6 +595,10 @@ async function main() {
   if (shard && (flag("--update") || flag("--prune")))
     throw new Error("--update and --prune need every screen: run them without --shard");
 
+  const captured = readdirSync(dir).filter((f) => f.endsWith(".html"));
+  if (captured.length < MIN_STATES) throw new Error(`Only ${captured.length} screens captured: the capture broke`);
+  const picking = coverage(captured, (name) => Bun.file(join(dir, name)).text());
+
   const out = mkdtempSync(join(tmpdir(), "geometry-"));
   const browsers = await Promise.all(
     Array.from({ length: BROWSERS }, (_, i) => launch(findChrome(), join(out, `profile-${i}`))),
@@ -605,24 +611,41 @@ async function main() {
     );
     // The first browser's work begins with it, while the others already lay screens out.
     const tested = selfTest(...(pairs[0] as (typeof pairs)[number]));
+    // It may fail while the screens are still being picked: waited for below, it fails the run there.
+    tested.catch(() => {});
 
-    const captured = readdirSync(dir).filter((f) => f.endsWith(".html"));
-    if (captured.length < MIN_STATES) throw new Error(`Only ${captured.length} screens captured: the capture broke`);
     const read = (name: string) => readFileSync(join(dir, name), "utf8");
-    const queue = sliceOf(coverage(captured, read), shard);
+    const sizesOf = (html: string) => ["", ...(html.includes("ac-msg") ? textSizes : [])];
+    // The heaviest first, by its size and how often it is laid out: a slow screen left for last kept one browser going a
+    // minute after the others.
+    const weights = (await picking).map((name) => {
+      const html = read(name);
+      return { name, weight: html.length * sizesOf(html).length };
+    });
+    const queue = sliceOf(
+      weights.sort((a, b) => b.weight - a.weight).map(({ name }) => name),
+      shard,
+    );
     const measured = queue.length;
     const hits: Hit[] = [];
     await Promise.all(
       pairs.map(async ([tab, reverse], i) => {
         if (i === 0) await tested;
-        for (let name = queue.pop(); name; name = queue.pop()) {
+        for (let name = queue.shift(); name; name = queue.shift()) {
           const raw = read(name);
           const cut = raw.indexOf("-->");
           const { screen } = JSON.parse(raw.slice(4, cut)) as { screen: string };
           const load = `geometry.load(${JSON.stringify(raw.slice(cut + 4))})`;
-          await Promise.all([tab.run(load), reverse.run(load)]);
+          // At its first width and text size from the start: loaded as the last screen left the tab, it was laid out twice.
+          await Promise.all(
+            [tab, reverse].map(async (t) => {
+              await t.run("document.body.innerHTML = ''; delete document.documentElement.dataset.textSize");
+              await t.resize(WIDTHS[0] as number);
+              await t.run(load);
+            }),
+          );
           for (const width of WIDTHS) {
-            for (const size of ["", ...(raw.includes("ac-msg") ? textSizes : [])]) {
+            for (const size of sizesOf(raw)) {
               await tab.run(
                 size
                   ? `document.documentElement.dataset.textSize = ${JSON.stringify(size)}`

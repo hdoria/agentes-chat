@@ -40,7 +40,7 @@
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { seed } from "../../apps/server/test/shifts-seed";
 import { SERVER_RELEASES_API } from "../../packages/client/src/lib/server-release";
 import { findChrome, launch } from "./check";
@@ -54,6 +54,8 @@ export const LIMIT = 0.002;
 /** How long nothing may change (DOM, requests) before a screen counts as settled, and the most a screen gets. */
 const QUIET_MS = 800;
 const SETTLE_MAX_MS = 15_000;
+/** The most a picture may take: only for people to look at, so one that doesn't come is said and the check goes on. */
+const SHOT_MAX_MS = 5_000;
 /**
  * The most one step may take (a screen with what opens it), a scroll through the long channel or a rest there
  * (`PHASE_MAX_MS`), and the whole check: inside CI's 12 minutes for it, where a run takes about 6.
@@ -478,7 +480,17 @@ export async function openTab(
   const { send } = browser;
   const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
-  const s = <T = Record<string, never>>(method: string, params: object = {}) => send<T>(method, params, sessionId);
+  /** What Chrome was asked and hasn't answered yet: named when the check hangs (`stuck`). */
+  const asked = new Set<{ method: string; since: number }>();
+  const s = async <T = Record<string, never>>(method: string, params: object = {}): Promise<T> => {
+    const call = { method, since: Date.now() };
+    asked.add(call);
+    try {
+      return await send<T>(method, params, sessionId);
+    } finally {
+      asked.delete(call);
+    }
+  };
   await s("Page.enable");
   await s("Runtime.enable");
   await s("Network.enable");
@@ -599,6 +611,10 @@ export async function openTab(
       ...[...pending.values()]
         .slice(0, 4)
         .map((r) => `unanswered ${short(r.url)} (${r.type}, ${((now - r.at) / 1000).toFixed(1)} s)`),
+      ...[...asked]
+        .filter((c) => now - c.since > 2000)
+        .slice(0, 4)
+        .map((c) => `Chrome didn't answer ${c.method} for ${((now - c.since) / 1000).toFixed(1)} s`),
     ];
     const lately = answered.filter((r) => now - r.at < 2000).map((r) => short(r.url));
     if (lately.length) out.push(`answered in the last 2 s: ${mostOf(lately)}`);
@@ -666,9 +682,20 @@ export async function openTab(
     });
   }, 1000);
   const shot = async (file: string) => {
-    const { data } = await s<{ data: string }>("Page.captureScreenshot", { format: "png" });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((ok) => {
+      timer = setTimeout(() => ok(null), SHOT_MAX_MS);
+    });
+    const capture = s<{ data: string }>("Page.captureScreenshot", { format: "png" });
+    // Left behind when late: its failure as the tab closes is no one's.
+    capture.catch(() => {});
+    const picture = await Promise.race([capture, late]).finally(() => clearTimeout(timer));
+    if (!picture) {
+      console.warn(`${where()}: no picture in ${SHOT_MAX_MS / 1000} s, going on without ${basename(file)}`);
+      return;
+    }
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, Buffer.from(data, "base64"));
+    writeFileSync(file, Buffer.from(picture.data, "base64"));
   };
   const wheel = (x: number, y: number, deltaY: number) =>
     s("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY });

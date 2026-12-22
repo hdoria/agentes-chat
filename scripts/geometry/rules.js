@@ -360,7 +360,7 @@
    * the moment, so the probe joins its line instead of becoming an item of its own. With `end`, the line it ends on,
    * by a probe before its last letter.
    */
-  const capsAt = (text, also, end = false) => {
+  const probeAt = (text, also, end = false) => {
     const at = text.data.search(end ? /\S\s*$/ : /\S/);
     if (at < 0) return null;
     const host = layoutParent(text);
@@ -384,6 +384,32 @@
       wrap.remove();
     }
     return caps;
+  };
+  /** What sets where a letter's box stands on its baseline, and its capitals' height. */
+  const TYPE = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-size-adjust"];
+  const capsOfType = new Map();
+  /**
+   * `probeAt`'s answer. A letter's box stands on the baseline as every letter's of its type and height does, so one
+   * probe a type tells them all by their boxes: each probe lays the whole page out again. Not while a font is loading,
+   * when the words are drawn in another's (the set's own `status` says loading for a while after it has them all).
+   */
+  const capsAt = (text, end = false) => {
+    const at = text.data.search(end ? /\S\s*$/ : /\S/);
+    if (at < 0) return null;
+    const letter = document.createRange();
+    letter.setStart(text, at);
+    letter.setEnd(text, at + 1);
+    const box = letter.getClientRects()[0];
+    if (!box || [...document.fonts].some((f) => f.status === "loading")) return probeAt(text, null, end);
+    const s = style(text.parentElement);
+    const type = [...TYPE.map((p) => s.getPropertyValue(p)), box.height.toFixed(2)].join("|");
+    let caps = capsOfType.get(type);
+    if (!caps) {
+      const { base, mid, top } = probeAt(text, null, end);
+      caps = { base: base - box.top, mid: mid - box.top, top: top - box.top };
+      capsOfType.set(type, caps);
+    }
+    return { base: box.top + caps.base, mid: box.top + caps.mid, top: box.top + caps.top };
   };
   /** The capitals' middle of the line an inline box sits on, by a probe right after it, in its parent's type. */
   const capsAfter = (el) => {
@@ -670,6 +696,9 @@
     };
     for (const sheet of document.styleSheets) visit(sheet);
   };
+
+  /** The selectors `cardbleed` looks for, by the sheet they are in. */
+  const cardPadParts = new WeakMap();
 
   const rules = {
     edge(out) {
@@ -1608,7 +1637,7 @@
         );
         const gap = el.getBoundingClientRect().left - end;
         if (gap < -0.5 || gap > 16.5) continue;
-        const a = capsAt(before, null, true);
+        const a = capsAt(before, true);
         const b = capsAt(own);
         if (!a || !b) continue;
         const px = b.base - a.base;
@@ -1655,7 +1684,8 @@
         // A row that wrapped puts its words under the lead, not beside it: no line to share.
         const first = textRects(text)[0];
         if (!first || Math.min(first.bottom, box.bottom) <= Math.max(first.top, box.top)) continue;
-        const caps = capsAt(text, () => mark.getBoundingClientRect());
+        if (Math.abs((box.top + box.bottom) / 2 - (capsAt(text)?.mid ?? 0)) <= 1) continue;
+        const caps = probeAt(text, () => mark.getBoundingClientRect());
         // The probe moved the lead (a line that fit exactly and wrapped): this layout can't be measured this way.
         if (!caps || Math.abs(caps.beside.top - box.top) > 0.5) continue;
         const px = (box.top + box.bottom) / 2 - caps.mid;
@@ -1706,7 +1736,8 @@
           for (let n = walker.nextNode(); n; n = walker.nextNode())
             if (n.textContent.trim() && !glyph.contains(n) && seen(n.parentElement)) lines.push(...textRects(n));
           if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) {
-            caps = capsAt(before, () => glyph.getBoundingClientRect());
+            if (Math.abs((box.top + box.bottom) / 2 - (capsAt(before)?.mid ?? 0)) <= 1) continue;
+            caps = probeAt(before, () => glyph.getBoundingClientRect());
             // As for a lead: the probe moved the glyph, so this layout can't be measured this way.
             if (caps && Math.abs(caps.beside.top - box.top) > 0.5) continue;
           }
@@ -1986,7 +2017,6 @@
      * cut there and not before: it is its first item that starts on the side, the strip's own padding in from its box.
      */
     pagetop(out) {
-      const want = { Top: lengthOf("--page-top"), Left: lengthOf("--page-x") };
       const roots = [
         ...document.querySelectorAll(".shell__main > .page:not(.agp),.settings,.wiki__center,.cal-page__header"),
       ].map((root) => [root, ["Top", "Left"]]);
@@ -1995,6 +2025,8 @@
         if (nav && seen(nav) && body.getBoundingClientRect().top < nav.getBoundingClientRect().bottom)
           roots.push([body, ["Top"]]);
       }
+      if (!roots.length) return;
+      const want = { Top: lengthOf("--page-top"), Left: lengthOf("--page-x") };
       for (const [root, sides] of roots) {
         if (!seen(root)) continue;
         const line = firstLine(root);
@@ -3041,7 +3073,7 @@
      * stops at that box's edge, which shows.
      */
     bleed(out) {
-      const room = lengthOf("--page-x");
+      let room = null;
       for (const strip of document.querySelectorAll(".shell__main *")) {
         const s = style(strip);
         if (!/^(auto|scroll)$/.test(s.overflowX) || strip.scrollWidth <= strip.clientWidth + 1) continue;
@@ -3058,6 +3090,7 @@
         const box = edges(frame);
         const r = strip.getBoundingClientRect();
         const short = { left: r.left - box.left, right: box.right - r.right };
+        room ??= lengthOf("--page-x");
         const sides = ["left", "right"].filter(
           (side) => Math.abs(box[side] - area[side]) <= 0.5 && short[side] > 0.5 && short[side] <= room + 0.5,
         );
@@ -3508,22 +3541,24 @@
      * dialog's body sets `--card-pad`: anywhere else the reach is lost and the part sits off its box's padding.
      */
     cardbleed(out) {
-      const selectors = [];
-      const walk = (list) => {
+      const walk = (list, selectors) => {
         for (const r of list) {
-          if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules);
+          if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules, selectors);
           else if (r instanceof CSSStyleRule) {
             const t = r.style.cssText;
             if (/(margin|inset|left|right)[^;]*-1\s*\*\s*var\(--card-pad/.test(t)) selectors.push(r.selectorText);
-            if (r.cssRules?.length) walk(r.cssRules);
+            if (r.cssRules?.length) walk(r.cssRules, selectors);
           }
         }
+        return selectors;
       };
-      for (const sheet of document.styleSheets) {
+      // Each sheet read once: the app's holds thousands of rules, the same ones on every screen.
+      const selectors = [...document.styleSheets].flatMap((sheet) => {
         try {
-          walk(sheet.cssRules);
+          if (!cardPadParts.has(sheet)) cardPadParts.set(sheet, walk(sheet.cssRules, []));
         } catch {}
-      }
+        return cardPadParts.get(sheet) ?? [];
+      });
       const HOST = ".ac-card,.ac-dialog__body,.ac-details__body,[style*='--card-pad']";
       for (const sel of selectors) {
         let found;

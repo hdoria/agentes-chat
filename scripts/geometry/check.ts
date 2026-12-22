@@ -96,18 +96,47 @@ export function edgesOf(html: string) {
 }
 
 /**
- * Fewer screens that still show every parent and child pair: the tests pass through thousands of near copies of a page.
- * By name, a hash of the screen's shape, so the same screens always pick the same ones.
+ * Few screens that still show every parent and child pair (a greedy set cover): the tests pass through thousands of near
+ * copies of a page. Each pick is the screen with the most pairs none before it had, the first by name of those that tie:
+ * the name is a hash of the screen's shape, so the same screens always pick the same ones. Given back by name, so
+ * a slice (`sliceOf`) takes its share of the big ones, which are picked first.
  * ponytail: a pair seen once counts as covered, so the same row under a longer title isn't laid out again. Measure every
  * screen if a wrap that needs a particular word count ever slips through.
  */
 export function coverage(names: string[], read: (name: string) => string) {
-  const known = new Set<string>();
-  return [...names].sort().filter((name) => {
-    const before = known.size;
-    for (const edge of edgesOf(read(name))) known.add(edge);
-    return known.size > before;
-  });
+  // Pairs by number: a run's screens hold millions of them, and a few thousand are different.
+  const pairs = new Map<string, number>();
+  const left = new Set<number>();
+  // The screens by how many pairs they had left when last counted. That only falls, so counting again from the top finds
+  // the most there is.
+  const byLeft: { name: string; edges: number[] }[][] = [];
+  const put = (name: string, edges: number[]) => {
+    byLeft[edges.length] ??= [];
+    byLeft[edges.length]?.push({ name, edges });
+  };
+  for (const name of names) {
+    const edges = [...edgesOf(read(name))].map((edge) => {
+      const known = pairs.get(edge) ?? pairs.size;
+      pairs.set(edge, known);
+      left.add(known);
+      return known;
+    });
+    put(name, edges);
+  }
+  const picks: string[] = [];
+  for (let most = byLeft.length - 1; most > 0; most--) {
+    for (const { name, edges } of (byLeft[most] ?? []).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const now = edges.filter((edge) => left.has(edge));
+      if (now.length < most) {
+        put(name, now);
+        continue;
+      }
+      picks.push(name);
+      for (const edge of now) left.delete(edge);
+    }
+    delete byLeft[most];
+  }
+  return picks.sort();
 }
 
 /** `--shard 2/4`: the second of four slices. None without the flag. */
@@ -224,9 +253,10 @@ const POINTER = {
 
 /**
  * Headless Chrome with a mouse, or with a finger (`touch`): a phone's, whose tabs also turn touch emulation on for its
- * touch events and `navigator.maxTouchPoints`.
+ * touch events and `navigator.maxTouchPoints`. `wholeFrames`: see its switch; only pictures compared pixel by pixel
+ * need it.
  */
-export async function launch(bin: string, profile: string, touch = false) {
+export async function launch(bin: string, profile: string, touch = false, wholeFrames = true) {
   const chrome = Bun.spawn(
     [
       bin,
@@ -241,7 +271,9 @@ export async function launch(bin: string, profile: string, touch = false) {
       // Every frame rastered whole, on one thread, before it is shown (headless Chrome's deterministic switches).
       // Without them the anti-aliased pixels of a rounded corner or an icon's edge came out a level or two apart from
       // a fast take of a page to a take on a slowed CPU.
-      "--run-all-compositor-stages-before-draw",
+      // The first also takes the deadline off the wait of a window for its page's frame (Chromium's
+      // `GetDeadlineToSynchronizeSurfaces`): one that never comes leaves a screenshot unanswered for good.
+      ...(wholeFrames ? ["--run-all-compositor-stages-before-draw"] : []),
       "--disable-partial-raster",
       "--disable-checker-imaging",
       "--disable-threaded-animation",
@@ -299,7 +331,9 @@ export async function launch(bin: string, profile: string, touch = false) {
 type Send = Awaited<ReturnType<typeof launch>>["send"];
 
 export async function openTab(send: Send, url: string) {
-  const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+  // In a window of its own: Chrome gives a tab behind another its processes' background priority, and macOS then lays
+  // it out about four times slower.
+  const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank", newWindow: true });
   const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
   // Each tab as the window's own: a page in a tab behind another matches no :focus, so `focusring` saw no ring.
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
@@ -569,7 +603,8 @@ async function main() {
     const pairs = await Promise.all(
       browsers.map(async (b) => [await openTab(b.send, frames.url), await openTab(b.send, frames.reverse)] as const),
     );
-    await selfTest(...(pairs[0] as (typeof pairs)[number]));
+    // The first browser's work begins with it, while the others already lay screens out.
+    const tested = selfTest(...(pairs[0] as (typeof pairs)[number]));
 
     const captured = readdirSync(dir).filter((f) => f.endsWith(".html"));
     if (captured.length < MIN_STATES) throw new Error(`Only ${captured.length} screens captured: the capture broke`);
@@ -578,7 +613,8 @@ async function main() {
     const measured = queue.length;
     const hits: Hit[] = [];
     await Promise.all(
-      pairs.map(async ([tab, reverse]) => {
+      pairs.map(async ([tab, reverse], i) => {
+        if (i === 0) await tested;
         for (let name = queue.pop(); name; name = queue.pop()) {
           const raw = read(name);
           const cut = raw.indexOf("-->");
@@ -639,4 +675,8 @@ async function main() {
   }
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) {
+  await main();
+  // On macOS a closed Chrome sometimes keeps the process waiting for minutes with nothing left to do.
+  process.exit();
+}

@@ -9,6 +9,10 @@
   .float > .thread-panel__scrim.bad-floating { left: 300px; }
   .float > .thread-panel.good-floating { top: 8px; right: 8px; bottom: 8px; }
   .float > .thread-panel__scrim.good-floating { left: 0; }
+  .float--dialog { position: relative; transform: translate(0); width: 600px; height: 200px; }
+  .float > .thread-panel.bad-floating--dialog { top: 0; right: 0; bottom: 0; }
+  .float > .thread-panel.good-floating--dialog { top: 8px; right: 8px; bottom: 8px; }
+  .float > .thread-panel__scrim.good-floating--dialog { left: 0; }
   .fx-row { position: relative; padding: 8px 12px; }
   .fx-row::before { content: ""; position: absolute; z-index: -1; border-radius: 10px; }
   .bad-platein::before { inset: 2px -10px; }
@@ -140,6 +144,9 @@
 
 <div class="float"><div class="thread-panel__scrim bad-floating"></div><aside class="thread-panel bad-floating">Uma conversa</aside></div>
 <div class="float"><div class="thread-panel__scrim good-floating"></div><aside class="thread-panel good-floating">Outra conversa</aside></div>
+<!-- Opened from a dialog, the dialog's box is its frame: 8 in from the dialog's edges, its scrim over the dialog alone. -->
+<div class="ac-dialog float float--dialog"><div class="thread-panel__scrim good-floating--dialog"></div><aside class="thread-panel bad-floating--dialog">Um detalhe</aside></div>
+<div class="ac-dialog float float--dialog"><div class="thread-panel__scrim good-floating--dialog"></div><aside class="thread-panel good-floating--dialog">Outro detalhe</aside></div>
 
 <div class="bad-inset" style="display: flex; align-items: center; gap: 8px; width: 360px; background: #eee; border-radius: 10px; padding: 7px 8px 7px 12px"><span style="display: grid; width: 16px"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></span><span style="flex: 1">Não consegui chamar a Ivy</span><button type="button" style="border: 0; background: none; padding: 0; font: inherit">Deixar falar</button></div>
 <div class="good-inset" style="display: flex; align-items: center; gap: 8px; width: 360px; background: #eee; border-radius: 10px; padding: 7px 12px"><span style="display: grid; width: 16px"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></span><span style="flex: 1">Não consegui chamar a Ivy</span><button type="button" style="border: 0; background: none; padding: 0; font: inherit">Deixar falar</button></div>

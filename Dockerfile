@@ -22,7 +22,10 @@ WORKDIR /app
 COPY --from=manifests /manifests .
 RUN bun install --frozen-lockfile
 COPY . .
-RUN bun run --filter '@agenteschat/web' build \
+# The React Compiler takes most of the web build: its output stays on the machine that builds, outside the image, and the
+# next build there compiles only the files that changed (apps/web/vite-compile-cache.ts).
+RUN --mount=type=cache,target=/tmp/react-compiler \
+    REACT_COMPILER_CACHE=/tmp/react-compiler bun run --filter '@agenteschat/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
 
 FROM oven/bun:1.4.4

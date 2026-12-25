@@ -228,6 +228,7 @@ import {
   changedForSession,
   conversationText,
   getChannelCached,
+  inheritsRecord,
   isComputerTurnBlock,
   lastRoutineRun,
   restatesReaction,
@@ -7952,12 +7953,12 @@ async function executeRunInner(
           prepare: () => void judging.gather().catch(() => {}),
           verdict: checker
             ? async () => {
-                const routineId = routineBriefOf(triggerMessage?.meta)?.routineId;
+                const brief = routineBriefOf(triggerMessage?.meta);
                 const [gathered, personal, [last]] = await Promise.all([
                   judging.gather(),
                   isPersonalWorkspace(db, run.orgId),
-                  routineId
-                    ? lastRoutineRun(db, run.orgId, routineId, routineRunId ?? null).catch(() => [])
+                  brief
+                    ? lastRoutineRun(db, run.orgId, brief.routineId, routineRunId ?? null).catch(() => [])
                     : Promise.resolve([]),
                 ]);
                 return continuationVerdict(checker, {
@@ -7968,8 +7969,7 @@ async function executeRunInner(
                   reply: record,
                   ...gathered,
                   runKind: "routine",
-                  // Another agent's record is not this one's (`routineContext`).
-                  ...(last?.summary && (last.agentId === null || last.agentId === run.agentId)
+                  ...(last?.summary && brief && inheritsRecord(last, run.agentId, brief)
                     ? { previousRecord: last.summary }
                     : {}),
                   personal,

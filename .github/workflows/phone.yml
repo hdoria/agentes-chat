@@ -12,7 +12,8 @@ name: Phone screenshots
 # That a store build holds none of the made-up workspace is checked in ci.yml, whose result is required.
 #
 # A pull request is pictured only while it has the label "pictures" (adding it starts a run), as in catalog.yml. ci.yml's
-# check job runs the picture scripts' tests on every pull request that touches them. Main's runs are as before.
+# check job runs the picture scripts' tests on every pull request that touches them. A push to main is pictured only where
+# main's pictures are read (PICTURES_URL or PICTURES_MAIN), as in catalog.yml too: about 100 runner minutes a push.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -224,10 +225,12 @@ jobs:
 
   # The app the parts picture, made once: this commit's JavaScript on the made-up workspace in the native app, which is
   # built only when its fingerprint or its images change (about 25 minutes) and otherwise taken from the cache. A pull
-  # request without the label "pictures", or one given another label, skips it, and with it every job after.
+  # request without the label "pictures", one given another label, or a push to a main whose pictures nobody reads skips
+  # it, and with it every job after.
   app:
     if: >-
-      ${{ !inputs.ios_simulator && (github.event_name != 'pull_request' ||
+      ${{ !inputs.ios_simulator && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (vars.PICTURES_URL != '' || vars.PICTURES_MAIN == 'on')) ||
       (contains(github.event.pull_request.labels.*.name, 'pictures') &&
       (github.event.action != 'labeled' || github.event.label.name == 'pictures'))) }}
     name: Phone app for the screenshots

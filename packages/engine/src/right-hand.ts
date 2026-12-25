@@ -9,6 +9,7 @@ import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { accountServesSql } from "./ai-accounts/serves";
 import { recordAudit } from "./audit";
 import { accountablePerson, fedByRoutine, fedByWebhook, personOfMessage, runAuthorityById } from "./authority";
+import { routineBriefByRunId } from "./background";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
 import { ForbiddenError } from "./errors";
@@ -316,7 +317,13 @@ export async function rightHandReader(
  * room says nothing of that. A widget's refresh (a draft's test too) is read on its board: the creator's Home or a
  * private board of theirs (ADR 0135 §8). Any other routine's, where it reports: their own DM with the right hand.
  */
-async function readByCreatorAlone(db: Executor, orgId: string, agentId: string, brief: RoutineBrief, creator: string) {
+export async function readByCreatorAlone(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  brief: RoutineBrief,
+  creator: string,
+) {
   if (!brief.widget) return !brief.toDrive && readsAlone(db, brief.deliverTo.channelId, creator, agentId);
   const [row] = await db
     .select({ widget: schema.dashboardWidgets, board: schema.dashboards })
@@ -325,8 +332,35 @@ async function readByCreatorAlone(db: Executor, orgId: string, agentId: string, 
     .where(and(eq(schema.dashboardWidgets.orgId, orgId), eq(schema.dashboardWidgets.id, brief.widget.widgetId)));
   if (!row || row.board.deletedAt) return false;
   // A draft keeps its tested data once confirmed (ADR 0135 §16), so it reads only as its board would.
-  return row.board.ownerUserId === creator && (row.board.kind === "home" || row.board.audience === "private");
+  return seenByOwnerAlone(row.board, creator);
 }
+
+/** Whether only `owner` sees this board: their Home, or a private one of theirs (ADR 0135 §8). */
+export const seenByOwnerAlone = (
+  board: Pick<typeof schema.dashboards.$inferSelect, "ownerUserId" | "kind" | "audience">,
+  owner: string,
+) => board.ownerUserId === owner && (board.kind === "home" || board.audience === "private");
+
+/**
+ * Whether a run is the refresh of a widget others see too, now or as it was fired. Its place is its creator's DM, but
+ * whoever sees the board reads what it shows (ADR 0135 §12): of what isn't in a conversation (the Drive's own files,
+ * the wiki) it reads only what everyone may, and of earlier refreshes only those fired for a board others saw. On its
+ * creator's own board, which nobody else sees, it reads as any run for them does.
+ */
+export async function refreshesSharedWidget(
+  db: Executor,
+  run: { orgId: string; agentId: string; runId?: string | null },
+) {
+  const brief = run.runId ? await routineBriefByRunId(db, run.orgId, run.runId) : null;
+  if (!brief?.widget) return false;
+  if (brief.widget.shared || !brief.creatorUserId) return true;
+  return !(await readByCreatorAlone(db, run.orgId, run.agentId, brief, brief.creatorUserId));
+}
+
+/** Whether a run (`r`: a row of `agent_runs`) was a refresh fired for a board others saw: what the next one may use. */
+export const firedForSharedBoardSql = (r: SQL) => sql`exists (
+  select 1 from messages bm where bm.id = ${r}.trigger_message_id
+    and bm.meta->'routineBrief'->'widget'->>'shared' = 'true')`;
 
 /**
  * The one person who reads `channelId`: their own DM with an agent, where nobody else reads a reply. Null where no

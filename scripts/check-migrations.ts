@@ -16,8 +16,11 @@ export const CHECKED_AFTER = 119;
 /**
  * Merged without their markers and already applied: a server refuses to start on a migration whose text changed
  * (packages/db/src/migration-guard.ts), so the markers can't be added now. 0130 (ADR 0085) turns "admin" into a role.
+ * 0470 (ADR 0170 §10.4) replaces `connector_connections_one_active` with a looser one of the same name, which also
+ * tells accounts apart: no version names that index or its columns in an ON CONFLICT, and what the previous version
+ * writes still fits it. After a rollback, that version's reconnect replaces all of an owner's Azure DevOps accounts.
  */
-const SHIPPED_UNMARKED = new Set(["0130_roles.sql"]);
+const SHIPPED_UNMARKED = new Set(["0130_roles.sql", "0470_connector_several_accounts.sql"]);
 
 const MARKER = /^--\s*deploy-safe:\s*\S/;
 

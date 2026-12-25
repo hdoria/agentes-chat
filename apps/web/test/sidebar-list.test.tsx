@@ -200,6 +200,8 @@ describe("where the agents are listed", () => {
     const agents = screen().getByRole("radiogroup", { name: "Agentes na lista" });
     await click(within(agents).getByRole("radio", { name: "Separados" }));
     expect(state.calls).toContainEqual({ method: "orgs.setChatPrefs", args: [ORG_ID, { agentList: "sections" }] });
+    // Settings are a modal over the page: the sidebar is out of reach until they close.
+    await click(within(screen().getByRole("dialog")).getByRole("button", { name: "Fechar" }));
     const sector = nav().querySelector('[data-section="sector"]') as HTMLElement;
     expect(within(sector).getByRole("button", { name: "Produto" })).toBeTruthy();
     expect(sector.querySelector(`[data-agent-row="${ADA_ID}"]`)).not.toBeNull();

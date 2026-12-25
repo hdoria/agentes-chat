@@ -438,7 +438,7 @@ function SyncStanding({ sync, onRemove }: { sync: IssueSync; onRemove: () => voi
         </SettingRow>
       </SettingRows>
       {s.kind === "failed" && <Alert>{standing(sync)}</Alert>}
-      <div className="ac-acts">
+      <div className="ac-acts issue-sync__acts">
         <Button
           type="button"
           size="sm"

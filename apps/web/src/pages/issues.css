@@ -78,6 +78,11 @@
   text-underline-offset: 3px;
 }
 
+/* A sync's two actions: on a narrow phone the second goes under the first, never past the dialog's edge. */
+.issue-sync__acts {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
 /* The sync's work item types: side by side, wrapping between them. */
 .issue-sync__types {
   display: flex;

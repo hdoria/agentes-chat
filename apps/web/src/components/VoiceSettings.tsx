@@ -421,6 +421,7 @@ function EngineField({
       </Locked>
       {saved?.state === "ok" && (
         <SettingNote
+          className={address && !tested ? "voice-setup__address" : undefined}
           icon="check"
           action={
             <Button

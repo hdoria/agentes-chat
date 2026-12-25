@@ -3,9 +3,6 @@
  * its head is the section's title over the rows, and the rows are the one box, a hairline between each. The page's own
  * header is a quiet title, not a big one. Set on the page that holds the cards (the web app's Settings).
  */
-.ac-grouped {
-  --page-top: 20px;
-}
 .ac-grouped .ac-pagehead__title {
   font-family: var(--font-sans);
   font-size: var(--text-lg);

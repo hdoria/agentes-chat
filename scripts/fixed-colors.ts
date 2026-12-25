@@ -73,8 +73,9 @@ export const FIXED: Fixed[] = [
     "--scroll-strip-x: linear-gradient(to top, #000 8px, transparent 0);",
     "#000 var(--ac-fade-start),",
     "#000 calc(100% - var(--ac-fade-end)),",
-    "#000 var(--ac-row-fade-start, 0px),",
-    "#000 calc(100% - var(--ac-row-fade-end, 0px)),",
+    // A row of tabs or filters, and the composer's row of files on a narrow touch screen.
+    ["#000 var(--ac-row-fade-start, 0px),", 2],
+    ["#000 calc(100% - var(--ac-row-fade-end, 0px)),", 2],
   ]),
   ...lines("apps/web/src/pages/issues.css", MASK, [
     "black var(--issue-fade-start, 0px),",
@@ -107,7 +108,11 @@ export const FIXED: Fixed[] = [
     "fill: #8fb2e2;",
   ]),
   ...lines("packages/ui/src/styles/components.css", "an icon drawn inside an image (a data: URI can't read a token)", [
-    'url("data:image/svg+xml,',
+    // The check of a chosen option, and of a chosen picture.
+    ['url("data:image/svg+xml,', 2],
+  ]),
+  ...lines("packages/ui/src/styles/components.css", "a raised hand's mark: white over any camera or sky", [
+    "background: #fff;",
   ]),
   ...lines("packages/ui/src/styles/components.css", "the dim over a face being edited: over a picture, not a page", [
     "background: rgba(10, 10, 10, 0.5);",

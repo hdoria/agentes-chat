@@ -50,8 +50,10 @@ describe("renaming an agent on its page", () => {
     expect(handleShown()).toBe("@claudio");
     expect(text()).toContain("As menções passam a ser por @claudio. @ada continua funcionando.");
     expect(saveBar().textContent).toContain("Nome e Menções");
-    // The page's title and the @ under it follow the draft.
-    expect(document.querySelector(".agp-handle")?.textContent).toBe("@claudio · Dev");
+    // The page's title and the line under it follow the draft: in Settings they are the header's own fields.
+    const hero = document.querySelector(".agp-hero") as HTMLElement;
+    expect(hero.querySelector("h1")?.textContent).toBe("Claudio");
+    expect(hero.querySelector(".agp-id__line")?.textContent).toBe("@claudio·Dev");
 
     await click(within(saveBar()).getByRole("button", { name: /^Salvar/ }));
     await settle(6);

@@ -146,6 +146,12 @@ people than asked.
     a dashboard is for. The apps say so where an audience is chosen (Share, New dashboard), and an agent's widening
     always asks the person first (§11). Pinning a chart from a private conversation onto a wider board is the
     person's choice, made where they see the audience.
+
+    Addendum (2026-12-25): inside agentes.chat the refresh reads for the board. On a board others see it reads only the
+    Drive files and wiki pages everyone in the workspace may read, and it starts from the earlier refreshes made for a
+    board others saw (what they did, found by search too, and the files they saved), never from one made while only its
+    creator saw the board. A refresh fired for others keeps to this even if the board turns private meanwhile. On a
+    board only its creator sees, it reads as any run for them does.
 13. **Live.** Ids only go out (`dashboard.changed`, `dashboard.widget` with the widget's status): a private or home
     board's events to its owner alone, any other's to the workspace, and a change that took a board away from people
     to everyone; the apps fetch what they may see again.

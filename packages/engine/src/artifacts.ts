@@ -74,6 +74,7 @@ import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { routineCreatorOf } from "./requester";
+import { firedForSharedBoardSql, refreshesSharedWidget } from "./right-hand";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
 import {
@@ -1233,6 +1234,21 @@ const madeInRoomSql = (roomId: string) => sql`exists (
   select 1 from ${artifactVersions} join ${schema.agentRuns} on ${schema.agentRuns.id} = ${artifactVersions.runId}
   where ${artifactVersions.artifactId} = ${artifacts.id} and ${schema.agentRuns.channelId} = ${roomId})`;
 
+/** Every version of the row is from this room's refreshes for a board others saw (`refreshesSharedWidget`). */
+const madeForSharedBoardSql = (roomId: string) => sql`not exists (
+  select 1 from ${artifactVersions} bv left join ${schema.agentRuns} br on br.id = bv.run_id
+  where bv.artifact_id = ${artifacts.id}
+    and (br.channel_id is distinct from ${roomId}::uuid or not ${firedForSharedBoardSql(sql`br`)}))`;
+
+/**
+ * What a run finds of its own room's files: all of them, or, refreshing a widget others see, those of the refreshes
+ * made for them. One saved while only its creator saw the board may hold what only they read.
+ */
+const ownRoomSql = async (db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string) =>
+  (await refreshesSharedWidget(db, { ...actor, orgId }))
+    ? and(madeInRoomSql(actor.channelId), madeForSharedBoardSql(actor.channelId))
+    : madeInRoomSql(actor.channelId);
+
 /** Whether a run in `roomId` made a version of this file. */
 async function madeInRoom(db: Database, artifactId: string, roomId: string) {
   const [row] = await db
@@ -1244,7 +1260,12 @@ async function madeInRoom(db: Database, artifactId: string, roomId: string) {
 
 /** A file this agent's room saved elsewhere (`placeFile`); in the agents' DM, only one made for the same person. */
 async function ownRoomFile(db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string, id: string) {
-  if (!(await agentRoom(db, orgId, actor.channelId)) || !(await madeInRoom(db, id, actor.channelId))) return false;
+  if (!(await agentRoom(db, orgId, actor.channelId))) return false;
+  const [row] = await db
+    .select({ id: artifacts.id })
+    .from(artifacts)
+    .where(and(eq(artifacts.id, id), await ownRoomSql(db, actor, orgId)));
+  if (!row) return false;
   const dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId));
   return !dm || madeForSamePerson(db, dm, id);
 }
@@ -1268,10 +1289,12 @@ async function agentReaches(
 ) {
   if (a.conversationChannelId && a.conversationChannelId === actor.channelId) return true;
   if (!a.channelId) {
-    if (a.share === "everyone" || (a.createdByType === "agent" && a.createdById === actor.agentId)) return true;
+    if (a.share === "everyone") return true;
+    if (a.createdByType === "agent" && a.createdById === actor.agentId)
+      return !(await refreshesSharedWidget(db, { ...actor, orgId }));
     return namedWhereSeen(db, actor, orgId, a);
   }
-  if (!(await agentSearchChannels(db, orgId, actor.agentId, actor.channelId)).includes(a.channelId)) {
+  if (!(await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId)).includes(a.channelId)) {
     const person = await runPerson(db, orgId, actor.runId ?? undefined);
     if (person !== null && (await requesterSharedChannels(db, orgId, actor.agentId, person)).includes(a.channelId))
       return true;
@@ -1293,6 +1316,7 @@ async function namedWhereSeen(
   a: Pick<ArtifactRow, "id" | "agentViewIds" | "agentEditIds">,
 ) {
   if (![...a.agentViewIds, ...a.agentEditIds].includes(actor.agentId)) return false;
+  if (await refreshesSharedWidget(db, { ...actor, orgId })) return false;
   const place = await runPlace(db, actor, orgId);
   if (!place || (await agentRoom(db, orgId, place))) return false;
   return (await readersSee(db, [a.id], place)).has(a.id);
@@ -2781,15 +2805,16 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
   if (actor.type === "agent") {
     closedToAgent = fileClosedToAgent(actor.agentId);
     widened = runSharedSql(filters.requesterUserId ?? null, actor.channelId);
+    const made = and(eq(artifacts.createdByType, "agent"), eq(artifacts.createdById, actor.agentId));
     drive = or(
       eq(artifacts.share, "everyone"),
-      and(eq(artifacts.createdByType, "agent"), eq(artifacts.createdById, actor.agentId)),
+      (await refreshesSharedWidget(db, { ...actor, orgId })) ? undefined : made,
       // The live file whose own conversation the run is in (`agentReaches`).
       eq(artifacts.conversationChannelId, actor.channelId),
     );
     dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId));
-    visible = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId);
-    if (await agentRoom(db, orgId, actor.channelId)) ownRoom = madeInRoomSql(actor.channelId);
+    visible = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId);
+    if (await agentRoom(db, orgId, actor.channelId)) ownRoom = await ownRoomSql(db, actor, orgId);
     if (filters.requesterUserId) {
       const shared = await requesterSharedChannels(db, orgId, actor.agentId, filters.requesterUserId);
       // A run where the agent isn't a member (the right hand, called by name) still lists that conversation.

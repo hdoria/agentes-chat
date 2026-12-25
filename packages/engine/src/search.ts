@@ -26,6 +26,7 @@ import {
 } from "@agenteschat/db";
 import type { EmbeddingResult } from "@agenteschat/providers";
 import { agentIdsSeen, isPlaybook } from "./audience";
+import { routineBriefByRunId } from "./background";
 import { caches } from "./cache";
 import { CONFIDENTIAL_STUB, isConfidential } from "./confidential";
 import { ACCESS_WORD, HOW_TO_WORD } from "./context/items";
@@ -268,8 +269,15 @@ async function loadAgentChannels(db: Database, orgId: string, agentId: string) {
  * that routine's own runs: never by another routine's run or a conversation's.
  * A routine's run also reads the conversation it reports to, private or a DM, its files included, while its creator
  * is still in it (`routineReportChannel`): everyone who reads its report reads them already (ADR 0053 §2).
+ * `runId`: that conversation is the one this run was fired to report to, whatever its routine says by now.
  */
-export async function agentSearchChannels(db: Database, orgId: string, agentId: string, currentChannelId: string) {
+export async function agentSearchChannels(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  currentChannelId: string,
+  runId?: string | null,
+) {
   const rows = (await caches.scopes.getOrLoad(`${orgId}:${agentId}:visible-kind`, async () =>
     db
       .select({
@@ -283,7 +291,7 @@ export async function agentSearchChannels(db: Database, orgId: string, agentId: 
       .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.agentId, agentId), isNull(channels.archivedAt))),
   )) as { id: string; visibility: string; kind: string; dmKey: string | null }[];
   const room = rows.find((r) => r.id === currentChannelId && isRoutineRoomKey(r.dmKey));
-  const reports = room?.dmKey ? await routineReportChannel(db, orgId, agentId, room.dmKey) : null;
+  const reports = room?.dmKey ? await routineReportChannel(db, orgId, agentId, room.dmKey, runId) : null;
   return rows
     .filter(
       (r) =>
@@ -296,9 +304,17 @@ export async function agentSearchChannels(db: Database, orgId: string, agentId: 
 
 /**
  * The conversation the routine of this room reports to, when its creator is still a member of it and of the
- * workspace: its runs summarize it, so they read what the creator reads there and nothing else. Null otherwise.
+ * workspace: its runs summarize it, so they read what the creator reads there and nothing else. Null otherwise. With
+ * a run, the conversation is its brief's, where it reports whatever the routine says by now. The creator is always
+ * the routine's: the run follows their instructions, so once someone takes it over, what that person reads there.
  */
-async function routineReportChannel(db: Database, orgId: string, agentId: string, roomKey: string) {
+async function routineReportChannel(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  roomKey: string,
+  runId?: string | null,
+) {
   const routineId = roomKey.match(/\|r:([^|]+)$/)?.[1];
   if (!routineId) return null;
   const [routine] = await db
@@ -314,18 +330,13 @@ async function routineReportChannel(db: Database, orgId: string, agentId: string
     );
   const creator = routine?.creator;
   if (!creator) return null;
-  const target = routine.target as { type?: unknown; channelId?: unknown };
-  const channelId =
-    (target.type === "channel" || target.type === "conversation") && typeof target.channelId === "string"
-      ? target.channelId
-      : target.type === "dm"
-        ? (
-            await db
-              .select({ id: channels.id })
-              .from(channels)
-              .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, personAgentDmKey(creator, agentId))))
-          )[0]?.id
-        : undefined;
+  const brief = runId ? await routineBriefByRunId(db, orgId, runId) : null;
+  if (runId && brief?.routineId !== routineId) return null;
+  // A widget's refresh and a document for the Drive report to no conversation.
+  if (brief?.widget || brief?.toDrive) return null;
+  const channelId = brief
+    ? brief.deliverTo.channelId
+    : await targetChannel(db, orgId, agentId, creator, routine.target as { type?: unknown; channelId?: unknown });
   if (!channelId) return null;
   const [reads] = await db
     .select({ id: channelMembers.id })
@@ -338,6 +349,24 @@ async function routineReportChannel(db: Database, orgId: string, agentId: string
       and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), eq(channelMembers.userId, creator)),
     );
   return reads ? channelId : null;
+}
+
+/** The conversation a routine's target names now: its channel, or its creator's DM with the agent. */
+async function targetChannel(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  creator: string,
+  target: { type?: unknown; channelId?: unknown },
+) {
+  if (target.type === "channel" || target.type === "conversation")
+    return typeof target.channelId === "string" ? target.channelId : undefined;
+  if (target.type !== "dm") return undefined;
+  const [dm] = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, personAgentDmKey(creator, agentId))));
+  return dm?.id;
 }
 
 /**

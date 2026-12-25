@@ -48,7 +48,13 @@ import {
   typedPersonBehindCall,
   wikiActorOfCall,
 } from "../requester";
-import { isRightHandId, readsAlone, rightHandReader } from "../right-hand";
+import {
+  firedForSharedBoardSql,
+  isRightHandId,
+  readsAlone,
+  refreshesSharedWidget,
+  rightHandReader,
+} from "../right-hand";
 import {
   agentSearchChannels,
   agentVisibleChannels,
@@ -218,7 +224,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     const reader = await rightHandReader(ctx);
     if (reader) return { channels: await personReach(ctx.db, ctx.orgId, reader), own: null, asker: null };
     const [searched, sessions, asker] = await Promise.all([
-      agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId),
+      agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, ctx.runId),
       ctx.background ? [] : sessionChannelsReadByAll(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId),
       askerDm(ctx),
     ]);
@@ -284,9 +290,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         };
         const [allWords, steps, handedHits] = await Promise.all([
           search(false),
-          kinds
-            ? []
-            : ownPastSteps(ctx.db, ctx.orgId, ctx.agentId, ctx.runId, ownScope ?? channels, str(input.query), dm),
+          kinds ? [] : ownPastSteps(ctx, ownScope ?? channels, str(input.query), dm),
           handed.length > 0 && person && (!kinds || kinds.includes("message" as never))
             ? searchHandedFor(deps, ctx, handed, person, { text: str(input.query), limit, wordsOnly })
             : [],
@@ -323,7 +327,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           reader || !found.some((h) => h.kind === "file")
             ? null
             : new Set([
-                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId)),
+                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, ctx.runId)),
                 ...(theirDm ? [theirDm] : []),
               ]);
         const hits = found.filter(
@@ -1735,10 +1739,10 @@ async function injectableChannels(
   orgId: string,
   agentId: string,
   channelId: string,
-  options: { sessions?: boolean } = {},
+  options: { sessions?: boolean; runId?: string } = {},
 ) {
   const [searched, sessions] = await Promise.all([
-    agentSearchChannels(db, orgId, agentId, channelId),
+    agentSearchChannels(db, orgId, agentId, channelId, options.runId),
     options.sessions ? sessionChannelsReadByAll(db, orgId, agentId, channelId) : [],
   ]);
   return [...new Set([channelId, ...searched, ...sessions])];
@@ -1825,6 +1829,7 @@ export async function retrieveForRun(
   if (!(await orgHasMemory(db, input.orgId))) return { text: "", itemIds: [], matchedIds: [] };
   const allowed = await injectableChannels(db, input.orgId, input.agentId, input.channelId, {
     sessions: input.withSessions === true,
+    runId: input.runId,
   });
   const people = [...new Set(input.personIds ?? [])];
   // In the agents' DM nobody writes in their own name: the one person a run there is for is the one behind it.
@@ -2128,19 +2133,18 @@ const STEPS_SHOWN = 5;
  * ponytail: ILIKE over the agent's last 90 days of steps (bounded by its runs); index the steps if it gets slow.
  */
 async function ownPastSteps(
-  db: Database,
-  orgId: string,
-  agentId: string,
-  runId: string,
+  ctx: ToolContext,
   channelIds: string[],
   query: string,
   dm: AgentsDmReads | null,
 ): Promise<string[]> {
+  const { db, orgId, agentId, runId, channelId } = ctx;
   const words = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u))]
     .filter((w) => w.length >= 3 && !STEP_STOP_WORDS.has(w))
     .slice(0, 8);
   if (words.length === 0 || channelIds.length === 0) return [];
   const patterns = words.map((w) => sql`${`%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`);
+  const forSharedBoard = await refreshesSharedWidget(db, ctx);
   const input = sql`(case when s.kind = 'context'
     then concat_ws(' ', s.data->'cliTool'->>'name', s.data->'cliTool'->>'target', s.data->'cliTool'->>'about')
     else (s.data->'input')::text end)`;
@@ -2168,6 +2172,8 @@ async function ownPastSteps(
           sql`, `,
         )})
         and r.created_at > now() - make_interval(days => ${STEP_DAYS})
+        -- In its own room, a refresh of a widget others see finds only what those made for them called.
+        ${forSharedBoard ? sql`and (r.channel_id <> ${channelId}::uuid or ${firedForSharedBoardSql(sql`r`)})` : sql``}
         -- What a run of a confidential thread called may repeat what it read there (ADR 0190).
         and not ${confidentialThreadSql(sql`r.org_id`, sql`r.thread_root_id`)}
         and ((s.kind = 'tool_call'

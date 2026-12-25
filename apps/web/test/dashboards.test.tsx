@@ -446,6 +446,26 @@ describe("a board on Início (ADR 0135 §18)", () => {
     expect(menu.getByRole("option", { name: /^Metas/ })).toBeTruthy();
   });
 
+  test("another board chosen loads in the mural's place: the rest of Home stays", async () => {
+    const { api } = setup(team);
+    const { get } = api.dashboards;
+    const held = Promise.withResolvers<void>();
+    api.dashboards.get = async (orgId, id) => {
+      if (id === "dash-m") await held.promise;
+      return get(orgId, id);
+    };
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(6);
+    expect(document.querySelector(".home-ask")).toBeTruthy();
+    await pick(switcher(), /^Metas/);
+    await settle(6);
+    expect(screen().queryByText("Receita hoje")).toBeNull();
+    expect(document.querySelector(".home-ask")).toBeTruthy();
+    await act(async () => held.resolve());
+    await settle(6);
+    expect(screen().getByText("Receita hoje")).toBeTruthy();
+  });
+
   test("a failed personal choice restores the previous board and the picker", async () => {
     const { api } = setup(team);
     api.dashboards.setHome = async () => {

@@ -18,8 +18,9 @@ CI runs the whole suite and is the verdict.
 ## Where the rest is
 
 - The non-negotiables (one required dependency, the edition boundary, `org_id` everywhere, the Model Gateway, env vars,
-  immutable migrations) and the map of where every backend piece lives: `CLAUDE.md`, sections "Non-negotiables" and
-  "Map". Read them before changing the server, the engine or a package.
+  immutable migrations) and the security rules: `CLAUDE.md`. Read it before changing the server, the engine or a package.
+- Where every piece lives and what it must keep: `docs/map/`, one line per feature. Search it for the file, symbol or ADR
+  you are touching (`grep -rn "machine-wake" docs/map`) before changing it.
 - Architecture decisions: `docs/adr/`. A new decision, or a change to one, gets an ADR.
 - Every file is public: no internal planning ids or private docs (`bun run check:boundaries`), and no real people's
   data. Fixtures use made-up names and `example.com` addresses.
@@ -41,5 +42,5 @@ A web change has a phone twin and the other way round: change both, or say why i
 
 ## Commits and pull requests
 
-Conventional Commits with a scope (`feat(web): …`, `fix(engine): …`). Keep pull requests focused, with tests where
-behaviour changes. Outside contributions come in under the CLA (`CLA.md`).
+Conventional Commits with a scope (`feat(web): …`, `fix(engine): …`). Keep pull requests focused. Unit tests are
+required. Outside contributions come in under the CLA (`CLA.md`).

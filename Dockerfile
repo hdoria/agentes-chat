@@ -18,8 +18,11 @@ COPY . .
 COPY --from=fonts /fonts /app/fonts
 # The build tools (Vite, drizzle-kit and the native binaries they bring) stay out of the image: once the web app and
 # the runner are built, the packages are installed again without devDependencies, and the download cache goes.
-RUN bun install --frozen-lockfile \
- && bun run --filter '@agenteschat/web' build \
+# The React Compiler takes most of the web build: its output stays on the machine that builds, outside the image, and
+# the next build there compiles only the files that changed (apps/web/vite-compile-cache.ts).
+RUN --mount=type=cache,target=/tmp/react-compiler \
+    bun install --frozen-lockfile \
+ && REACT_COMPILER_CACHE=/tmp/react-compiler bun run --filter '@agenteschat/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
  && rm -rf node_modules apps/*/node_modules packages/*/node_modules \
  && bun install --frozen-lockfile --production \

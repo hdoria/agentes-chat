@@ -4912,6 +4912,10 @@ html:not([data-pointer]) .settings__link:focus-visible {
   flex-direction: column;
   gap: var(--space-2);
 }
+/* The stack's gap is the room under the title: no browser margins of its own. */
+.connected-others > h3 {
+  margin: 0;
+}
 .connected-others > button {
   align-self: flex-start;
 }

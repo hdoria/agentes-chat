@@ -244,13 +244,15 @@
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--space-3);
-  row-gap: var(--space-1);
+  row-gap: var(--space-2);
   min-width: 0;
 }
 .uso-burn .uso-who {
   margin-top: var(--space-2);
 }
+/* Over its list, on its edge, as every group's title. */
 .uso-who__title {
+  flex: 0 0 100%;
   font-size: var(--text-sm);
   line-height: 20px;
   color: var(--muted);
@@ -265,7 +267,7 @@
   row-gap: var(--space-1);
   min-width: 0;
 }
-/* A face and a name as a line of text (`AgentWho`), so the title beside them shares their baseline. */
+/* A face and a name as a line of text (`AgentWho`). */
 .uso-who li {
   min-width: 0;
   font-size: var(--text-sm);

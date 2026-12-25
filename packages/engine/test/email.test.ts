@@ -237,12 +237,14 @@ describe("the look", () => {
     expect(primary).toContain("background: var(--b1-face) var(--b1-ground);");
     expect(primary).toContain("box-shadow: none;");
     expect(css).toMatch(
-      /\[data-theme="light"\] \{[^}]*--b1-face: linear-gradient\(180deg, color-mix\(in srgb, var\(--ink\) 89%, #fff\) 0%, var\(--ink\) 100%\);/,
+      /\[data-theme="light"\] \{[^}]*--b1-face: linear-gradient\(180deg, color-mix\(in srgb, var\(--ink\) 89%, var\(--shine\)\) 0%, var\(--ink\) 100%\);/,
     );
     expect(css).toMatch(
       /\[data-theme="dark"\] \{[^}]*--b1-face: linear-gradient\(180deg, var\(--ink\) 0%, color-mix\(in srgb, var\(--ink\) 90%, var\(--bg\)\) 100%\);/,
     );
     const tokens = readFileSync(`${styles}/tokens.css`, "utf8");
+    // The light a theme may tint: white in the app's own, as the emails draw it.
+    expect(tokens.match(/^ {2}--shine: .*$/gm)).toEqual(["  --shine: #ffffff;", "  --shine: #ffffff;"]);
     for (const lg of [
       "--control-h-lg: 48px",
       "--control-r-lg: var(--radius-lg)",

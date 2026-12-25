@@ -218,7 +218,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     const reader = await rightHandReader(ctx);
     if (reader) return { channels: await personReach(ctx.db, ctx.orgId, reader), own: null, asker: null };
     const [searched, sessions, asker] = await Promise.all([
-      agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId),
+      agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, ctx.runId),
       ctx.background ? [] : sessionChannelsReadByAll(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId),
       askerDm(ctx),
     ]);
@@ -323,7 +323,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           reader || !found.some((h) => h.kind === "file")
             ? null
             : new Set([
-                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId)),
+                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, ctx.runId)),
                 ...(theirDm ? [theirDm] : []),
               ]);
         const hits = found.filter(
@@ -1735,10 +1735,10 @@ async function injectableChannels(
   orgId: string,
   agentId: string,
   channelId: string,
-  options: { sessions?: boolean } = {},
+  options: { sessions?: boolean; runId?: string } = {},
 ) {
   const [searched, sessions] = await Promise.all([
-    agentSearchChannels(db, orgId, agentId, channelId),
+    agentSearchChannels(db, orgId, agentId, channelId, options.runId),
     options.sessions ? sessionChannelsReadByAll(db, orgId, agentId, channelId) : [],
   ]);
   return [...new Set([channelId, ...searched, ...sessions])];
@@ -1825,6 +1825,7 @@ export async function retrieveForRun(
   if (!(await orgHasMemory(db, input.orgId))) return { text: "", itemIds: [], matchedIds: [] };
   const allowed = await injectableChannels(db, input.orgId, input.agentId, input.channelId, {
     sessions: input.withSessions === true,
+    runId: input.runId,
   });
   const people = [...new Set(input.personIds ?? [])];
   // In the agents' DM nobody writes in their own name: the one person a run there is for is the one behind it.

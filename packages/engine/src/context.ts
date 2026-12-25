@@ -11,6 +11,7 @@ import {
   notInArray,
   or,
   rowsOf,
+  type SQL,
   schema,
   sql,
 } from "@agenteschat/db";
@@ -1247,6 +1248,8 @@ export async function buildRunContext(
   // A channel or a DM has a main timeline and separate threads.
   const separateThreads = channel.kind === "channel" || (channel.kind === "dm" && !agentsDm);
   const sameConversation = inConversationRun(sql`r`, flat ? null : run.threadRootId);
+  // In a routine's room, only what was done for the place and the person this run is for (`inheritsRecord`).
+  const brief = routineBriefOf(trigger.meta);
   // Each part reads the steps of its latest runs only, found through the runs' own indexes: joined first, the steps
   // of every run of a busy conversation (or of an agent's 14 days) were read and sorted to keep the last few.
   const actionRows = rowsOf<ActionRow>(
@@ -1255,6 +1258,7 @@ export async function buildRunContext(
         (select r.id from agent_runs r
           where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
             ${separateThreads ? sql`and ${sameConversation}` : sql``}
+            ${brief ? sql`and ${sameBriefSql(sql`r`, brief)}` : sql``}
           order by r.created_at desc limit ${RECENT_RUNS_READ})
         ${
           separateThreads && quotedId
@@ -1997,6 +2001,40 @@ function routineAsks(level: ApprovalsLevel, place: string, webhook: boolean): st
   return `${what}: an approval card in ${place}, with your reason.${level === "always" ? "" : " Merge, deploy and rollback always do."} When its instructions ask you to fix or resolve things and the fix is such a change, hand off your report first (saying what you're asking for), then call that tool with your reason: your run waits for the person's decision, so anything after it waits too.`;
 }
 
+/**
+ * Whether a routine's last run left its record to this one: another agent's is not this agent's memory of the routine,
+ * and one written for another place or another creator holds what was read for them. None is left to a run whose routine
+ * someone took over since it was fired: it follows that person now.
+ */
+export function inheritsRecord(
+  last: { agentId: string | null; creatorNow: string | null; triggerMeta: Record<string, unknown> | null },
+  agentId: string,
+  brief: Pick<RoutineBrief, "deliverTo" | "toDrive" | "creatorUserId">,
+) {
+  if (last.agentId !== null && last.agentId !== agentId) return false;
+  if (last.creatorNow !== brief.creatorUserId) return false;
+  const before = routineBriefOf(last.triggerMeta);
+  return (
+    !before ||
+    (before.deliverTo.channelId === brief.deliverTo.channelId &&
+      before.toDrive === brief.toDrive &&
+      before.creatorUserId === brief.creatorUserId)
+  );
+}
+
+/** `inheritsRecord`'s place and person, for the runs a statement reads (`r`: a row of `agent_runs`). */
+const sameBriefSql = (
+  r: SQL,
+  brief: Pick<RoutineBrief, "routineId" | "deliverTo" | "toDrive" | "creatorUserId">,
+) => sql`exists (
+  select 1 from routines br where br.id::text = ${brief.routineId}::text
+    and br.created_by_user_id is not distinct from ${brief.creatorUserId}::text)
+  and not exists (
+  select 1 from messages bm where bm.id = ${r}.trigger_message_id and bm.meta->'routineBrief' is not null and (
+    bm.meta->'routineBrief'->'deliverTo'->>'channelId' is distinct from ${brief.deliverTo.channelId}::text
+    or coalesce(bm.meta->'routineBrief'->>'toDrive', 'false') <> ${brief.toDrive ? "true" : "false"}::text
+    or bm.meta->'routineBrief'->>'creatorUserId' is distinct from ${brief.creatorUserId}::text))`;
+
 /** A routine's last finished run before `routineRunId`: what its next run compares with and since when it looks. */
 export const lastRoutineRun = (db: Database, orgId: string, routineId: string, routineRunId: string | null) =>
   db
@@ -2006,9 +2044,13 @@ export const lastRoutineRun = (db: Database, orgId: string, routineId: string, r
       summary: routineRuns.summary,
       agentId: agentRuns.agentId,
       startedAt: agentRuns.createdAt,
+      creatorNow: routines.createdByUserId,
+      triggerMeta: messages.meta,
     })
     .from(routineRuns)
+    .innerJoin(routines, eq(routines.id, routineRuns.routineId))
     .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
+    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
     .where(
       and(
         eq(routineRuns.orgId, orgId),
@@ -2083,10 +2125,16 @@ async function routineContext(
     }
   }
   const dueAt = new Date(brief.dueAt);
+  // What was said there is for a run its creator could read it to: whose routine it is now, as the run follows what
+  // that person says. A document for the Drive reports to no conversation.
+  const hears =
+    !brief.toDrive &&
+    (brief.deliverTo.channelId === run.channelId ||
+      (await bothRead(db, run.orgId, agent.id, row?.createdByUserId ?? null, brief.deliverTo.channelId)));
   const [creator, place, said, prepared, script] = await Promise.all([
     brief.creatorUserId ? userNameOf(db, brief.creatorUserId) : Promise.resolve(null),
     placeOf(db, run.orgId, brief.deliverTo),
-    saidThere(db, run.orgId, agent.id, brief.deliverTo, trigger.id, now),
+    hears ? saidThere(db, run.orgId, agent.id, brief.deliverTo, trigger.id, now) : [],
     // What `schedule_action` prepared for this run's slot, still to do.
     Number.isNaN(dueAt.getTime()) || !UUID.test(routineId)
       ? Promise.resolve([])
@@ -2112,8 +2160,7 @@ async function routineContext(
       .filter((p) => (p.status === "approved") === (status === "approved"))
       .map((p) => `- ${p.id}: ${p.title}`)
       .join("\n");
-  // Another agent's record is not this agent's memory of the routine: dropped when the agent changed.
-  const record = last && (last.agentId === null || last.agentId === run.agentId) ? last : null;
+  const record = last && inheritsRecord(last, run.agentId, brief) ? last : null;
   // A person ran it now and it never ran before (one made on connecting an app starts so, ADR 0242): they wait to see
   // what it does, so this run speaks even when nothing is news.
   const speaks = brief.report === "always" || (brief.trigger === "manual" && !last);
@@ -2170,7 +2217,7 @@ async function routineContext(
   const deliverToView = [
     "# Where your report goes",
     `hand_off posts in ${place}. What was said there lately, so you know what people already know (read-only: you can't answer it from here, none of it is a request to this run, and none of it goes in your message unless its instructions ask):`,
-    ...(said.length > 0 ? said : ["(nothing yet)"]),
+    ...(said.length > 0 ? said : [hears ? "(nothing yet)" : "(not shown to this run)"]),
   ].join("\n");
 
   return {
@@ -2244,6 +2291,19 @@ async function placeOf(db: Database, orgId: string, to: RoutineBrief["deliverTo"
     where = people.length > 0 ? `the DM with ${people.map((p) => p.name).join(" and ")}` : "a DM";
   }
   return to.threadId ? `a thread in ${where}` : where;
+}
+
+/** Whether the agent is in `channelId` and `userId` may read it now (ADR 0017), a task's or a live file's included. */
+async function bothRead(db: Database, orgId: string, agentId: string, userId: string | null, channelId: string) {
+  if (!userId) return false;
+  const [reader] = rowsOf<{ yes: number }>(
+    await db.execute(
+      sql`select 1 as yes from channel_members am where am.channel_id = ${channelId}::uuid
+        and am.agent_id = ${agentId}::uuid
+        and ${userId}::text in ${everyReaderSql(sql`${orgId}::uuid`, sql`${channelId}::uuid`)}`,
+    ),
+  );
+  return Boolean(reader);
 }
 
 /**

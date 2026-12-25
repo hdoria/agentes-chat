@@ -37,7 +37,7 @@ import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-read
 import { ownsAgentSql } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson, UUID } from "./authority";
-import { routineBriefOfRun } from "./background";
+import { routineBriefByRunId, routineBriefOfRun } from "./background";
 import { threadIsConfidential } from "./confidential";
 import { answersAgentsOnly, peopleSee } from "./consultations";
 import { isAgentOnlyDm, openDm } from "./dms";
@@ -74,6 +74,7 @@ import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { routineCreatorOf } from "./requester";
+import { readByCreatorAlone } from "./right-hand";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
 import {
@@ -1233,6 +1234,17 @@ const madeInRoomSql = (roomId: string) => sql`exists (
   select 1 from ${artifactVersions} join ${schema.agentRuns} on ${schema.agentRuns.id} = ${artifactVersions.runId}
   where ${artifactVersions.artifactId} = ${artifacts.id} and ${schema.agentRuns.channelId} = ${roomId})`;
 
+/**
+ * Whether a run is the refresh of a widget others see too. Its `runPlace` is its creator's DM, but whoever sees the
+ * board reads what it shows (ADR 0135 §12): of the Drive's own files it reads only those shared with everyone. On its
+ * creator's own board, which nobody else sees, it reads as any run for them does.
+ */
+async function refreshesSharedWidget(db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string) {
+  const brief = actor.runId ? await routineBriefByRunId(db, orgId, actor.runId) : null;
+  if (!brief?.widget) return false;
+  return !(brief.creatorUserId && (await readByCreatorAlone(db, orgId, actor.agentId, brief, brief.creatorUserId)));
+}
+
 /** Whether a run in `roomId` made a version of this file. */
 async function madeInRoom(db: Database, artifactId: string, roomId: string) {
   const [row] = await db
@@ -1268,10 +1280,12 @@ async function agentReaches(
 ) {
   if (a.conversationChannelId && a.conversationChannelId === actor.channelId) return true;
   if (!a.channelId) {
-    if (a.share === "everyone" || (a.createdByType === "agent" && a.createdById === actor.agentId)) return true;
+    if (a.share === "everyone") return true;
+    if (a.createdByType === "agent" && a.createdById === actor.agentId)
+      return !(await refreshesSharedWidget(db, actor, orgId));
     return namedWhereSeen(db, actor, orgId, a);
   }
-  if (!(await agentSearchChannels(db, orgId, actor.agentId, actor.channelId)).includes(a.channelId)) {
+  if (!(await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId)).includes(a.channelId)) {
     const person = await runPerson(db, orgId, actor.runId ?? undefined);
     if (person !== null && (await requesterSharedChannels(db, orgId, actor.agentId, person)).includes(a.channelId))
       return true;
@@ -1293,6 +1307,7 @@ async function namedWhereSeen(
   a: Pick<ArtifactRow, "id" | "agentViewIds" | "agentEditIds">,
 ) {
   if (![...a.agentViewIds, ...a.agentEditIds].includes(actor.agentId)) return false;
+  if (await refreshesSharedWidget(db, actor, orgId)) return false;
   const place = await runPlace(db, actor, orgId);
   if (!place || (await agentRoom(db, orgId, place))) return false;
   return (await readersSee(db, [a.id], place)).has(a.id);
@@ -2781,14 +2796,15 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
   if (actor.type === "agent") {
     closedToAgent = fileClosedToAgent(actor.agentId);
     widened = runSharedSql(filters.requesterUserId ?? null, actor.channelId);
+    const made = and(eq(artifacts.createdByType, "agent"), eq(artifacts.createdById, actor.agentId));
     drive = or(
       eq(artifacts.share, "everyone"),
-      and(eq(artifacts.createdByType, "agent"), eq(artifacts.createdById, actor.agentId)),
+      (await refreshesSharedWidget(db, actor, orgId)) ? undefined : made,
       // The live file whose own conversation the run is in (`agentReaches`).
       eq(artifacts.conversationChannelId, actor.channelId),
     );
     dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId));
-    visible = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId);
+    visible = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId);
     if (await agentRoom(db, orgId, actor.channelId)) ownRoom = madeInRoomSql(actor.channelId);
     if (filters.requesterUserId) {
       const shared = await requesterSharedChannels(db, orgId, actor.agentId, filters.requesterUserId);

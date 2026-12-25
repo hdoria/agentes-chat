@@ -316,7 +316,13 @@ export async function rightHandReader(
  * room says nothing of that. A widget's refresh (a draft's test too) is read on its board: the creator's Home or a
  * private board of theirs (ADR 0135 §8). Any other routine's, where it reports: their own DM with the right hand.
  */
-async function readByCreatorAlone(db: Executor, orgId: string, agentId: string, brief: RoutineBrief, creator: string) {
+export async function readByCreatorAlone(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  brief: RoutineBrief,
+  creator: string,
+) {
   if (!brief.widget) return !brief.toDrive && readsAlone(db, brief.deliverTo.channelId, creator, agentId);
   const [row] = await db
     .select({ widget: schema.dashboardWidgets, board: schema.dashboards })

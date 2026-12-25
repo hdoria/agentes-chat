@@ -38,7 +38,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { useFirstRun } from "@/components/FirstRun";
-import { ErrorState, LoadingList } from "@/components/Loading";
+import { ErrorState, LoadingCards, LoadingLine, LoadingList } from "@/components/Loading";
 import { useMissionsWaitingYou } from "@/components/missions/MissionWaiting";
 import { goToTarget, useNotificationOpener } from "@/components/NotificationOpen";
 import { Face, Headline, SystemFace } from "@/components/NotificationParts";
@@ -97,6 +97,7 @@ export function HomePage() {
   const active = useMissionList(org.id, { status: "active" });
   const routines = useRoutines(org.id);
   const dms = useDms(org.id);
+  const recents = useRecents(org.id);
   const composer = useRef<HTMLTextAreaElement>(null);
 
   const listed = (id: string) => listsAgent(org, dir.agentById.get(id));
@@ -128,6 +129,14 @@ export function HomePage() {
   const mural = useHomeMural(org.id);
   const showSteps = firstRun.ready && firstRun.state === "open";
   const loaded = waitingList.isSuccess && inbox.isSuccess && missionList.isSuccess && !runs.isLoading;
+  // Each of these decides what stands above the mural (the ask box, the recents, the greeting's line): drawn as they
+  // came, every answer would push the page down, also behind Settings opened on it. They show together, a skeleton
+  // until then; one that failed holds nothing. Who works now loads in its own tile, which keeps its size.
+  const arriving =
+    dir.loading ||
+    mural.home.loading ||
+    firstRun.loading ||
+    [waitingList, inbox, missionList, dms, recents].some((q) => q.isLoading);
   const canAsk = askable.length > 0 && !org.deletion;
   const waitingAgent = lodi ?? askable[0] ?? dir.agents[0];
   const availableAgent = askable.find((agent) => agent.id !== waitingAgent?.id) ?? askable[0] ?? lodi;
@@ -147,10 +156,20 @@ export function HomePage() {
           .filter(Boolean)
           .join(" · ");
 
+  const greeting = t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) });
+  if (arriving) {
+    return (
+      <div className="page page--list home">
+        <PageHeader title={greeting} />
+        <LoadingCards className="home-cards" />
+      </div>
+    );
+  }
+
   return (
     <div className="page page--list home">
       <PageHeader
-        title={t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) })}
+        title={greeting}
         meta={
           showSteps && lodi ? (
             <>
@@ -167,9 +186,11 @@ export function HomePage() {
                 <Icon name="chevronRight" size={14} />
               </Link>
             </>
-          ) : (
-            loaded && summary
-          )
+          ) : loaded ? (
+            summary
+          ) : runs.isLoading ? (
+            <LoadingLine />
+          ) : null
         }
         actions={<HomeMuralActions orgId={org.id} mural={mural} />}
       />
@@ -179,7 +200,7 @@ export function HomePage() {
 
       {/* One title on the page, the greeting: what I left, the mural and what comes next are cards under it. */}
       <div className="home-cards">
-        <Continue now={now} fold={fold("recents")} />
+        <Continue places={recents.data ?? []} now={now} fold={fold("recents")} />
         <HomeMural
           orgId={org.id}
           mural={mural}
@@ -422,10 +443,8 @@ const CONTINUE_ROWS = 3;
  * "Continuar de onde parou": where I was last, on any device (a thread, a DM, a task's chat…), so a person who moves
  * from the phone to the computer finds it first thing. Hidden until there is a place.
  */
-function Continue({ now, fold }: { now: number; fold: TileFold }) {
+function Continue({ places, now, fold }: { places: RecentPlace[]; now: number; fold: TileFold }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const places = useRecents(org.id).data ?? [];
   if (places.length === 0) return null;
   return (
     <div className="home-sec">

@@ -527,8 +527,9 @@
     return all.filter((el) => !all.some((o) => o !== el && o.contains(el)));
   };
   const CONTROL = "button,input,select,textarea,[role=button],[role=combobox],[role=switch],[role=tab],.ac-seg";
-  /** A page's own head, or what starts one: where `pagetop` stops looking for a page's first line. */
-  const HEADS = ".ac-pagehead,.ac-back,.settings__head,.issue-page__bar";
+  /** A page's own head, or what starts one: where `pagetop` stops looking for a page's first line. A page with no head
+   * (a section of Settings over a page, whose name is on the dialog's bar) starts with its first card, the card's box. */
+  const HEADS = ".ac-pagehead,.ac-back,.settings__head,.issue-page__bar,.ac-card";
   /** What a box shows first, in its flow: a head, a control, a line of words or a row of them. */
   const firstLine = (root) => {
     let box = root;
@@ -537,7 +538,7 @@
         .flatMap((c) => (style(c).display === "contents" ? [...c.children] : [c]))
         .filter((c) => seen(c) && !["absolute", "fixed"].includes(style(c).position));
       const first = kids.find(
-        (k) => k.matches(CONTROL) || visibleText(k) || [...k.querySelectorAll(CONTROL)].some(seen),
+        (k) => k.matches(`${HEADS},${CONTROL}`) || visibleText(k) || [...k.querySelectorAll(CONTROL)].some(seen),
       );
       if (!first) return box === root ? null : box;
       if (first.matches(`${HEADS},${CONTROL}`) || ownText(first) || isRow(style(first))) return first;
@@ -1980,7 +1981,9 @@
      * A page's first line (its head, a way back, Settings' heading) starts `--page-top` under its page's top and
      * `--page-x` in from its side, within 0.5px: every page, Settings, the wiki and the calendar included. Side by side,
      * Settings' section starts where its nav does. The agent page's sky is that page's own top. A ghost may reach out
-     * by its plate, as the kit puts one at a row's edge: its icon and words then stand on the side.
+     * by its plate, as the kit puts one at a row's edge: its icon and words then stand on the side. A strip that
+     * scrolls sideways (Settings' sections over a page, on a phone) runs out to the screen's edge, so what it holds is
+     * cut there and not before: it is its first item that starts on the side, the strip's own padding in from its box.
      */
     pagetop(out) {
       const want = { Top: lengthOf("--page-top"), Left: lengthOf("--page-x") };
@@ -2000,9 +2003,11 @@
         const a = line.getBoundingClientRect();
         const b = root.getBoundingClientRect();
         const s = style(root);
+        const l = style(line);
+        const strip = isRow(l) && ["auto", "scroll"].includes(l.overflowX) ? parseFloat(l.paddingLeft) : 0;
         const at = {
           Top: a.top - b.top - parseFloat(s.borderTopWidth),
-          Left: a.left - b.left - parseFloat(s.borderLeftWidth),
+          Left: a.left + strip - b.left - parseFloat(s.borderLeftWidth),
         };
         const reach = line.matches(".ac-btn--ghost") ? parseFloat(style(line).paddingLeft) : 0;
         for (const side of sides) {

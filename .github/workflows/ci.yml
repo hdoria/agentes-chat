@@ -183,7 +183,7 @@ jobs:
       # the secrets job, which docs-only changes run too.
       - name: Boundaries check's own test
         if: success() || failure()
-        run: bun test scripts/check-boundaries.test.ts
+        run: bun test scripts/check-boundaries.test.ts scripts/port-map.test.ts
       - name: Geometry check's own test
         if: success() || failure()
         run: bun test scripts/geometry/check.test.ts

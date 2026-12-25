@@ -14,7 +14,7 @@
     "typecheck": "bun run --filter '*' --sequential --no-exit-on-error typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "check:boundaries": "bun scripts/check-boundaries.ts",
+    "check:boundaries": "bun scripts/check-boundaries.ts && bun scripts/check-agent-docs.ts",
     "check:licenses": "bun scripts/check-licenses.ts",
     "check:migrations": "bun scripts/check-migrations.ts",
     "check:geometry": "bun scripts/geometry/check.ts",

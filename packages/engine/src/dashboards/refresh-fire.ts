@@ -4,7 +4,8 @@ import { getAgent } from "../agents";
 import { type AiStatusDeps, backgroundAiState, rightHandWorkAi } from "../ai-status";
 import type { ModelScope } from "../brains/select";
 import { getMembership, type Membership } from "../organizations";
-import { isRightHand, ownAiPerson, RIGHT_HAND } from "../right-hand";
+import { isRightHand, ownAiPerson, RIGHT_HAND, seenByOwnerAlone } from "../right-hand";
+import type { RoutineBrief } from "../routine-brief";
 import { runState } from "../run-state";
 import { waitModel } from "../task-manager";
 import { mayContinuePause } from "../usage-pause";
@@ -242,7 +243,7 @@ export async function rightHandWidgetsReady(deps: FiringDeps, orgId: string, vie
 
 export type WidgetFiring =
   /** `aiUserId`: whose AI the right hand's build thinks with (`widgetAi`), for its brief. */
-  | { widget: { widgetId: string; dashboardId: string }; aiUserId?: string | null }
+  | { widget: NonNullable<RoutineBrief["widget"]>; aiUserId?: string | null }
   /** The widget or its board is gone, or its agent has no AI (the widget says so, `holdWidgetForAi`): the slot passes. */
   | { skip: "deleted" | "no_ai" }
   /** Its creator no longer sees the board: the routine pauses, the widget says why. */
@@ -273,7 +274,11 @@ export async function widgetFiring(
     return { skip: "no_ai" };
   }
   return {
-    widget: { widgetId: row.widget.id, dashboardId: row.widget.dashboardId },
+    widget: {
+      widgetId: row.widget.id,
+      dashboardId: row.widget.dashboardId,
+      ...(seenByOwnerAlone(row.board, creatorId) ? {} : { shared: true }),
+    },
     ...(ai && "person" in ai ? { aiUserId: ai.person } : {}),
   };
 }

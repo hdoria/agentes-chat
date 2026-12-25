@@ -192,15 +192,16 @@ jobs:
       - name: Geometry baseline only shrinks
         if: (success() || failure()) && github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.base_ref }}
-        # The checked-out merge commit's own history (its pull request's commits) and the base branch's, nothing else.
+          COMMITS: ${{ github.event.pull_request.commits }}
+        # The checked-out merge commit, its pull request's commits (for their `geometry-accept:` lines) and the base it
+        # merges into, its first parent: nothing older is read, and 500 commits of both branches took three minutes.
+        # One commit more would be the one the branch left from, whose lines are not this pull request's.
         # Fetched by its id: `--deepen` deepens only what the branches reach, and the merge commit stops being on any
         # ref once GitHub makes a new one (the base moved, the pull request was reopened); it then kept no parents, and
         # the check found no merge base.
         run: |
-          git fetch --no-tags --depth=500 origin "$(git rev-parse HEAD)"
-          git fetch --no-tags --depth=500 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-          bun scripts/geometry/baseline-shrinks.ts "origin/$BASE" HEAD
+          git fetch --no-tags --depth=$((COMMITS + 1)) origin "$(git rev-parse HEAD)"
+          bun scripts/geometry/baseline-shrinks.ts HEAD^1 HEAD
       - name: Bundle budget's own test
         if: success() || failure()
         run: bun test scripts/bundle-budget.test.ts

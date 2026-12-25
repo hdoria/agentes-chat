@@ -10,6 +10,10 @@ name: CI
 # to main by what the push changed, a merge queue entry and a manual run on a branch by what they change since
 # they left main. A manual run on main, one started with `scope: all`, and a release tag check everything.
 #
+# A push to main whose files are, byte for byte, the ones a pull request's run already passed with does not test them
+# again: it scans for secrets, boots the image and publishes it. A pull request's run checks out what the merge would
+# give, so the two are the same whenever main did not move between that run and the merge.
+#
 # Only jobs gated on a push or a tag (the images, the release assets) write anything or read a secret.
 #
 # Runners: GitHub's own (4 vCPU, 16 GB on Linux), which cost a public repository nothing. The tests use the cores
@@ -61,11 +65,14 @@ jobs:
       ALL: >-
         ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' &&
         (inputs.scope == 'all' || github.ref_name == github.event.repository.default_branch)) }}
-    # pull-requests: on a pull request the filter asks the API for its files.
+    # pull-requests: on a pull request the filter asks the API for its files. actions: a push to main looks for the
+    # mark of a pull request's run.
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
+      tree: ${{ steps.tree.outputs.tree }}
       code: ${{ steps.groups.outputs.code }}
       shared: ${{ steps.groups.outputs.shared }}
       backend: ${{ steps.groups.outputs.backend }}
@@ -121,17 +128,38 @@ jobs:
               - ".dockerignore"
               - "docker-compose*.yml"
               - "deploy/backup/**"
+      # A pull request's green run leaves an artifact named after the tree it tested (the `done` job). Only a run that
+      # passed whole, on a branch of this repository, counts: a fork's could carry a workflow of its own. No answer
+      # from GitHub means not tested, and everything runs.
+      - name: Tested already
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ] || exit 0
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree&per_page=5" --jq \
+            '.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id' || true); do
+            [[ $id =~ ^[0-9]+$ ]] || continue
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.event, .path, .conclusion] | join(" ")' || true)
+            [ "$run" = "pull_request .github/workflows/ci.yml success" ] || continue
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+            echo "These files passed in https://github.com/$GITHUB_REPOSITORY/actions/runs/$id: not tested again." | tee -a "$GITHUB_STEP_SUMMARY"
+            break
+          done
       # A group counts only when code changed, not just docs or READMEs. The image holds the server
       # and the web app.
       - name: What runs
         id: groups
         env:
+          TESTED: ${{ steps.tree.outputs.tested }}
           CODE: ${{ steps.filter.outputs.code }}
           CHANGES: ${{ steps.filter.outputs.changes || '[]' }}
         run: |
           changed() { [ "$ALL" = true ] || { [ "$CODE" = true ] && jq -e --arg g "$1" 'any(.[]; . == $g)' <<<"$CHANGES" >/dev/null; }; }
           for g in code shared backend web mobile desktop catalog docker; do
-            if changed "$g"; then echo "$g=true"; else echo "$g=false"; fi >> "$GITHUB_OUTPUT"
+            if [ "$TESTED" != true ] && changed "$g"; then echo "$g=true"; else echo "$g=false"; fi >> "$GITHUB_OUTPUT"
           done
           if changed shared || changed backend || changed web || changed docker; then echo image=true; else echo image=false; fi >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
@@ -1110,3 +1138,13 @@ jobs:
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
+      # What `changes` looks for when these files reach main.
+      - name: Mark these files as tested
+        if: github.event_name == 'pull_request'
+        run: echo "$GITHUB_RUN_ID" > tested
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: tested-${{ needs.changes.outputs.tree }}
+          path: tested
+          retention-days: 14

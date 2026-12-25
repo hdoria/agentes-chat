@@ -702,8 +702,8 @@ test("a widget's refresh in line for its computer: joining it tells its widget, 
   // Its run starting, then its joining the line: the apps read its wait again, said once it is ten minutes old.
   expect(statuses.slice(queued)).toEqual(["building", "building"]);
   const parked = statuses.length;
-  await drainOutbox(f.db, handlers, { now: later(COMPUTER_BUSY_RETRY_MS + 1_000) });
-  await drainOutbox(f.db, handlers, { now: later(2 * (COMPUTER_BUSY_RETRY_MS + 1_000)) });
+  await drainOutbox(f.db, handlers, { now: later(COMPUTER_BUSY_RETRY_MS + 1_000), maxBatches: 5 });
+  await drainOutbox(f.db, handlers, { now: later(2 * (COMPUTER_BUSY_RETRY_MS + 1_000)), maxBatches: 5 });
   expect((await runs(f))[0]?.status).toBe("waiting_input");
   expect(statuses).toHaveLength(parked);
 

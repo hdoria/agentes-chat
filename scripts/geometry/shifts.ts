@@ -4,12 +4,13 @@
  * data comes, a thread opening at one place and jumping to another. No dev server, no network.
  *
  *   bun run --filter @agenteschat/web build
- *   bun run check:shifts [--web <dist>] [--report <file>] [--shots <dir> [--frames <screen>]]
+ *   bun run check:shifts [--size desktop|phone] [--web <dist>] [--report <file>] [--shots <dir> [--frames <screen>]]
  *   bun run check:shifts --thread-approval [--shots <dir>]   (just the DM → thread → approval round trip)
  *   bun run check:shifts --self-test   (the fixture's twins alone: no build, no server)
  *
  * Each screen opens at a desktop and a phone size, every request answered `LATENCY_MS` late (data arrives in steps, as
- * on a real network). Two measures, summed per screen:
+ * on a real network). `--size` opens them at that size alone, so CI gives each its own machine: the desktop's also runs
+ * the fixture's twins and the pass with no scroll anchoring. Two measures, summed per screen:
  * - Chromium's layout shifts (the Layout Instability API), input excluded.
  * - Jumps: rows of a conversation moving under the reader's eyes with no input. A scroller pinned to its end follows
  *   what changes size at its foot by scrolling, and the API counts no scroll at all (measured: a card shrinking at the
@@ -25,7 +26,8 @@
  * A screen over `LIMIT` fails. Before the screens, the fixture's twins prove both measures (`shifts-fixture.html`).
  * A page that never settles (`SETTLE_MAX_MS`), a step past its time (`STEP_MAX_MS`) or the whole check past its own
  * (`TOTAL_MAX_MS`) fails at once with where it was and what the page was still doing (`stuck`): requests unanswered or
- * coming, what kept changing, layout moving, ResizeObserver loops, endless animations. Each step's time is logged.
+ * coming, what kept changing, layout moving, ResizeObserver loops, endless animations, no frame drawn, a DevTools call
+ * Chrome never answered. Each step's time is logged.
  *
  * Then a long channel is scrolled through, a wheel's worth a frame (`SCROLL`), up to its first message and back down:
  * what is on screen must move by the scroll alone, and older messages must be asked for early enough to be answered
@@ -38,7 +40,7 @@
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { seed } from "../../apps/server/test/shifts-seed";
 import { SERVER_RELEASES_API } from "../../packages/client/src/lib/server-release";
 import { findChrome, launch } from "./check";
@@ -52,6 +54,8 @@ export const LIMIT = 0.002;
 /** How long nothing may change (DOM, requests) before a screen counts as settled, and the most a screen gets. */
 const QUIET_MS = 800;
 const SETTLE_MAX_MS = 15_000;
+/** The most a picture may take: only for people to look at, so one that doesn't come is said and the check goes on. */
+const SHOT_MAX_MS = 5_000;
 /**
  * The most one step may take (a screen with what opens it), a scroll through the long channel or a rest there
  * (`PHASE_MAX_MS`), and the whole check: inside CI's 12 minutes for it, where a run takes about 6.
@@ -67,6 +71,15 @@ export const SIZES = [
   { name: "desktop", width: 1440, height: 900, mobile: false },
   { name: "phone", width: 390, height: 844, mobile: true },
 ] as const;
+
+/** `--size phone`: that size alone. Every size without the flag. */
+export function sizesAsked(args: string[]) {
+  const at = args.indexOf("--size");
+  if (at < 0) return [...SIZES];
+  const size = SIZES.find((s) => s.name === args[at + 1]);
+  if (!size) throw new Error(`--size ${args[at + 1] ?? ""}: write ${SIZES.map((s) => s.name).join(" or ")}`);
+  return [size];
+}
 
 /**
  * Installed before the page's own scripts. `__shift.take()` hands over what moved since the last take:
@@ -218,6 +231,10 @@ export const MEASURE = String.raw`(() => {
     const changes = [];
     let moves = 0;
     let loops = 0;
+    let frames = 0;
+    let watching = true;
+    const drawn = () => { frames += 1; if (watching) requestAnimationFrame(drawn); };
+    requestAnimationFrame(drawn);
     const mo = new MutationObserver((records) => {
       for (const r of records) changes.push(label(r.target) + ' (' + (r.type === 'attributes' ? r.attributeName : r.type) + ')');
     });
@@ -227,6 +244,7 @@ export const MEASURE = String.raw`(() => {
     const loop = (e) => { if (String(e.message).includes('ResizeObserver loop')) loops += 1; };
     addEventListener('error', loop);
     setTimeout(() => {
+      watching = false;
       mo.disconnect();
       po.disconnect();
       removeEventListener('error', loop);
@@ -236,6 +254,7 @@ export const MEASURE = String.raw`(() => {
         changes: changes.slice(-200),
         moves,
         loops,
+        frames,
         animations: endless.map((a) => (a.animationName || a.id || 'animation') + ' on ' + label(a.effect.target)),
       });
     }, ms);
@@ -451,16 +470,27 @@ export function scoreOf(taken: Taken) {
 
 type Browser = Awaited<ReturnType<typeof launch>>;
 
-/** A tab with the measure installed, a slow network, and the size given. */
+/** A tab with the measure installed, a slow network, and the size given. `quietMs`: see `QUIET_MS`. */
 export async function openTab(
   browser: Browser,
   size: (typeof SIZES)[number],
-  options: { cookies?: string; origin?: string; manualAnchor?: boolean },
+  options: { cookies?: string; origin?: string; manualAnchor?: boolean; quietMs?: number },
 ) {
+  const { quietMs = QUIET_MS } = options;
   const { send } = browser;
   const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
-  const s = <T = Record<string, never>>(method: string, params: object = {}) => send<T>(method, params, sessionId);
+  /** What Chrome was asked and hasn't answered yet: named when the check hangs (`stuck`). */
+  const asked = new Set<{ method: string; since: number }>();
+  const s = async <T = Record<string, never>>(method: string, params: object = {}): Promise<T> => {
+    const call = { method, since: Date.now() };
+    asked.add(call);
+    try {
+      return await send<T>(method, params, sessionId);
+    } finally {
+      asked.delete(call);
+    }
+  };
   await s("Page.enable");
   await s("Runtime.enable");
   await s("Network.enable");
@@ -581,6 +611,10 @@ export async function openTab(
       ...[...pending.values()]
         .slice(0, 4)
         .map((r) => `unanswered ${short(r.url)} (${r.type}, ${((now - r.at) / 1000).toFixed(1)} s)`),
+      ...[...asked]
+        .filter((c) => now - c.since > 2000)
+        .slice(0, 4)
+        .map((c) => `Chrome didn't answer ${c.method} for ${((now - c.since) / 1000).toFixed(1)} s`),
     ];
     const lately = answered.filter((r) => now - r.at < 2000).map((r) => short(r.url));
     if (lately.length) out.push(`answered in the last 2 s: ${mostOf(lately)}`);
@@ -595,24 +629,25 @@ export async function openTab(
       if (page.changes.length) out.push(`${page.changes.length} changes in 2 s: ${mostOf(page.changes)}`);
       if (page.moves) out.push(`layout moved ${page.moves} times in 2 s`);
       if (page.loops) out.push(`${page.loops} ResizeObserver loops in 2 s`);
+      if (!page.frames) out.push("no frame drawn in 2 s");
       if (page.animations.length) out.push(`${page.animations.length} endless animations: ${mostOf(page.animations)}`);
     }
     return out.join("; ");
   };
-  /** Until nothing changed and nothing loaded for `QUIET_MS`; at `most`, the check fails with what kept it going. */
+  /** Until nothing changed and nothing loaded for `quietMs`; at `most`, the check fails with what kept it going. */
   const settle = async (most = SETTLE_MAX_MS) => {
     const end = Date.now() + most;
-    await Bun.sleep(QUIET_MS);
+    await Bun.sleep(quietMs);
     let quiet = 0;
     while (Date.now() < end) {
       quiet = await run<number>("window.__shift ? window.__shift.quietFor() : 0").catch(() => 0);
-      if (pending.size === 0 && Date.now() - lastNetwork > QUIET_MS && quiet > QUIET_MS) return;
+      if (pending.size === 0 && Date.now() - lastNetwork > quietMs && quiet > quietMs) return;
       await Bun.sleep(100);
     }
     const waits = [
       pending.size > 0 && "its requests",
-      Date.now() - lastNetwork <= QUIET_MS && "the network to rest",
-      quiet <= QUIET_MS && "the page to stop changing",
+      Date.now() - lastNetwork <= quietMs && "the network to rest",
+      quiet <= quietMs && "the page to stop changing",
     ].filter(Boolean);
     if (!waits.length) return;
     throw new Error(
@@ -647,9 +682,20 @@ export async function openTab(
     });
   }, 1000);
   const shot = async (file: string) => {
-    const { data } = await s<{ data: string }>("Page.captureScreenshot", { format: "png" });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((ok) => {
+      timer = setTimeout(() => ok(null), SHOT_MAX_MS);
+    });
+    const capture = s<{ data: string }>("Page.captureScreenshot", { format: "png" });
+    // Left behind when late: its failure as the tab closes is no one's.
+    capture.catch(() => {});
+    const picture = await Promise.race([capture, late]).finally(() => clearTimeout(timer));
+    if (!picture) {
+      console.warn(`${where()}: no picture in ${SHOT_MAX_MS / 1000} s, going on without ${basename(file)}`);
+      return;
+    }
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, Buffer.from(data, "base64"));
+    writeFileSync(file, Buffer.from(picture.data, "base64"));
   };
   const wheel = (x: number, y: number, deltaY: number) =>
     s("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY });
@@ -661,7 +707,7 @@ export async function openTab(
     await s("Input.dispatchKeyEvent", { type: "keyDown", ...base, ...(key === "Enter" ? { text: "\r" } : {}) });
     await s("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   };
-  const latency = (ms: number) =>
+  const latency = (ms = LATENCY_MS) =>
     s("Network.emulateNetworkConditions", {
       offline: false,
       latency: ms,
@@ -717,6 +763,7 @@ interface Why {
   changes: string[];
   moves: number;
   loops: number;
+  frames: number;
   animations: string[];
 }
 
@@ -1010,7 +1057,7 @@ async function screens(
       await Bun.sleep(60);
     }
   });
-  await tab.latency(LATENCY_MS);
+  await tab.latency();
   // The screen is about the older page landing: one that never came measured nothing.
   if ((await rows()) <= before) throw new Error(`older: no older page loaded (${before} rows)`);
   // A link to a message: the list lands there before any row around it is drawn, and stays there while they are. In the
@@ -1205,6 +1252,42 @@ async function typing(tab: Tab, app: string, ids: Awaited<ReturnType<typeof seed
   return faults;
 }
 
+/**
+ * What the desktop's screens leave in the browser, for the phone's alone: the app loaded, and its conversations saved.
+ * The phone's then open from the saved copy and take the server's over it, as after the desktop's: a DM's header moves
+ * only that way.
+ */
+async function visited(browser: Browser, app: string, ids: Awaited<ReturnType<typeof seed>>) {
+  const tab = await openTab(browser, SIZES[0], { cookies: ids.cookie, origin: app });
+  try {
+    await tab.latency(0);
+    const places = [`c/${ids.channelId}`, `dm/agent/${ids.ninaId}`, `c/${ids.longChannelId}`];
+    for (const [i, place] of places.entries()) {
+      tab.at(`visit ${i + 1}`);
+      await tab.navigate(`${app}/org/${ids.orgId}/${place}`);
+      await tab.guard(tab.settle());
+      // The app saves every 15 s, or as its page is left: told so here, since a tab closed at once may save nothing.
+      await tab.run("dispatchEvent(new Event('pagehide'))");
+      const saved = () =>
+        tab.run<number>(`new Promise((ok, fail) => {
+          const open = indexedDB.open('agentes');
+          open.onerror = () => fail(open.error);
+          open.onsuccess = () => {
+            const read = open.result.transaction('snapshot').objectStore('snapshot').get('chats');
+            read.onsuccess = () => { open.result.close(); ok(JSON.parse(read.result ?? '{}').chats?.length ?? 0); };
+          };
+        })`);
+      const until = Date.now() + SETTLE_MAX_MS;
+      while ((await tab.guard(saved())) <= i) {
+        if (Date.now() > until) throw new Error(`visit: the browser never saved ${place}`);
+        await Bun.sleep(100);
+      }
+    }
+  } finally {
+    await tab.close();
+  }
+}
+
 function flagValue(name: string) {
   const args = process.argv.slice(2);
   return args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
@@ -1230,11 +1313,15 @@ function report(results: Result[]) {
 }
 
 async function main() {
+  const sizes = sizesAsked(process.argv.slice(2));
+  const desktop = sizes.includes(SIZES[0]);
   const out = mkdtempSync(join(tmpdir(), "shifts-"));
   const browser = await launch(findChrome(), join(out, "profile"));
   try {
-    await selfTest(browser);
-    if (process.argv.includes("--self-test")) {
+    // Once over the two sizes' machines: what it proves is the measure, the same for both.
+    const proveOnly = process.argv.includes("--self-test");
+    if (desktop || proveOnly) await selfTest(browser);
+    if (proveOnly) {
       console.log("Self-test passed");
       return;
     }
@@ -1256,7 +1343,7 @@ async function main() {
       if (process.argv.includes("--thread-approval")) {
         const origin = "http://localhost:3999";
         const dm = `${origin}/org/${ids.orgId}/dm/agent/${ids.ninaId}`;
-        for (const size of SIZES) {
+        for (const size of sizes) {
           const tab = await openTab(browser, size, { cookies: ids.cookie, origin });
           try {
             await tab.navigate(dm);
@@ -1276,7 +1363,11 @@ async function main() {
         rests: RestScore[];
         typed: string[];
       }[] = [];
-      const runs = [...SIZES.map((size) => ({ size, manualAnchor: false })), { size: SIZES[0], manualAnchor: true }];
+      const runs = [
+        ...sizes.map((size) => ({ size, manualAnchor: false })),
+        ...(desktop ? [{ size: SIZES[0], manualAnchor: true }] : []),
+      ];
+      if (!desktop) await visited(browser, "http://localhost:3999", ids);
       for (const { size, manualAnchor } of runs) {
         const options = { cookies: ids.cookie, origin: "http://localhost:3999", manualAnchor };
         const tab = await openTab(browser, size, options);
@@ -1332,4 +1423,8 @@ async function main() {
   }
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) {
+  await main();
+  // As `check.ts`: a closed Chrome sometimes keeps the process waiting on macOS.
+  process.exit();
+}

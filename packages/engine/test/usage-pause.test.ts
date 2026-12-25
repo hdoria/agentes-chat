@@ -504,7 +504,7 @@ test("runs waiting on one plan resume 60 s apart, people's first; a resume still
   expect(await at(a?.id)).toBe(reset + RESUME_AFTER_MS + 2 * RESUME_GAP_MS);
 
   // Its job runs while the plan is still at its limit: it parks again, with no second note.
-  await drainOutbox(f.db, handlers, { now: new Date(reset + RESUME_AFTER_MS + 1000) });
+  await drainOutbox(f.db, handlers, { now: new Date(reset + RESUME_AFTER_MS + 1000), maxBatches: 5 });
   const again = (await runs(f)).find((r) => r.id === b?.id);
   expect(again?.status).toBe("waiting_input");
   expect(await notes(f, "plan_limit_wait", roots[1])).toHaveLength(1);
@@ -531,7 +531,7 @@ test("a plan still silent about its reset after a day: the agent's owner hears i
       .update(schema.agentRuns)
       .set({ transcript: t as never })
       .where(eq(schema.agentRuns.id, run?.id ?? ""));
-    await drainOutbox(f.db, handlers, { now: later(3 * 3600_000) });
+    await drainOutbox(f.db, handlers, { now: later(3 * 3600_000), maxBatches: 5 });
   };
   await waitedADay();
   const [notice] = await heard();
@@ -632,7 +632,7 @@ test("a routine waiting on the plan says so in Rotinas, not running, and its peo
     f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "routine_waiting_plan"));
   expect((await heard()).map((n) => n.userId)).toEqual([f.owner.id]);
   // Its resume finds the plan still limited: it parks again, and nobody hears it twice.
-  await drainOutbox(f.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
+  await drainOutbox(f.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000), maxBatches: 5 });
   expect((await runs(f))[0]?.status).toBe("waiting_input");
   expect((await heard())[0]?.count ?? 1).toBe(1);
   expect(await heard()).toHaveLength(1);
@@ -712,13 +712,13 @@ test("a routine slot that waited on the plan past 12 hours is missed for the pla
       .where(eq(schema.agentRuns.id, r?.id ?? ""));
   };
   await setCut(true);
-  await drainOutbox(f.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
+  await drainOutbox(f.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000), maxBatches: 5 });
   expect((await runs(f))[0]?.status).toBe("waiting_input");
   const [open] = await f.db.select().from(schema.routineRuns);
   expect(open?.status).not.toBe("missed");
 
   await setCut(false);
-  await drainOutbox(f.db, handlers, { now: later(2 * 3600_000 + RESUME_AFTER_MS + 1000) });
+  await drainOutbox(f.db, handlers, { now: later(2 * 3600_000 + RESUME_AFTER_MS + 1000), maxBatches: 5 });
   const [missed] = await f.db.select().from(schema.routineRuns);
   expect([missed?.status, missed?.code]).toEqual(["missed", "waiting_plan_late"]);
 });

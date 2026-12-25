@@ -286,8 +286,10 @@ test("a channel subscribed while the periodic membership check runs stays subscr
       const deadline = Date.now() + 5000;
       while (answers().length < before + 2 && Date.now() < deadline) await Bun.sleep(1);
     }
+    const before = answers().length;
     c.send({ type: "subscribe", channelId });
-    await Bun.sleep(100);
+    const deadline = Date.now() + 5000;
+    while (answers().length === before && Date.now() < deadline) await Bun.sleep(1);
     // Each subscribe was `subscribed`, each unsubscribe `unsubscribed` (no reason): nothing refused or dropped.
     expect(answers().filter((f) => f.type === "error" || f.reason)).toEqual([]);
     expect(answers().at(-1)).toEqual({ type: "subscribed", channelId });

@@ -23,6 +23,12 @@
   .fx-ring:focus { box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.2); }
   .fx-within { display: flex; height: 40px; }
   .fx-within:focus-within { box-shadow: 0 0 0 3px #000; }
+  .fx-holds, .fx-drawn { padding: 20px; }
+  .fx-holds:not(:focus):has(:focus-visible) { box-shadow: 0 0 0 3px #000; }
+  .fx-sets:focus-within { --fx-line: 0 0 0 3px #000; }
+  .fx-drawn { box-shadow: var(--fx-line, none); }
+  .fx-moves { margin: 20px; }
+  .fx-moves:focus { margin: 0 20px 0 0; }
   .fx-mark { position: relative; outline: none; }
   .fx-mark::before { content: ""; position: absolute; inset: 0; }
   .fx-mark:focus::before { box-shadow: 0 0 0 3px #000; }
@@ -264,6 +270,14 @@
 <div style="position: relative; width: 240px; height: 56px"><div style="height: 20px; overflow: hidden"><input class="fx-ring good-focusring--escape" style="position: absolute; top: 8px; left: 8px; box-sizing: border-box; width: 200px; height: 40px"></div></div>
 <div style="width: 240px; height: 46px; overflow-y: auto"><input class="fx-ring good-focusring--scroll" style="display: block; box-sizing: border-box; margin: 4px 4px 0; width: 200px; height: 40px"><div style="height: 80px"></div></div>
 <div style="width: 240px; height: 46px; overflow: hidden"><div style="height: 46px; overflow-y: auto"><input class="fx-ring good-focusring--nested" style="display: block; box-sizing: border-box; margin: 4px 4px 0; width: 200px; height: 40px"><div style="height: 80px"></div></div></div>
+<!-- Rows alike but for their place: only the one at the edge that clips them is cut, on itself, on the box that holds it (`:has()`), or on a box drawn with a property the focus sets around it. In the last two the field itself stands clear of the edge, in the second a box deeper than the one that holds it. A plain button's name stands on the box that clips it: a name of its own would be a look of its own, which takes the focus wherever it stands. -->
+<div class="good-focusring--row" style="width: 240px; overflow: hidden; padding: 20px 0"><button type="button" class="fx-ring" style="display: block; margin: 0 20px; width: 200px; height: 24px">Abrir</button></div>
+<div class="bad-focusring--row" style="width: 240px; overflow: hidden; padding: 20px 0"><button type="button" class="fx-ring" style="display: block; margin: 0 20px; width: 200px; height: 24px">Abrir</button><button type="button" class="fx-ring" style="display: block; margin: 20px 0 20px 40px; width: 200px; height: 24px">Abrir</button><button type="button" class="fx-ring" style="display: block; margin: 0 20px; width: 200px; height: 24px">Abrir</button></div>
+<div style="width: 240px; overflow: hidden; padding-bottom: 20px"><div class="fx-holds bad-focusring--holds" style="margin: 0 20px; width: 200px"><label><input style="border: 0; outline: none"></label></div><div class="fx-holds good-focusring--holds" style="margin: 20px 20px 0; width: 200px"><label><input style="border: 0; outline: none"></label></div><div class="fx-holds good-focusring--holds" style="margin: 20px 20px 0; width: 200px"><label><input style="border: 0; outline: none"></label></div></div>
+<div style="width: 240px; overflow: hidden; padding-bottom: 20px"><div class="fx-sets" style="margin: 0 20px; width: 200px"><div class="fx-drawn bad-focusring--drawn"><input style="border: 0; outline: none"></div></div><div class="fx-sets" style="margin: 20px 20px 0; width: 200px"><div class="fx-drawn good-focusring--drawn"><input style="border: 0; outline: none"></div></div><div class="fx-sets" style="margin: 20px 20px 0; width: 200px"><div class="fx-drawn good-focusring--drawn"><input style="border: 0; outline: none"></div></div></div>
+<!-- Room in the nearest box that clips it, none in the one around that. And a button clear of the edge until the focus moves it there. -->
+<div class="bad-focusring--outer" style="width: 240px; overflow: hidden"><div style="margin: 0 -20px; padding: 20px; overflow: hidden"><button type="button" class="fx-ring" style="display: block; width: 240px; height: 24px">Abrir</button></div></div>
+<div style="width: 240px; overflow: hidden"><button type="button" class="fx-ring fx-moves bad-focusring--moves" style="display: block; width: 200px; height: 24px">Abrir</button></div>
 <div style="width: 240px; overflow: hidden" aria-hidden="true"><button type="button" tabindex="-1" class="fx-ring good-focusring--hidden" style="display: block; width: 100%; height: 40px">Abrir</button></div>
 
 <div class="bad-cascadeorder">Na ordem do build</div>

@@ -62,7 +62,8 @@ async function handOff(tool: "tell_agent" | "ask_agent") {
       if (system.includes(AGENTS_DM)) return { chunks: ["Pronto: está no Drive em Vendas/Outubro, subiu 12%."] };
       if (last.includes("procura"))
         return { chunks: [], toolUses: [{ name: "search_context", input: { query: "pronto drive" } }] };
-      if (last.includes("relatório de vendas")) {
+      // The person's words alone: an answer's notice repeats the report's name, and would be asked again forever.
+      if (last.includes("pede pra Ada o relatório")) {
         return {
           chunks: [],
           toolUses: [
@@ -635,7 +636,12 @@ describe("an agent's @mention that wakes another in a channel for a person", () 
   /** Ada, a member of #general; with `dm`, the person already has a DM with her. */
   async function adaInGeneral(dm: boolean) {
     // The brakes' judge reads each mention as one that asks for something.
-    f = await setup({ askAgent: true, judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined) });
+    f = await setup({
+      askAgent: true,
+      judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
+      // The default reply repeats the mention it read, which wakes the other agent again.
+      reply: () => ({ chunks: ["ok"] }),
+    });
     const a = await createAgent(
       f.db,
       f.owner.id,

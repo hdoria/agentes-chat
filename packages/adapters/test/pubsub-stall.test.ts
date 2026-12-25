@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import {
   createPostgresPubSub,
   listenResumedTopic,
@@ -63,6 +63,10 @@ function flakyPostgres({ restart = false } = {}) {
     },
   };
 }
+
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 const until = async (done: () => boolean, ms = 2000) => {
   for (let waited = 0; waited < ms && !done(); waited += 5) await new Promise((r) => setTimeout(r, 5));
@@ -161,6 +165,15 @@ test("NOTIFY failing is reported once, counted, and its end said with how many s
 });
 
 test("a LISTEN whose connection died without closing is made again on a new one, never waiting on the old", async () => {
+  // On a fake clock: a pause of the runner's own as long as the 10 ms heartbeat would have the LISTEN made once more.
+  jest.useFakeTimers();
+  /** Up to 200 ms pass for `done`, whatever each one woke running before the next. */
+  const until = async (done: () => boolean) => {
+    for (let ms = 0; ms < 200 && !done(); ms++) {
+      jest.advanceTimersByTime(1);
+      for (let i = 0; i < 50; i++) await Promise.resolve();
+    }
+  };
   const { notifier, state, killListen } = flakyPostgres({ restart: true });
   const troubles: PubSubTrouble[] = [];
   const pubsub = await createPostgresPubSub(notifier, {
@@ -169,7 +182,9 @@ test("a LISTEN whose connection died without closing is made again on a new one,
     onTrouble: (kind) => troubles.push(kind),
   });
   const { got, resumed } = watch(pubsub);
-  await new Promise((r) => setTimeout(r, 40));
+  const quietUntil = Date.now() + 40;
+  await until(() => Date.now() >= quietUntil);
+  expect(Date.now()).toBe(quietUntil);
   // Heard all along: nothing made again, nothing said.
   expect(state.listens).toBe(1);
   expect(troubles).toEqual([]);

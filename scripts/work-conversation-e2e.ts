@@ -1,5 +1,6 @@
 /**
- * bun run --cwd apps/web build && bun run check:work-conversation [--shots <dir>] [--safety-net | --recent-update | --transfer]
+ * bun run --cwd apps/web build && bun run check:work-conversation [--size desktop|phone] [--shots <dir>]
+ *   [--safety-net | --recent-update | --transfer]
  * The two real-time tests cover an idle run and a run that speaks just before the original deadline.
  * Chromium, the built app, the actual HTTP and WebSocket server, workers and a disposable PostgreSQL database.
  */
@@ -19,7 +20,7 @@ import {
   workConversation,
 } from "../apps/server/test/work-conversation";
 import { findChrome, launch } from "./geometry/check";
-import { openTab, SIZES } from "./geometry/shifts";
+import { openTab, SIZES, sizesAsked } from "./geometry/shifts";
 
 const web = join(import.meta.dir, "../apps/web/dist");
 assert(await Bun.file(join(web, "index.html")).exists(), "Build apps/web first");
@@ -28,9 +29,16 @@ const shots = process.argv.includes("--shots") ? process.argv[process.argv.index
 const transferOnly = process.argv.includes("--transfer");
 const recentUpdate = process.argv.includes("--recent-update");
 const realTimer = recentUpdate || process.argv.includes("--safety-net");
+const sizes = sizesAsked(process.argv);
 // The wall-clock checks can run alongside each other and the interaction suite.
 const port = recentUpdate ? 3991 : realTimer ? 3989 : 3990;
 const origin = `http://localhost:${port}`;
+/**
+ * How long nothing may change before what is on screen is read. A request in flight counts as change and the server's
+ * jobs are done by then, so what is left to wait out is the page's own short timers: a draft saves after 400 ms, and the
+ * conversation's next longer ones take a second or more, which is for the step that needs one to `wait` on.
+ */
+const QUIET_MS = 500;
 type Fixture = Awaited<ReturnType<typeof workConversation>>;
 type Tab = Awaited<ReturnType<typeof openTab>>;
 
@@ -73,8 +81,11 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     throw new Error(`${why} — ${await tab.run("document.body.innerText.slice(-1200)")}`);
   };
   const open = async (where = url) => {
+    // A load reads what the server stored: over a slow network it reads the same, a dozen reads one after another later.
+    await tab.latency(0);
     await tab.navigate(where);
     await tab.settle();
+    await tab.latency();
     await wait("missing composer", () => tab.run("Boolean(document.querySelector('.ac-composer textarea'))"));
   };
   const count = (selector: string) => tab.run<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
@@ -157,7 +168,11 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     assert.equal(await cardPlace(), null);
     await assertSingle(card.id);
     await shot("15-move-offer");
-    const observer = await openTab(browser, size === "desktop" ? SIZES[1] : SIZES[0], { origin, cookies: f.cookie });
+    const observer = await openTab(browser, size === "desktop" ? SIZES[1] : SIZES[0], {
+      origin,
+      cookies: f.cookie,
+      quietMs: QUIET_MS,
+    });
     try {
       await observer.navigate(url);
       await observer.settle();
@@ -991,7 +1006,11 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   await shot("07-failed");
   const retried = "Revisei os textos e o pacote está pronto.";
   // Another open client must see both the new answer and the updated failure without a page load.
-  const peer = await openTab(browser, size === "desktop" ? SIZES[1] : SIZES[0], { origin, cookies: f.cookie });
+  const peer = await openTab(browser, size === "desktop" ? SIZES[1] : SIZES[0], {
+    origin,
+    cookies: f.cookie,
+    quietMs: QUIET_MS,
+  });
   try {
     await peer.navigate(url);
     await peer.settle();
@@ -1275,9 +1294,9 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
 }
 
 const profile = mkdtempSync(join(tmpdir(), "work-conversation-"));
-const browser = await launch(findChrome(), profile);
+const browser = await launch(findChrome(), profile, false, false);
 try {
-  for (const size of realTimer ? SIZES.slice(0, 1) : SIZES) {
+  for (const size of realTimer ? sizes.slice(0, 1) : sizes) {
     const f = await workConversation(origin, web);
     const delay = delayedReads();
     const server = Bun.serve({
@@ -1291,16 +1310,14 @@ try {
       websocket: f.t.realtime.websocket,
     });
     try {
-      const tab = await openTab(browser, size, { origin, cookies: f.cookie });
+      const tab = await openTab(browser, size, { origin, cookies: f.cookie, quietMs: QUIET_MS });
       try {
         await tab.guard(exercise(f, tab, size.name, delay));
       } catch (error) {
-        // A stalled renderer may not answer the capture either. Keep the original failure.
+        // Keep the original failure.
+        console.error(`The server then: ${JSON.stringify(await f.state().catch(String))}`);
         if (shots)
-          await Promise.race([
-            tab.shot(join(shots, `${size.name}-${transferOnly ? "transfer-" : ""}failure.png`)).catch(() => {}),
-            Bun.sleep(4_000),
-          ]);
+          await tab.shot(join(shots, `${size.name}-${transferOnly ? "transfer-" : ""}failure.png`)).catch(() => {});
         throw error;
       } finally {
         await tab.close();

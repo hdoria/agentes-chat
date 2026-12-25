@@ -51,7 +51,8 @@ export async function compileCache(plugin: ReturnType<typeof babel>, dir: string
     return output as Awaited<ReturnType<typeof compile>>;
   };
   cached.buildEnd = (error) => {
-    if (!error) for (const name of readdirSync(dir)) if (!used.has(name)) rmSync(join(dir, name));
+    // Forced: another build that shares the folder may have removed the same file.
+    if (!error) for (const name of readdirSync(dir)) if (!used.has(name)) rmSync(join(dir, name), { force: true });
   };
   return cached;
 }

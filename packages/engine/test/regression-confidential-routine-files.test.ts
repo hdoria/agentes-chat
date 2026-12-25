@@ -157,8 +157,9 @@ describe("a run's record stays with the place and the person it was written for"
     const routine = await channelRoutine(f, { target });
     await fire(f, routine.id, new Date());
     await drainOutbox(f.db, f.handlers);
-    const before = f.provider.calls.length;
     if (!options.afterFiring) await change(routine.id, admin.id);
+    await drainOutbox(f.db, f.handlers);
+    const before = f.provider.calls.length;
     await fire(f, routine.id, new Date(Date.now() + 60_000));
     if (options.afterFiring) await change(routine.id, admin.id);
     await drainOutbox(f.db, f.handlers);
@@ -176,6 +177,17 @@ describe("a run's record stays with the place and the person it was written for"
     const toGeneral = (id: string) =>
       updateRoutine(routineDeps(f), f.owner.id, f.org.id, id, { target: { type: "channel", channelId: f.general.id } });
     expect(await handedOver(toGeneral)).toEqual({ record: false, read: false });
+  });
+
+  test("it reports in a thread of the same DM now: the next run starts without it", async () => {
+    const toThread = async (id: string) => {
+      const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+      const deps = { db: f.db, pubsub: f.pubsub };
+      const root = await postPersonMessage(deps, f.owner.id, f.org.id, dm.id, { body: "Another matter" });
+      const target = { type: "conversation", channelId: dm.id, threadId: root.id } as const;
+      return updateRoutine(routineDeps(f), f.owner.id, f.org.id, id, { target });
+    };
+    expect(await handedOver(toThread)).toEqual({ record: false, read: false });
   });
 
   test("it delivers a document to the shared Drive now: the next run starts without it", async () => {

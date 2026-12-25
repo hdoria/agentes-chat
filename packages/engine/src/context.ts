@@ -2017,6 +2017,7 @@ export function inheritsRecord(
   return (
     !before ||
     (before.deliverTo.channelId === brief.deliverTo.channelId &&
+      before.deliverTo.threadId === brief.deliverTo.threadId &&
       before.toDrive === brief.toDrive &&
       before.creatorUserId === brief.creatorUserId)
   );
@@ -2032,6 +2033,7 @@ const sameBriefSql = (
   and not exists (
   select 1 from messages bm where bm.id = ${r}.trigger_message_id and bm.meta->'routineBrief' is not null and (
     bm.meta->'routineBrief'->'deliverTo'->>'channelId' is distinct from ${brief.deliverTo.channelId}::text
+    or bm.meta->'routineBrief'->'deliverTo'->>'threadId' is distinct from ${brief.deliverTo.threadId}::text
     or coalesce(bm.meta->'routineBrief'->>'toDrive', 'false') <> ${brief.toDrive ? "true" : "false"}::text
     or bm.meta->'routineBrief'->>'creatorUserId' is distinct from ${brief.creatorUserId}::text))`;
 

@@ -781,7 +781,10 @@ describe("what a run owes", () => {
       reply: (_req, call) =>
         call === 1
           ? { chunks: [], toolUses: [{ name: "look", input: {} }] }
-          : { chunks: [], toolUses: [{ name: "pass", input: { reason: "é com o QA" } }] },
+          : call === 2
+            ? { chunks: [], toolUses: [{ name: "pass", input: { reason: "é com o QA" } }] }
+            : // QA's own run, called by name: it can't pass.
+              { chunks: ["Atualizado."] },
     });
     const qa = await createAgent(
       f.db,

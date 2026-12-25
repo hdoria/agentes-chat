@@ -137,6 +137,9 @@ export function HomePage() {
     mural.home.loading ||
     firstRun.loading ||
     [waitingList, inbox, missionList, dms, recents].some((q) => q.isLoading);
+  // Only the first time here: another board chosen later loads in the mural's own place.
+  const [arrivedIn, setArrivedIn] = useState<string | null>(null);
+  if (!arriving && arrivedIn !== org.id) setArrivedIn(org.id);
   const canAsk = askable.length > 0 && !org.deletion;
   const waitingAgent = lodi ?? askable[0] ?? dir.agents[0];
   const availableAgent = askable.find((agent) => agent.id !== waitingAgent?.id) ?? askable[0] ?? lodi;
@@ -157,7 +160,7 @@ export function HomePage() {
           .join(" · ");
 
   const greeting = t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: firstName(me.user.name) });
-  if (arriving) {
+  if (arriving && arrivedIn !== org.id) {
     return (
       <div className="page page--list home">
         <PageHeader title={greeting} />

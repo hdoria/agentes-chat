@@ -1,21 +1,16 @@
 /* The recording view: the call alone on a 1280 by 720 page, as the recorder films it at 1.5x. */
-html:has([data-recording-view]),
-html:has([data-recording-view]) body,
-#root:has([data-recording-view]) {
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-  background: var(--bg);
-}
-
 .rec-view {
+  /* The window itself, with no rule on `html` or `body` for it: one through `:has()` restyles the page on every change. */
+  position: fixed;
+  inset: var(--window-top) 0 0;
+  overflow: hidden;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  height: 100%;
   padding: var(--space-6);
   color: var(--ink);
+  background: var(--bg);
 }
 
 .rec-view__head {

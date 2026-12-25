@@ -370,7 +370,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -389,7 +389,9 @@ jobs:
       # them in five by count. Splitting by each file's measured time was tried (2026-11-10): the shards then
       # opened with their heaviest files all at once and ran 40 to 60% longer.
       - name: Test
-        timeout-minutes: 25
+        # The limit is there to end a hang, not to fail a slow runner: one ran every test about 1.8 times slower and
+        # was cut at 25 minutes (2026-12-25).
+        timeout-minutes: 35
         run: bun test --parallel --shard=${{ matrix.shard }}/5 $PATHS 2>&1 | tee test.log
       - &keep-test-errors
         name: Keep errors

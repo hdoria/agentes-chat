@@ -38,7 +38,8 @@ export type MainRun = {
 /**
  * The run to compare with, from main's runs newest first: "wait" while the nearest ancestor's run is still going,
  * null when no ancestor has a successful run. A failed run is passed over for an older one, and the run `self` (the
- * one asking) is never its own base.
+ * one asking) is never its own base. A skipped run is a main nobody pictures (catalog.yml's `base` job): an older
+ * run's pictures would blame the target for what main changed since, so there is nothing to compare with.
  */
 export function pickBase(
   runs: MainRun[],
@@ -49,6 +50,7 @@ export function pickBase(
     if (run.databaseId === self || !isAncestor(run.headSha)) continue;
     if (run.status !== "completed") return "wait";
     if (run.conclusion === "success") return run;
+    if (run.conclusion === "skipped") return null;
   }
   return null;
 }

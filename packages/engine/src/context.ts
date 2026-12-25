@@ -97,7 +97,7 @@ import {
 } from "./reply-policy";
 import { linePrompt } from "./reporting";
 import { wikiPersonOf } from "./requester";
-import { isRightHand, readsAlone, rightHandPerson } from "./right-hand";
+import { firedForSharedBoardSql, isRightHand, readsAlone, refreshesSharedWidget, rightHandPerson } from "./right-hand";
 import { autoPostNote } from "./right-hand-proactive";
 import { rightHandPrompt } from "./right-hand-prompt";
 import { seatPlace } from "./right-hand-seats";
@@ -1250,6 +1250,9 @@ export async function buildRunContext(
   const sameConversation = inConversationRun(sql`r`, flat ? null : run.threadRootId);
   // In a routine's room, only what was done for the place and the person this run is for (`inheritsRecord`).
   const brief = routineBriefOf(trigger.meta);
+  // Refreshing a widget others see: only what a refresh made for them did, never one its creator alone would read.
+  const forSharedBoard =
+    Boolean(brief?.widget) && (await refreshesSharedWidget(db, { orgId: run.orgId, agentId: agent.id, runId: run.id }));
   // Each part reads the steps of its latest runs only, found through the runs' own indexes: joined first, the steps
   // of every run of a busy conversation (or of an agent's 14 days) were read and sorted to keep the last few.
   const actionRows = rowsOf<ActionRow>(
@@ -1259,6 +1262,7 @@ export async function buildRunContext(
           where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
             ${separateThreads ? sql`and ${sameConversation}` : sql``}
             ${brief ? sql`and ${sameBriefSql(sql`r`, brief)}` : sql``}
+            ${forSharedBoard ? sql`and ${firedForSharedBoardSql(sql`r`)}` : sql``}
           order by r.created_at desc limit ${RECENT_RUNS_READ})
         ${
           separateThreads && quotedId

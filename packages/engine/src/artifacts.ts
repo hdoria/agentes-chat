@@ -37,7 +37,7 @@ import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-read
 import { ownsAgentSql } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson, UUID } from "./authority";
-import { routineBriefByRunId, routineBriefOfRun } from "./background";
+import { routineBriefOfRun } from "./background";
 import { threadIsConfidential } from "./confidential";
 import { answersAgentsOnly, peopleSee } from "./consultations";
 import { isAgentOnlyDm, openDm } from "./dms";
@@ -74,7 +74,7 @@ import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { routineCreatorOf } from "./requester";
-import { readByCreatorAlone } from "./right-hand";
+import { firedForSharedBoardSql, refreshesSharedWidget } from "./right-hand";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
 import {
@@ -1234,16 +1234,20 @@ const madeInRoomSql = (roomId: string) => sql`exists (
   select 1 from ${artifactVersions} join ${schema.agentRuns} on ${schema.agentRuns.id} = ${artifactVersions.runId}
   where ${artifactVersions.artifactId} = ${artifacts.id} and ${schema.agentRuns.channelId} = ${roomId})`;
 
+/** Every version of the row is from this room's refreshes for a board others saw (`refreshesSharedWidget`). */
+const madeForSharedBoardSql = (roomId: string) => sql`not exists (
+  select 1 from ${artifactVersions} bv left join ${schema.agentRuns} br on br.id = bv.run_id
+  where bv.artifact_id = ${artifacts.id}
+    and (br.channel_id is distinct from ${roomId}::uuid or not ${firedForSharedBoardSql(sql`br`)}))`;
+
 /**
- * Whether a run is the refresh of a widget others see too. Its `runPlace` is its creator's DM, but whoever sees the
- * board reads what it shows (ADR 0135 §12): of the Drive's own files it reads only those shared with everyone. On its
- * creator's own board, which nobody else sees, it reads as any run for them does.
+ * What a run finds of its own room's files: all of them, or, refreshing a widget others see, those of the refreshes
+ * made for them. One saved while only its creator saw the board may hold what only they read.
  */
-async function refreshesSharedWidget(db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string) {
-  const brief = actor.runId ? await routineBriefByRunId(db, orgId, actor.runId) : null;
-  if (!brief?.widget) return false;
-  return !(brief.creatorUserId && (await readByCreatorAlone(db, orgId, actor.agentId, brief, brief.creatorUserId)));
-}
+const ownRoomSql = async (db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string) =>
+  (await refreshesSharedWidget(db, { ...actor, orgId }))
+    ? and(madeInRoomSql(actor.channelId), madeForSharedBoardSql(actor.channelId))
+    : madeInRoomSql(actor.channelId);
 
 /** Whether a run in `roomId` made a version of this file. */
 async function madeInRoom(db: Database, artifactId: string, roomId: string) {
@@ -1256,7 +1260,12 @@ async function madeInRoom(db: Database, artifactId: string, roomId: string) {
 
 /** A file this agent's room saved elsewhere (`placeFile`); in the agents' DM, only one made for the same person. */
 async function ownRoomFile(db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string, id: string) {
-  if (!(await agentRoom(db, orgId, actor.channelId)) || !(await madeInRoom(db, id, actor.channelId))) return false;
+  if (!(await agentRoom(db, orgId, actor.channelId))) return false;
+  const [row] = await db
+    .select({ id: artifacts.id })
+    .from(artifacts)
+    .where(and(eq(artifacts.id, id), await ownRoomSql(db, actor, orgId)));
+  if (!row) return false;
   const dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId));
   return !dm || madeForSamePerson(db, dm, id);
 }
@@ -1282,7 +1291,7 @@ async function agentReaches(
   if (!a.channelId) {
     if (a.share === "everyone") return true;
     if (a.createdByType === "agent" && a.createdById === actor.agentId)
-      return !(await refreshesSharedWidget(db, actor, orgId));
+      return !(await refreshesSharedWidget(db, { ...actor, orgId }));
     return namedWhereSeen(db, actor, orgId, a);
   }
   if (!(await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId)).includes(a.channelId)) {
@@ -1307,7 +1316,7 @@ async function namedWhereSeen(
   a: Pick<ArtifactRow, "id" | "agentViewIds" | "agentEditIds">,
 ) {
   if (![...a.agentViewIds, ...a.agentEditIds].includes(actor.agentId)) return false;
-  if (await refreshesSharedWidget(db, actor, orgId)) return false;
+  if (await refreshesSharedWidget(db, { ...actor, orgId })) return false;
   const place = await runPlace(db, actor, orgId);
   if (!place || (await agentRoom(db, orgId, place))) return false;
   return (await readersSee(db, [a.id], place)).has(a.id);
@@ -2799,13 +2808,13 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
     const made = and(eq(artifacts.createdByType, "agent"), eq(artifacts.createdById, actor.agentId));
     drive = or(
       eq(artifacts.share, "everyone"),
-      (await refreshesSharedWidget(db, actor, orgId)) ? undefined : made,
+      (await refreshesSharedWidget(db, { ...actor, orgId })) ? undefined : made,
       // The live file whose own conversation the run is in (`agentReaches`).
       eq(artifacts.conversationChannelId, actor.channelId),
     );
     dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId));
     visible = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId);
-    if (await agentRoom(db, orgId, actor.channelId)) ownRoom = madeInRoomSql(actor.channelId);
+    if (await agentRoom(db, orgId, actor.channelId)) ownRoom = await ownRoomSql(db, actor, orgId);
     if (filters.requesterUserId) {
       const shared = await requesterSharedChannels(db, orgId, actor.agentId, filters.requesterUserId);
       // A run where the agent isn't a member (the right hand, called by name) still lists that conversation.

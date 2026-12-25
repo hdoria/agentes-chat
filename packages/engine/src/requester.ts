@@ -11,6 +11,7 @@ import {
   transcriptKeys,
 } from "./authority";
 import { ownTyped } from "./message-origin";
+import { refreshesSharedWidget } from "./right-hand";
 import type { Audience } from "./task-access";
 import type { ToolContext } from "./tools/types";
 import type { WikiActor } from "./wiki";
@@ -223,11 +224,15 @@ export async function routineCreatorOfCall(ctx: Pick<ToolContext, "orgId" | "run
 export const wikiPersonOf = (authority: RunAuthority): string | null =>
   authority.personId ?? routineCreatorOf(authority);
 
-/** The agent of a tool call, as the wiki sees it (see `WikiActor`). */
+/**
+ * The agent of a tool call, as the wiki sees it (see `WikiActor`). The refresh of a widget others see reads for nobody
+ * in particular: a page limited to some people stays off a board that others read.
+ */
 export async function wikiActorOfCall(
   ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId" | "agentId" | "channelId"> & { db: Executor },
 ): Promise<WikiActor> {
   const person = await personBehindCall(ctx);
-  const requestedByUserId = person ?? (await routineCreatorOfCall(ctx));
+  const requestedByUserId =
+    person ?? ((await refreshesSharedWidget(ctx.db, ctx)) ? null : await routineCreatorOfCall(ctx));
   return { type: "agent", agentId: ctx.agentId, requestedByUserId, channelId: ctx.channelId };
 }

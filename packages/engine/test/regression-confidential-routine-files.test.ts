@@ -11,6 +11,7 @@ import {
   createDashboard,
   createDashboardToolSource,
   createIssue,
+  createWikiPage,
   type DashboardDeps,
   drainOutbox,
   type FileAccessInput,
@@ -288,40 +289,18 @@ describe("the messages a run starts with are the ones it may read", () => {
   });
 });
 
-/** What a board everyone sees (`own`: only its creator) shows once a widget's refresh was asked to read the private file `make` leaves. */
-async function shownOnBoard(make: () => Promise<string>, own = false) {
-  const deps = {} as DashboardDeps;
-  let fileId = "";
-  f = await setup({
-    artifactTools: true,
-    toolSources: [createDashboardToolSource(deps)],
-    reply: (req) => {
-      const seen = JSON.stringify(req.messages);
-      if (!(req.tools ?? []).some((t) => t.name === "update_widget") || seen.includes("Updated:"))
-        return { chunks: ["ok"] };
-      if (!seen.includes('"type":"tool_result"'))
-        return { chunks: [], toolUses: [{ name: "read_artifact", input: { artifact_id: fileId } }] };
-      const items = [seen.includes(PRIVATE) ? PRIVATE : "not found"];
-      return {
-        chunks: [],
-        toolUses: [{ name: "update_widget", input: { data: { kind: "text", items }, summary: "s" } }],
-      };
-    },
-  });
-  Object.assign(deps, { db: f.db, pubsub: f.pubsub, context: f.context });
-  const bob = await addMember(f.db, f.org.id, "member", "bob");
-  fileId = await make();
+const readFile = (id: string) => ({ name: "read_artifact", input: { artifact_id: id } as Record<string, unknown> });
+const readPage = (slug: string) => ({ name: "read_wiki_page", input: { page: slug } as Record<string, unknown> });
+
+/** The owner's private board with one widget: `share` opens it to the workspace, `close` makes it private again. */
+async function widgetOnBoard(deps: DashboardDeps) {
   const board = await createDashboard(deps, f.owner.id, f.org.id, {
     title: "Time",
     audience: "private",
     editPolicy: "owner",
   });
-  if (!own)
-    await shareDashboard(deps, f.owner.id, f.org.id, board.id, {
-      audience: "workspace",
-      roleIds: [],
-      editPolicy: "viewers",
-    });
+  const seenBy = (audience: "private" | "workspace") => () =>
+    shareDashboard(deps, f.owner.id, f.org.id, board.id, { audience, roleIds: [], editPolicy: "viewers" });
   const widget = await insertWidget(deps, {
     orgId: f.org.id,
     dashboardId: board.id,
@@ -333,7 +312,36 @@ async function shownOnBoard(make: () => Promise<string>, own = false) {
     spec: { kind: "text", items: ["vazio"] },
     createdByUserId: f.owner.id,
   });
-  await syncWidgetRoutine(deps, f.org.id, widget.id, { ensure: true });
+  const routineId = await syncWidgetRoutine(deps, f.org.id, widget.id, { ensure: true });
+  if (!routineId) throw new Error("the widget has no routine");
+  return { widget, routineId, share: seenBy("workspace"), close: seenBy("private") };
+}
+
+/** What a board everyone sees (`own`: only its creator) shows once a widget's refresh was asked to read what `make` leaves. */
+async function shownOnBoard(make: () => Promise<string>, own = false, readWith = readFile) {
+  const deps = {} as DashboardDeps;
+  let ref = "";
+  f = await setup({
+    artifactTools: true,
+    wikiTools: true,
+    toolSources: [createDashboardToolSource(deps)],
+    reply: (req) => {
+      const seen = JSON.stringify(req.messages);
+      if (!(req.tools ?? []).some((t) => t.name === "update_widget") || seen.includes("Updated:"))
+        return { chunks: ["ok"] };
+      if (!seen.includes('"type":"tool_result"')) return { chunks: [], toolUses: [readWith(ref)] };
+      const items = [seen.includes(PRIVATE) ? PRIVATE : "not found"];
+      return {
+        chunks: [],
+        toolUses: [{ name: "update_widget", input: { data: { kind: "text", items }, summary: "s" } }],
+      };
+    },
+  });
+  Object.assign(deps, { db: f.db, pubsub: f.pubsub, context: f.context });
+  const bob = await addMember(f.db, f.org.id, "member", "bob");
+  ref = await make();
+  const { widget, share } = await widgetOnBoard(deps);
+  if (!own) await share();
   const asks = own ? f.owner.id : bob.id;
   await askWidgetChange(deps, asks, f.org.id, widget.id, "Atualize.");
   await drainOutbox(f.db, f.handlers);
@@ -372,5 +380,137 @@ describe("a widget's refresh: whoever sees the board reads what it shows", () =>
     await f.close();
     // On a board only its creator sees, nobody else reads it.
     expect(await shownOnBoard(made(true), true)).toContain(PRIVATE);
+  });
+
+  const page = (limited: boolean) => async () =>
+    (
+      await createWikiPage({ db: f.db }, { type: "person", userId: f.owner.id }, f.org.id, {
+        title: "Pay",
+        body: PRIVATE,
+        ...(limited ? { audience: { mode: "people", userIds: [f.owner.id] } } : {}),
+      })
+    ).slug;
+
+  test("nor a wiki page limited to some people", async () => {
+    const shown = await shownOnBoard(page(true), false, readPage);
+    expect(shown).toContain("not found");
+    expect(shown).not.toContain(PRIVATE);
+  });
+
+  test("a wiki page the workspace reads, it does; a limited one too where only its creator sees the board", async () => {
+    expect(await shownOnBoard(page(false), false, readPage)).toContain(PRIVATE);
+    await f.close();
+    expect(await shownOnBoard(page(true), true, readPage)).toContain(PRIVATE);
+  });
+});
+
+describe("a widget's refresh starts from the ones made for whoever sees its board now", () => {
+  type Board = Awaited<ReturnType<typeof widgetOnBoard>>;
+
+  const SOUGHT = "ledger of overtime";
+  /**
+   * Whether the refresh after `change` is told what the first one read, and finds what it searched for, on a board
+   * private or `shared` from the start.
+   */
+  async function toldNext(change: (board: Board) => Promise<unknown>, shared = false) {
+    const deps = {} as DashboardDeps;
+    let fileId = "";
+    let again = false;
+    f = await setup({
+      artifactTools: true,
+      contextTools: true,
+      toolSources: [createDashboardToolSource(deps)],
+      reply: (req) => {
+        const seen = JSON.stringify(req.messages);
+        if (!(req.tools ?? []).some((t) => t.name === "update_widget") || seen.includes("Updated:"))
+          return { chunks: ["ok"] };
+        if (!seen.includes('"type":"tool_result"')) {
+          const search = { name: "list_artifacts", input: { query: SOUGHT } };
+          const recall = { name: "search_context", input: { query: "ledger overtime" } };
+          return { chunks: [], toolUses: again ? [recall] : [readFile(fileId), search] };
+        }
+        const data = { kind: "text", items: ["ok"] };
+        return { chunks: [], toolUses: [{ name: "update_widget", input: { data, summary: "s" } }] };
+      },
+    });
+    Object.assign(deps, { db: f.db, pubsub: f.pubsub, context: f.context });
+    const agent = { type: "agent", agentId: f.agent.id, channelId: f.general.id } as const;
+    const content = { kind: "document", markdown: `# ${PRIVATE}` } as const;
+    const file = await createArtifact(f.artifactDeps, agent, f.org.id, { title: PRIVATE, content });
+    await moveToSharedDrive(f.artifactDeps, agent, f.org.id, file.id);
+    fileId = file.id;
+    const board = await widgetOnBoard(deps);
+    if (shared) await board.share();
+    await fire(f, board.routineId, new Date());
+    await drainOutbox(f.db, f.handlers);
+    await change(board);
+    await drainOutbox(f.db, f.handlers);
+    again = true;
+    const before = f.provider.calls.length;
+    await fire(f, board.routineId, new Date(Date.now() + 60_000));
+    await drainOutbox(f.db, f.handlers);
+    const request = f.provider.calls[before]?.request;
+    if (!request) throw new Error("the second refresh never started");
+    const told = `${systemText(request.system ?? "")}\n${JSON.stringify(request.messages)}`.includes(PRIVATE);
+    const found = f.provider.calls
+      .slice(before)
+      .some((c) => /your earlier step.*ledger/.test(JSON.stringify(c.request.messages)));
+    return { told, found };
+  }
+
+  test("what one did while only its creator saw the board stays out once others see it", async () => {
+    expect(await toldNext((board) => board.share())).toEqual({ told: false, found: false });
+  });
+
+  test("with the same people seeing it, the next one knows what the last did", async () => {
+    expect(await toldNext(async () => {})).toEqual({ told: true, found: true });
+    await f.close();
+    expect(await toldNext(async () => {}, true)).toEqual({ told: true, found: true });
+  });
+
+  /** A file saved by a refresh fired now. */
+  const saves = async (routineId: string) =>
+    createArtifact(f.artifactDeps, await firing(routineId), f.org.id, {
+      title: PRIVATE,
+      content: { kind: "document", markdown: `# ${PRIVATE}` },
+    });
+  async function boardAndDeps() {
+    f = await setup({ artifactTools: true });
+    return widgetOnBoard({ db: f.db, pubsub: f.pubsub, context: f.context });
+  }
+  const next = async (routineId: string) => {
+    await f.db.update(schema.routineRuns).set({ status: "silent", finishedAt: new Date() });
+    return firing(routineId);
+  };
+
+  test("a file one saved while only its creator saw the board stays out once others see it", async () => {
+    const board = await boardAndDeps();
+    const file = await saves(board.routineId);
+    const own = await next(board.routineId);
+    expect(await listed(own)).toContain(file.id);
+    expect((await getArtifact(f.artifactDeps, own, f.org.id, file.id)).id).toBe(file.id);
+    await board.share();
+    const run = await next(board.routineId);
+    expect(await listed(run)).not.toContain(file.id);
+    await refused(run, file.id);
+  });
+
+  test("a file one saved for a board others see is there for the next one", async () => {
+    const board = await boardAndDeps();
+    await board.share();
+    const file = await saves(board.routineId);
+    const run = await next(board.routineId);
+    expect(await listed(run)).toContain(file.id);
+    expect((await getArtifact(f.artifactDeps, run, f.org.id, file.id)).id).toBe(file.id);
+  });
+
+  test("one fired for a board others see keeps to what they may read, if the board turns private meanwhile", async () => {
+    const board = await boardAndDeps();
+    const file = await saves(board.routineId);
+    await board.share();
+    const run = await next(board.routineId);
+    await board.close();
+    expect(await listed(run)).not.toContain(file.id);
+    await refused(run, file.id);
   });
 });

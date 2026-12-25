@@ -60,9 +60,10 @@ export interface RoutineBrief {
   dueAt: string;
   /**
    * A widget's refresh (ADR 0135 §4–§5): the routine redoes this widget in place and speaks only through
-   * `update_widget`, never in a conversation.
+   * `update_widget`, never in a conversation. `shared`: others than its creator saw the board as it fired, so it reads
+   * only what they may, and what it did may pass on to the next refresh there (`refreshesSharedWidget`).
    */
-  widget?: { widgetId: string; dashboardId: string };
+  widget?: { widgetId: string; dashboardId: string; shared?: true };
   /**
    * The right hand's only (ADR 0137 §11): whose AI this firing thinks with, picked as it fired of the people who set
    * the work up (`rightHandWorkAi`); null: the workspace's, for nobody. Absent: nothing picked.
@@ -108,7 +109,9 @@ export function routineBriefOf(meta: Record<string, unknown> | null | undefined)
 function widgetOf(raw: unknown): Pick<RoutineBrief, "widget"> {
   const w = raw as Partial<NonNullable<RoutineBrief["widget"]>> | undefined;
   if (!w || typeof w !== "object" || typeof w.widgetId !== "string" || typeof w.dashboardId !== "string") return {};
-  return { widget: { widgetId: w.widgetId, dashboardId: w.dashboardId } };
+  return {
+    widget: { widgetId: w.widgetId, dashboardId: w.dashboardId, ...(w.shared === true ? { shared: true } : {}) },
+  };
 }
 
 export const ROUTINE_ROOM_PREFIX = "routine|";

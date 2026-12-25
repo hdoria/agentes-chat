@@ -38,9 +38,15 @@ On every pull request that touches the kit, the web app, the phone app, the desk
 the catalog or a dependency, CI's check job type-checks the stories, builds the catalog, checks that every story file is
 in its index and runs the picture scripts' tests. You never need to build it to open a pull request.
 
-Pictures are taken of every commit on main. A pull request is pictured, web and phone, only while it has the label
+A pull request is pictured, web and phone, only while it has the label
 `pictures`: `gh pr edit <number> --add-label pictures` starts both runs, and every push after it pictures again. Remove
 the label when you are done looking. A pull request without it runs neither workflow's jobs.
+
+Main is pictured on every push only where its pictures are read: a repository with a picture site (the variable
+`PICTURES_URL`), or one with the variable `PICTURES_MAIN` set to `on`
+(`gh variable set PICTURES_MAIN --body on`). Set it before the first pull request with the label, and push to main once,
+so that pull request has main's pictures to compare with. Without either, a push to main takes no picture, and a labeled
+pull request says "Not compared with main" and lists every picture as added.
 
 ## A kit story
 

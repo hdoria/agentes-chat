@@ -15,7 +15,11 @@ name: Screenshots
 #
 # A pull request is pictured only while it has the label "pictures" (adding it starts a run): picturing every push took
 # about a third of all Actions minutes and held the runners the other checks queued for. ci.yml's check job runs the
-# catalog's type-check, build, index and script tests on every pull request that touches them. Main's runs are as before.
+# catalog's type-check, build, index and script tests on every pull request that touches them.
+#
+# A push to main is pictured only in a repository that reads main's pictures: one with a picture site (the variable
+# PICTURES_URL), or one whose pull requests are pictured and so need main's to compare with (the variable PICTURES_MAIN
+# set to "on"). A fork has neither at first, and its main took about 55 runner minutes a push for pictures nobody opened.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -89,11 +93,14 @@ jobs:
   # run's never changes), and only main's own runs save that cache. When GitHub does not answer, it fails with one
   # sentence and no picture is taken: a run never says that nothing changed without comparing.
   #
-  # A pull request without the label "pictures", or one given another label, skips it, and with it every job after.
+  # A pull request without the label "pictures", one given another label, or a push to a main whose pictures nobody
+  # reads skips it, and with it every job after.
   base:
     name: Screenshots of main to compare with
     if: >-
-      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'pictures') &&
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (vars.PICTURES_URL != '' || vars.PICTURES_MAIN == 'on')) ||
+      (contains(github.event.pull_request.labels.*.name, 'pictures') &&
       (github.event.action != 'labeled' || github.event.label.name == 'pictures'))
     runs-on: ubuntu-latest
     # A pull request may wait for main's run still picturing (20 minutes at most), and any run for GitHub's limit (10).

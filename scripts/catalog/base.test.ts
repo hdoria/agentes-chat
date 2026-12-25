@@ -30,6 +30,10 @@ test("a failed run is passed over for the last one that worked", () => {
   expect(pickBase([run("b", "completed", "failure"), run("a")], ancestorsOf("a", "b"))).toMatchObject({ headSha: "a" });
 });
 
+test("a run main skipped, its pictures being off, leaves nothing to compare with", () => {
+  expect(pickBase([run("b", "completed", "skipped"), run("a")], ancestorsOf("a", "b"))).toBeNull();
+});
+
 test("a commit that touched no picture has no run of its own: the nearest ancestor's is taken", () => {
   expect(pickBase([run("a")], ancestorsOf("a", "b"))).toMatchObject({ headSha: "a" });
 });

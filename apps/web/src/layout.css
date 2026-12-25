@@ -4671,8 +4671,9 @@ html:not([data-pointer]) .settings__link:focus-visible {
 }
 /*
  * Settings over the page (`SettingsDialog`): the sections' list beside the section, each scrolling on its own under the
- * dialog's top bar. Where the dialog is the whole screen (a phone, 760 and under) the list is the strip over the
- * section, the page's own (above), and the page's side room is the dialog's, so the strip runs out to its edges.
+ * dialog's top bar, its first line a page's own room (`--page-top`) under it. Where the dialog is the whole screen (a
+ * phone, 760 and under) the list is the strip over the section, the page's own (above), and the page's side room is the
+ * dialog's, so the strip runs out to its edges.
  */
 .settings.settings--dialog {
   --page-x: var(--dialog-pad);
@@ -4685,7 +4686,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
 .settings--dialog .settings__nav {
   position: static;
   margin: 0;
-  padding: var(--ring-room) var(--dialog-pad) var(--space-2);
+  padding: var(--page-top) var(--dialog-pad) var(--space-2);
 }
 /* The rest of the dialog, beside the list or under it, and its own scroll. */
 .settings--dialog .settings__body {
@@ -4708,9 +4709,13 @@ html:not([data-pointer]) .settings__link:focus-visible {
   .settings--dialog .settings__nav {
     flex: 0 0 auto;
     width: calc(216px + var(--dialog-pad) + var(--ring-room));
-    padding: var(--ring-room) var(--ring-room) var(--dialog-pad) var(--dialog-pad);
+    padding: var(--page-top) var(--ring-room) var(--dialog-pad) var(--dialog-pad);
     gap: var(--space-4);
     overflow-y: auto;
+  }
+  /* Beside the list, the section starts where the list does. */
+  .settings--dialog .settings__body {
+    padding-top: var(--page-top);
   }
   .settings--dialog .settings__groups {
     flex-direction: column;

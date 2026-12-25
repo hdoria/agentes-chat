@@ -25,10 +25,34 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   const serverUrl = process.env.TEST_DATABASE_URL;
   if (serverUrl) return createOnServer(serverUrl);
 
-  const client = new PGlite({ extensions: PGLITE_EXTENSIONS, loadDataDir: await migratedTemplate() });
+  const client = new PGlite({
+    extensions: PGLITE_EXTENSIONS,
+    loadDataDir: await migratedTemplate(),
+    startParams: START_PARAMS,
+  });
   const db = trackTransactions(drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger }));
   return { db: db as unknown as Database, close: () => client.close(), pglite: client };
 }
+
+/**
+ * Postgres's 128 MB of shared buffers are allocated and cleared by every database, and a test's rows fit in far less:
+ * with 16 MB a start no longer has to grow its WebAssembly memory.
+ */
+const START_PARAMS = [...PGlite.defaultStartParams, "-c", "shared_buffers=16MB"];
+
+/**
+ * What no test reads, taken out of the template before it is dumped, since every database unpacks all of it: the two
+ * databases `create database` copies, and the log of the migrations, which a start would also replay.
+ */
+const SLIM = [
+  "update pg_database set datistemplate = false",
+  "drop database template0",
+  "drop database template1",
+  "set wal_recycle = off",
+  "checkpoint",
+  "select pg_switch_wal()",
+  "checkpoint",
+];
 
 /**
  * Migrations run into a template database whose data directory is then loaded by every fresh database (much
@@ -50,9 +74,10 @@ async function loadTemplate(): Promise<Blob> {
   const file = join(tmpdir(), `agenteschat-test-template-${templateKey()}.tar`);
   if (existsSync(file)) return new Blob([readFileSync(file)]);
 
-  const client = new PGlite({ extensions: PGLITE_EXTENSIONS });
+  const client = new PGlite({ extensions: PGLITE_EXTENSIONS, initDbStartParams: ["--wal-segsize=1"] });
   const template = drizzlePglite(client, { schema, casing: "snake_case" });
   await migrateInSteps(template, migrationsFolder);
+  for (const statement of SLIM) await client.exec(statement);
   const dump = await client.dumpDataDir("none");
   await client.close();
   // Written beside its final name and moved there: a process starting meanwhile never reads half a file.
@@ -63,12 +88,13 @@ async function loadTemplate(): Promise<Blob> {
 }
 
 /**
- * What the template depends on: every migration, their journal, the PGlite version this package pins, and the month
- * (its `messages` partitions are the month it was made in and the next two).
+ * What the template depends on: this file, every migration, their journal, the PGlite version this package pins, and
+ * the month (its `messages` partitions are the month it was made in and the next two).
  */
 function templateKey(): string {
   const hash = createHash("sha256");
   hash.update(new Date().toISOString().slice(0, 7));
+  hash.update(readFileSync(new URL(import.meta.url)));
   const pins = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;

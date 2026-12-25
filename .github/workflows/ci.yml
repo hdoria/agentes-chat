@@ -141,7 +141,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # The conversation E2E shares this job's web build and has a ten-minute browser watchdog.
     timeout-minutes: 40
     env:
       # What the stories show or the picture scripts read changed (catalog.yml and phone.yml picture a pull request
@@ -272,23 +271,6 @@ jobs:
           test "$(wc -l <<<"$refs")" -eq 2
           for f in $refs; do test -f "$f"; done
           if grep -l mermaidAPI $(ls assets/*.js | grep -vxF "$refs"); then exit 1; fi
-      # Opens a channel, its thread, a DM and older messages in Chrome, against a local server (PGlite, the fakes) and the
-      # build above, at a desktop and a phone size, and fails when anything on screen moves by itself: a placeholder of
-      # the wrong size, a card growing when its data comes, a thread jumping to its end (scripts/geometry/shifts.ts).
-      - name: Layout shifts (conversations opening, cards loading)
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        timeout-minutes: 12
-        run: bun run check:shifts --report shifts-report.md --shots shifts-shots
-      # Exercise the built app with the actual chat API, WebSocket and workers. The four-minute
-      # wall-clock check is opt-in locally. CI also covers its shorter clock cases in the engine tests.
-      - name: Background conversations (DM, channel, threads and interactive replies)
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        timeout-minutes: 12
-        run: bun run check:work-conversation --shots work-conversation-shots
-      - name: Move background work into a thread and back (DM and channel)
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        timeout-minutes: 5
-        run: bun run check:work-conversation --transfer --shots work-conversation-shots
       # A schema change without its migration fails here (drizzle-kit only diffs, no database). The
       # timeout covers drizzle-kit asking whether a column was renamed, which it can't in CI.
       - name: Migrations are up to date with the schema
@@ -356,6 +338,51 @@ jobs:
           path: |
             typecheck.log
             typecheck-times.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The built web app in Chrome, against a local server (PGlite, the fakes). In a row at the end of the check job these
+  # took 18 of its 32 minutes and were the longest wait of every run (2026-12-25): each has a runner and a build of its own.
+  browser:
+    name: Browser (${{ matrix.check }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [shifts, conversation, transfer]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup-bun
+      - *cache-bun
+      - *install
+      - name: Build the web app
+        run: bun run --filter '@agenteschat/web' build
+      # Opens a channel, its thread, a DM and older messages at a desktop and a phone size, and fails when anything on
+      # screen moves by itself: a placeholder of the wrong size, a card growing when its data comes, a thread jumping
+      # to its end (scripts/geometry/shifts.ts).
+      - name: Layout shifts (conversations opening, cards loading)
+        if: matrix.check == 'shifts'
+        timeout-minutes: 12
+        run: bun run check:shifts --report shifts-report.md --shots shifts-shots
+      # The actual chat API, WebSocket and workers. The four-minute wall-clock check is opt-in locally. CI also covers
+      # its shorter clock cases in the engine tests.
+      - name: Background conversations (DM, channel, threads and interactive replies)
+        if: matrix.check == 'conversation'
+        timeout-minutes: 12
+        run: bun run check:work-conversation --shots work-conversation-shots
+      - name: Move background work into a thread and back (DM and channel)
+        if: matrix.check == 'transfer'
+        timeout-minutes: 5
+        run: bun run check:work-conversation --transfer --shots work-conversation-shots
+      - name: Upload the report and the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-logs-browser-${{ matrix.check }}
+          path: |
             shifts-report.md
             shifts-shots
             work-conversation-shots
@@ -880,7 +907,7 @@ jobs:
   # image.
   build:
     name: Image (${{ matrix.slug }})
-    needs: [changes, check, test-backend, secrets, compose]
+    needs: [changes, check, browser, test-backend, secrets, compose]
     if: >-
       github.event_name == 'push' && needs.changes.outputs.image == 'true' &&
       (github.ref_type == 'tag' || !github.event.repository.private) &&
@@ -1026,7 +1053,7 @@ jobs:
   # `…/releases/download/v1.2.3/install.sh` is an installer the tests passed.
   release-install:
     name: Release install.sh
-    needs: [changes, check, test-backend, test-web, geometry, test-apps, secrets, compose]
+    needs: [changes, check, browser, test-backend, test-web, geometry, test-apps, secrets, compose]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1051,7 +1078,7 @@ jobs:
   # release-install, which makes the release.
   release-native:
     name: Release the native packages
-    needs: [changes, check, test-backend, test-web, geometry, test-apps, secrets, compose, release-install]
+    needs: [changes, check, browser, test-backend, test-web, geometry, test-apps, secrets, compose, release-install]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1093,6 +1120,7 @@ jobs:
       [
         changes,
         check,
+        browser,
         test-backend,
         test-web,
         geometry,

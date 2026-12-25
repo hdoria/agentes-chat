@@ -624,30 +624,38 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: cargo test
 
-  # Whole-history secret scan with the pinned gitleaks image (the GitHub action needs a license key
+  # Secret scan of what a run adds, with the pinned gitleaks image (the GitHub action needs a license key
   # for organization repos; the CLI does not), and the boundaries check: no cloud/ or ee/ imports, no
   # internal notes in public files. Every change runs this job, docs included; the check needs no install.
   # --verbose with --redact names each finding's file, line, commit and rule, never its value.
   secrets:
     name: Secret scan and boundaries
     runs-on: ubuntu-latest
-    # main's whole-history scan passed 4.5 minutes on 2026-11-13 and grows with every migration snapshot.
-    timeout-minutes: 15
+    # A release tag scans the whole history: 8.6 minutes in the median by 2026-12-25, 11 at most, and it grows with
+    # every migration snapshot.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # Bun first: the boundaries check below still runs when the scan fails.
       - *setup-bun
-      # main and a release tag scan the whole history (about five minutes); a branch or a pull request scans the
-      # commits it adds to main, which main's own runs have already scanned up to there. HEAD is named because
+      # A push to main scans the commits it brought, a branch or a pull request the commits it adds to main: what came
+      # before had its own scan. The whole history is scanned by a release tag, by a run on main started by hand, by a
+      # push whose starting point main no longer holds (a force push), and every week (secret-scan.yml), which is when
+      # a newer rule meets the old commits. HEAD is named because
       # gitleaks' default is every ref, and the full checkout fetches every branch: an unmerged branch's
       # made-up test token would turn main red, while that branch's own run is where it belongs.
       - name: Secret scan
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BEFORE: ${{ github.event.before }}
         run: |
           range=(--log-opts=HEAD)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ] && [ -n "$BEFORE" ] &&
+            git merge-base --is-ancestor "$BEFORE" HEAD 2> /dev/null; then
+            range=(--log-opts="$BEFORE..HEAD")
+          fi
           if [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ] &&
             git rev-parse --verify --quiet "origin/$DEFAULT_BRANCH" > /dev/null; then
             range=(--log-opts="origin/$DEFAULT_BRANCH..HEAD")

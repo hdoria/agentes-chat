@@ -25,8 +25,8 @@ another face, or know another icon set from the other tools they work in. Neithe
 1. **Settings draws its sections over rows in one box.** A kit context, `.ac-grouped`, set on the Settings page: a
    card is a section, not a box, its title (14/600) over its rows; the rows are one box (the raised surface, the
    line colour around it, `--radius-sm`) with a hairline between each row; a row's title in 500 and its line under it
-   in 12/20; the page's title a quiet 16/600, nearer the top. Only the Settings page sets the class, and the kit's
-   cards and rows elsewhere are unchanged.
+   in 12/20; the page's title a quiet 16/600. Only the Settings page sets the class, and the kit's cards and
+   rows elsewhere are unchanged.
 2. **The hairline between rows is an exception to G9, on purpose.** Grouping by space stays the rule. Inside one box
    of rows of the same kind, each a label and its control across a wide page, a line between rows is what lets the
    eye follow one row from its label to its control. The exception is one rule in one file

@@ -47,6 +47,8 @@ const SECTION_COMPONENTS = new Set([
   "FlowFooter",
   "JoinRequestForm",
   "Joined",
+  // With `onRecord`, as the microphone's dialog renders it: its body and its foot (`voice-setup.test.tsx`).
+  "VoiceEngine",
 ]);
 
 /** What lies under the dialog's sections and holds nothing of its own (the full screen's night, ADR 0058 §19). */

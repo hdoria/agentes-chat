@@ -86,7 +86,7 @@ function templateKey(): string {
  * which a renumbering keeps.
  */
 export async function runMigration(db: Database, name: string) {
-  const file = readdirSync(migrationsFolder).find((f) => f.endsWith(`_${name}.sql`));
+  const file = readdirSync(migrationsFolder).find((f) => f.replace(/^\d+_/, "") === `${name}.sql`);
   if (!file) throw new Error(`No migration named ${name}`);
   const statements = readFileSync(join(migrationsFolder, file), "utf8").split("--> statement-breakpoint");
   for (const statement of statements) await db.execute(sql.raw(statement));

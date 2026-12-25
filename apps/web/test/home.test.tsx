@@ -276,6 +276,32 @@ describe("Início", () => {
     expect(working.queryByRole("button", { name: "Peça a um agente" })).toBeNull();
   });
 
+  test("what stands above the mural comes in with it, so nothing pushes the page down", async () => {
+    const { api } = busy();
+    const list = api.recents?.list;
+    if (!list) throw new Error("the test's backend lists the recents");
+    const held = Promise.withResolvers<void>();
+    api.recents = {
+      ...api.recents,
+      list: async (orgId) => {
+        await held.promise;
+        return list(orgId);
+      },
+    };
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(5);
+    const page = document.querySelector<HTMLElement>(".home");
+    if (!page) throw new Error("no home page");
+    expect(within(page).getByRole("heading", { level: 1 })).toBeTruthy();
+    expect(within(page).getByRole("status", { name: "Carregando a lista" })).toBeTruthy();
+    expect(page.querySelector(".home-ask, .home-mural")).toBeNull();
+    await act(async () => held.reject(new Error("the recents are down")));
+    await settle(4);
+    // One that failed holds nothing: the rest of the page is there without it.
+    expect(page.querySelector(".home-ask")).toBeTruthy();
+    expect(page.querySelector(".home-mural")).toBeTruthy();
+  });
+
   test("what waits on me first, then who works, what got done and what comes next", async () => {
     const { api, state } = busy();
     const { router, services } = await renderApp(`/org/${ORG_ID}/home`, { api });

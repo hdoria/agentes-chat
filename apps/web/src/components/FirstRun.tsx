@@ -117,12 +117,15 @@ export function useFirstRun(agent: Agent | undefined) {
     (!steps.includes("about") || detail.isSuccess) &&
     (!steps.includes("apps") || connections.isSuccess) &&
     (!steps.includes("people") || !invitations.isPending);
+  // Its first answers still on their way (one that failed is an answer: nothing waits on it).
+  const loading = [status, members, detail, invitations, connections].some((q) => q.isLoading);
   const left = steps.filter((s) => !done.has(s));
   return {
     steps,
     done,
     facts,
     ready,
+    loading,
     held,
     team,
     connections: live,

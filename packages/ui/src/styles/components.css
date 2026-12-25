@@ -3829,8 +3829,10 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
   height: min(var(--dialog-page-h), calc(100dvh - 48px - var(--window-top)));
 }
+/* The page under it brings its own top room (`--page-top`): the head adds none. */
 .ac-dialog--page > .ac-dialog__head {
   align-items: center;
+  padding-bottom: 0;
 }
 @media (max-width: 760px) {
   .ac-dialog.ac-dialog--page {

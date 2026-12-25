@@ -40,6 +40,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { seed } from "../../apps/server/test/shifts-seed";
+import { SERVER_RELEASES_API } from "../../packages/client/src/lib/server-release";
 import { findChrome, launch } from "./check";
 
 const HERE = import.meta.dir;
@@ -481,6 +482,22 @@ export async function openTab(
   await s("Page.addScriptToEvaluateOnNewDocument", { source: MEASURE });
   await s("Page.addScriptToEvaluateOnNewDocument", { source: SCROLL });
   if (options.manualAnchor) await s("Page.addScriptToEvaluateOnNewDocument", { source: NO_ANCHORING });
+  // The one answer the app gets from outside (an admin's browser asks GitHub for the newest server release): given here,
+  // so a slow GitHub can't hold a screen from settling, nor a new release put its notice over one.
+  browser.on("Fetch.requestPaused", (p, from) => {
+    if (from !== sessionId) return;
+    // A tab closing with the answer on its way has nobody left to tell.
+    void s("Fetch.fulfillRequest", {
+      requestId: p.requestId,
+      responseCode: 200,
+      responseHeaders: [
+        { name: "access-control-allow-origin", value: "*" },
+        { name: "content-type", value: "application/json" },
+      ],
+      body: btoa("[]"),
+    }).catch(() => {});
+  });
+  await s("Fetch.enable", { patterns: [{ urlPattern: `${SERVER_RELEASES_API.split("?")[0]}*` }] });
   // The app in Portuguese, as its people mostly read it, and notifications already answered (no ask over the chat).
   await s("Page.addScriptToEvaluateOnNewDocument", {
     source: "try { localStorage.setItem('agentes.locale', 'pt-BR') } catch {}",
@@ -742,7 +759,7 @@ export const SETTLE_TWINS = ["bad-settle--churn", "good-settle--churn"];
 /**
  * The fixture's twins: each `bad-` case must score over the limit, each `good-` one stay under it; a `bad-` page that
  * never settles fails its settle naming what changed, a `good-` one settles. Then a page's request in flight is waited
- * on until its page is left.
+ * on until its page is left, and what the app asks GitHub is answered here (`openTab`).
  */
 async function selfTest(browser: Browser) {
   const tab = await openTab(browser, SIZES[0], {});
@@ -800,6 +817,10 @@ async function selfTest(browser: Browser) {
         (e: Error) => e.message,
       );
       if (cut) wrong.push(`waited on a request its page's navigation cut (${cut})`);
+      const releases = await tab.run<string>(
+        `fetch(${JSON.stringify(SERVER_RELEASES_API)}).then((r) => r.text()).catch(String)`,
+      );
+      if (releases !== "[]") wrong.push("asked GitHub for the server's releases");
     } finally {
       slow.stop(true);
     }

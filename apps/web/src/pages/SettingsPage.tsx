@@ -447,7 +447,7 @@ function Settings({
         actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
         closeLabel={t("common.close")}
       >
-        <div ref={hostRef} className="settings settings--dialog ac-grouped">
+        <div ref={hostRef} className="settings settings--dialog">
           <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
             {groups}
           </nav>

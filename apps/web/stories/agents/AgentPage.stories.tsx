@@ -1,6 +1,6 @@
 import type { AgentSignedOut, ApiClient } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, fakeAgentEmailOf, LODI_ID, seedDm, withRightHand } from "../../test/fake-api";
 import { giveAdaApps } from "../../test/fakes/agent-apps";
 import { EMAIL_HEALTH, type FakeAgentEmail } from "../../test/fakes/agent-email";

@@ -41,7 +41,11 @@ import { addMember, type Fixture, setup } from "./fixtures";
 setDefaultTimeout(60_000);
 
 let f: Fixture;
+const REAL = { ...STRETCH };
+/** Smaller limits for one test: agents run up to them one by one, and a run takes about a second in CI. */
+const limits = (small: Partial<Record<keyof typeof STRETCH, number>>) => Object.assign(STRETCH, small);
 afterEach(async () => {
+  Object.assign(STRETCH, REAL);
   await f?.close();
 });
 
@@ -178,7 +182,10 @@ describe("Ada's question back wakes Theo, and a thanks wakes nobody", () => {
 });
 
 describe("the fuse: 50 runs agents start on their own, then one card with Continuar", () => {
-  test("a judge that always hands off: exactly 50, one card; Continuar starts the held hand-off once", async () => {
+  test("a judge that always hands off: exactly the limit, one card; Continuar starts the held hand-off once", async () => {
+    expect(STRETCH).toEqual({ runs: 50, unattendedRuns: 10, selfWakes: 50, budgetShare: 0.2 });
+    // Even, so the last turn is Theo's; past every other limit of 10.
+    limits({ runs: 12 });
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo, ada } = await team(f);
     const asked = await ask(f, "@theo começa a revisão do PR #12");
@@ -191,7 +198,7 @@ describe("the fuse: 50 runs agents start on their own, then one card with Contin
     const [card, ...more] = await cardsOf(f);
     expect(more).toEqual([]);
     if (!card) throw new Error("no card");
-    // Theo's 26th turn handed back to Ada: that wake-up waits on the card, written as Theo where the work was.
+    // Theo's last turn handed back to Ada: that wake-up waits on the card, written as Theo where the work was.
     const last = runs.at(-1);
     expect(last?.agentId).toBe(theo.id);
     expect(card.authorAgentId).toBe(theo.id);
@@ -241,6 +248,7 @@ describe("the fuse: 50 runs agents start on their own, then one card with Contin
   });
 
   test("a judge that fails: a message that opens with @name still wakes, and the count still stops it", async () => {
+    limits({ runs: 4 });
     f = await setup({
       judge: (kind) => {
         if (kind === "mention_needs_nothing") throw new Error("judge down");
@@ -452,7 +460,9 @@ test("an agent's own follow-ups in work nobody asked for: past 10 wakes it keeps
   expect(await cardsOf(f)).toEqual([]);
 });
 
-test("an agent's own follow-ups: 50 wakes run, then one card in its own inbox row, and Continuar goes on", async () => {
+test("an agent's own follow-ups: its wakes run to their limit, then one card in its own inbox row, and Continuar goes on", async () => {
+  // Fewer runs than wakes: its own wakes never count as runs agents started.
+  limits({ runs: 4, selfWakes: 6 });
   const lastText = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.content);
   f = await setup({
     followUps: true,

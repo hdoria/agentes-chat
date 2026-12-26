@@ -535,7 +535,7 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   "deepseek-v4.1-flash": {
     provider: "deepseek",
     label: "DeepSeek V4.1 Flash",
-    prices: { input: 130, output: 590, cacheRead: 2, cacheWrite: 130 },
+    prices: { input: 50, output: 240, cacheRead: 18, cacheWrite: 50 },
     contextWindow: 1_048_576,
     maxOutputTokens: 943_718,
     serverSideFallback: false,
@@ -555,6 +555,16 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     label: "Kimi K3",
     prices: { input: 3000, output: 15000, cacheRead: 300, cacheWrite: 3000 },
     contextWindow: 1_048_576,
+    serverSideFallback: false,
+  },
+  // New on OpenRouter's public list, added for review: check the id, prices and window on the provider's own page,
+  // then set tier, recommended, efforts and the rest by hand. Listed as `moonshotai/kimi-k3.2-flash` on 2026-12-25.
+  "kimi-k3.2-flash": {
+    provider: "moonshot",
+    label: "Kimi K3.2 Flash",
+    prices: { input: 300, output: 1200, cacheRead: 6, cacheWrite: 300 },
+    contextWindow: 1_048_576,
+    maxOutputTokens: 943_718,
     serverSideFallback: false,
   },
   "glm-5.3": {

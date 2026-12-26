@@ -53,6 +53,8 @@ export const STORED = {
   homeLayout: "home-layout",
   /** The phone's Home Screen choices by place, person and workspace. No card data (ADR 0307). */
   homeWidgets: "home-widgets",
+  /** The widgets each person views in color on this phone (ADR 0324 §3). */
+  colorfulWidgets: "colorful-widgets",
   /** The Threads list's sections the person collapsed (JSON list). */
   threadsCollapsed: "threads-collapsed",
   /** Agentes' groups the person collapsed, in every workspace (JSON list of group ids). */
@@ -77,6 +79,8 @@ export const STORED = {
   toldPlaces: "told-places",
   /** Recent searches, newest first, per workspace (JSON by workspace id; ADR 0123). */
   searchRecent: "search-recent",
+  /** The words left unsent in the conversations' fields, one book per place (JSON, `lib/drafts.ts`). */
+  drafts: "drafts",
   /** Recent searches inside one conversation, newest first (JSON by `<workspace id>:<channel id>`). */
   conversationSearchRecent: "conversation-search-recent",
   /** The person has touched the trackpad: its lesson is over ("1"). */

@@ -2,8 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cpuName } from "@agenteschat/adapters/host-stats";
+import { CHROME_LINUX_COMMAND } from "@agenteschat/adapters/machine-protocol";
 import { createTerm } from "@agenteschat/setup/src/term";
-import { connections, type DoctorPhone, type DoctorSources, runDoctor } from "../../runner/doctor";
+import { connections, type DoctorPhone, type DoctorSources, runDoctor, withUnopened } from "../../runner/doctor";
 import { acquireLock } from "../../runner/lock";
 import { keepAfterLogout, lingerOn, systemdUnitPath, userUnitLinger } from "../../runner/service";
 import { removeDirs, tempDir } from "./helpers";
@@ -93,6 +94,30 @@ test("doctor: this Mac, its apps, toolchains and phones, the fix for what needs 
     "■  Sam's iPhone 16 isn't ready\n   Turn on Developer Mode: Settings › Privacy & Security › Developer Mode, then restart the iPhone.\n",
   );
   expect(lines.at(-1)).toBe("1 thing needs you");
+});
+
+test("doctor: a Claude Code or Codex that is installed but doesn't start needs the person", async () => {
+  const claude = { version: "2.1.4 (Claude Code)", loggedIn: true };
+  const broken = { codex: "/opt/homebrew/bin/codex: Bad CPU type in executable" };
+  const r = await doctor(mac({ apps: async () => ({ claude, broken }) }, [[PIXEL]]));
+  expect(r.code).toBe(1);
+  expect(r.text).toContain("■  Codex is installed but doesn't start\n   Install Codex again.\n");
+  expect(r.text).toContain(broken.codex);
+  expect(r.text.trimEnd().split("\n").at(-1)).toBe("1 thing needs you");
+  expect(r.text).not.toContain("Every check passed");
+});
+
+test("doctor: a file that is there and gave no version is broken; what is absent, or answered, isn't", () => {
+  const files = { claude: "/usr/local/bin/claude", codex: null };
+  const fileOf = (name: "claude" | "codex") => files[name];
+  expect(withUnopened({}, fileOf)).toEqual({
+    broken: { claude: "/usr/local/bin/claude --version gave no version" },
+  });
+  const works = { claude: { version: "2.1.4" } };
+  expect(withUnopened(works, fileOf)).toBe(works);
+  // The look's own reason says more.
+  const known = { broken: { claude: "exit 1: missing library" } };
+  expect(withUnopened(known, fileOf)).toEqual(known);
 });
 
 test("doctor --wait: says what it waits for, shows the fix landing, and ends by itself", async () => {
@@ -252,6 +277,19 @@ test("doctor: a runner that is this user's systemd unit with linger off says it 
     expect(r.text).not.toContain("log out");
     expect(r.code).toBe(0);
   }
+});
+
+test("doctor: Google Chrome, which the agents' browsers run on: its version, else the way to get it", async () => {
+  const found = await doctor(mac({ chrome: () => ({ version: "159.0.8154.113" }) }, [[]]));
+  expect(found.text).toContain(
+    "◇  Google Chrome 159.0.8154.113\n   The agents' browsers run on it; it updates itself\n",
+  );
+  const macMissing = await doctor(mac({ chrome: () => null }, [[]]));
+  expect(macMissing.code).toBe(1);
+  expect(macMissing.text).toContain("■  Google Chrome isn't installed\n   The runner installs it from Google");
+  const linuxMissing = await doctor(mac({ platform: "linux", chrome: () => null }, [[]]));
+  expect(linuxMissing.text).toContain("Google Chrome isn't installed, so agents have no browser here");
+  expect(linuxMissing.text).toContain(CHROME_LINUX_COMMAND);
 });
 
 test("linger: read from loginctl, turned on when off, unknown when loginctl can't say or there is no user unit", () => {

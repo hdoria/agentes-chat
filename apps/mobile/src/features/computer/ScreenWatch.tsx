@@ -1,6 +1,8 @@
 import { type DesktopViewState, keys } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { DEFAULT_DESKTOP, fitScale, type Size } from "@agenteschat/client/lib/screen-view";
+import { screenId } from "@agenteschat/client/lib/seat";
+import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +34,7 @@ export function ScreenWatch({
   connect,
   parked = false,
   onState,
+  onShape,
   radius,
   style,
   ref,
@@ -42,6 +45,8 @@ export function ScreenWatch({
   /** Kept loaded but out of sight (the card folded while the stream lingers): a quick reopen reuses the page. */
   parked?: boolean;
   onState: (state: DesktopViewState) => void;
+  /** The desktop's width over its height, once it says it. */
+  onShape?: (shape: number) => void;
   /** The box's corners, its hairline's too. */
   radius: number;
   style?: StyleProp<ViewStyle>;
@@ -52,6 +57,7 @@ export function ScreenWatch({
   const server = useServer();
   const orgId = useOrgId();
   const qc = useQueryClient();
+  const seat = useSeat(agentId);
   const agent = useDirectory().agentById.get(agentId);
   const { color } = agentLook(agent);
   const g = agentGrammar(agent?.name ?? "");
@@ -141,9 +147,11 @@ export function ScreenWatch({
           onEvent={(event) => {
             if (event.type === "ready") setReady(true);
             else if (event.type === "view") setPage(event.state);
-            else if (event.type === "size") setDesk({ width: event.width, height: event.height });
-            else if (event.type === "changed") {
-              void qc.invalidateQueries({ queryKey: keys.agentDesktop(orgId, agentId) });
+            else if (event.type === "size") {
+              setDesk({ width: event.width, height: event.height });
+              onShape?.(event.width / event.height);
+            } else if (event.type === "changed") {
+              void qc.invalidateQueries({ queryKey: keys.agentDesktop(orgId, screenId(agentId, seat)) });
             }
           }}
           onGone={restart}

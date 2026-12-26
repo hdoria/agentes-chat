@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { AgentStatusLine, Message, WorkView } from "../api/types";
 import type { MessageReceipt } from "../realtime/receipts";
+import type { LiveRun } from "../realtime/streams";
 import { runErrorText } from "./errors";
 import { formatTime, keepWhole, lowerFirst } from "./format";
 import { plainLines } from "./markdown";
@@ -128,6 +129,7 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
       result: null,
     };
   const waits: Partial<Record<NonNullable<WorkView["state"]>, string>> = {
+    agents_paused: "taskManager.state.paused",
     waiting_approval: approvalWaitsOn(w, c.meId) ? "work.line.waitingApprovalYou" : "work.line.waitingApproval",
     waiting_input: (asked?.requestedForUserId ? asked.requestedForUserId === c.meId : mine)
       ? "work.line.waitingAnswerYou"
@@ -183,6 +185,7 @@ export function handedLine(t: TFunction, w: WorkView, c: WorkLineContext): Hande
   }
   if (w.status === "canceled") return { ...out, state: say("work.handed.stopped"), facts: [took] };
   if (base.tone === "queued") return { ...out, state: say("work.handed.queued"), facts: [] };
+  if (w.state === "agents_paused") return { ...out, state: lowerFirst(base.text), facts: [took] };
   const mine = Boolean(c.meId && w.requestedByUserId === c.meId);
   const asked = w.state === "waiting_input" ? w.question : null;
   const forMe = asked?.requestedForUserId ? asked.requestedForUserId === c.meId : mine;
@@ -282,22 +285,22 @@ export const inWorkThread = (work: WorkView | null | undefined) =>
       work.threadId === work.anchorMessageId,
   );
 
-/** Only the asker's live card can move. Show the return action at the root inside the chosen thread. */
-export function workThreadAction(
-  work: WorkView,
-  viewer: string | null | undefined,
-  inside: boolean,
-  hasHistory = false,
-) {
+/**
+ * Where a live job posts its updates, questions and answer: only who asked can change it. Inside the chosen thread it
+ * offers the way back to the chat.
+ */
+export function workThreadAction(work: WorkView, viewer: string | null | undefined, inside: boolean) {
   if (!viewer || viewer !== work.requestedByUserId || !work.runId || work.how === "handed" || workIsOver(work))
     return null;
   if (inside ? !inWorkThread(work) : work.homeThreadId || work.threadId) return null;
   return {
     runId: work.runId,
     inThread: !inside,
-    label: inside ? "work.backToMain" : hasHistory ? "work.continueInThisThread" : "work.continueInThread",
+    label: inside ? "work.postInMain" : "work.postInThread",
   } as const;
 }
+
+export type WorkMove = NonNullable<ReturnType<typeof workThreadAction>>;
 
 /**
  * A saved page, a second device, or an older page joined while the move was in flight can still
@@ -346,7 +349,7 @@ export function workDestination(w: WorkView, inside = false) {
     messageId: pending ?? (w.threadId ? null : w.anchorMessageId),
     label:
       w.threadId && !inside
-        ? "work.openThread"
+        ? "work.openConversation"
         : question
           ? "work.viewQuestion"
           : approval
@@ -397,6 +400,57 @@ export const workWaitsOnPerson = (w: Pick<WorkView, "state">) =>
 export const workIsOver = (w: Pick<WorkView, "status">) =>
   w.status === "done" || w.status === "failed" || w.status === "canceled";
 
+/** A long work the conversation's last row speaks for: its run as that row reads one, and the card its "Ver" opens. */
+export interface WorkBelow extends LiveRun {
+  anchorId: string;
+}
+
+/**
+ * The works at work whose card is no longer the conversation's last message (`rows`, oldest first): what was said after
+ * it pushed it up, so the last row says they work, as for any run (ADR 0121, addendum of 2026-12-22). By the messages'
+ * order and never by what is on screen: a row that came and went with the scroll would move the conversation. One per
+ * agent, its newest, and none for an agent whose run here (`runs`) already has that row. One that waits has its own
+ * card, and one that went on in a thread shows in that thread.
+ */
+export function worksBelow(
+  t: TFunction,
+  rows: readonly Pick<Message, "id" | "longWork">[],
+  threadId: string | null,
+  runs: readonly Pick<LiveRun, "agentId" | "status">[],
+  runOf: (runId: string) => LiveRun | undefined,
+): WorkBelow[] {
+  const taken = new Set(
+    runs.flatMap((r) =>
+      r.status === "thinking" || r.status === "queued" || r.status === "running" ? [r.agentId] : [],
+    ),
+  );
+  const out: WorkBelow[] = [];
+  for (let i = rows.length - 2; i >= 0; i--) {
+    const w = rows[i]?.longWork;
+    if (w?.status !== "live" || w.state !== "working" || !w.runId || w.homeThreadId !== threadId) continue;
+    if (taken.has(w.agentId)) continue;
+    taken.add(w.agentId);
+    const since = Date.parse(w.startedAt);
+    const run = runOf(w.runId);
+    out.push({
+      ...run,
+      // Between calls, and before this app hears the run: that it works, in a word that fits a phone.
+      intent: run?.intent ?? loose(t)("work.handed.working"),
+      runId: w.runId,
+      agentId: w.agentId,
+      channelId: w.channelId,
+      threadId,
+      // Never "writing…": its report comes whole, and it writes between its calls all along.
+      status: "thinking",
+      // The card's own time.
+      startedAt: since,
+      workingSince: since,
+      anchorId: w.anchorMessageId,
+    });
+  }
+  return out;
+}
+
 /**
  * The anchor's words once the work is over: the promise of the next update goes, since the line under it now says how
  * it ended ("Finished in 38 min"). The server's own anchor never promised one; an agent's keeps all but a last sentence
@@ -414,18 +468,55 @@ export function workAnchorBody(body: string, w: WorkView) {
  */
 export function workContinuable(meta: Record<string, unknown> | undefined) {
   const end = meta?.workEnd as
-    | { status?: unknown; errorCode?: unknown; errorParams?: { provider?: unknown }; continuedRunId?: unknown }
+    | { status?: unknown; errorCode?: unknown; errorParams?: Record<string, unknown>; continuedRunId?: unknown }
     | undefined;
   if (end?.status !== "failed" || typeof end.errorCode !== "string") return null;
   // `run.our_error` with a provider: it failed there on the server's own key (`providerFailure` in the engine).
   if (!end.errorCode.startsWith("run.provider_") && !(end.errorCode === "run.our_error" && end.errorParams?.provider))
     return null;
-  return { code: end.errorCode, continuedRunId: typeof end.continuedRunId === "string" ? end.continuedRunId : null };
+  return {
+    code: end.errorCode,
+    ...(end.errorParams ? { params: end.errorParams } : {}),
+    continuedRunId: typeof end.continuedRunId === "string" ? end.continuedRunId : null,
+  };
 }
 
+/**
+ * An answer cut off midway: its AI's program stopped after its tools ran (`meta.brainInterrupted`), or the server
+ * restarted (`meta.interrupted`). Continuar goes on from there, once. Null where the server didn't say it can go on
+ * (`continuable`: an older answer, or work handed between agents), and for a long work's end, which has its own.
+ */
+export function cutAnswer(meta: Record<string, unknown> | undefined) {
+  const cut = (meta?.brainInterrupted ?? meta?.interrupted) as
+    | { continuable?: unknown; continuedRunId?: unknown }
+    | undefined;
+  if (cut?.continuable !== true || meta?.workEnd) return null;
+  return { code: undefined, continuedRunId: typeof cut.continuedRunId === "string" ? cut.continuedRunId : null };
+}
+
+/** What ended with no person stopping it and Continuar can go on from: a long work's end, or an answer cut off. */
+export const failedContinuable = (
+  meta: Record<string, unknown> | undefined,
+): { code?: string | undefined; params?: Record<string, unknown>; continuedRunId: string | null } | null =>
+  workContinuable(meta) ?? cutAnswer(meta);
+
 /** Who asked for a stopped job, even when its report is at the top level or the thread's root belongs to
- * someone else. The server checks the person again. Only a report and its own work card identify the asker. */
+ * someone else. The server checks the person again. Only a report and its own work card identify the asker; a cut
+ * answer's is whoever wrote last before it, where it is. */
 export function workRequester(report: Message, loaded: readonly Message[]) {
+  if (cutAnswer(report.meta)) {
+    let asked: Message | undefined;
+    for (const m of loaded)
+      if (
+        m.author.type === "person" &&
+        m.channelId === report.channelId &&
+        (m.id === report.threadId || (m.threadId ?? null) === (report.threadId ?? null)) &&
+        m.createdAt <= report.createdAt &&
+        (!asked || m.createdAt > asked.createdAt)
+      )
+        asked = m;
+    return asked?.author.id ?? null;
+  }
   const end = report.meta?.workEnd as { id?: unknown; status?: unknown } | undefined;
   if (
     report.author.type !== "agent" ||

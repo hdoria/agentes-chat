@@ -5,9 +5,9 @@ import { runBrainOf } from "./brains/select";
 import { type MachineRow, machineOnline, publishMachineUpdated, shownStandby, TASK_OFFLINE_GRACE_MS } from "./machines";
 import { recordWakeWanted } from "./operator-events";
 import { enqueue } from "./outbox";
-import { RIGHT_HAND } from "./right-hand";
+import { isRightHand, RIGHT_HAND, rightHandPerson, thinkingAgent } from "./right-hand";
 import { routineFiresAt } from "./routines";
-import { openOrg, standingRefusal } from "./standing";
+import { agentsOn, openOrg, standingRefusal } from "./standing";
 
 const {
   machines,
@@ -91,21 +91,32 @@ export const setWakeAtRunStart = (on: boolean) => {
 };
 
 /**
- * Runs just written (committed) for these agents: with `WAKE_AT_RUN_START`, the computer each one thinks on is asked to
- * wake now (`run`), so the wake overlaps the run's wait for a job slot and its context build instead of following
- * them; the run asks again where it lines up for the computer (`executor.ts`). Never for an agent that thinks with the
- * API (its run never waits on the computer), nor a run `standingRefusal` fails (a workspace that can't work, a held
- * agent). Reads go through the per-process caches, so a warm server adds no statement for an API agent. Never throws:
- * callers don't wait for it.
+ * Runs just written (committed) for these agents, or just picked up (`executor.ts`): with `WAKE_AT_RUN_START`, the
+ * computer each one thinks on is asked to wake now (`run`), so the wake overlaps the run's wait for a job slot and its
+ * context build instead of following them; the run asks again where it lines up for the computer. Never for an agent
+ * that thinks with the API (its run never waits on the computer), nor a run `standingRefusal` fails (a workspace that
+ * can't work, a held agent). Reads go through the per-process caches, so a warm server adds no statement for an API
+ * agent. The right hand is on no computer: its run's is where the plan that thinks for its person is signed in
+ * (`thinkingAgent`). Never throws: callers don't wait for it.
  */
-export function wakeForRuns(db: Database, orgId: string, agentIds: readonly string[]): Promise<void> {
-  if (!wakeAtRunStart || agentIds.length === 0) return Promise.resolve();
-  // ponytail: the right hand (no computer of its own, a person's plan picks one) wakes where it lines up, as before.
+export function wakeForRuns(
+  db: Database,
+  orgId: string,
+  triggerMessageId: string,
+  runs: readonly { id: string; agentId: string }[],
+): Promise<void> {
+  if (!wakeAtRunStart || runs.length === 0) return Promise.resolve();
   const wake = async () => {
     const machineIds = new Set<string>();
-    for (const agentId of new Set(agentIds)) {
-      const agent = await getAgentCached(db, orgId, agentId);
+    for (const { id, agentId } of runs) {
+      const stored = await getAgentCached(db, orgId, agentId);
+      const agent =
+        stored && isRightHand(stored)
+          ? await thinkingAgent(db, stored, await rightHandPerson(db, stored, { id, orgId, triggerMessageId }))
+          : stored;
       if (!agent?.machineId || runBrainOf({}, agent) === "model") continue;
+      // A plan that doesn't serve the person: the run is refused (`rightHandPlanRefusal`).
+      if (isRightHand(stored) && !agent.planForOthers) continue;
       if (await standingRefusal(db, orgId, agentId)) continue;
       machineIds.add(agent.machineId);
     }
@@ -229,24 +240,27 @@ export async function machineActivity(
         or exists (select 1 from ${browserHandoffs}
           where ${browserHandoffs.orgId} = ${orgId} and ${browserHandoffs.machineId} = ${id}
             and ${browserHandoffs.status} = 'active')`,
-      // Agent by agent, on the (org_id, agent_id, created_at) indexes.
-      runAt: sql<Date | null>`(select max(coalesce(r.finished_at, r.updated_at)) from ${agents} a
-        join ${agentRuns} r on r.org_id = a.org_id and r.agent_id = a.id and r.created_at > ${since}
-        where a.org_id = ${orgId})`.mapWith(at),
+      // The last run finished and the active ones (a run has `finished_at` once it isn't active), each on its own partial
+      // index: never every run of the window, thousands in a busy workspace.
+      runAt: sql<Date | null>`greatest(
+        (select max(r.finished_at) from ${agentRuns} r where r.org_id = ${orgId} and r.finished_at > ${since}),
+        (select max(r.updated_at) from ${agentRuns} r where r.org_id = ${orgId} and r.created_at > ${since}
+          and r.status in ('queued', 'running', 'waiting_approval', 'waiting_input')))`.mapWith(at),
+      // Agent by agent, on the (org_id, agent_id, created_at) index.
       taskAt: sql<Date | null>`(select max(t.updated_at) from ${agents} a
         join ${machineTasks} t on t.org_id = a.org_id and t.agent_id = a.id and t.created_at > ${since}
         where a.org_id = ${orgId} and t.machine_id = ${id})`.mapWith(at),
       seenAt: sql<Date | null>`(select max(${organizationMembers.lastSeenAt}) from ${organizationMembers}
         where ${organizationMembers.orgId} = ${orgId})`.mapWith(at),
       // Paused, deleted and fired-once routines have no next slot, and a reminder only posts. A slot of a workspace
-      // that can't work or of a held agent passes without a run (`standingRefusal` in `fireClaimedRun`). The right hand
+      // that can't work or has all its agents paused, or of a held agent, passes without a run (`standingRefusal` in `fireClaimedRun`). The right hand
       // works on the workspace's own computer, the only one this is read for. Inner names are aliased: unqualified ones
       // here resolve to `routines`.
       routineDueAt: sql<Date | null>`(select min(${routineFiresAt}) from ${routines}
         where ${routines.orgId} = ${orgId} and ${routines.active} and ${routines.deletedAt} is null
           and ${routines.nextRunAt} is not null and ${routines.triggerType} in ('schedule', 'once')
           and coalesce(${routines.target}->>'reminder', 'false') <> 'true'
-          and exists (select 1 from ${organizations} where ${organizations.id} = ${orgId} and ${openOrg})
+          and exists (select 1 from ${organizations} where ${organizations.id} = ${orgId} and ${openOrg} and ${agentsOn})
           and ${routines.agentId} in (select ra.id from ${agents} ra where ra.org_id = ${orgId}
             and ra.operator_hold_at is null
             and (ra.machine_id = ${id} or (ra.machine_id is null and ra.builtin = ${RIGHT_HAND}))))`.mapWith(at),

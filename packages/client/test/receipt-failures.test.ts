@@ -2,7 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { resources } from "@agenteschat/i18n";
 import i18next, { type TFunction } from "i18next";
 import type { Message } from "../src/api/types";
-import { failedRunFix, filesTextOnlyOf, runErrorWords, runFailureLine, runFailureParts } from "../src/lib/errors";
+import {
+  failedRunFix,
+  filesTextOnlyOf,
+  PLAN_NO_ACCESS,
+  planLinkOf,
+  runErrorText,
+  runErrorWords,
+  runFailureLine,
+  runFailureParts,
+} from "../src/lib/errors";
 import { receiptBesideWork, workFailuresShown } from "../src/lib/long-work";
 import { serverBody } from "../src/lib/message-body";
 import { applyReceiptEvent, failureSaidUnder, seedReceipt } from "../src/realtime/receipts";
@@ -119,6 +128,7 @@ test("a failed run's one fix: a key for a missing, revoked or wrong one, another
   expect(failedRunFix("run.provider_model_unavailable", everyone)).toBe("changeModel");
   for (const code of ["rate_limit", "down", "timeout", "unreachable", "said"])
     expect(failedRunFix(`run.provider_${code}`, everyone)).toBeNull();
+  expect(failedRunFix("run.provider_said", everyone, { why: "small_context" })).toBe("changeModel");
   expect(failedRunFix("run.model_unlisted", everyone)).toBe("changeModel");
   // A model that wrote no words even when asked: another model, as its line says.
   for (const code of ["run.empty_reply", "run.empty_reply_limit"])
@@ -140,6 +150,47 @@ test("a failed run's one fix: a key for a missing, revoked or wrong one, another
   // An account that doesn't answer who asked: another account for the agent.
   expect(failedRunFix("run.plan_not_shared", { ...nobody, owner: true })).toBe("changeAccount");
   expect(failedRunFix("run.plan_not_shared", nobody)).toBeNull();
+  // A plan sign-in its provider refused: another account, never a key.
+  expect(failedRunFix(PLAN_NO_ACCESS, everyone)).toBe("changeAccount");
+  expect(failedRunFix(PLAN_NO_ACCESS, { ...nobody, keys: true })).toBeNull();
+});
+
+describe("a plan sign-in its provider refused", () => {
+  const instance = i18next.createInstance();
+  void instance.init({
+    lng: "pt-BR",
+    fallbackLng: "en",
+    resources,
+    initAsync: false,
+    interpolation: { escapeValue: false },
+  });
+  const real = instance.t.bind(instance) as TFunction;
+  const link = "https://accounts.google.com/signin/continue?ref=x";
+  const failure = {
+    code: PLAN_NO_ACCESS,
+    params: { provider: "Gemini", detail: `Not eligible yet. Confirm it at ${link}`, link },
+  };
+
+  test("its line says the short reason, never the raw words with the link; the full words stay for the ⓘ", () => {
+    expect(runFailureParts(real, "Ana", failure, "pt-BR")).toEqual({
+      lead: "Ana não conseguiu responder:",
+      why: "a conta do Gemini foi recusada por enquanto",
+    });
+    expect(runFailureLine(real, "Ana", failure, "pt-BR")).toBe(
+      "Ana não conseguiu responder: a conta do Gemini foi recusada por enquanto",
+    );
+    expect(runErrorText(real, failure.code, failure.params)).toBe(
+      `O Gemini recusou esta conta por enquanto: Not eligible yet. Confirm it at ${link}`,
+    );
+  });
+
+  test("its link opens from a button, only an https one the server read, only for this failure", () => {
+    expect(planLinkOf(failure)).toBe(link);
+    expect(planLinkOf({ ...failure, params: { ...failure.params, link: "javascript:alert(1)" } })).toBeNull();
+    expect(planLinkOf({ code: "run.provider_no_access", params: failure.params })).toBeNull();
+    expect(planLinkOf({ code: PLAN_NO_ACCESS, params: { provider: "Gemini", detail: "x" } })).toBeNull();
+    expect(planLinkOf(undefined)).toBeNull();
+  });
 });
 
 describe("a failed run as one line (runFailureLine)", () => {
@@ -194,6 +245,16 @@ describe("a failed run as one line (runFailureLine)", () => {
     expect(runFailureLine(real, "Ada", { code: "run.provider_said", params }, "pt-BR")).toBe(
       "Ada não conseguiu responder: a resposta de OpenRouter: Insufficient credits",
     );
+    // A model server's window too small for an agent: the cause and the way out, not the server's words.
+    const small = {
+      code: "run.provider_said",
+      params: { ...params, provider: "127.0.0.1:8080", why: "small_context" },
+    };
+    const line =
+      "Ada não conseguiu responder: o servidor de modelos em 127.0.0.1:8080 dá a este modelo pouco contexto para um agente. Aumente o tamanho do contexto lá (recomendamos pelo menos 32.000 tokens) ou escolha outro modelo";
+    expect(runFailureLine(real, "Ada", small, "pt-BR")).toBe(line);
+    const parts = runFailureParts(real, "Ada", small, "pt-BR");
+    expect(`${parts.lead} ${parts.why}`).toBe(line);
     const note = { bodyCode: "provider_wait_rate_limit", bodyParams: params };
     expect(serverBody(real, "fallback", note)).toBe(
       "OpenRouter está limitando os pedidos desta chave agora. Respondo assim que liberar.",
@@ -271,4 +332,27 @@ test("a failed run's stored text stands as its reason only when it's words, neve
   expect(runErrorWords("run.cli_failed")).toBeNull();
   expect(runErrorWords(null)).toBeNull();
   expect(runErrorWords("OpenCode stopped the turn by itself.")).toBe("OpenCode stopped the turn by itself.");
+});
+
+test("a question's card whose answer was deleted or came back is no news of its run: a done receipt stays done", () => {
+  const seeded = seedReceipt({}, {
+    id: "m1",
+    author: { type: "person", id: "u1" },
+    mentionedAgentIds: ["ada"],
+  } as unknown as Message);
+  const done = applyReceiptEvent(seeded, { ...handled, status: "done" });
+  const card = {
+    id: "q1",
+    threadId: null,
+    agentRunId: "r1",
+    author: { type: "agent", id: "ada" },
+  } as unknown as Message;
+  const redrawn = {
+    type: "message.created",
+    channelId: "c1",
+    messageId: "q1",
+    threadId: null,
+    agentRunId: null,
+  } as const;
+  expect(applyReceiptEvent(done, { ...redrawn, changed: true, changedMessage: card })).toBe(done);
 });

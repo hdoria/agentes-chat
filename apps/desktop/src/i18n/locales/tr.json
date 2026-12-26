@@ -171,8 +171,10 @@
     "refusedBody": "Aynı ajanlar ve izinlerle geri dönmek için yeniden bağlanın.",
     "reconnectMac": "Bu {{device}} bağlantısını yeniden kur",
     "incompatibleTitle": "Uygulamayı yeniden yükleyin",
-    "appTooOldLine": "Bu uygulamanın daha yeni bir sürümü gerekiyor.",
-    "serverTooOldLine": "Bu uygulamayla çalışması için güncellenmesi gerekiyor.",
+    "appTooOldTitle": "{{host}} için bu uygulamayı güncelleyin",
+    "serverTooOldTitle": "{{host}} için güncelleme gerekiyor",
+    "appTooOldLine": "Sunucu, uygulamanın daha yeni bir sürümünü istiyor.",
+    "serverTooOldLine": "Bu sunucuyu yöneten kişiden güncellemesini isteyin.",
     "incompatibleBody": "Uygulamanın bir parçası diğeriyle uyuşmuyor. En son sürümü agentes.chat adresinden indirin.",
     "requests": "İstekler",
     "wantsFolder": "{{agent}} bir klasörü kullanmak istiyor",
@@ -204,8 +206,6 @@
     "thisDevice": "Bu {{device}}",
     "settings": "Bu {{device}} ayarları",
     "essential": {
-      "turnOn": "Aç",
-      "turnOnAgain": "Yeniden aç",
       "fix": "Düzelt",
       "launchAtLogin": {
         "title": "agentes.chat oturum açılınca açılmıyor",
@@ -309,7 +309,6 @@
       "wrongServer": "Adres başka bir sunucuya gidiyor",
       "wrongHelp": "agentes.chat bu {{device}} üzerinde çalışıyor. Erişimi açmadan önce tünelin veya vekil sunucunun hedefini denetleyin.",
       "changeAddress": "Adresi değiştir",
-      "correct": "Adresi düzelt",
       "doneTitle": "Telefonunuzda oturum açın",
       "qrPrivate": "Bu kod hesabınızı açar. Yalnızca kendi telefonunuzda kullanın ve kimseyle paylaşmayın.",
       "phone1": "agentes.chat uygulamasını yükleyin",
@@ -402,8 +401,13 @@
     "unreachableHere": "Bu {{device}} üzerinde {{host}} adresinde yanıt veren yok. agentes.chat'i burada başlatın, sonra tekrar deneyin.",
     "certificate": "{{host}} sertifikası geçerli değil. Sunucuyu yöneten kişiyle konuşun.",
     "notAgentes": "{{host}} bir agentes.chat sunucusu değil. Adresi kontrol edin.",
-    "serverTooOld": "{{host}} bu uygulamayla çalışmak için güncellenmeli.",
+    "serverTooOld": "{{host}} için güncelleme gerekiyor. Sunucuyu yöneten kişiden isteyin.",
     "appTooOld": "{{host}} sunucusunu kullanmak için uygulamayı güncelleyin."
+  },
+  "oldProcessor": {
+    "title": "Bu {{device}} için işlemci çok eski",
+    "server": "Yerel sunucu bu işlemcide çalışmaz. Bu bir sanal makineyse işlemci türünü host yap ve makineyi yeniden başlat.",
+    "agents": "Ajanlar bu {{device}} üzerinde çalışamaz. Bu bir sanal makineyse işlemci türünü host yap ve makineyi yeniden başlat."
   },
   "here": {
     "title": "Bu {{device}} cihazını hazırlayalım",
@@ -412,7 +416,7 @@
     "nameNeeded": "Adınızı yazın.",
     "email": "E-postanız",
     "emailNeeded": "E-postanızı yazın, ör. ana@example.com.",
-    "reach": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin",
+    "reach": "Diğer cihazlardan erişim",
     "reachText": "Cihazlarınız için ücretsiz özel bir ağ olan Tailscale ya da size ait bir adres üzerinden: telefonunuz ve davet ettiğiniz kişiler agentes.chat'i her yerden açar.",
     "reachStage": {
       "sharing": "Tailscale'den paylaşması isteniyor…",
@@ -441,10 +445,10 @@
       "warn": "ilginizi bekliyor"
     },
     "fail": {
+      "computer": "Bu {{device}} agentes.chat bağlantısı kuramadı.",
       "start": "agentes.chat bu {{device}} üzerinde başlamadı.",
       "database": "Veritabanı hazırlanamadı.",
-      "account": "Hesabınız oluşturulamadı.",
-      "computer": "Bu {{device}} agentes.chat bağlantısı kuramadı."
+      "account": "Hesabınız oluşturulamadı."
     },
     "reason": {
       "https": "Tailscale ağınızda HTTPS kapalı",
@@ -460,6 +464,11 @@
     "operatorRun": "Bu izni terminalde bir kez verin:",
     "turnOn": "Aç",
     "copyDetails": "Ayrıntıları kopyala",
+    "otherApp": "{{folder}} başka bir uygulamanın verilerini içeriyor. Bunları agentes.chat'te kullan veya yeni bir veritabanıyla başla.",
+    "keepData": "Bu verileri kullan",
+    "foreign": "{{folder}} başka bir uygulamanın oluşturduğu bir veritabanı içeriyor. agentes.chat ona dokunmaz.",
+    "newDatabase": "Yeni bir veritabanıyla başla",
+    "help": "Yardım mı lazım? <report>Rapor gönder</report> ya da <issues>GitHub'da sor</issues>.",
     "slow": "Beklenenden biraz uzun sürüyor",
     "notifyFailed": "agentes.chat'in bu {{device}} üzerinde kurulumu tamamlanmadı",
     "notifyFailedBody": "Ne olduğunu görmek için agentes.chat'i açın.",
@@ -531,7 +540,7 @@
     "phoneOff": "Önce erişimi açın.",
     "showQr": "QR kodu göster",
     "usageRestart": "Değiştirmek agentes.chat'i kısa bir süre yeniden başlatır.",
-    "jev": "Jev",
+    "jev": "Hızlı model (Jev)",
     "jevText": "TypeSafe'in hızlı bir modeli: kimin yanıt vereceğini seçer, belleği düzenli tutar ve ajanların ekranı görmesini sağlar. İsteğe bağlı, kendi anahtarınızla.",
     "reachFailed": "Cihazlarınızdan erişim açılmadı: {{reason}}.",
     "backup": "Şimdi yedekle",
@@ -540,8 +549,7 @@
     "revealFiles": "Dosyalarda göster",
     "start": "Başlat",
     "stop": "Durdur",
-    "restart": "Yeniden başlat",
-    "stopHere": "Burada çalıştırmayı durdur",
+    "restart": "agentes.chat'i yeniden başlat",
     "stopHereTitle": "agentes.chat bu {{device}} üzerinde durdurulsun mu?",
     "stopHereBody": "Hemen durur ve artık uygulamayla birlikte başlamaz. Verileri {{path}} konumunda kalır.",
     "stopHereConfirm": "Durdur",
@@ -561,7 +569,6 @@
     "help": "Yardım",
     "gotIt": "Anladım",
     "notHere": "Burada çalışmıyor. Verileri hâlâ {{path}} konumunda.",
-    "startHere": "Burada başlat",
     "stoppedBanner": "agentes.chat bu {{device}} üzerinde durdu",
     "stoppedBody": "Yeniden başlayana kadar kimse kullanamaz.",
     "failingBanner": "agentes.chat bu {{device}} üzerinde başlamıyor",
@@ -617,13 +624,14 @@
     "body": "{{host}} istedi. Ajanlar burada komutları, tarayıcıyı ve kodlama araçlarını kullanır. Klasörler sonra, Ayarlar'da.",
     "allow": "İzin ver",
     "notNow": "Şimdi değil",
-    "offerOnlyIf": "Yalnızca bu {{device}} cihazının da ajanların işini yapmasını istiyorsan. Şimdi değil dersen {{org}} alanını burada her zamanki gibi kullanmaya devam edersin.",
+    "offerOnlyIf": "İsteğe bağlı. {{org}} alanını burada bu olmadan da kullanabilirsin.",
     "canDo": "Ajanların burada yapabilecekleri",
     "linkTitle": "Bu {{device}} cihazı {{org}} ile bağlansın mı?",
     "connectTitle": "Bu {{device}} bağlansın mı?",
     "linkBody": "Bunu sen istemediysen Şimdi değil seçeneğini seç.",
     "waiting": "{{by}} kişisinin içeri almasını bekliyor…",
     "done": "{{org}} ile bağlandı",
+    "already": "Bu {{device}} zaten {{org}} ile bağlı",
     "doneLead": "Ajanlar artık bu {{device}} üzerinde çalışabilir.",
     "share": "Tüm çalışma alanı kullansın",
     "internet": "Ajanlar bu bilgisayarın internetini kullanır",
@@ -648,7 +656,9 @@
     "ready": {
       "title": "Bu {{device}}, {{org}} ajanları için hazırlansın mı?",
       "browser": "Ajanların kendi tarayıcısı",
-      "browserDesc": "Sizin girişleriniz ve parolalarınız olmadan.",
+      "browserDesc": "Sizin girişleriniz ve parolalarınız olmadan. Siz istediğinizde kullanmaları için kendi Chrome'unuzu Cihazlar'da bağlayın.",
+      "apps": "Hiçbir tarayıcı yapamadığında uygulamalarınız",
+      "appsDesc": "Ajanlar onları sistemin erişilebilirlik özelliğiyle kullanır, asla farenizle ya da klavyenizle değil.",
       "code": "Komutlar ve kodlama araçları",
       "codeOne": "{{tool}} zaten burada. Sizin kullanıcınız olarak çalışırlar.",
       "codeTwo": "{{a}} ve {{b}} zaten burada. Sizin kullanıcınız olarak çalışırlar.",
@@ -661,11 +671,12 @@
       "allow": "Hazırla"
     },
     "prepare": {
-      "title": "macOS bir kez üç şey soruyor",
+      "title": "macOS bir kez dört şey soruyor",
       "notifications": "Bildirimler",
       "notificationsDesc": "Bir ajanın size ihtiyacı olduğunda.",
       "screenDesc": "Ajanlar ekranda ne yaptıklarını görebilsin diye.",
       "diskDesc": "İzin verdiğiniz klasörleri macOS yeniden sormadan açmak için.",
+      "accessibilityDesc": "Ajanlar uygulamalarınızı fareniz ya da klavyeniz olmadan kullanabilsin diye.",
       "waitList": "Açılan Sistem Ayarları'nda listedeki agentes.chat'i açın.",
       "waitNotifications": "Açılan Sistem Ayarları'nda agentes.chat bildirimlerine izin verin.",
       "later": "Sonra yap"
@@ -679,6 +690,7 @@
     "screenAgain": "macOS yaklaşık ayda bir yeniden sorar. İzin ver'i seç.",
     "disk": "Tam Disk Erişimi",
     "diskDesc": "Ajanların dosyalarını, macOS her klasör için sormadan açmasını sağlar.",
+    "accessibility": "Erişilebilirlik",
     "notifications": "Bildirimler",
     "notificationsDesc": "Ajanların size ihtiyacı olduğunda ve bu {{device}} üzerinde bir şey çalışmayı bıraktığında haber verir.",
     "diskHow": "Ayarlar'da listedeki agentes.chat'i aç ya da + ile ekle.",
@@ -723,6 +735,20 @@
         "body": "Telefonunuz ve ekibiniz için uyanık kalsın diye agentes.chat'i burada yeniden başlatın."
       }
     }
+  },
+  "programs": {
+    "title": "Ajanlarınız için ne yükleyelim?",
+    "lead": "Bunları daha sonra Klasörler ve araçlar bölümünden de yükleyebilirsiniz.",
+    "tools": "Geliştirme araçları",
+    "desktop": "Ajanlar için sanal masaüstü",
+    "install": "Yükle ve devam et",
+    "installed": "{{name}} yüklendi.",
+    "permission": "Sistem, {{manager}} ile yükleme yapmak için izin isteyebilir.",
+    "manual": "Sisteminiz üzerinden yükleyin.",
+    "checkFailed": "Bu {{device}} üzerindeki programlar kontrol edilemedi.",
+    "failed": "Hâlâ kullanılamıyor. Tekrar deneyin veya daha sonra yükleyin.",
+    "wait": "Şimdi devam ederseniz yalnızca süren yükleme tamamlanır.",
+    "leave": "Beklemeden devam et"
   },
   "tools": {
     "accessHelp": "Ajanların ne kullanabileceğini anahtarlarla seçin. Kurulum izinleri değiştirmez.",
@@ -793,7 +819,6 @@
   },
   "notch": {
     "label": "Çentikteki ajanlar",
-    "here": "Bu {{device}} üzerinde",
     "needs": "{{agent}} size ihtiyaç duyuyor",
     "inBrowser": "{{agent}} tarayıcıda",
     "done": "{{agent}} işini bitirdi",
@@ -864,7 +889,6 @@
       "edit": "Düzenle",
       "pickTitle": "Bu {{device}} cihazını kimler kullanabilir",
       "search": "Kişi ara",
-      "noMatch": "Eşleşen kimse yok",
       "ownerAlways": "Sahibi olarak her zaman kullanabilirsiniz.",
       "save": "Kaydet",
       "saved": "Kaydedildi",
@@ -876,6 +900,7 @@
       "wider": "Yalnızca ben, siz ve sizin için çalışan ajanlar demektir. Başkalarının ajanları burada {{user}} olarak çalışır ve dosyalarınızı okuyabilir.",
       "phoneWho": "{{who}} kullanabilir",
       "signedOut": "Bu {{device}} cihazını kimlerin kullanabileceğini görmek için uygulamada {{server}} sunucusunda oturum açın.",
+      "phonesSignedOut": "Bu {{device}} cihazındaki telefonları görmek için uygulamada {{server}} sunucusunda oturum açın.",
       "unreachable": "{{server}} sunucusuna ulaşılamadı. Bağlantıyı kontrol edip tekrar deneyin.",
       "placeHere": "Bu {{device}} üzerinde",
       "placeCloud": "agentes.chat Cloud",
@@ -933,7 +958,8 @@
       "failedTitle": "Hesap eklenmedi",
       "failedExpired": "Giriş süresi doldu. Tekrar deneyin.",
       "failedLogin": "Giriş tamamlanmadı. Tekrar deneyin.",
-      "failedError": "Giriş şu anda başlatılamadı. Tekrar deneyin."
+      "failedError": "Giriş şu anda başlatılamadı. Tekrar deneyin.",
+      "loadFailed": "Hesaplar yüklenemedi."
     },
     "updates": {
       "title": "Güncellemeler",
@@ -948,6 +974,8 @@
       "downloading": "İndiriliyor…",
       "installing": "Yükleniyor…",
       "installFailed": "Kendiliğinden güncellenemedi. İndirip elle yükleyin.",
+      "autoInstallAway": "Güncellemeleri kimse bilgisayarı kullanmıyorken kendiliğinden yükle",
+      "autoInstallAwayDesc": "Uygulama kendiliğinden kapanıp yeniden açılır, bir ajan çalışırken veya arama sırasında asla.",
       "autoInstall": "Güncellemeleri gece kendiliğinden yükle",
       "autoInstallDesc": "Sunucu ve ajanlar bir dakikalığına yeniden başlar. Yeni sürüm açılmazsa kendiliğinden eskisine döner.",
       "download": "{{version}} sürümünü indir",
@@ -1032,6 +1060,7 @@
       "brainMaxDesc": "Her çalışma alanında kaç tanesinin açık kalacağı. Daha fazlası daha hızlı yanıt verir ama daha çok bellek kullanır.",
       "brainIdle": "Boştaki sohbeti şu süreden sonra kapat",
       "mixed": "Her yerde aynı değil: {{values}}. Buradaki değişiklik hepsine uygulanır.",
+      "loadFailed": "Bu sınırlar yüklenemedi.",
       "folder": "Ajanların klasörü",
       "folderDesc": "Her çalışma alanı için bir klasör, içinde her ajan için bir klasör."
     }
@@ -1047,7 +1076,6 @@
       "app": "Uygulama ayarları",
       "search": "Ayarlarda ara",
       "clearSearch": "Aramayı temizle",
-      "noResults": "Ayar bulunamadı",
       "needs_one": "{{count}} şey sizi bekliyor",
       "needs_other": "{{count}} şey sizi bekliyor"
     },
@@ -1069,17 +1097,16 @@
       "optional": "İsteğe bağlı ayarlar",
       "active": "Etkin ayarlar",
       "turnOn": "Aç",
-      "turnOnAgain": "Yeniden aç",
       "permissions": "macOS izinleri",
       "permissionsOff": "Hâlâ kapalı: {{names}}.",
       "launchAtLogin": "{{device}} açılınca açılır",
-      "reach": "Her yerden erişim",
+      "reach": "Diğer cihazlardan erişim",
       "reachDown": "Tailscale bu {{device}} üzerinde bağlı değil.",
       "reachApprove": "Tailscale, ağınızda HTTPS'nin açılmasını bekliyor.",
       "reachAddress": "Adresiniz şu an buraya yönlendirmiyor.",
       "checkAgain": "Yeniden kontrol et",
       "backup": "Her gece yedek",
-      "autoUpdate": "Geceleri kendiliğinden güncellenir",
+      "autoUpdate": "Kendiliğinden güncellenir",
       "updateRequired": "Bu sürüm çalışmaya devam edemez.",
       "awake": "Ajanlar çalışırken uyumaz",
       "powerRestart": "Elektrik kesintisinden sonra kendiliğinden açılır"
@@ -1097,7 +1124,7 @@
       "backupsOff": "Gece yedekleri kapalı",
       "headLocal": "Çalışıyor, yalnızca bu {{device}} üzerinde",
       "headStuck": "Çalışıyor ama dışarıdan kimse ulaşamıyor",
-      "localLine": "Dışarıdan henüz kimse ulaşamıyor. Telefonunuzda, başka bir bilgisayarda ve ekibinizle kullanmak için erişimi açın.",
+      "localLine": "Telefonunuzda, başka bir bilgisayarda ve ekibinizle kullanmak için erişimi açın.",
       "wayTailscaleLine": "Tailscale üzerinden, kilitli: yalnızca ağınızdaki cihazlar ulaşabilir.",
       "wayAddressLine": "Kendi adresiniz üzerinden.",
       "failingLine": "Yeniden başlatın. Durmaya devam ederse kayıtlar nedenini gösterir.",
@@ -1177,8 +1204,9 @@
     "progress": "iPhone kurulumu"
   },
   "cover": {
-    "offline": "İnternet bağlantısı yok · yeniden deneniyor…",
-    "unreachable": "{{host}} sunucusuna ulaşılamıyor · yeniden deneniyor…",
+    "offline": "İnternet bağlantısı yok",
+    "unreachable": "{{host}} sunucusuna ulaşılamıyor",
+    "trying": "Yeniden deneniyor…",
     "starting": "agentes.chat bu {{device}} üzerinde başlatılıyor…",
     "migrating": "agentes.chat bu {{device}} üzerinde güncelleniyor…",
     "stopped": "agentes.chat bu {{device}} üzerinde durdu",
@@ -1189,7 +1217,7 @@
     "retry": "Tekrar deneyin",
     "openTailscale": "Tailscale'i aç",
     "otherServer": "Başka bir sunucu kullan",
-    "stuck": "Sayfa açılmadı.",
+    "stuck": "Sayfa açılmadı",
     "notAppTitle": "{{host}} agentes.chat olarak yanıt vermiyor",
     "showAnyway": "Yine de göster",
     "copyFailed": "Kopyalanamadı",
@@ -1203,7 +1231,6 @@
     "privateMissing": "Tailscale henüz bu {{device}} üzerinde yok.",
     "privateTray": "Tailscale bu {{device}} üzerinde kapalı. Görev çubuğundaki simgesinden açın.",
     "privateElsewhere": "Tailscale bu {{device}} üzerinde kapalı. Açın.",
-    "useOther": "Başka bir çalışma alanı kullan",
     "getTailscale": "Tailscale'i indir"
   },
   "report": {
@@ -1232,7 +1259,6 @@
   "menu": {
     "about": "agentes.chat hakkında",
     "updates": "Güncellemeleri denetle",
-    "prefs": "Uygulama tercihleri",
     "orgSettings": "Çalışma alanı ayarları",
     "services": "Servisler",
     "hide": "agentes.chat'i gizle",
@@ -1242,7 +1268,7 @@
     "servers": "Sunucular",
     "file": "Dosya",
     "newChannel": "Yeni kanal",
-    "newAgent": "Yeni ajan",
+    "newAgent": "Ajan oluştur",
     "search": "Ara veya sor",
     "print": "Yazdır",
     "closeWindow": "Pencereyi kapat",
@@ -1279,20 +1305,7 @@
     "helpCenter": "Yardım merkezi",
     "sendFeedback": "Geri bildirim gönder",
     "whatsNew": "Yenilikler",
-    "downloaded": "İndirme tamamlandı"
-  },
-  "programs": {
-    "title": "Ajanlarınız için ne yükleyelim?",
-    "lead": "Bunları daha sonra Klasörler ve araçlar bölümünden de yükleyebilirsiniz.",
-    "tools": "Geliştirme araçları",
-    "desktop": "Ajanlar için sanal masaüstü",
-    "install": "Yükle ve devam et",
-    "permission": "Sistem, {{manager}} ile yükleme yapmak için izin isteyebilir.",
-    "manual": "Sisteminiz üzerinden yükleyin.",
-    "checkFailed": "Bu {{device}} üzerindeki programlar kontrol edilemedi.",
-    "failed": "Hâlâ kullanılamıyor. Tekrar deneyin veya daha sonra yükleyin.",
-    "wait": "Şimdi devam ederseniz yalnızca süren yükleme tamamlanır.",
-    "leave": "Beklemeden devam et",
-    "installed": "{{name}} yüklendi."
+    "downloaded": "İndirme tamamlandı",
+    "downloadFailed": "İndirme başarısız oldu"
   }
 }

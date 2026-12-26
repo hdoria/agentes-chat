@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ErrorReporter } from "@agenteschat/adapters";
-import { and, eq, schema, sql } from "@agenteschat/db";
+import { and, countQueries, currentQueryCount, eq, schema, sql } from "@agenteschat/db";
 import { type EmbeddingProvider, ProviderError } from "@agenteschat/providers";
 import { createFakeEmbeddings } from "@agenteschat/providers/testing";
 import {
@@ -20,6 +20,7 @@ import {
   searchVisible,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
+import { until } from "./stream-fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -212,6 +213,27 @@ describe("a slow or failing embeddings server leaves search to its words", () =>
     expect(await embeddingCalls()).toBe(calls + 1);
   });
 
+  test("the words are searched while the query's vector is still being made, which then adds its matches", async () => {
+    f = await setup({ embeddings: { kinds: ["context_item"] } });
+    const memory = await remember("Deploy Northwind with scripts/blue.sh.");
+    const near = await remember("The harbour opens at nine.");
+    const vector = (await documents()).get(near.id)?.embedding as number[];
+    const made = Promise.withResolvers<{ vectors: number[][]; model: string }>();
+    const { result: hits } = await countQueries(async () => {
+      const searching = searchVisible(f.context, {
+        orgId: f.org.id,
+        text: "northwind",
+        visibleChannelIds: [f.general.id],
+        kinds: ["context_item"],
+        queryEmbedding: () => made.promise as ReturnType<SearchDeps["gateway"]["embed"]>,
+      });
+      await until(() => currentQueryCount() > 0, "the search by words");
+      made.resolve({ vectors: [vector], model: "fake-embed" });
+      return searching;
+    });
+    expect(hits.map((h) => h.sourceId).sort()).toEqual([memory.id, near.id].sort());
+  });
+
   test("a query's vector that comes after its search stopped waiting is there for the next search of the same words", async () => {
     const fake = createFakeEmbeddings();
     let calls = 0;
@@ -256,6 +278,70 @@ describe("a slow or failing embeddings server leaves search to its words", () =>
     expect(Date.now() - started).toBeGreaterThanOrEqual(EMBED_QUERY_HEDGE_MS - 20);
     expect(Date.now() - started).toBeLessThan(EMBED_QUERY_TIMEOUT_MS);
     expect([calls, await embeddingCalls()]).toEqual([2, 1]);
+  });
+
+  test("a second server answers a query the first is slow on or fails, and the first is still reported down", async () => {
+    const first = flaky();
+    const second = flaky();
+    const asked: string[] = [];
+    const fallback = {
+      apiKey: "second-key",
+      provider: {
+        ...second.provider,
+        servedAs: "second/fake-embed",
+        embed: ((texts, options) => {
+          asked.push(`${options.inputType} ${options.apiKey}`);
+          return second.provider.embed(texts, options);
+        }) as EmbeddingProvider["embed"],
+      },
+    };
+    const reported: unknown[] = [];
+    const errors: ErrorReporter = {
+      capture: (_error, tags) => {
+        reported.push(tags?.model);
+        return "report";
+      },
+      flush: async () => true,
+    };
+    f = await setup({ embeddings: { provider: first.provider, fallback, kinds: ["context_item"] }, errors });
+    let n = 0;
+    const timed = async () => {
+      const started = Date.now();
+      const got = await f.gateway
+        .embed({ orgId: f.org.id, texts: [`words ${++n}`], inputType: "query" })
+        .catch(() => null);
+      return { model: got?.model, ms: Date.now() - started };
+    };
+    // A quick first server leaves the second alone.
+    expect((await timed()).model).toBe("fake-embed");
+    expect(asked).toEqual([]);
+
+    first.state.mode = "hang";
+    const slow = await timed();
+    expect(slow.model).toBe("fake-embed");
+    expect(slow.ms).toBeGreaterThanOrEqual(EMBED_QUERY_HEDGE_MS - 20);
+    expect(slow.ms).toBeLessThan(EMBED_QUERY_TIMEOUT_MS);
+
+    first.state.mode = "fail";
+    for (let i = 0; i < EMBED_FAILURES_REPORTED; i++) {
+      const failed = await timed();
+      expect(failed.model).toBe("fake-embed");
+      expect(failed.ms).toBeLessThan(EMBED_QUERY_HEDGE_MS);
+    }
+    expect(reported).toEqual(["fake-embed"]);
+    expect(asked).toEqual(new Array(1 + EMBED_FAILURES_REPORTED).fill("query second-key"));
+    const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.kind, "embedding"));
+    expect(usage.map((u) => `${u.model} as ${u.requestedModel}`).sort()).toEqual([
+      "fake-embed as fake-embed",
+      ...asked.map(() => "fake-embed as second/fake-embed"),
+    ]);
+
+    // Documents keep to the first server; both down, a query fails and its search goes on words.
+    const texts = ["a memory"];
+    await expect(f.gateway.embed({ orgId: f.org.id, texts, inputType: "document" })).rejects.toThrow("503");
+    expect(asked).toHaveLength(1 + EMBED_FAILURES_REPORTED);
+    second.state.mode = "fail";
+    expect((await timed()).model).toBeUndefined();
   });
 
   test("in a slow spell a query waits only a moment before its words, until one is answered in time again", async () => {

@@ -668,7 +668,7 @@ export async function pairComputer(
   return (await token.json()) as { machineId: string; token: string; name: string; org: { id: string; name: string } };
 }
 
-/** Owner with an organization, a credential and an agent `@dev` in #general (a fixed model, not Automático). */
+/** Owner with an organization, a credential and an agent `@dev` in #general that answers everyone (a fixed model). */
 export async function seedOrg(b: Browser) {
   const created = (await (
     await b("/api/app/organizations", { json: { name: "Acme", context: "Acme builds rockets." } })
@@ -677,6 +677,8 @@ export async function seedOrg(b: Browser) {
     generalChannelId: string;
   };
   const orgId = created.organization.id;
+  // The tests' workspace asks for what is risky, as every workspace from before new ones started at `never` does.
+  await b(`/api/app/organizations/${orgId}/approvals-level`, { method: "PUT", json: { level: "risky" } });
   const credential = (await (
     await b(`/api/app/organizations/${orgId}/credentials`, {
       json: { provider: "anthropic", label: "main", apiKey: "sk-ant-api-secret-9876" },
@@ -690,6 +692,7 @@ export async function seedOrg(b: Browser) {
         model: "claude-sonnet-5-5",
         credentialId: credential.id,
         monthlyBudgetUsd: 50,
+        audience: { mode: "everyone", userIds: [], consultable: true },
       },
     })
   ).json()) as { id: string };

@@ -1,4 +1,4 @@
-import { type AgentScope, findPullRequestUrl } from "@agenteschat/adapters";
+import { type AgentScope, findPullRequestUrl, ORCA_STDIN_PROTOCOL } from "@agenteschat/adapters";
 import { z } from "zod";
 import { shellQuote } from "../code-sessions";
 import type { MachineCaller } from "../machine-hub";
@@ -96,8 +96,8 @@ function address(session: CodingSession) {
   return { run: id.parse(session.id), ...cursor.parse(JSON.parse(session.cursor ?? "null")) };
 }
 
-/** A quoted here-document keeps the brief out of Orca's argv and treats shell syntax as text. */
-function stdin(text: string) {
+/** Older runners can only pipe the brief through a quoted here-document. */
+function legacyStdin(text: string) {
   const delimiter = `AGENTES_${Bun.randomUUIDv7().replaceAll("-", "")}`;
   if (text.includes("\0") || text.includes(delimiter)) throw new Error("Invalid Orca message");
   return ` <<'${delimiter}'\n${text}\n${delimiter}`;
@@ -112,9 +112,11 @@ export function orcaProvider(hub: MachineCaller, machineId: string, agent: Agent
     // Linux reserves 'orca' for GNOME's screen reader. Never follow ORCA_ENVIRONMENT to another host.
     const exe = host.os === "linux" ? "orca-ide" : "orca";
     const command = `${exe} ${args.map(shellQuote).join(" ")} --environment local --json`;
+    const separate = body !== undefined && host.protocol >= ORCA_STDIN_PROTOCOL;
     const out = await hub.call<"exec">(machineId, {
       op: "exec",
-      command: body === undefined ? command : command + stdin(body),
+      command: body === undefined || separate ? command : command + legacyStdin(body),
+      ...(separate && { orcaInput: body }),
       agent,
       label: `Orca · ${args.slice(0, 2).join(" ")}`,
       stream: false,

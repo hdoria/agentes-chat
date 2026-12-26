@@ -105,11 +105,22 @@ test("a tool's error, an answer that isn't JSON and an unknown tool all fail the
   const broken = hostOf({ list_issues: () => ({ text: "upstream timeout", isError: true }) });
   const tool = await failure(runScript(WATCH, { state: {}, times, host: broken.host }));
   expect(tool.code).toBe("script.tool");
+  expect(tool.readFailed).toBe(true);
   expect(tool.message).toContain("list_issues failed: upstream timeout");
+
+  const unavailable = hostOf({
+    list_issues: () => {
+      throw new Error("upstream timeout");
+    },
+  });
+  const rejected = await failure(runScript(WATCH, { state: {}, times, host: unavailable.host }));
+  expect(rejected.code).toBe("script.threw");
+  expect(rejected.readFailed).toBe(true);
 
   const prose = hostOf({ list_issues: () => ({ text: "There are 3 issues.", isError: false }) });
   const notJson = await failure(runScript(WATCH, { state: {}, times, host: prose.host }));
   expect(notJson.code).toBe("script.threw");
+  expect(notJson.readFailed).toBe(false);
   expect(notJson.message).toContain("is not JSON");
 
   const cutShort = hostOf({ list_issues: () => ({ text: '{"issues": [1, 2\n[truncated]', isError: false }) });
@@ -126,7 +137,20 @@ test("a tool's error, an answer that isn't JSON and an unknown tool all fail the
     }),
   );
   expect(unknown.code).toBe("script.threw");
+  expect(unknown.readFailed).toBe(false);
   expect(unknown.message).toContain("There is no tool send_email here");
+
+  const fake = await failure(
+    runScript(
+      `export default async ({ tools }) => {
+    await tools.list_issues({});
+    throw Object.assign(new Error("timeout"), { name: "ToolError" });
+  }`,
+      { state: {}, times, host: none.host },
+    ),
+  );
+  expect(fake.code).toBe("script.tool");
+  expect(fake.readFailed).toBe(false);
 });
 
 test("silence after a read that failed goes to the agent, its state as it came in", async () => {

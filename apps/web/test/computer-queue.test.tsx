@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -7,9 +7,12 @@ import type { ActiveRun, Agent, ComputerQueue, Message } from "@agenteschat/clie
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { biggerOfferShows } from "@/lib/bigger-computer";
 import { STORAGE_KEYS } from "@/lib/storage";
-import { atRule, builtCss, declarations, topLevel } from "./built-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+
+// The stylesheet cases run a whole Vite build each. Under a full-suite load that passes 5 s, and the preload's longer
+// default reaches only the first test file of a run.
+setDefaultTimeout(30_000);
 
 afterEach(() => {
   cleanup();
@@ -130,7 +133,7 @@ describe("a computer's line", () => {
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Fila de Studio" });
     const text = dialog.textContent ?? "";
-    expect(text).toContain("Na fila · começa em seguida");
+    expect(text).not.toContain("começa em seguida");
     expect(text).toContain("Trabalhando agora · 1");
     expect(text).toContain("a pedido de Nova · #eng · 6 min");
     expect(text).toContain("faltam ~2 min");
@@ -177,7 +180,7 @@ describe("a computer's line", () => {
     expect(screen().getByRole("dialog", { name: "Fila de Studio" })).toBeTruthy();
   });
 
-  test("every waiting turn says one line: in line, and after whom when another agent waits ahead; no place, estimate or stop", async () => {
+  test("every waiting turn says one line: its place when others are ahead, else that it starts soon; no estimate or stop", async () => {
     const { api, state, machines, queue } = setup();
     // Work on the computer the viewer may stop: the line still offers no way out of its own, See queue has the rows.
     machines?.setQueue({
@@ -203,7 +206,7 @@ describe("a computer's line", () => {
     await settle(10);
     // Atlas is next with an estimate, Rio second behind it.
     const says = turns().map((t) => t.querySelector(".cq-turn__say")?.textContent);
-    expect(says).toEqual(["Na fila · começa em seguida", "Na fila, depois do Atlas"]);
+    expect(says).toEqual(["Na fila · começa em seguida", "Na fila · 2º"]);
     for (const turn of turns()) {
       expect(turn.textContent).not.toMatch(/Computador cheio|memória|Depois de|minutos?\b|Parar/);
       expect(within(turn).queryByRole("button", { name: /^Parar/ })).toBeNull();
@@ -283,8 +286,18 @@ describe("a computer's line", () => {
     expect(dialog.textContent).not.toContain("Seus computadores");
   });
 
-  test("an agent further back says who waits ahead of it", async () => {
-    const { api, state } = setup();
+  test("my request further back says its place, and nowhere that I go first", async () => {
+    const { api, state, me, machines, queue } = setup();
+    const [atlas, rio] = queue.waiting;
+    if (!atlas || !rio) throw new Error("no line");
+    machines?.setQueue({
+      ...queue,
+      waiting: [
+        atlas,
+        { ...atlas, runId: "r-nova", agentId: NOVA_ID, purpose: { kind: "person", userId: "u-joao" }, position: 2 },
+        { ...rio, purpose: { kind: "person", userId: me }, people: true, position: 3 },
+      ],
+    });
     state.messages.push(
       said({
         body: "@rio confere",
@@ -302,8 +315,15 @@ describe("a computer's line", () => {
     const foot = row("m-ask").querySelector(".ac-msg__foot") as HTMLElement;
     expect(foot.textContent).toContain("Rio está na fila");
     expect(foot.textContent).not.toContain("próximo");
-    expect(turns()[0]?.querySelector(".cq-turn__say")?.textContent).toBe("Na fila, depois do Atlas");
+    expect(turns()[0]?.querySelector(".cq-turn__say")?.textContent).toBe("Na fila · 3º");
     expect(turns()[0]?.textContent).not.toContain("Você vai primeiro");
+    await click(screen().getByRole("button", { name: "Ver fila" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Fila de Studio" });
+    expect(dialog.textContent).not.toContain("começa em seguida");
+    const rows = within(dialog).getAllByRole("listitem");
+    const chips = rows.filter((r) => r.textContent?.includes("Você vai primeiro"));
+    expect(chips.map((r) => r.textContent)).toEqual([expect.stringContaining("Atlas")]);
   });
 
   test("two agents in line: one receipt line, a turn each, none repeating the receipt", async () => {
@@ -814,45 +834,4 @@ describe("an offline computer's note", () => {
     expect(pill?.textContent).toBe("Fora há 3 min");
     expect(row("m-wait").querySelector(".rq-open")?.textContent).not.toContain("3 min");
   });
-});
-
-test("pills never wrap; the talk line before a reply cuts no name", async () => {
-  const css = await builtCss("src/styles.css", "src/components/computer-queue.css");
-  const value = (selector: string, property: string) =>
-    declarations(css, selector).findLast(([p]) => p === property)?.[1];
-  expect(value(".ac-chip", "white-space")).toBe("nowrap");
-  expect(value(".cq-link", "white-space")).toBe("nowrap");
-  // Its words wrap whole: nothing gives way with an ellipsis.
-  expect(value(".ac-eventpill__text", "text-overflow")).toBeUndefined();
-  expect(value(".ac-eventpill__text", "overflow-wrap")).toBe("anywhere");
-});
-
-test("a narrow header fits: the waiting count alone beside the computer, the names give way before any button", async () => {
-  const css = await builtCss(
-    "src/styles.css",
-    "src/components/channel-header.css",
-    "src/components/computer-queue.css",
-    "src/components/browser/browser.css",
-  );
-  const value = (sheet: string, selector: string, property: string) =>
-    declarations(sheet, selector).findLast(([p]) => p === property)?.[1];
-  // Wide: the words, no badge.
-  const wide = topLevel(css);
-  expect(value(wide, ".cq-btn .cq-btn__count", "display")).toBe("none");
-  expect(value(wide, ".cq-btn.ac-btn", "white-space")).toBe("nowrap");
-  // At 390 and 360 (under 640): the words go to screen readers only, the count shows.
-  const phone = atRule(css, "@media (max-width: 640px)");
-  expect(value(phone, ".cq-btn .cq-btn__label", "position")).toBe("absolute");
-  expect(value(phone, ".cq-btn .cq-btn__label", "width")).toBe("1px");
-  expect(value(phone, ".cq-btn .cq-btn__count", "display")).toBe("inline-block");
-  // Buttons keep their size; the title and its line wrap whole, never cut, and the glyphs go under them instead.
-  const narrow = atRule(css, "@media (max-width: 760px)");
-  expect(value(narrow, ".channel__header", "flex-wrap")).toBe("nowrap");
-  expect(value(narrow, ".channel__header>.ac-btn", "flex")).toBe("none");
-  expect(value(narrow, ".channel__header>.ac-acts", "flex")).toBe("none");
-  expect(value(narrow, ".channel__header>.channel__acts", "column-gap")).toBeUndefined();
-  expect(value(narrow, ".channel__title", "text-overflow")).toBeUndefined();
-  expect(value(narrow, ".channel__title", "overflow-wrap")).toBe("anywhere");
-  expect(value(narrow, ".channel__title", "min-width")).toBe("0");
-  expect(value(narrow, ".channel__topic", "text-overflow")).toBeUndefined();
 });

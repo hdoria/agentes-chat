@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import { postPersonMessage, type ToolContext } from "../src";
-import { importActions, projectImportTool } from "../src/coding/project-import";
 import type { CodingMcpCall } from "../src/coding/provider";
 import { bindCodingMcp } from "../src/coding/registry";
 import { t3Adapter } from "../src/coding/t3";
@@ -69,17 +68,17 @@ function fake(response?: CodingMcpCall) {
     return { ...ok("summary"), structuredContent: { id: "new", workspaceRoot: path, scripts: ["sensitive"] } };
   });
   if (!projectImport) throw new Error("Missing import tool");
-  return { calls, tool: projectImportTool(projectImport, target, provider) };
+  return { calls, tool: t3Adapter.projectImport.tool(projectImport, target, provider) };
 }
 
 test("registration and cloning have separate optional write grants", async () => {
-  expect(importActions).toEqual([register, clone]);
+  expect(t3Adapter.projectImport.actions).toEqual([register, clone]);
   expect(connect(undefined, "approval").projectImport).toBeUndefined();
   expect(connect("read", "write").projectImport).toBeUndefined();
   const { projectImport, provider } = connect("approval", "read");
   if (!projectImport) throw new Error("Expected registration only");
   expect(projectImport.canClone).toBe(false);
-  const tool = projectImportTool(projectImport, target, provider);
+  const tool = t3Adapter.projectImport.tool(projectImport, target, provider);
   expect(tool.inputSchema.properties).not.toHaveProperty("repository");
   expect(tool.sensitive).toBe(true);
   expect(tool.asksNobody?.({ path })).toBe(false);

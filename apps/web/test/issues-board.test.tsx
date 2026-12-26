@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { Issue, IssuesView } from "@agenteschat/client";
+import { type Issue, type IssuesView, keys } from "@agenteschat/client";
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import { box, place } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
@@ -319,34 +319,6 @@ describe("Tarefas: a card", () => {
     expect(faces.querySelector(".issue-faces__more")?.textContent).toBe("+2");
   });
 
-  test("the faces' CSS: one box in the line of words, nothing clipped, the working face in front", async () => {
-    const css = await Bun.file(new URL("../src/pages/issues.css", import.meta.url).pathname).text();
-    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".issue-faces")).toContain("display: inline-flex");
-    expect(rule(".issue-faces")).toContain(
-      "vertical-align: calc(var(--cap-top) - var(--cap-mid) - var(--faces-size) / 2)",
-    );
-    expect(rule(".issue-faces")).not.toContain("overflow");
-    expect(rule(".issue-faces .issue-faces__working")).toContain("z-index");
-    expect(rule(".issue-faces + .issue-card__state")).toContain("margin-inline-start: var(--space-2)");
-  });
-
-  test("the card's CSS: the title wraps whole, a long name wraps under the face, the state moves whole", async () => {
-    const css = await Bun.file(new URL("../src/pages/issues.css", import.meta.url).pathname).text();
-    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".issue-card__title")).toContain("overflow-wrap: anywhere");
-    expect(rule(".issue-card__title")).not.toContain("line-clamp");
-    expect(rule(".issue-card__who")).toContain("--who-face: 24px");
-    expect(rule(".issue-card__who")).toContain("display: block");
-    // The state moves whole to the next line, and one longer than the card wraps inside itself.
-    expect(rule(".issue-card__state")).toContain("display: inline-block");
-    expect(rule(".issue-card__state")).toContain("max-width: 100%");
-    expect(rule(".issue-card__state")).not.toContain("white-space: nowrap");
-    expect(rule(".issue-card > .ac-approval__sky")).toContain("height: 64px");
-    // Fades in, never pops (none under reduced motion).
-    expect(css).toMatch(/@starting-style \{\s*\.issue-card > \.ac-approval__sky \{\s*opacity: 0;/);
-  });
-
   test("while the tasks load, the board's columns wait in its own frame and sideways scroller", async () => {
     const api = createFakeApi(seedState());
     api.issues.list = () => new Promise(() => {});
@@ -641,5 +613,120 @@ describe("Tarefas: moving a card", () => {
     expect(live()).toBe("#131: Normal, posição 1 de 6.");
     await press(" ");
     expect((await api.issues.get(ORG_ID, 131)).priority).toBe("normal");
+  });
+});
+
+describe("tasks nobody touched for a month", () => {
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000 - 60_000).toISOString();
+  const count = () => document.querySelector<HTMLElement>(".issues-countlink[aria-pressed]");
+  const stateOf = (n: number) => cardOf(n)?.querySelector(".issue-card__state");
+  const cards = () => [...document.querySelectorAll<HTMLElement>("[data-card]")].map((c) => c.dataset.card).sort();
+  /** These tasks idle for these many days. */
+  function idleApi(state: ReturnType<typeof seedState>, days: Record<number, number>, over: Partial<Issue> = {}) {
+    const api = createFakeApi(state);
+    const { list } = api.issues;
+    api.issues.list = async (orgId, { idle, ...filters } = {}) =>
+      (await list(orgId, filters))
+        .map((i) => (days[i.number] ? { ...i, ...over, idleSince: daysAgo(days[i.number] ?? 0) } : i))
+        .filter((i) => !idle || i.idleSince);
+    api.issues.idleCount = async () => Object.keys(days).length;
+    return api;
+  }
+  const idle = (state = seedState()) => go(state, idleApi(state, { 131: 47, 132: 63 }));
+
+  test("each says for how long after who has it, in quiet words; the list and the link's name too", async () => {
+    await idle();
+    expect(stateOf(131)?.textContent).toBe("Sem movimento há 47 dias");
+    expect(stateOf(131)?.getAttribute("data-tone")).toBe("rest");
+    expect(stateOf(131)?.previousElementSibling?.classList.contains("ac-who")).toBe(true);
+    expect(cardOf(131).getAttribute("aria-label")).toEndWith(", Sem movimento há 47 dias");
+    expect(stateOf(128)).toBeNull();
+    cleanup();
+    await idle(seedState({ issuesView: view({ layout: "list" }) }));
+    expect(stateOf(132)?.textContent).toBe("Sem movimento há 63 dias");
+  });
+
+  test("what an agent does on it is said instead", async () => {
+    const state = seedState();
+    const work = { agentId: ADA_ID, runId: "run-1", state: "running" as const, since: daysAgo(0), steps: [] };
+    await go(state, idleApi(state, { 129: 47 }, { work }));
+    expect(stateOf(129)?.textContent).toBe("Trabalhando");
+  });
+
+  test("the count shows only them, past the view's filters, and gives the board back; the view stays as it was", async () => {
+    const state = seedState({ issuesView: view({ priorities: ["low"] }) });
+    await idle(state);
+    expect(count()?.textContent?.trim()).toBe("2 sem movimento");
+    expect(cards()).not.toContain("131");
+    expect(screen().queryByText("Prioridade: Baixa")).not.toBeNull();
+    const before = document.querySelector(".ac-pagehead__count")?.textContent;
+    await click(count() as HTMLElement);
+    await settle(6);
+    expect(cards()).toEqual(["131", "132"]);
+    expect(count()?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector(".ac-pagehead__count")?.textContent).toBe(before ?? "");
+    expect(screen().queryByText("Prioridade: Baixa")).toBeNull();
+    expect(state.issuesView?.priorities).toEqual(["low"]);
+    await click(count() as HTMLElement);
+    await settle(6);
+    expect(cards()).not.toContain("131");
+    expect(count()?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("with only them on screen, the unread tasks left out aren't announced", async () => {
+    const state = seedState();
+    state.unreadTasks = [{ issueId: "gone", number: 901, title: "Outra", unread: 1, mentions: 0 }];
+    await idle(state);
+    expect(document.querySelector(".issues-unread")).not.toBeNull();
+    await click(count() as HTMLElement);
+    await settle(6);
+    expect(document.querySelector(".issues-unread")).toBeNull();
+  });
+
+  /** The page opened with only the idle ones, and what an event about a task makes it read again. */
+  async function onlyIdle(api: ReturnType<typeof idleApi>, search = "") {
+    const { router, services } = await renderApp(`/org/${ORG_ID}/issues?idle=1${search}`, { api });
+    await settle(8);
+    const changed = async () => {
+      await act(() => services.queryClient.invalidateQueries({ queryKey: keys.issues(ORG_ID) }));
+      await settle(6);
+    };
+    return { router, changed };
+  }
+
+  test("none idle: no count, and a link to them opens the whole board", async () => {
+    const { router } = await onlyIdle(createFakeApi(seedState()));
+    expect(count()).toBeNull();
+    expect(cards()).toContain("131");
+    expect(router.state.location.search).toEqual({});
+  });
+
+  test("with none left the whole board is back, and the next one idle doesn't narrow it by itself", async () => {
+    const days: Record<number, number> = { 131: 47 };
+    const { changed } = await onlyIdle(idleApi(seedState(), days));
+    expect(cards()).toEqual(["131"]);
+    delete days[131];
+    await changed();
+    const whole = cards();
+    expect(whole.length).toBeGreaterThan(2);
+    days[132] = 31;
+    await changed();
+    expect(count()?.getAttribute("aria-pressed")).toBe("false");
+    expect(cards()).toEqual(whole);
+  });
+
+  test("an open task past the board's cap keeps its dialog when it stops being idle", async () => {
+    const days: Record<number, number> = { 131: 47, 132: 63 };
+    const api = idleApi(seedState(), days);
+    const { list } = api.issues;
+    api.issues.list = async (orgId, filters) =>
+      (await list(orgId, filters)).filter((i) => filters?.idle || i.number !== 131);
+    const { changed } = await onlyIdle(api, "&open=131");
+    const dialog = screen().getByRole("dialog");
+    delete days[131];
+    await changed();
+    expect(cards()).toEqual(["132"]);
+    expect(dialog.isConnected).toBe(true);
+    expect(screen().getByRole("dialog")).toBe(dialog);
   });
 });

@@ -1,5 +1,4 @@
 import { formatTimeLeft } from "@agenteschat/client/lib/actions";
-import { usePreventRemove } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -33,6 +32,7 @@ import { NavBarScrim, useScrolledBar } from "@/ui/navigation";
 import { usePane, useReadableSide } from "@/ui/pane";
 import { ToastKeyboardLift } from "@/ui/Toast";
 import { Note } from "../ai/parts";
+import { useHoldScreen } from "../shared/hold-screen";
 import { useColors, useNow, usePullRefresh } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
@@ -262,7 +262,7 @@ export function useUnsavedGuard(dirty: boolean): () => void {
       { text: t("mobile.agentEdit.keepEditing"), style: "cancel" },
       { text: t("mobile.agentEdit.discard"), style: "destructive", onPress: repeat },
     ]);
-  usePreventRemove(dirty, ({ repeat }) => {
+  useHoldScreen(dirty, ({ repeat }) => {
     if (leaving.current) return repeat();
     ask(repeat);
   });

@@ -1,4 +1,3 @@
-import { breaksAfterAt } from "@agenteschat/client/lib/text";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -28,7 +27,7 @@ interface Props {
 
 function accountLabel(row: AgentAccountOption, compact = false) {
   return {
-    label: breaksAfterAt(row.label),
+    label: row.label,
     labelLines: 0,
     ...(row.mark ? { leading: <ProviderLogo id={row.mark} size="row" off={row.off} /> } : {}),
     ...(row.icon ? { icon: row.icon } : {}),

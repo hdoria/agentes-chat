@@ -1,29 +1,39 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  createFakeVoiceService,
   DESKTOP_PROTOCOL,
   DESKTOP_SWITCH_PROTOCOL,
   type MachineRequest,
   STREAM_CLOSE,
+  STREAM_LIMITS,
   type StreamRequest,
 } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
 import type { ModelRequest } from "@agenteschat/providers";
 import {
+  agentHoldsFor,
+  agentLeft,
   authorizeStream,
   BROWSER_SCOPE,
   type BrowserLiveMessage,
   browserHandoffRecipient,
+  type CallsEngine,
+  CONTROL_GRACE_MS,
   ConflictError,
+  callView,
   computerDrivers,
   createBrowserHandoffToolSource,
   createBrowserLive,
   createDesktopControl,
+  createDesktopPointers,
   createStreamBroker,
   DESKTOP_SCOPE,
   type DesktopControl,
   desktopPicture,
   desktopStatus,
   drainOutbox,
+  endCall,
+  expireBrowserHandoffs,
   ForbiddenError,
   finishHandoff,
   grantScopes,
@@ -31,19 +41,25 @@ import {
   type MachineHub,
   type MachineStatus,
   noticeCategoryOf,
+  personLeft,
   postPersonMessage,
   type RunnerLink,
   reauthorizeStream,
   recheckStream,
+  removePerson,
   renderPush,
   requireBrowserAccess,
   requireComputerDriver,
   type Stream,
   type StreamBroker,
+  type StreamInput,
   setAgentHold,
   setOrgStanding,
+  setScreenBy,
   startTakeover,
+  stopAgentScreen,
   streamClosed,
+  ValidationError,
   waitIfPersonInControl,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -111,7 +127,7 @@ const toolHub: MachineCaller = {
  * desktop), with this server's stream broker and desktop control. The hub plays the runner: each
  * `stream.open` dials a data socket and says hello; `desktop.session.*` answers as a running desktop.
  */
-async function start(options: { recheckMs?: number; agent?: boolean } = {}) {
+async function start(options: { recheckMs?: number; callRecheckMs?: number; agent?: boolean } = {}) {
   /** What the hooks saw: each stream part's mode as it started (`ready`) and ended (`closed`). */
   const hooks = { ready: [] as string[], closed: [] as string[] };
   /** The computer's side of each stream: its data socket and what the broker sent there. */
@@ -158,23 +174,33 @@ async function start(options: { recheckMs?: number; agent?: boolean } = {}) {
       return { opened: true };
     },
   } as unknown as MachineHub;
+  /** Each pointer sent on: to whom, and the event. */
+  const pointed: { to: string; event: unknown }[] = [];
+  const pointers = createDesktopPointers({
+    viewers: (screenId, machineId) => created.desktopViewers(screenId, machineId),
+    send: (viewer, event) => pointed.push({ to: viewer.recording ? "film" : viewer.userId, event }),
+  });
   const created = createStreamBroker({
     db: f.db,
     hub,
     authorize: (input) => authorizeStream({ db: f.db, hub }, input),
-    recheck: (stream) => recheckStream(f.db, stream),
+    onPointer: pointers.person,
+    recheck: (stream, soon) => recheckStream(f.db, stream, soon),
     reauthorize: (stream, mode) => reauthorizeStream(f.db, stream, mode),
     onReady: (stream) => hooks.ready.push(modeOf(stream)),
     onClosed: async (stream) => {
       hooks.closed.push(modeOf(stream));
       await streamClosed(f.db, stream);
     },
-    ...(options.recheckMs ? { limits: { accessRecheckMs: options.recheckMs } } : {}),
+    limits: {
+      ...(options.recheckMs ? { accessRecheckMs: options.recheckMs } : {}),
+      ...(options.callRecheckMs ? { callRecheckMs: options.callRecheckMs } : {}),
+    },
   });
   broker = created;
   control = createDesktopControl({ db: f.db, pubsub: f.pubsub, hub, streams: created });
   /** A person's viewer, once its stream is ready or refused; `switches`: one that takes its mode changing in place. */
-  const opened = async (userId: string, request: StreamRequest, switches = false) => {
+  const opened = async (userId: string, request: StreamRequest, switches = false, more: Partial<StreamInput> = {}) => {
     const viewer = fakeSocket();
     const stream = created.open(viewer.socket, {
       userId,
@@ -182,6 +208,7 @@ async function start(options: { recheckMs?: number; agent?: boolean } = {}) {
       agentId: f.agent.id,
       request,
       ...(switches ? { switches } : {}),
+      ...more,
     });
     await until(() => stream.runner !== null || viewer.closed !== null, "the stream");
     return { viewer, stream };
@@ -198,7 +225,7 @@ async function start(options: { recheckMs?: number; agent?: boolean } = {}) {
         mode: "system",
       },
     });
-  return { machine, hub, requests, open, opened, setMachine, systemMode, hooks, runners, broker: created };
+  return { machine, hub, requests, open, opened, setMachine, systemMode, hooks, runners, pointed, broker: created };
 }
 
 const modeOf = (stream: Stream) => (stream.request.kind === "desktop" ? stream.request.mode : "terminal");
@@ -427,6 +454,561 @@ describe("one person in control of the desktop", () => {
   });
 });
 
+/** A live call in #general with these people and the agent in it; a channel has one at a time. */
+async function callWith(...people: string[]) {
+  await f.db.update(schema.calls).set({ state: "ended" }).where(eq(schema.calls.channelId, f.general.id));
+  const [call] = await f.db
+    .insert(schema.calls)
+    .values({ orgId: f.org.id, channelId: f.general.id, startedByUserId: people[0] })
+    .returning();
+  if (!call) throw new Error("no call");
+  const seat = { orgId: f.org.id, callId: call.id, state: "in" as const };
+  await f.db
+    .insert(schema.callParticipants)
+    .values([
+      ...people.map((userId) => ({ ...seat, kind: "person" as const, userId })),
+      { ...seat, kind: "agent" as const, agentId: f.agent.id },
+    ]);
+  return call;
+}
+const takeFrom = (callId: string, userId = f.owner.id) =>
+  startTakeover(deps(), userId, f.org.id, f.agent.id, null, "desktop", false, callId);
+const handoffNow = async (id: string) =>
+  (await f.db.select().from(schema.browserHandoffs).where(eq(schema.browserHandoffs.id, id)))[0];
+
+describe("control taken from a live call", () => {
+  test("the people in the call who may watch it go on watching; nobody outside it, and nobody drives with them", async () => {
+    const { opened, open, hub, systemMode } = await start();
+    await systemMode();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const eva = await addMember(f.db, f.org.id, "admin", "eva");
+    const dani = await addMember(f.db, f.org.id, "member", "dani");
+    const call = await callWith(f.owner.id, bia.id, dani.id);
+    const film = { preview: true, recording: call.id };
+    const views = {
+      bia: await open(bia.id, WATCH),
+      eva: await open(eva.id, WATCH),
+      film: (await opened(f.owner.id, WATCH, false, film)).viewer,
+    };
+
+    const taken = await takeFrom(call.id);
+    expect(taken).toMatchObject({ status: "active", controllerUserId: f.owner.id, callId: call.id });
+    await until(() => views.eva.closed !== null, "the view outside the call");
+    expect(views.eva.closed?.code).toBe(STREAM_CLOSE.hidden);
+    expect([views.bia.closed, views.film.closed]).toEqual([null, null]);
+    // Opened or asked meanwhile, the same: the call's people see it, and only who may watch that computer at all.
+    expect((await open(bia.id, WATCH)).closed).toBeNull();
+    // The film goes on when who started it isn't in the call any more.
+    expect((await opened(eva.id, WATCH, false, film)).viewer.closed).toBeNull();
+    expect((await open(eva.id, WATCH)).closed?.code).toBe(STREAM_CLOSE.hidden);
+    expect((await open(dani.id, WATCH)).closed?.code).toBe(STREAM_CLOSE.forbidden);
+    const other = { preview: true, recording: crypto.randomUUID() };
+    expect((await opened(bia.id, WATCH, false, other)).viewer.closed?.code).toBe(STREAM_CLOSE.hidden);
+    const seen = async (userId: string) =>
+      (await desktopStatus({ db: f.db, hub }, userId, f.org.id, f.agent.id)).controlShared;
+    expect([await seen(bia.id), await seen(eva.id), await seen(f.owner.id)]).toEqual([true, false, false]);
+    // Seeing isn't driving: one person at a time, and the agent waits.
+    expect((await open(bia.id, CONTROL)).closed?.code).toBe(STREAM_CLOSE.hidden);
+    await expect(takeFrom(call.id, bia.id)).rejects.toBeInstanceOf(ConflictError);
+    const run = await asker("caio");
+    const ctx = { orgId: f.org.id, agentId: f.agent.id, runId: run.runId };
+    expect((await waitIfPersonInControl(f.db, ctx, f.pubsub, "desktop"))?.data).toMatchObject({ handoffId: taken.id });
+
+    // Out of the call, out of sight at once.
+    await personLeft({ ...deps(), voice: createFakeVoiceService() }, call, bia.id);
+    await until(() => views.bia.closed !== null, "the view of who left");
+    expect(views.bia.closed?.code).toBe(STREAM_CLOSE.hidden);
+    expect((await handoffNow(taken.id))?.status).toBe("active");
+  });
+
+  test("someone else there who may drive it takes it over from whoever has it: one person at a time, the agent still waits", async () => {
+    const { opened, systemMode, setMachine } = await start();
+    await setMachine({ protocol: DESKTOP_SWITCH_PROTOCOL });
+    await systemMode();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const eva = await addMember(f.db, f.org.id, "admin", "eva");
+    const dani = await addMember(f.db, f.org.id, "member", "dani");
+    const call = await callWith(f.owner.id, bia.id, dani.id);
+    const take = (callId: string, userId: string, from: string) =>
+      startTakeover(deps(), userId, f.org.id, f.agent.id, null, "desktop", false, callId, from);
+    const taken = await takeFrom(call.id);
+    const his = await opened(f.owner.id, CONTROL, true);
+    const hers = await opened(bia.id, WATCH, true);
+    const run = await asker("caio");
+    const ctx = { orgId: f.org.id, agentId: f.agent.id, runId: run.runId };
+    await waitIfPersonInControl(f.db, ctx, f.pubsub, "desktop");
+
+    // The rights stay as they are: who may not drive this computer, or isn't in the call, takes it from nobody.
+    await expect(take(call.id, dani.id, f.owner.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(take(call.id, eva.id, f.owner.id)).rejects.toMatchObject({ code: "call.not_in" });
+    // From someone who doesn't have it (it changed hands meanwhile): whoever has it keeps it.
+    await expect(take(call.id, bia.id, dani.id)).rejects.toBeInstanceOf(ConflictError);
+    expect((await handoffNow(taken.id))?.controllerUserId).toBe(f.owner.id);
+
+    expect(await take(call.id, bia.id, f.owner.id)).toMatchObject({ id: taken.id, controllerUserId: bia.id });
+    await until(() => modeOf(hers.stream) === "control" && modeOf(his.stream) === "watch", "the change of hands");
+    expect([his.viewer.closed, hers.viewer.closed]).toEqual([null, null]);
+    const agent = (await callView(f.db, call)).participants.find((p) => p.kind === "agent");
+    expect(agent?.controlledBy).toBe(bia.id);
+    // He no longer has it to hand back, and the run waits on the same turn until she does.
+    await expect(finishHandoff(deps(), f.owner.id, f.org.id, taken.id, { result: "done" })).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    expect(await handoffNow(taken.id)).toMatchObject({ status: "active", runId: run.runId });
+    await finishHandoff(deps(), bia.id, f.org.id, taken.id, { result: "done" });
+    expect((await handoffNow(taken.id))?.status).toBe("done");
+  });
+
+  test("a control taken outside the call is taken over by nobody from it", async () => {
+    const { systemMode } = await start();
+    await systemMode();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const call = await callWith(f.owner.id, bia.id);
+    await startTakeover(deps(), f.owner.id, f.org.id, f.agent.id, null, "desktop");
+    await expect(
+      startTakeover(deps(), bia.id, f.org.id, f.agent.id, null, "desktop", false, call.id, f.owner.id),
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  test("anyone in the call takes the agent's screen off, whoever controls it, with no word to its computer", async () => {
+    const { requests, systemMode } = await start();
+    await systemMode();
+    const dani = await addMember(f.db, f.org.id, "member", "dani");
+    const eva = await addMember(f.db, f.org.id, "admin", "eva");
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: dani.id });
+    const call = await callWith(f.owner.id, dani.id);
+    const voice = createFakeVoiceService();
+    voice.agentsIn.set(call.id, new Set([f.agent.id]));
+    const calls = { ...deps(), voice } as unknown as CallsEngine;
+    const seat = and(eq(schema.callParticipants.callId, call.id), eq(schema.callParticipants.agentId, f.agent.id));
+    await f.db.update(schema.callParticipants).set({ screenOn: true, screenBy: "ask" }).where(seat);
+    const taken = await takeFrom(call.id);
+    requests.length = 0;
+    await expect(stopAgentScreen(calls, eva.id, f.org.id, call.id, f.agent.id)).rejects.toMatchObject({
+      code: "call.not_in",
+    });
+    expect(voice.shared).toEqual([]);
+    await stopAgentScreen(calls, dani.id, f.org.id, call.id, f.agent.id);
+    expect(voice.shared).toEqual([{ callId: call.id, agentId: f.agent.id, on: false }]);
+    expect((await f.db.select().from(schema.callParticipants).where(seat))[0]?.screenBy).toBe("stopped");
+    expect((await handoffNow(taken.id))?.status).toBe("done");
+    expect(requests).toEqual([]);
+    // Its work going on doesn't put it back; only someone asking to see it does.
+    expect(await setScreenBy(f.db, call.id, f.agent.id, "work")).toBe(false);
+    expect(await setScreenBy(f.db, call.id, f.agent.id, "ask", true)).toBe(true);
+  });
+
+  test("a control taken outside the call stays private, in the call and in its film", async () => {
+    const { opened, open, systemMode } = await start();
+    await systemMode();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const call = await callWith(f.owner.id, bia.id);
+    const hers = await open(bia.id, WATCH);
+    const film = (await opened(f.owner.id, WATCH, false, { preview: true, recording: call.id })).viewer;
+    const taken = await startTakeover(deps(), f.owner.id, f.org.id, f.agent.id, null, "desktop");
+    expect(taken).not.toHaveProperty("callId");
+    await until(() => hers.closed !== null && film.closed !== null, "the hidden views");
+    expect([hers.closed?.code, film.closed?.code]).toEqual([STREAM_CLOSE.hidden, STREAM_CLOSE.hidden]);
+    const agent = (await callView(f.db, call)).participants.find((p) => p.kind === "agent");
+    expect(agent?.controlledBy).toBeNull();
+  });
+
+  test("only by someone in that call, of an agent in it, who may drive that computer today", async () => {
+    await start();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const call = await callWith(bia.id);
+    // Bia is in it, but only who paired this computer drives it.
+    await expect(takeFrom(call.id, bia.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(takeFrom(call.id)).rejects.toMatchObject({ code: "call.not_in" });
+    const mine = await callWith(f.owner.id);
+    await agentLeft(deps(), mine.id, f.agent.id, new Date());
+    await expect(takeFrom(mine.id)).rejects.toMatchObject({ code: "call.agent_not_in_call" });
+    await f.db.update(schema.calls).set({ state: "ended" }).where(eq(schema.calls.id, mine.id));
+    await expect(takeFrom(mine.id)).rejects.toMatchObject({ code: "call.ended" });
+    await expect(
+      startTakeover(deps(), f.owner.id, f.org.id, f.agent.id, null, "browser", false, call.id),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(await f.db.select().from(schema.browserHandoffs)).toEqual([]);
+  });
+
+  test("someone whose app just joined counts as in the call, before the voice service says they arrived", async () => {
+    const { open } = await start();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const call = await callWith(f.owner.id, bia.id);
+    await f.db
+      .update(schema.callParticipants)
+      .set({ state: "joining" })
+      .where(and(eq(schema.callParticipants.callId, call.id), eq(schema.callParticipants.kind, "person")));
+    expect(await takeFrom(call.id)).toMatchObject({ callId: call.id });
+    expect((await open(bia.id, WATCH)).closed).toBeNull();
+  });
+
+  test("help the agent asked for in its browser, on the same window, is given from the call's screen, shared", async () => {
+    const { machine, opened, systemMode, setMachine } = await start();
+    await setMachine({ protocol: DESKTOP_SWITCH_PROTOCOL });
+    await systemMode();
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const call = await callWith(f.owner.id, bia.id);
+    const [ask] = await f.db
+      .insert(schema.browserHandoffs)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId: machine.machineId,
+        screen: "browser",
+        kind: "ask",
+        instructions: "Sign in",
+        expiresAt: new Date(Date.now() + 60_000),
+      })
+      .returning();
+    const mine = await opened(f.owner.id, WATCH, true);
+    const hers = await opened(bia.id, WATCH);
+    expect(await takeFrom(call.id)).toMatchObject({ id: ask?.id, status: "active", callId: call.id });
+    await until(() => modeOf(mine.stream) === "control", "control");
+    expect(hers.viewer.closed).toBeNull();
+  });
+
+  test("handed back by itself when the person leaves, the agent leaves or the call ends; everyone hears who is in control", async () => {
+    await start();
+    const calls = { ...deps(), voice: createFakeVoiceService() };
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const heard: (string | null | undefined)[] = [];
+    const off = f.pubsub.subscribe(`channel:${f.general.id}`, (event) => {
+      if (event.type !== "call.updated") return;
+      const { participants } = event.call as { participants: { kind: string; controlledBy?: string | null }[] };
+      heard.push(participants.find((p) => p.kind === "agent")?.controlledBy);
+    });
+    const over: [string, (call: Awaited<ReturnType<typeof callWith>>) => Promise<unknown>][] = [
+      ["the person", (call) => personLeft(calls, call, f.owner.id)],
+      ["the agent", (call) => agentLeft(calls, call.id, f.agent.id, new Date())],
+      ["the call", (call) => endCall(calls, call.id, "empty")],
+    ];
+    for (const [what, end] of over) {
+      const call = await callWith(f.owner.id, bia.id);
+      heard.length = 0;
+      const taken = await takeFrom(call.id);
+      await until(() => heard.length > 0, "the call's news");
+      expect(heard).toEqual([f.owner.id]);
+      await end(call);
+      expect([what, (await handoffNow(taken.id))?.status]).toEqual([what, "done"]);
+    }
+    off?.();
+  });
+
+  test("a dropped connection keeps control for the grace; back in the call keeps it, the screen left open doesn't", async () => {
+    const { opened } = await start();
+    const calls = { ...deps(), voice: createFakeVoiceService() };
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const call = await callWith(f.owner.id, bia.id);
+    const taken = await takeFrom(call.id);
+    const { stream } = await opened(f.owner.id, CONTROL);
+    await personLeft(calls, call, f.owner.id, "dropped");
+    expect((await handoffNow(taken.id))?.status).toBe("active");
+    const soon = new Date(Date.now() + 5_000);
+    const near = () =>
+      f.db.update(schema.browserHandoffs).set({ expiresAt: soon }).where(eq(schema.browserHandoffs.id, taken.id));
+    await near();
+    expect(await recheckStream(f.db, stream)).toBeNull();
+    expect((await handoffNow(taken.id))?.expiresAt).toEqual(soon);
+    const seat = (state: "in" | "left") =>
+      f.db
+        .update(schema.callParticipants)
+        .set({ state })
+        .where(and(eq(schema.callParticipants.callId, call.id), eq(schema.callParticipants.userId, f.owner.id)));
+    await seat("in");
+    await recheckStream(f.db, stream);
+    expect(Number((await handoffNow(taken.id))?.expiresAt)).toBeGreaterThan(Date.now() + CONTROL_GRACE_MS - 10_000);
+    // Never back: over with the grace, whatever is still open.
+    await seat("left");
+    await near();
+    await recheckStream(f.db, stream);
+    await expireBrowserHandoffs(deps(), new Date(soon.getTime() + 1));
+    expect((await handoffNow(taken.id))?.status).toBe("expired");
+  });
+
+  test("the person's pointer goes to the others watching, only while in control from the call, and never to the computer", async () => {
+    const { opened, setMachine, pointed, runners, broker: streams } = await start();
+    await setMachine({
+      protocol: DESKTOP_SWITCH_PROTOCOL,
+      executors: { desktop: { available: true }, terminal: { available: true }, mode: "system" },
+    });
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const call = await callWith(f.owner.id, bia.id);
+    const mine = await opened(f.owner.id, WATCH, true);
+    await opened(bia.id, WATCH);
+    await opened(f.owner.id, WATCH, false, { preview: true, recording: call.id });
+    const point = (x: number, act = "move") =>
+      streams.fromViewer(mine.stream, JSON.stringify({ type: "pointer", x, y: 0.5, act }));
+    point(0.1);
+    const taken = await takeFrom(call.id);
+    await until(() => modeOf(mine.stream) === "control", "control");
+    const sentBefore = runners[0]?.socket.sent.length;
+    point(0.2);
+    // Too soon after the last one; a click is its own.
+    point(0.3);
+    point(0.4, "click");
+    const event = { type: "call.desktop.pointer", callId: call.id, agentId: f.agent.id, userId: f.owner.id, y: 0.5 };
+    const moved = { ...event, x: 0.2, act: "move" };
+    const clicked = { ...event, x: 0.4, act: "click" };
+    expect(pointed).toEqual([
+      { to: bia.id, event: moved },
+      { to: "film", event: moved },
+      { to: bia.id, event: clicked },
+      { to: "film", event: clicked },
+    ]);
+    expect(runners[0]?.socket.sent.length).toBe(sentBefore as number);
+    await finishHandoff(deps(), f.owner.id, f.org.id, taken.id, { result: "done" });
+    await until(() => modeOf(mine.stream) === "watch", "the hand back");
+    await Bun.sleep(60);
+    point(0.6);
+    // A control of their own, outside the call, shows nobody where they point.
+    await startTakeover(deps(), f.owner.id, f.org.id, f.agent.id, null, "desktop");
+    await until(() => modeOf(mine.stream) === "control", "control again");
+    point(0.7);
+    expect(pointed).toHaveLength(4);
+    // Nothing of it was a bad frame; one that isn't a point still is.
+    expect(mine.viewer.closed).toBeNull();
+    point(7);
+    expect(mine.viewer.closed as unknown).toMatchObject({ code: STREAM_CLOSE.badRequest });
+  });
+});
+
+/** The agent shares its screen in the call, or no longer. */
+const shares = (callId: string, screenOn: boolean) =>
+  f.db
+    .update(schema.callParticipants)
+    .set({ screenOn })
+    .where(and(eq(schema.callParticipants.callId, callId), eq(schema.callParticipants.agentId, f.agent.id)));
+
+describe("an agent's screen shared in a live call", () => {
+  const NOT_SHOWN = { code: STREAM_CLOSE.forbidden, reason: "not_shown" };
+  /** Someone in #general with no right to the agent's computer. */
+  const dani = () => addMember(f.db, f.org.id, "member", "dani");
+  const status = (hub: MachineCaller, userId: string, recording?: string) =>
+    desktopStatus({ db: f.db, hub }, userId, f.org.id, f.agent.id, false, false, recording);
+  /** Work of the agent's under way, in a confidential thread or not; its end. */
+  const works = async (confidential: boolean) => {
+    const caio = await asker(confidential ? "caio" : "rui", "@dev look at the numbers");
+    const [root] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, caio.runId));
+    if (!root) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, root.id));
+    if (confidential) {
+      await f.db.insert(schema.confidentialThreads).values({
+        orgId: f.org.id,
+        channelId: root.channelId,
+        rootMessageId: root.threadRootId as string,
+      });
+    }
+    return () => f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, root.id));
+  };
+
+  test("someone there without the right watches it while it is shared, not before, not after; nobody outside that call does", async () => {
+    const { open, hub } = await start({ callRecheckMs: 20 });
+    const mia = await dani();
+    const eva = await addMember(f.db, f.org.id, "member", "eva");
+    const joao = await addMember(f.db, f.org.id, "member", "joao");
+    const call = await callWith(f.owner.id, mia.id);
+    // In another live call, without the agent.
+    const [side] = await f.db
+      .insert(schema.channels)
+      .values({ orgId: f.org.id, name: "side", kind: "channel" })
+      .returning();
+    const [other] = await f.db
+      .insert(schema.calls)
+      .values({ orgId: f.org.id, channelId: side?.id as string, startedByUserId: joao.id })
+      .returning();
+    await f.db.insert(schema.callParticipants).values({
+      orgId: f.org.id,
+      callId: other?.id as string,
+      kind: "person",
+      userId: joao.id,
+      state: "in",
+    });
+
+    // Before: the apps may ask a moment too early, so that refusal is one they try again on.
+    expect((await open(mia.id, WATCH)).closed).toEqual(NOT_SHOWN);
+    await expect(status(hub, mia.id)).rejects.toBeInstanceOf(ForbiddenError);
+
+    await shares(call.id, true);
+    const hers = await open(mia.id, WATCH);
+    expect(hers.closed).toBeNull();
+    expect(await status(hub, mia.id)).toMatchObject({
+      available: true,
+      running: true,
+      viaCall: true,
+      canControl: false,
+      handoff: null,
+      browserOnDesktop: false,
+    });
+    for (const out of [eva, joao]) {
+      expect((await open(out.id, WATCH)).closed).toEqual({ code: STREAM_CLOSE.forbidden, reason: "forbidden" });
+      await expect(status(hub, out.id)).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    // Whoever has the right keeps exactly what they had.
+    expect(await status(hub, f.owner.id)).not.toHaveProperty("viaCall");
+
+    await shares(call.id, false);
+    await until(() => hers.closed !== null, "the end of the share");
+    expect(hers.closed).toEqual(NOT_SHOWN);
+    await expect(status(hub, mia.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("the open view closes when they leave, are taken out, the agent leaves, the call ends or they leave the workspace", async () => {
+    const { open } = await start({ callRecheckMs: 20 });
+    expect(STREAM_LIMITS.callRecheckMs).toBeLessThanOrEqual(2_000);
+    const mia = await dani();
+    const calls = { ...deps(), voice: createFakeVoiceService() };
+    type Call = Awaited<ReturnType<typeof callWith>>;
+    const over: [string, (call: Call) => Promise<unknown>][] = [
+      ["they left", (call) => personLeft(calls, call, mia.id)],
+      ["taken out", (call) => removePerson(calls as unknown as CallsEngine, f.owner.id, f.org.id, call.id, mia.id)],
+      ["the agent left", (call) => agentLeft(calls, call.id, f.agent.id, new Date())],
+      ["the call ended", (call) => endCall(calls, call.id, "empty")],
+      [
+        "their account blocked",
+        async () => {
+          await f.db.update(schema.users).set({ blockedAt: new Date() }).where(eq(schema.users.id, mia.id));
+          return () => f.db.update(schema.users).set({ blockedAt: null }).where(eq(schema.users.id, mia.id));
+        },
+      ],
+      [
+        "out of the workspace",
+        () => f.db.delete(schema.organizationMembers).where(eq(schema.organizationMembers.userId, mia.id)),
+      ],
+    ];
+    for (const [what, end] of over) {
+      const call = await callWith(f.owner.id, mia.id);
+      await shares(call.id, true);
+      const [hers, owners] = [await open(mia.id, WATCH), await open(f.owner.id, WATCH)];
+      expect([what, hers.closed]).toEqual([what, null]);
+      const undo = await end(call);
+      await until(() => hers.closed !== null, what);
+      expect([what, hers.closed]).toEqual([what, NOT_SHOWN]);
+      expect((await open(mia.id, WATCH)).closed?.code).toBe(STREAM_CLOSE.forbidden);
+      if (typeof undo === "function") await undo();
+      expect([what, owners.closed]).toEqual([what, null]);
+      broker?.closeWhere(() => true, STREAM_CLOSE.normal);
+    }
+  });
+
+  test("a guest of a direct call watches it too; someone still on their way in, or in an outside meeting's call, doesn't", async () => {
+    const { open } = await start();
+    const mia = await dani();
+    const call = await callWith(f.owner.id, mia.id);
+    await shares(call.id, true);
+    const seat = and(eq(schema.callParticipants.callId, call.id), eq(schema.callParticipants.userId, mia.id));
+    await f.db.update(schema.callParticipants).set({ guest: true }).where(seat);
+    expect((await open(mia.id, WATCH)).closed).toBeNull();
+    await f.db.update(schema.callParticipants).set({ state: "joining" }).where(seat);
+    expect((await open(mia.id, WATCH)).closed).toEqual(NOT_SHOWN);
+    await f.db.update(schema.callParticipants).set({ state: "in" }).where(seat);
+    await f.db.insert(schema.callMeetings).values({
+      orgId: f.org.id,
+      callId: call.id,
+      agentId: f.agent.id,
+      platform: "meet",
+      byUserId: f.owner.id,
+      state: "in",
+    });
+    expect((await open(mia.id, WATCH)).closed).toEqual({ code: STREAM_CLOSE.forbidden, reason: "forbidden" });
+  });
+
+  test("they only watch: control, the terminal, the pictures, the browser and what it keeps running stay refused", async () => {
+    const { opened, open, hub, setMachine, broker: streams } = await start();
+    await setMachine({ protocol: DESKTOP_SWITCH_PROTOCOL });
+    const mia = await dani();
+    const call = await callWith(f.owner.id, mia.id);
+    await shares(call.id, true);
+    // Asked as a full screen whose mode may change: open as a card's, which starts nothing and never drives.
+    const { viewer, stream } = await opened(mia.id, WATCH, true);
+    expect([viewer.closed, stream.preview, streams.switches(stream)]).toEqual([null, true, false]);
+    for (const request of [CONTROL, TERMINAL]) {
+      expect((await open(mia.id, request)).closed).toEqual({ code: STREAM_CLOSE.forbidden, reason: "forbidden" });
+    }
+    await expect(takeFrom(call.id, mia.id)).rejects.toBeInstanceOf(ForbiddenError);
+    const at = [mia.id, f.org.id, f.agent.id] as const;
+    await expect(desktopPicture({ db: f.db, hub }, ...at)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(requireBrowserAccess(f.db, ...at)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(agentHoldsFor(deps(), ...at)).rejects.toBeInstanceOf(ForbiddenError);
+    // Someone there drives it: the call goes on watching, and hears nothing of what was asked of them.
+    const taken = await takeFrom(call.id);
+    expect(viewer.closed).toBeNull();
+    expect(await status(hub, mia.id)).toMatchObject({ controlShared: true, handoff: null });
+    await finishHandoff(deps(), f.owner.id, f.org.id, taken.id, { result: "done" });
+    // Taken outside the call, it is that person's alone.
+    await startTakeover(deps(), f.owner.id, f.org.id, f.agent.id, null, "desktop");
+    await until(() => viewer.closed !== null, "the hidden view");
+    expect(viewer.closed?.code).toBe(STREAM_CLOSE.hidden);
+    viewer.closed = null;
+    streams.close(stream);
+    await until(
+      async () => (await f.db.select().from(schema.auditLog)).some((a) => a.action === "desktop.watched"),
+      "the audit",
+    );
+    const [seen] = (await f.db.select().from(schema.auditLog)).filter((a) => a.action === "desktop.watched");
+    expect(seen).toMatchObject({ actorId: mia.id, details: { callId: call.id } });
+  });
+
+  test("work in a confidential thread hides it from them alone, until it ends; other work hides nothing", async () => {
+    const { open, hub } = await start({ callRecheckMs: 20 });
+    const mia = await dani();
+    const call = await callWith(f.owner.id, mia.id);
+    await shares(call.id, true);
+    const [hers, owners] = [await open(mia.id, WATCH), await open(f.owner.id, WATCH)];
+    const ordinary = await works(false);
+    await Bun.sleep(80);
+    expect([hers.closed, owners.closed]).toEqual([null, null]);
+    await ordinary();
+    const done = await works(true);
+    await until(() => hers.closed !== null, "the confidential work");
+    expect(hers.closed).toEqual(NOT_SHOWN);
+    expect((await open(mia.id, WATCH)).closed).toEqual(NOT_SHOWN);
+    expect(await status(hub, mia.id)).toMatchObject({ available: false, reason: "busy_elsewhere", viaCall: true });
+    expect(owners.closed).toBeNull();
+    expect((await open(f.owner.id, WATCH)).closed).toBeNull();
+    expect(await status(hub, f.owner.id)).toMatchObject({ available: true });
+    await done();
+    expect((await open(mia.id, WATCH)).closed).toBeNull();
+    expect(await status(hub, mia.id)).toMatchObject({ available: true });
+  });
+
+  test("a right of their own that ends while they are in the call leaves them the call's view, which ends with the share", async () => {
+    const { opened } = await start({ recheckMs: 60, callRecheckMs: 20 });
+    const caio = await asker("caio");
+    const call = await callWith(f.owner.id, caio.id);
+    await shares(call.id, true);
+    const { viewer, stream } = await opened(caio.id, WATCH);
+    expect(stream.viaCall).toBeUndefined();
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, caio.runId));
+    await until(() => stream.viaCall === call.id, "the recheck");
+    expect(stream.preview).toBe(true);
+    expect(viewer.closed).toBeNull();
+    await shares(call.id, false);
+    await until(() => viewer.closed !== null, "the end of the share");
+    expect(viewer.closed).toEqual(NOT_SHOWN);
+  });
+
+  test("the film started by someone without the right shows what the call sees, also once they left it", async () => {
+    const { opened, hub } = await start({ callRecheckMs: 20 });
+    const mia = await dani();
+    const call = await callWith(mia.id, f.owner.id);
+    const film = async (recording = call.id) =>
+      (await opened(mia.id, WATCH, false, { preview: true, recording })).viewer;
+    expect((await film()).closed).toEqual(NOT_SHOWN);
+    await shares(call.id, true);
+    const on = await film();
+    expect(on.closed).toBeNull();
+    expect(await status(hub, mia.id, call.id)).toMatchObject({ available: true, running: true });
+    // An outside meeting's page is no call's film.
+    expect((await film(crypto.randomUUID())).closed?.code).toBe(STREAM_CLOSE.forbidden);
+    await personLeft({ ...deps(), voice: createFakeVoiceService() }, call, mia.id);
+    await Bun.sleep(80);
+    expect(on.closed).toBeNull();
+    await shares(call.id, false);
+    await until(() => on.closed !== null, "the end of the share");
+  });
+});
+
 describe("the agents' computers by role (ADR 0085 §12): none, the browser, the whole computer", () => {
   /** Sets `everyone`'s keys; a role holding `keys` for `userId`. */
   const everyone = (keys: string[]) =>
@@ -479,6 +1061,35 @@ describe("the agents' computers by role (ADR 0085 §12): none, the browser, the 
       reason: "not_allowed",
       controlRefusal: null,
     });
+  });
+
+  test("who has the agent's browser alone keeps it while the call shows its screen, and sees the screen on the tile", async () => {
+    const { open, hub } = await start({ callRecheckMs: 20 });
+    const [caio, dani] = [
+      await addMember(f.db, f.org.id, "member", "caio"),
+      await addMember(f.db, f.org.id, "member", "dani"),
+    ];
+    await giveRole(caio.id, ["control_browsers"]);
+    const status = (userId: string) => desktopStatus({ db: f.db, hub }, userId, f.org.id, f.agent.id);
+    const before = await status(caio.id);
+    expect(before).toMatchObject({ available: false, reason: "browser_only" });
+    const call = await callWith(f.owner.id, caio.id);
+    await shares(call.id, true);
+    expect((await open(caio.id, WATCH)).closed).toBeNull();
+    const shown = await status(caio.id);
+    expect(shown).toMatchObject({ available: true, running: true, reason: "browser_only", controlRefusal: "role" });
+    expect(shown).toMatchObject({ canControl: false, handoff: null, browserOnDesktop: false });
+    // Only who has nothing else of that computer is told so.
+    expect(shown).not.toHaveProperty("viaCall");
+    expect((await open(caio.id, CONTROL)).closed?.code).toBe(STREAM_CLOSE.forbidden);
+    await shares(call.id, false);
+    expect(await status(caio.id)).toEqual(before);
+    // The agent's owner whose roles give them no computer at all, not even its browser, has the call alone.
+    await everyone(BASE);
+    await ownedBy(dani.id);
+    const theirs = await callWith(f.owner.id, dani.id);
+    await shares(theirs.id, true);
+    expect(await status(dani.id)).toMatchObject({ available: true, viaCall: true });
   });
 
   test("a role with the whole computer drives every agent's screen and terminal", async () => {
@@ -868,6 +1479,7 @@ describe("the desktop's REST and keep-alive", () => {
       running: true,
       startedAt: "2026-10-24T10:00:00Z",
       controllerUserId: null,
+      controlShared: false,
       handoff: null,
       viewers: 0,
       canControl: true,
@@ -909,8 +1521,19 @@ describe("the desktop's REST and keep-alive", () => {
     const { hub } = await start();
     const rest = { db: f.db, hub, streams: broker };
     expect(await desktopStatus(rest, f.owner.id, f.org.id, f.agent.id)).toMatchObject({ browserOnDesktop: true });
-    // Its browser last ran on another computer: that one's frames, not this screen.
+    // A mission has its browser on another computer: that one's frames, not this screen.
     const other = await pairMachine(deps(), f.owner.id, f.org.id, { name: "Other" });
+    await f.db.insert(schema.missions).values({
+      orgId: f.org.id,
+      threadRootId: crypto.randomUUID(),
+      channelId: f.general.id,
+      agentId: f.agent.id,
+      machineId: other.machineId,
+      title: "t",
+      goal: "g",
+      status: "active",
+      mainSessionId: "s",
+    });
     await f.db.update(schema.agents).set({ browserMachineId: other.machineId }).where(eq(schema.agents.id, f.agent.id));
     expect(await desktopStatus(rest, f.owner.id, f.org.id, f.agent.id)).toMatchObject({
       available: true,

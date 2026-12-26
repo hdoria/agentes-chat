@@ -34,7 +34,7 @@ export interface AgentAudience {
 /** An audience as a save takes it: an older app sends no roles, and a change then keeps the ones picked. */
 export type AudienceInput = Omit<AgentAudience, "roleIds"> & { roleIds?: string[] };
 
-type AudienceFields = Pick<
+export type AudienceFields = Pick<
   Agent,
   "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "ownerUserId" | "ownerRoleId" | "consultable" | "brain"
 >;
@@ -232,6 +232,23 @@ export async function newRoleMemberMailLoss(
 /** Someone besides its owner can talk to the agent. */
 export const answersOthers = (a: AgentAudience, ownerUserId: string | null) =>
   widensAudience(OWNER_ONLY, a, ownerUserId);
+
+/** The agent thinks with its owner's own plan, which answers only its owner (ADR 0059 §5): nobody else reaches it. */
+export const onOwnersPlanOnly = (a: AudienceFields) =>
+  isComputerBrain(a.brain) && !answersOthers({ ...audienceOf(a), consultable: false }, a.ownerUserId);
+
+/**
+ * Why an agent's mention or request couldn't reach `a` for the person behind it (`person`, null for nobody): the real
+ * cause, so the asker says it right. Its owner's own plan answering only its owner (ADR 0059 §5) keeps everyone else
+ * out, consultations too, and no switch of the agent's opens that.
+ */
+export function unreachableWhy(a: AudienceFields, person: string | null) {
+  if (onOwnersPlanOnly(a)) return "it thinks with its owner's own AI plan, which answers only its owner";
+  const who = person ? "the person you work for isn't one" : "nobody is behind this work";
+  return a.consultable
+    ? `only certain people may talk to it, and ${who}`
+    : `only certain people may talk to it, it takes no requests from other agents for anyone else, and ${who}`;
+}
 
 /** What the audience rule needs of a person: whether their roles let them talk to agents, and which roles they hold. */
 export interface Speaker {
@@ -770,9 +787,9 @@ const englishNotice = (agentName: string, names: string[]) => {
   return `${agentName} only replies to ${list}.`;
 };
 
-/** The ForbiddenError for someone the agent doesn't answer (`userId`), with code and params. */
-export async function audienceError(db: Database, a: Agent, userId: string | null) {
-  const d = await audienceDetail(db, a, userId ? { userId } : undefined);
+/** The ForbiddenError for someone the agent doesn't answer (`userId`, in `channelId`), with code and params. */
+export async function audienceError(db: Database, a: Agent, userId: string | null, channelId?: string) {
+  const d = await audienceDetail(db, a, userId ? { userId, channelId } : undefined);
   return new ForbiddenError(d.english, d.code, d.params);
 }
 
@@ -948,6 +965,10 @@ export async function setAgentAudience(
     }
     if (audience.mode === "people" && userIds.length === 0 && roleIds.length === 0 && !hasOwner(agent)) {
       throw new ValidationError("Pick at least one person or role");
+    }
+    // With no owner it would answer nobody. One already there (its owner left) keeps it through a save of the rest.
+    if (audience.mode === "owner" && agent.audienceMode !== "owner" && !hasOwner(agent)) {
+      throw new ValidationError("Only an agent with an owner can answer only its owner");
     }
     // Under "owner" the lists are who a plan kept out (ADR 0059 §5), back once it is let out: staying "owner" keeps them.
     if (audience.mode === "owner" && agent.audienceMode === "owner") {

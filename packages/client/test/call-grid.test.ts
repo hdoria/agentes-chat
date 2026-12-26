@@ -67,12 +67,14 @@ test("raisedHands lists hands in the order they went up", () => {
 
 describe("screenOrder", () => {
   const m = (identity: string, screenOn: boolean) => ({ identity, screenOn });
-  test("the newest screen last, earlier ones keep their place, mine never counts", () => {
-    let order = screenOrder([], [m("u:a", true), m("u:me", true)], "u:me");
+  test("the newest screen last, earlier ones keep their place, mine as anyone's", () => {
+    let order = screenOrder([], [m("u:a", true), m("u:me", false)]);
     expect(order).toEqual(["u:a"]);
-    order = screenOrder(order, [m("a:b", true), m("u:a", true)], "u:me");
-    expect(order).toEqual(["u:a", "a:b"]);
-    order = screenOrder(order, [m("a:b", false), m("u:a", true)], "u:me");
+    order = screenOrder(order, [m("u:me", true), m("u:a", true)]);
+    expect(order).toEqual(["u:a", "u:me"]);
+    order = screenOrder(order, [m("u:me", true), m("a:b", true), m("u:a", true)]);
+    expect(order).toEqual(["u:a", "u:me", "a:b"]);
+    order = screenOrder(order, [m("a:b", false), m("u:a", true), m("u:me", false)]);
     expect(order).toEqual(["u:a"]);
   });
 });

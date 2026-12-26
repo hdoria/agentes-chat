@@ -140,6 +140,8 @@ describe("receipt sentence values", () => {
       params: { name: "Daily", fields: ["active"], active: false },
     });
     expect(actionTextValues(paused, t)).toMatchObject({ name: "Daily", context: "paused" });
+    const ended = { ...paused, params: { ...paused.params, ended: true } };
+    expect(actionTextValues(ended, t)).toMatchObject({ name: "Daily", context: "ended" });
     const added = action({
       kind: "channel.agent_added",
       target: { type: "channel", id: "c", title: "tech" },
@@ -422,6 +424,19 @@ describe("receipts in rows, one line each", () => {
     expect(receiptRows([hook("r1"), hook("r2")], pt).every((r) => r.refs === null)).toBe(true);
   });
 
+  test("the switch for agents' calls is a sentence of its own, never named as a kind of notification", () => {
+    const calls = (variant: string, category = "agentCalls") =>
+      action({
+        kind: "workspace.changed",
+        target: { type: "person", id: "u1", title: "Ana" },
+        params: { action: "set_notifications", category, variant },
+      });
+    const said = (a: AgentAction) => words(receiptRows([a], en)[0], en);
+    expect(said(calls("off"))).toBe("Agents now call you [only when you ask]");
+    expect(said(calls("on"))).toBe("Agents can now call you [when it's urgent]");
+    expect(said(calls("off", "tasks"))).toBe("Turned off your notifications for [Tasks]");
+  });
+
   test("a workspace change stays a row of its own", () => {
     const archived = (id: string) =>
       action({
@@ -531,7 +546,7 @@ describe("receipts in rows, one line each", () => {
     );
   });
 
-  test("two of a kind blend for every kind but a workspace change, an agent's settings, a renamed conversation and a channel's lead", () => {
+  test("two of a kind blend for every kind but a workspace change, an agent's settings, an approval done without asking, a renamed conversation and a channel's lead", () => {
     // Each kind's target as the server writes it: a merge's is its repository, the same for every pull request there.
     const targetOf = (kind: AgentAction["kind"], n: number): AgentAction["target"] => {
       const [group] = kind.split(".");
@@ -572,6 +587,7 @@ describe("receipts in rows, one line each", () => {
       "channel.lead_changed",
       "thread.renamed",
       "agent.settings_changed",
+      "approval.unasked",
       "workspace.changed",
     ]);
     expect(words(receiptRows(two("pr.merged"), pt)[0])).toBe("Fiz o merge em [acme/app] dos PRs [#1] e [#2]");

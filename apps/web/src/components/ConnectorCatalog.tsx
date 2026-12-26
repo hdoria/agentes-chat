@@ -1,4 +1,15 @@
-import type { CodingProvider, ConnectorCategory, ConnectorDef, PluginId, PluginRecipe } from "@agenteschat/client";
+import {
+  type ApprovalsLevel,
+  type CodingProvider,
+  type ConnectorCategory,
+  type ConnectorDef,
+  type PluginId,
+  type PluginRecipe,
+  useAgents,
+  useWorkspaceApprovalsLevel,
+} from "@agenteschat/client";
+import { askingCapability, sensitiveAsks } from "@agenteschat/client/lib/approvals-level";
+import { managesAgent } from "@agenteschat/client/lib/audience";
 import { type BrandLook, brandLook } from "@agenteschat/client/lib/brand-look";
 import { codingStoreApps, codingStoreDetails, codingStoreSearch } from "@agenteschat/client/lib/coding-store";
 import { composioOffText, hiddenWithoutComposio } from "@agenteschat/client/lib/composio";
@@ -40,6 +51,7 @@ export { ConnectorIcon };
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { BrandArt, brandCover } from "@/components/BrandArt";
+import { AgentFaces, WhoChoice, whoToBe, whoUsesText } from "@/components/ConnectorDialog";
 import { DatabaseIcon } from "@/components/DatabaseConnect";
 import { FlowTitle } from "@/components/FlowTitle";
 import { ErrorState, LoadingLine } from "@/components/Loading";
@@ -89,6 +101,7 @@ export function searchCatalog(t: TFunction, list: ConnectorDef[], query: string)
  */
 export function authKind(d: ConnectorDef): "oneClick" | "oauthOrKey" | "key" {
   if (d.via === "composio" || d.kind === "remote_mcp") return "oneClick";
+  if (!d.auth.includes("api_key")) return "oneClick";
   return d.oauthConfigured && d.auth.includes("oauth") ? "oauthOrKey" : "key";
 }
 
@@ -128,7 +141,8 @@ export interface CatalogEntry {
   look: BrandLook;
   /** How it connects; a plugin says it in its own words (`plugins.<id>.how`). */
   how: string | null;
-  who: string;
+  /** Who gets it once connected; null for one connected already, whose own page says who uses it. */
+  who: string | null;
   /** What agents could do there; `asks` = it always asks a person first. */
   can: { text: string; asks: boolean }[];
   /**
@@ -142,11 +156,13 @@ export interface CatalogEntry {
   retry?: () => void;
   /** Connected already, the button adds another account (mailboxes, databases, MCP servers) or signs in again. */
   again: "add" | "reconnect";
-  /** Starts this service's connect flow. */
-  pick: () => void;
+  /** Who uses it is every agent, and the person may pick which ones before connecting. */
+  picksWho?: boolean;
+  /** Starts this service's connect flow. `giveTo`: the agents it is for, when not every one. */
+  pick: (giveTo?: string[]) => void;
   /** A connected app can open management instead of starting another sign-in. */
   primaryLabel?: string;
-  secondary?: { label: string; icon: "settings" | "plus"; run: () => void };
+  secondary?: { label: string; icon: "settings" | "plus"; run: (giveTo?: string[]) => void };
   plugin?: PluginEntry;
   /** What the store's search reads of it (`findEntries`): its words in the person's language and the brand's own. */
   search: StoreSearchDoc;
@@ -160,19 +176,25 @@ const safeId = (id: string) => id.replace(/[^a-zA-Z0-9]/g, "_");
 
 /**
  * The capability lines of a service: our plain-language lines (`connectors.can.<id>`: "1", "2", "3",
- * and "ask" for what always asks approval), or else its scopes.
+ * and "ask" for what asks approval), or else its scopes; what asks, at the workspace's level.
  */
-function capabilities(t: TFunction, exists: (key: string) => boolean, id: string, def?: ConnectorDef) {
+function capabilities(
+  t: TFunction,
+  exists: (key: string) => boolean,
+  level: ApprovalsLevel | undefined,
+  id: string,
+  def?: ConnectorDef,
+) {
   const tt = t as unknown as (key: string) => string;
   const base = `connectors.can.${safeId(id)}`;
   if (exists(`${base}.1`)) {
     const lines = (["1", "2", "3"] as const)
       .filter((n) => exists(`${base}.${n}`))
       .map((n) => ({ text: tt(`${base}.${n}`), asks: false }));
-    if (exists(`${base}.ask`)) lines.push({ text: tt(`${base}.ask`), asks: true });
+    if (exists(`${base}.ask`)) lines.push(askingCapability(t, tt(`${base}.ask`), level));
     return lines;
   }
-  return (def?.scopes ?? []).map((s) => ({ text: scopeText(t, s).label, asks: s.sensitive }));
+  return (def?.scopes ?? []).map((s) => ({ text: scopeText(t, s).label, asks: s.sensitive && sensitiveAsks(level) }));
 }
 
 /**
@@ -216,9 +238,11 @@ const ROW = 4;
 export function useCatalogEntries({
   connectors,
   connected,
+  replaces,
   onPick,
   onAdvanced,
   hasChoices,
+  picksWho,
   mail,
   database,
   coding,
@@ -227,11 +251,15 @@ export function useCatalogEntries({
   connectors: ConnectorDef[];
   /** Catalog ids already connected. */
   connected: Set<string>;
+  /** What connecting a catalog connector again replaces, in words; null where it adds an account. */
+  replaces?: (id: string) => string | null;
   /** Starts a service's connect flow; none where the list only shows the store's services (Settings' band). */
-  onPick?: (def: ConnectorDef) => void;
+  onPick?: (def: ConnectorDef, giveTo?: string[]) => void;
   /** Its connect form instead, where `hasChoices` says there is something to choose. */
-  onAdvanced?: (def: ConnectorDef) => void;
+  onAdvanced?: (def: ConnectorDef, giveTo?: string[]) => void;
   hasChoices?: (def: ConnectorDef) => boolean;
+  /** Whether the person may pick the agents a first connection is for. */
+  picksWho?: (def: ConnectorDef) => boolean;
   mail?: { choices: MailChoice[]; connected: Set<MailChoice>; onPick?: (choice: MailChoice) => void };
   /** It can be connected more than once. */
   database?: { connected: boolean; onPick?: () => void };
@@ -245,6 +273,7 @@ export function useCatalogEntries({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const level = useWorkspaceApprovalsLevel(org.id);
   const exists = (key: string) => i18n.exists(key);
   const categoryName = (c: StoreCategory) => t(`connectors.category.${c}`);
   // The search's words of a service the catalog doesn't list (a mailbox, the database, a plugin).
@@ -261,7 +290,7 @@ export function useCatalogEntries({
       if (!listing) return [];
       const facts = codingStoreDetails(t, app);
       const computer = app.target === "computer";
-      const manageLabel = t(computer ? "coding.storeDevices" : "coding.storeManage");
+      const manageLabel = t(computer && !app.paired ? "coding.storeDevices" : "coding.storeManage");
       const configured = Boolean(listing.names?.length);
       const expired = configured && !listing.connected;
       const addLabel = t(computer ? "devices.connectComputer" : "connectors.detail.addAccount");
@@ -315,7 +344,7 @@ export function useCatalogEntries({
         brandColor: c === "gmail" ? "#EA4335" : c === "icloud" ? "#3693F3" : null,
         look: brandLook(MAIL_BRANDS[c]?.iconUrl, MAIL_BRANDS[c]?.brandColor),
         how: t(`connectors.howShort.${mailAuthKind(c)}`),
-        can: capabilities(t, exists, `mail-${c}`),
+        can: capabilities(t, exists, level, `mail-${c}`),
         after: null,
         who: t("connectors.store.whoChoose"),
         again: "add",
@@ -325,7 +354,7 @@ export function useCatalogEntries({
           mailChoiceName(t, c),
           t(`mail.choice.${c}.text`),
           "email",
-          capabilities(t, exists, `mail-${c}`),
+          capabilities(t, exists, level, `mail-${c}`),
         ),
       }),
     ),
@@ -344,7 +373,7 @@ export function useCatalogEntries({
             brandColor: null,
             look: brandLook(POSTGRES_MARK, null),
             how: t("connectors.howShort.addressPassword"),
-            can: capabilities(t, exists, "database"),
+            can: capabilities(t, exists, level, "database"),
             after: null,
             who: t("connectors.store.whoChoose"),
             again: "add",
@@ -354,7 +383,7 @@ export function useCatalogEntries({
               t("database.name"),
               t("database.cardText"),
               "dev",
-              capabilities(t, exists, "database"),
+              capabilities(t, exists, level, "database"),
             ),
           } satisfies CatalogEntry,
         ]
@@ -376,7 +405,7 @@ export function useCatalogEntries({
           brandColor: d.brandColor,
           look: brandLook(d.iconUrl, d.brandColor),
           how: t(`connectors.howShort.${authKind(d)}`),
-          can: capabilities(t, exists, d.id, d),
+          can: capabilities(t, exists, level, d.id, d),
           // As the server does: a first connection is every agent's (the strip says so); then an MCP server, or a
           // catalog connector with several accounts, takes another account (no agent yet) and any other catalog
           // connector a new sign-in (who uses it stays).
@@ -385,13 +414,16 @@ export function useCatalogEntries({
               ? t("connectors.needsApp", { name: connectorName(t, d) })
               : !connected.has(d.id)
                 ? null
-                : t(takesSeveralAccounts(d) ? "connectors.detail.accountsText" : "connectors.detail.replaceText"),
-          who: t(!connected.has(d.id) && !d.needsApp ? "connectors.store.whoAll" : "connectors.store.whoChoose"),
+                : takesSeveralAccounts(d)
+                  ? t("connectors.detail.accountsText")
+                  : (replaces?.(d.id) ?? null),
+          who: connected.has(d.id) ? null : t(d.needsApp ? "connectors.store.whoChoose" : "connectors.store.whoAll"),
           again: takesSeveralAccounts(d) ? "add" : "reconnect",
-          pick: () => onPick?.(d),
+          picksWho: !connected.has(d.id) && !d.needsApp && picksWho?.(d),
+          pick: (giveTo) => onPick?.(d, giveTo),
           secondary:
             onAdvanced && !connected.has(d.id) && hasChoices?.(d)
-              ? { label: t("connectorUse.advanced"), icon: "settings", run: () => onAdvanced(d) }
+              ? { label: t("connectorUse.advanced"), icon: "settings", run: (giveTo) => onAdvanced(d, giveTo) }
               : undefined,
           search: { ...connectorSearchDoc(t, d), soon: d.soon === true && !connected.has(d.id) },
         }),
@@ -412,7 +444,7 @@ export function useCatalogEntries({
         brandColor: recipe.brandColor,
         look: brandLook(pluginMark(recipe).iconUrl, recipe.brandColor),
         how: null,
-        can: pluginCapabilities(t, exists, recipe.id),
+        can: pluginCapabilities(t, exists, recipe.id, level),
         after: null,
         who: t("connectors.store.whoChoose"),
         again: "add",
@@ -557,35 +589,6 @@ export function StoreFeatured({
   );
 }
 
-/**
- * Settings › Connectors' way to the store: a few services' marks (the suggestions first), how many this server
- * connects and "Browse connectors", on one line between hairlines. The marks say which: no line of their names.
- */
-export function StoreBand({ entries, onOpen }: { entries: CatalogEntry[]; onOpen: () => void }) {
-  const { t } = useTranslation();
-  const ready = entries.filter((e) => e.available && !e.connected);
-  if (ready.length === 0) return null;
-  const shown = [
-    ...SUGGESTED.map((k) => ready.find((e) => e.key === k)).filter((e): e is CatalogEntry => !!e),
-    ...ready.filter((e) => !SUGGESTED.includes(e.key)),
-  ].slice(0, 5);
-  return (
-    <div className="store-band">
-      <span className="store-band__marks" aria-hidden="true">
-        {shown.map((e) => (
-          <span key={e.key}>{e.icon("md")}</span>
-        ))}
-      </span>
-      <span className="store-band__text">
-        <b>{t("connectors.store.bandTitle", { count: ready.length })}</b>
-      </span>
-      <Button variant="primary" size="sm" onClick={onOpen}>
-        {t("connectors.store.browse")}
-      </Button>
-    </div>
-  );
-}
-
 /** A connection's line while the list loads: the mark, its name and what's under it, who uses it. */
 function SkeletonLine({ seed }: { seed: number }) {
   return (
@@ -600,27 +603,11 @@ function SkeletonLine({ seed }: { seed: number }) {
   );
 }
 
-/** Settings › Connectors loading: the band's line (who may add), the list's heading and three lines, sized as they come. */
-export function ConnectedSkeleton({ band }: { band: boolean }) {
+/** Settings › Connectors loading: the list's heading and three lines, sized as they come. */
+export function ConnectedSkeleton() {
   const { t } = useTranslation();
   return (
     <SkeletonGroup label={t("common.loadingList")} className="store-skeleton">
-      {band && (
-        <div className="store-band">
-          <span className="store-band__marks">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <span key={i}>
-                <Skeleton shape="block" width={34} height={34} className="store-skeleton__mark" />
-              </span>
-            ))}
-          </span>
-          <span className="store-band__text">
-            <Skeleton width={180} height={14} />
-            <Skeleton width={260} height={10} />
-          </span>
-          <Skeleton shape="block" width={116} height={32} />
-        </div>
-      )}
       <Skeleton width={120} height={20} />
       <ul className="store-list">
         {[0, 1, 2].map((i) => (
@@ -695,7 +682,7 @@ export function StoreRows({ entries, onOpen }: { entries: CatalogEntry[]; onOpen
             !e.available && (
               <span className="store-state" data-s="soon">
                 <Icon name="lock" size={14} />
-                {t("connectors.soon")}
+                {t("common.soon")}
               </span>
             )
           )}
@@ -713,7 +700,7 @@ export function StoreEmpty({ query, onOther }: { query: string; onOther: () => v
     <EmptyState
       className="catalog__empty"
       art={<AgentSearching />}
-      title={query ? t("connectors.empty", { q: query }) : t("connectors.emptyCategory")}
+      title={query ? t("common.noMatch", { q: query }) : t("connectors.emptyCategory")}
       actions={
         <Button icon="link" onClick={onOther}>
           {t("connectors.otherConnect")}
@@ -760,7 +747,8 @@ export function StoreBack({ onBack }: { onBack: () => void }) {
 /**
  * A service's dialog in the store: its brand's art on top, its mark on the art's edge, its name with what it is and
  * what it does; a strip saying how it connects and who uses it; what agents could do (what asks a person marked) and
- * what connecting changes; its one button, beside Advanced settings for whoever may change them. Each fact once.
+ * what connecting changes; its one button, beside Advanced settings for whoever may change them. Each fact once. Who
+ * uses it opens the choice a connection's own dialog has, every agent picked, for whoever may give the app to agents.
  * Connecting closes it and opens the connect flow. A plugin's (ADR 0280) opens with what to know first, says what it
  * needs, and installs on the agent its footer picks.
  */
@@ -776,7 +764,21 @@ export function ServiceDialog({
   /** Opens another entry's dialog: a plugin's notice offers the store's other way to its service. */
   onOpenKey?: (key: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const agents = useAgents(org.id).data ?? [];
+  const [choosing, setChoosing] = useState(false);
+  // The agents taken off before connecting. Each opening starts with every agent.
+  const [off, setOff] = useState<string[]>([]);
+  const opened = open ? (entry?.key ?? null) : null;
+  const [seen, setSeen] = useState(opened);
+  if (seen !== opened) {
+    setSeen(opened);
+    if (opened) {
+      setChoosing(false);
+      setOff([]);
+    }
+  }
   if (!entry) return null;
   if (entry.plugin) {
     return <PluginDialog entry={entry} plugin={entry.plugin} open={open} onClose={onClose} onOpenKey={onOpenKey} />;
@@ -791,17 +793,37 @@ export function ServiceDialog({
           : "connectors.reconnectName",
       { name: entry.name },
     );
+  const mine = entry.picksWho ? agents.filter(managesAgent) : [];
+  const using = agents.filter((a) => !off.includes(a.id));
+  const giveTo = off.length > 0 ? using.map((a) => a.id) : undefined;
+  const back = () => setChoosing(false);
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={<EntryTitle entry={entry} />}
-      description={<EntryDescription entry={entry} />}
+      title={
+        choosing ? <FlowTitle tile={entry.icon("lg")}>{t("connectors.who")}</FlowTitle> : <EntryTitle entry={entry} />
+      }
+      subtitle={choosing ? entry.name : undefined}
+      description={choosing ? undefined : <EntryDescription entry={entry} />}
+      leading={
+        choosing ? (
+          <Button variant="ghost" size="sm" iconOnly icon="chevronLeft" aria-label={t("common.back")} onClick={back} />
+        ) : undefined
+      }
+      // Esc goes back to the service first.
+      onEscapeKeyDown={(e) => {
+        if (!choosing) return;
+        e.preventDefault();
+        back();
+      }}
       closeLabel={t("common.close")}
-      className="store-dialog"
+      className={choosing ? "store-dialog conn-dialog" : "store-dialog"}
       cover={brandCover(entry.look)}
     >
-      {entry.loading ? (
+      {choosing ? (
+        <WhoChoice who={whoToBe(mine, off, setOff)} name={entry.name} />
+      ) : entry.loading ? (
         <DialogBody>
           <LoadingLine />
         </DialogBody>
@@ -817,10 +839,30 @@ export function ServiceDialog({
                 <dt>{t("connectors.store.howLabel")}</dt>
                 <dd>{entry.how}</dd>
               </div>
-              <div>
-                <dt>{t("connectors.who")}</dt>
-                <dd>{entry.who}</dd>
-              </div>
+              {entry.who && (
+                <div>
+                  <dt>{t("connectors.who")}</dt>
+                  <dd className="ac-actline">
+                    {giveTo && using.length > 0 ? (
+                      <span className="ac-iconline">
+                        <AgentFaces list={using} />
+                        <span>{whoUsesText(t, i18n.language, using, agents.length)}</span>
+                      </span>
+                    ) : (
+                      <span>{giveTo ? t("connectors.usedByNone") : entry.who}</span>
+                    )}
+                    {mine.length > 0 && (
+                      <Button
+                        variant="link"
+                        aria-label={`${t("connectors.store.change")}: ${t("connectors.who")}`}
+                        onClick={() => setChoosing(true)}
+                      >
+                        {t("connectors.store.change")}
+                      </Button>
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
             <EntryCan entry={entry} title={t("connectors.detail.can")} />
             {entry.after && (
@@ -840,7 +882,7 @@ export function ServiceDialog({
                   icon={entry.secondary.icon}
                   onClick={() => {
                     onClose();
-                    entry.secondary?.run();
+                    entry.secondary?.run(giveTo);
                   }}
                 >
                   {entry.secondary.label}
@@ -854,7 +896,7 @@ export function ServiceDialog({
                 aria-label={label}
                 onClick={() => {
                   onClose();
-                  entry.pick();
+                  entry.pick(giveTo);
                 }}
               >
                 {entry.primaryLabel || !entry.connected
@@ -865,7 +907,7 @@ export function ServiceDialog({
               </Button>
             ) : (
               <Button variant="primary" disabled>
-                {t("connectors.soon")}
+                {t("common.soon")}
               </Button>
             )}
           </DialogFooter>
@@ -961,20 +1003,6 @@ function PluginDialog({
     >
       <DialogBody className="store-dialog__body">
         <PluginNotice recipe={plugin.recipe} onOther={other && onOpenKey ? () => onOpenKey(other) : undefined} />
-        <dl className="store-strip">
-          <div>
-            <dt>{t("connectors.store.howLabel")}</dt>
-            <dd>{t(`plugins.${words}.how`)}</dd>
-          </div>
-          <div>
-            <dt>{t("connectors.who")}</dt>
-            <dd>{t("plugins.whoOne")}</dd>
-          </div>
-          <div>
-            <dt>{t("connectors.store.asksLabel")}</dt>
-            <dd>{t(`plugins.${words}.asks`)}</dd>
-          </div>
-        </dl>
         <EntryCan entry={entry} title={g ? t("plugins.canTitle", g) : t("connectors.detail.can")} />
         <section>
           <h4>{t("plugins.needsTitle")}</h4>

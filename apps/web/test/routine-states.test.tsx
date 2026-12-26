@@ -13,11 +13,23 @@ import type { TFunction } from "i18next";
 import { createI18n } from "@/i18n";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { routineRun } from "./fakes/planning";
-import { renderApp, screen, settle } from "./render";
+import { pick } from "./new-agent-flow";
+import { openRoutine, renderApp, routineRow, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
+/** The list's order menu, opened from the keyboard as Radix menus open in a test. */
+const pickOrder = async (name: string) => {
+  const trigger = screen().getByRole("button", { name: /^Ordenar por/ });
+  await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
+  await click(screen().getByRole("menuitem", { name }));
+};
+/** The question before a run of `title` stops, answered with `action`. */
+const confirmStop = async (title: string, action = "Parar") => {
+  const ask = screen().getByRole("dialog", { name: `Parar “${title}”?` });
+  await click(within(ask).getByRole("button", { name: action }));
+};
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const rule = { freq: "daily" as const, times: ["09:00"], timezone: "America/Sao_Paulo" };
@@ -56,7 +68,13 @@ const routine = (over: Partial<Routine> & Pick<Routine, "id" | "name">): Routine
 });
 
 /** The fake backend, with these routines and runs in Rotinas; every routine call is recorded. */
-function withRoutines(list: Routine[], runs: Record<string, RoutineRun[]> = {}, state: FakeState = seedState()) {
+function withRoutines(
+  list: Routine[],
+  runs: Record<string, RoutineRun[]> = {},
+  state: FakeState = seedState(),
+  /** The routine whose delete the server refuses. */
+  refused?: string,
+) {
   const base = createFakeApi(state);
   const calls: string[] = [];
   const find = (id: string) => list.find((r) => r.id === id) as Routine;
@@ -78,6 +96,11 @@ function withRoutines(list: Routine[], runs: Record<string, RoutineRun[]> = {}, 
         r.state = "active";
         return structuredClone(r);
       },
+      remove: async (_orgId, id) => {
+        calls.push(`remove:${id}`);
+        if (id === refused) throw new ApiError(403, "forbidden", "Not yours");
+        list.splice(list.indexOf(find(id)), 1);
+      },
       takeOver: async (_orgId, id) => {
         calls.push(`takeOver:${id}`);
         return structuredClone(find(id));
@@ -93,11 +116,11 @@ function withRoutines(list: Routine[], runs: Record<string, RoutineRun[]> = {}, 
   return { api, calls, state, machines: fakeMachinesOf.get(base) };
 }
 
-const open = async (list: Routine[], runs?: Record<string, RoutineRun[]>, state?: FakeState) => {
-  const r = withRoutines(list, runs, state);
-  await renderApp(`/org/${ORG_ID}/routines`, { api: r.api });
+const open = async (list: Routine[], runs?: Record<string, RoutineRun[]>, state?: FakeState, refused?: string) => {
+  const r = withRoutines(list, runs, state, refused);
+  const view = await renderApp(`/org/${ORG_ID}/routines`, { api: r.api });
   await settle(8);
-  return r;
+  return { ...r, view };
 };
 /** Rotinas in a workspace with these computers (`GET …/machines`); on the Cloud, its own one. */
 const openOn = async (list: Routine[], computers: string[], runs?: Record<string, RoutineRun[]>, cloud = false) => {
@@ -107,12 +130,6 @@ const openOn = async (list: Routine[], computers: string[], runs?: Record<string
   const view = await renderApp(`/org/${ORG_ID}/routines`, { api: r.api });
   await settle(8);
   return view;
-};
-const card = (name: string) => screen().getByRole("article", { name });
-const details = async (name: string) => {
-  await click(within(card(name)).getByRole("button", { name }));
-  await settle(4);
-  return screen().getByRole("dialog", { name });
 };
 /** The group of settings in Details. */
 const fieldsOf = (panel: HTMLElement) => within(panel).getByRole("group", { name: /^Detalhes: / });
@@ -141,9 +158,8 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
         nextRunAt: null,
       }),
     ]);
-    const row = card("Vigiar erros");
-    expect(row.textContent).toContain("Pausada: o agente não está mais no canal");
-    await click(within(row).getByRole("button", { name: "Adicionar agente ao canal" }));
+    expect(routineRow("Vigiar erros").textContent).toContain("Pausada: o agente não está mais no canal");
+    await click(within(await openRoutine("Vigiar erros")).getByRole("button", { name: "Adicionar agente ao canal" }));
     await settle(6);
     // The agent joins the channel it reports to, then the routine runs again.
     expect(state.calls.find((c) => c.method === "chat.addMember")?.args).toEqual([
@@ -159,9 +175,8 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     const { calls } = await open([
       routine({ id: "rt-gone", name: "Resumo diário", active: false, state: "paused", pausedReason: "creator_left" }),
     ]);
-    const row = card("Resumo diário");
-    expect(row.textContent).toContain("Pausada: quem criou saiu do workspace");
-    await click(within(row).getByRole("button", { name: "Assumir rotina" }));
+    expect(routineRow("Resumo diário").textContent).toContain("Pausada: quem criou saiu do workspace");
+    await click(within(await openRoutine("Resumo diário")).getByRole("button", { name: "Assumir rotina" }));
     await settle(6);
     expect(calls).toEqual(["takeOver:rt-gone", "active:rt-gone:true"]);
   });
@@ -176,20 +191,20 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     });
     // The computer by its name only where the workspace has more than one.
     const two = await openOn([structuredClone(waiting)], ["MacBook do Walter", "Mac mini"]);
-    expect(card("Relatório de vendas").textContent).toContain("Esperando o MacBook do Walter desde");
+    expect(routineRow("Relatório de vendas").textContent).toContain("Esperando o MacBook do Walter desde");
     two.unmount();
     await open([
       routine({ id: "rt-fail", name: "Caixa de entrada", state: "failing", failuresInRow: 3 }),
       waiting,
       routine({ id: "rt-off", name: "Pausada à mão", active: false, state: "paused", nextRunAt: null }),
     ]);
-    expect(card("Caixa de entrada").textContent).toContain("Falhando (3 seguidas)");
-    expect(card("Relatório de vendas").textContent).toContain("Esperando o computador desde");
-    expect(card("Relatório de vendas").textContent).not.toContain("MacBook");
-    // Paused by a person: "Pausada" as before, no fix button on the row.
-    const off = card("Pausada à mão");
-    expect(off.querySelector(".ac-chip--waiting")).toBeNull();
-    expect(within(off).queryByRole("button", { name: "Retomar" })).toBeNull();
+    expect(routineRow("Caixa de entrada").textContent).toContain("Falhando (3 seguidas)");
+    expect(routineRow("Relatório de vendas").textContent).toContain("Esperando o computador desde");
+    expect(routineRow("Relatório de vendas").textContent).not.toContain("MacBook");
+    // Paused by a person: "Pausada", nothing that asks for a look.
+    const off = routineRow("Pausada à mão");
+    expect(off.textContent).toContain("Pausada");
+    expect(off.querySelector(".ac-chip")).toBeNull();
   });
 
   test("paused near its plan's limit: until when, quietly; Continuar agora for its people, greyed with the reason for others", async () => {
@@ -211,16 +226,14 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
         usagePause: { source: "plan", resetsAt, extraOff: true },
       }),
     ]);
-    const row = card("Revisar deploys");
+    const row = routineRow("Revisar deploys");
     expect(row.textContent).toContain(`Pausada até ${clock} (limite do plano)`);
-    // Quiet: no chip asking for a look, no fix on the row.
+    // Quiet: no chip asking for a look.
     expect(row.querySelector(".ac-chip--waiting")).toBeNull();
-    // Its run is still at work: "Não rodar" cancels it, not "Rodar agora" (which would throw its progress away).
-    expect(within(row).getByRole("button", { name: "Não rodar Revisar deploys quando o limite voltar" })).toBeTruthy();
-    expect(within(row).queryByRole("button", { name: "Rodar agora" })).toBeNull();
 
-    const mine = await details("Revisar deploys");
+    const mine = await openRoutine("Revisar deploys");
     expect(mine.textContent).toContain(`Pausada até ${clock} (limite do plano)`);
+    // Its run is still at work: "Não rodar" cancels it, not "Rodar agora" (which would throw its progress away).
     expect(within(mine).getByRole("button", { name: "Não rodar" })).toBeTruthy();
     expect(within(mine).queryByRole("button", { name: "Rodar agora" })).toBeNull();
     const go = within(mine).getByRole("button", { name: "Continuar agora" }) as HTMLButtonElement;
@@ -234,7 +247,7 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     await click(within(mine).getByRole("button", { name: "Fechar detalhes" }));
     await settle(4);
 
-    const theirs = await details("Resumo do suporte");
+    const theirs = await openRoutine("Resumo do suporte");
     expect((within(theirs).getByRole("button", { name: "Continuar agora" }) as HTMLButtonElement).disabled).toBe(true);
     expect(theirs.textContent).toContain(
       "Só quem criou a rotina, o dono do agente, quem pode editar o agente ou um admin pode continuar agora",
@@ -242,7 +255,7 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     await click(within(theirs).getByRole("button", { name: "Fechar detalhes" }));
     await settle(4);
 
-    const off = await details("Triagem de issues");
+    const off = await openRoutine("Triagem de issues");
     expect((within(off).getByRole("button", { name: "Continuar agora" }) as HTMLButtonElement).disabled).toBe(true);
     expect(off.textContent).toContain(
       "A janela deste plano acabou e o trabalho longo deste agente não usa o uso extra pago",
@@ -261,13 +274,15 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
         brain: { kind: "claude_code", machineName: null },
       }),
     ]);
-    const row = card("Resumo da manhã");
+    const row = routineRow("Resumo da manhã");
     expect(row.textContent).toContain(`Esperando o plano do Claude · roda às ${clock}`);
     expect(row.textContent).not.toContain("Rodando");
-    const panel = await details("Resumo da manhã");
+    const panel = await openRoutine("Resumo da manhã");
     expect(panel.textContent).toContain("Roda sozinha quando o limite voltar");
     expect(within(panel).queryByRole("button", { name: "Continuar agora" })).toBeNull();
     await click(within(panel).getByRole("button", { name: "Não rodar" }));
+    expect(calls).toEqual([]);
+    await confirmStop("Resumo da manhã", "Não rodar");
     await settle(6);
     expect(calls).toEqual(["stop:rt-limit"]);
     expect(screen().getByText("Cancelado. Não vai rodar quando o limite voltar.")).toBeTruthy();
@@ -293,7 +308,7 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api: r.api });
     await settle(8);
-    const panel = await details("Revisar deploys");
+    const panel = await openRoutine("Revisar deploys");
     await click(within(panel).getByRole("button", { name: "Continuar agora" }));
     await settle(6);
     expect(r.calls).toEqual(["continueUsage:rt-late"]);
@@ -314,11 +329,24 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
           description: "Every 30 minutes",
         },
       }),
+      routine({
+        id: "rt-cron",
+        name: "Backup",
+        trigger: {
+          type: "schedule",
+          cron: "*/10 */3 * * *",
+          timezone: "America/Sao_Paulo",
+          description: "cron */10 */3 * * * (Brasília time)",
+        },
+      }),
     ]);
-    expect(card("Avaliações").textContent).toContain("A cada 30 minutos");
-    expect(card("Avaliações").textContent).not.toContain("Every");
+    expect(routineRow("Avaliações").textContent).toContain("A cada 30 minutos");
+    // One no words fit stays as typed, as code.
+    expect(routineRow("Backup").querySelector("code")?.textContent).toBe("*/10 */3 * * *");
+    expect(routineRow("Backup").textContent).not.toContain("Brasília time");
+    expect(routineRow("Avaliações").textContent).not.toContain("Every");
     // The last run's line is in the details, out of the list's rows.
-    const panel = await details("Issues da Ada");
+    const panel = await openRoutine("Issues da Ada");
     await runsTab(panel);
     expect(panel.textContent).toContain("Parada há 5 min");
     expect(panel.textContent).not.toContain("Não rodou");
@@ -330,7 +358,7 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     await open([routine({ id: "rt-md", name: "Revisar PRs" })], {
       "rt-md": [routineRun({ at: ago(5), status: "silent", summary: record })],
     });
-    const panel = await details("Revisar PRs");
+    const panel = await openRoutine("Revisar PRs");
     await runsTab(panel);
     const words = panel.querySelector(".routine-runs__words") as HTMLElement;
     expect(words.querySelector("strong")?.textContent).toBe("Verificado:");
@@ -349,7 +377,7 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     await open([routine({ id: "rt-name", name: "Revisar PRs" })], {
       "rt-name": [routineRun({ at: ago(5), status: "silent", summary: "Falei com @ada." })],
     });
-    const panel = await details("Revisar PRs");
+    const panel = await openRoutine("Revisar PRs");
     await runsTab(panel);
     expect(panel.querySelector(".routine-runs__words")?.textContent).toContain("@Ada");
   });
@@ -358,54 +386,23 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
     await open([routine({ id: "rt-fits", name: "Revisar PRs" })], {
       "rt-fits": [routineRun({ at: ago(5), status: "silent", summary: "Nada novo. ".repeat(40) })],
     });
-    const panel = await details("Revisar PRs");
+    const panel = await openRoutine("Revisar PRs");
     await runsTab(panel);
     const words = panel.querySelector(".routine-runs__words") as HTMLElement;
     expect(within(words).queryByRole("button")).toBeNull();
     expect(words.querySelector("[data-cut]")).toBeNull();
   });
 
-  test("a short record shows whole, with no button", async () => {
-    await open([routine({ id: "rt-short", name: "Revisar PRs" })], {
-      "rt-short": [routineRun({ at: ago(5), status: "silent", summary: "Nada novo." })],
-    });
-    const panel = await details("Revisar PRs");
-    await runsTab(panel);
-    expect(within(panel.querySelector(".routine-runs__words") as HTMLElement).queryByRole("button")).toBeNull();
-  });
-
   test("the strip's last runs read as sentences: each after the first starts with a capital", async () => {
     const now = routineRun({ at: ago(0.5), status: "reported" });
     const yesterday = routineRun({ at: ago(24 * 60), status: "silent" });
     await open([routine({ id: "rt-runs", name: "Erros do Sentry", lastRun: now, recentRuns: [now, yesterday] })]);
-    const panel = await details("Erros do Sentry");
+    const panel = await openRoutine("Erros do Sentry");
     await runsTab(panel);
     const strip = within(panel).getByRole("img", { name: /^Últimas execuções/ });
     expect(strip.getAttribute("aria-label")).toMatch(
       /^Últimas execuções: agora: respondeu\. Ontem \d{1,2}:\d{2}: nada novo, ficou em silêncio$/,
     );
-  });
-});
-
-describe("Rotinas: each row's last runs as bars", () => {
-  test("each bar says when its run was, how long it took and how it went; a press opens the runs", async () => {
-    const last = routineRun({ at: ago(10), finishedAt: ago(7), status: "reported" });
-    const before = routineRun({ at: ago(24 * 60), status: "failed", code: "budget_exceeded" });
-    await open([routine({ id: "rt-bars", name: "Erros do Sentry", lastRun: last, recentRuns: [last, before] })]);
-    const row = card("Erros do Sentry");
-    const bars = [...row.querySelectorAll<HTMLButtonElement>(".ac-run-bars__bar")];
-    // Oldest left, the strip one Tab stop on its newest bar.
-    expect(bars.map((b) => b.tabIndex)).toEqual([-1, 0]);
-    expect(bars[0]?.getAttribute("aria-label")).toMatch(/^Ontem \d{1,2}:\d{2}.*: O orçamento do mês acabou$/);
-    expect(bars[1]?.getAttribute("aria-label")).toMatch(/ · 3 min: Contou o que achou$/);
-    await click(bars[1] as HTMLButtonElement);
-    await settle(4);
-    const panel = screen().getByRole("dialog", { name: "Erros do Sentry" });
-    expect(
-      within(panel)
-        .getByRole("tab", { name: /^Execuções/ })
-        .getAttribute("aria-selected"),
-    ).toBe("true");
   });
 });
 
@@ -467,7 +464,7 @@ describe("Rotinas: a routine's details", () => {
       if (cloud) r.machines?.setSetup({ state: "ready" });
       const view = await renderApp(`/org/${ORG_ID}/routines`, { api: r.api });
       await settle(8);
-      const panel = await details("Relatório de vendas");
+      const panel = await openRoutine("Relatório de vendas");
       expect(within(panel).queryByRole("button", { name: "Trocar computador" }) !== null).toBe(!cloud);
       view.unmount();
     }
@@ -475,7 +472,7 @@ describe("Rotinas: a routine's details", () => {
 
   test("the week, where it runs, how it works and each run in plain words", async () => {
     await openOn([busy], ["MacBook do Walter", "Mac mini"], runs);
-    const panel = await details("Revisar PRs");
+    const panel = await openRoutine("Revisar PRs");
     const region = (name: string) => within(panel).getByRole("region", { name });
     const aside = fieldsOf(panel);
     expect(panel.textContent).not.toContain("12 de 14 OK esta semana");
@@ -523,7 +520,7 @@ describe("Rotinas: a routine's details", () => {
 
   test("one computer says nothing about where it runs; the Cloud's, always on, no busy note either", async () => {
     const one = await openOn([structuredClone(busy)], ["MacBook do Walter"], runs);
-    let panel = await details("Revisar PRs");
+    let panel = await openRoutine("Revisar PRs");
     expect(fieldsOf(panel).textContent).not.toContain("Onde roda");
     // Still someone's computer, which has to stay on: unnamed.
     expect(within(panel).getByRole("region", { name: "Próximas" }).textContent).toContain(
@@ -536,7 +533,7 @@ describe("Rotinas: a routine's details", () => {
       brain: { kind: "claude_code" as const, machineName: "Computador da Acme" },
     };
     await openOn([cloud], ["Computador da Acme"], runs, true);
-    panel = await details("Revisar PRs");
+    panel = await openRoutine("Revisar PRs");
     expect(fieldsOf(panel).textContent).not.toContain("Onde roda");
     expect(panel.textContent).not.toContain("Computador da Acme");
     expect(panel.textContent).not.toContain("Roda 24 vezes");
@@ -560,12 +557,35 @@ describe("Rotinas: a routine's details", () => {
       ],
     };
     await open([queued], runs);
-    expect(card("Revisar PRs").textContent).toContain("Na fila: espera a rotina Fechamento terminar");
+    expect(routineRow("Revisar PRs").textContent).toContain("Na fila: espera a rotina Fechamento terminar");
   });
 
-  test("running: Parar stops it quietly", async () => {
+  test("a run that waits for its agent's AI: said in Execuções beside the failure, with nothing to stop", async () => {
+    const failing = { ...busy, state: "failing" as const, failuresInRow: 1 };
+    await open([failing], {
+      "rt-run": [
+        routineRun({ at: ago(4), status: "queued", code: "waiting_ai_back" }),
+        routineRun({ at: ago(5), status: "failed", code: "no_ai" }),
+      ],
+    });
+    const panel = await openRoutine("Revisar PRs");
+    expect(within(panel).queryByRole("button", { name: "Parar" })).toBeNull();
+    await runsTab(panel);
+    expect(panel.textContent).toContain("Esperando: roda quando o agente tiver IA de novo");
+    // Drawn as waiting, never as the run at work.
+    expect(panel.querySelector(".routine-runs__node--running")).toBeNull();
+    expect(panel.querySelector(".routine-runs__node--waiting")).not.toBeNull();
+    expect(panel.textContent).toContain("O agente estava sem uma IA disponível");
+  });
+
+  test("running: Parar asks first, then stops it quietly", async () => {
     const { calls } = await open([busy], runs);
-    await click(within(card("Revisar PRs")).getByRole("button", { name: "Parar Revisar PRs" }));
+    const panel = await openRoutine("Revisar PRs");
+    await click(within(panel).getByRole("button", { name: "Parar" }));
+    await confirmStop("Revisar PRs", "Cancelar");
+    expect(calls).not.toContain("stop:rt-run");
+    await click(within(panel).getByRole("button", { name: "Parar" }));
+    await confirmStop("Revisar PRs");
     await settle(4);
     expect(calls).toContain("stop:rt-run");
     expect(screen().getByText("Execução parada.")).toBeTruthy();
@@ -576,10 +596,7 @@ describe("Rotinas: a routine's details", () => {
       [routine({ id: "rt-priv", name: "Caixa do suporte", prompt: null, canSeeDetails: false, canManage: false })],
       { "rt-priv": [routineRun({ at: ago(30), status: "reported", summary: "" })] },
     );
-    const row = card("Caixa do suporte");
-    expect(within(row).queryByRole("switch")).toBeNull();
-    expect(within(row).queryByRole("button", { name: "Rodar agora" })).toBeNull();
-    const panel = await details("Caixa do suporte");
+    const panel = await openRoutine("Caixa do suporte");
     expect(panel.textContent).toContain(
       "Só quem criou, o dono do agente, quem pode editar o agente, admins e quem está na conversa veem isto.",
     );
@@ -599,7 +616,7 @@ describe("Rotinas: a routine's details", () => {
 
   test("who may see it but not change it: the labelled values, the prompt as text, no pencils", async () => {
     await open([routine({ id: "rt-ro", name: "Erros do dia", canManage: false })]);
-    const panel = await details("Erros do dia");
+    const panel = await openRoutine("Erros do dia");
     const aside = fieldsOf(panel);
     expect(within(panel).queryByRole("switch")).toBeNull();
     expect(within(aside).queryByRole("combobox")).toBeNull();
@@ -632,7 +649,7 @@ describe("Rotinas: a routine's details", () => {
       {},
       state,
     );
-    const panel = await details("Lembrar do fornecedor");
+    const panel = await openRoutine("Lembrar do fornecedor");
     const where = within(fieldsOf(panel)).getByRole("combobox", { name: "Onde entrega" });
     expect(where.textContent).toContain("Na DM com o Jorge");
     expect(meaning(where)).toBe("Só você vê");
@@ -655,18 +672,176 @@ describe("Rotinas: a run at work, whatever the routine says", () => {
     ]);
     // The one-off isn't done while its run works: it is in the list, not under "Concluídos".
     expect(screen().queryByRole("button", { name: /Concluídos/ })).toBeNull();
-    expect(within(card("Resumo pausado")).getByRole("button", { name: "Parar Resumo pausado" })).toBeTruthy();
-    const fired = card("Resumo de hoje");
+    expect(routineRow("Resumo pausado").textContent).toContain("Rodando agora");
+    const fired = await openRoutine("Resumo de hoje");
     // Nothing to turn on or run again: only Parar.
     expect(within(fired).queryByRole("switch")).toBeNull();
     expect(within(fired).queryByRole("button", { name: "Rodar agora" })).toBeNull();
-    await click(within(fired).getByRole("button", { name: "Parar Resumo de hoje" }));
+    await click(within(fired).getByRole("button", { name: "Parar" }));
+    await confirmStop("Resumo de hoje");
     await settle(4);
     expect(calls).toContain("stop:rt-once");
+    await click(within(fired).getByRole("button", { name: "Fechar detalhes" }));
     // The details say it runs, with Parar, instead of "Pausada".
-    const panel = await details("Resumo pausado");
+    const panel = await openRoutine("Resumo pausado");
     expect(panel.textContent).toContain("Rodando");
     expect(within(panel).getByRole("button", { name: "Parar" })).toBeTruthy();
+  });
+});
+
+describe("Rotinas: the question before a run stops", () => {
+  const run = (id: string, over: Partial<RoutineRun> = {}) =>
+    routineRun({ id, at: ago(3), status: "running", finishedAt: null, ...over });
+  const asked = () => screen().queryByRole("dialog", { name: "Parar “Resumo”?" });
+
+  test("one more run in the line leaves it; its run ending closes it, with the next one already at work", async () => {
+    const list = [routine({ id: "rt-a", name: "Resumo", state: "running", recentRuns: [run("first")] })];
+    const { calls, view } = await open(list);
+    const reload = async (recentRuns: RoutineRun[]) => {
+      list[0] = { ...(list[0] as Routine), recentRuns };
+      await act(() => view.services.queryClient.invalidateQueries());
+      await settle(4);
+    };
+    await click(within(await openRoutine("Resumo")).getByRole("button", { name: "Parar" }));
+    await reload([run("second", { status: "queued" }), run("first")]);
+    expect(asked()).toBeTruthy();
+    await reload([run("second"), run("first", { status: "silent", finishedAt: ago(0) })]);
+    expect(asked()).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  test("pausing one at work asks first, from its menu and its switch; one that isn't running pauses at once", async () => {
+    const { calls } = await open([
+      routine({ id: "rt-a", name: "Resumo", state: "running" }),
+      routine({ id: "rt-b", name: "Outro" }),
+    ]);
+    const pause = async (name: string) => {
+      fireEvent.contextMenu(routineRow(name));
+      await settle(4);
+      await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Pausar" }));
+      await settle(4);
+    };
+    const question = () => screen().queryByRole("dialog", { name: "Pausar “Resumo”?" });
+    await pause("Outro");
+    expect(question()).toBeNull();
+    expect(calls).toEqual(["active:rt-b:false"]);
+    const before = calls.length;
+    await pause("Resumo");
+    expect(question()?.textContent).toContain("A execução em andamento também para");
+    await click(within(question() as HTMLElement).getByRole("button", { name: "Cancelar" }));
+    expect(question()).toBeNull();
+    expect(calls).toHaveLength(before);
+    const panel = await openRoutine("Resumo");
+    await click(within(panel).getByRole("switch"));
+    expect(calls).toHaveLength(before);
+    await click(within(question() as HTMLElement).getByRole("button", { name: "Pausar" }));
+    await settle(4);
+    expect(question()).toBeNull();
+    expect(calls.at(-1)).toBe("active:rt-a:false");
+  });
+
+  test("Apagar on one waiting for a person says its run stops too", async () => {
+    await open([routine({ id: "rt-a", name: "Resumo", state: "waiting_person" })]);
+    fireEvent.contextMenu(routineRow("Resumo"));
+    await settle(4);
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Apagar" }));
+    expect(screen().getByRole("dialog", { name: "Apagar a rotina “Resumo”?" }).textContent).toContain(
+      "a execução em andamento também para",
+    );
+  });
+});
+
+describe("Rotinas: several at once", () => {
+  const box = (name: string) => screen().getByRole("checkbox", { name: `Selecionar ${name}` });
+  const bar = () => within(screen().getByRole("toolbar", { name: "Seleção" }));
+
+  test("picked: Pausar asks when it ends a run and leaves the ones already paused alone; all paused, it reads Retomar", async () => {
+    const { calls } = await open([
+      routine({ id: "rt-a", name: "Resumo", state: "running" }),
+      routine({ id: "rt-b", name: "Backups" }),
+      routine({ id: "rt-c", name: "Relatório", active: false, state: "paused", nextRunAt: null }),
+      routine({ id: "rt-d", name: "De outra pessoa", canManage: false }),
+    ]);
+    expect(screen().queryByRole("toolbar", { name: "Seleção" })).toBeNull();
+    // One I can't change has no box.
+    expect(screen().queryByRole("checkbox", { name: "Selecionar De outra pessoa" })).toBeNull();
+    for (const name of ["Resumo", "Backups", "Relatório"]) await click(box(name));
+    expect(bar().getByText("3 rotinas")).toBeTruthy();
+    await click(bar().getByRole("button", { name: "Pausar" }));
+    const ask = screen().getByRole("dialog", { name: "Pausar 2 rotinas?" });
+    expect(ask.textContent).toContain("As execuções em andamento também param e não podem ser continuadas.");
+    expect(calls).toEqual([]);
+    await click(within(ask).getByRole("button", { name: "Pausar" }));
+    await settle(6);
+    expect(calls.sort()).toEqual(["active:rt-a:false", "active:rt-b:false"]);
+    expect(screen().getByText("2 rotinas pausadas. As execuções em andamento também pararam.")).toBeTruthy();
+    // Done: nothing is picked any more.
+    expect(screen().queryByRole("toolbar", { name: "Seleção" })).toBeNull();
+
+    await click(box("Backups"));
+    await click(bar().getByRole("button", { name: "Retomar" }));
+    await settle(6);
+    expect(calls.at(-1)).toBe("active:rt-b:true");
+    expect(screen().getByText("1 rotina retomada.")).toBeTruthy();
+
+    // No run to end: nothing is asked.
+    await click(box("Backups"));
+    await click(bar().getByRole("button", { name: "Pausar" }));
+    await settle(6);
+    expect(calls.at(-1)).toBe("active:rt-b:false");
+  });
+
+  test("Apagar asks once for all of them; one refused stays, still picked, with why", async () => {
+    const { calls } = await open(
+      [
+        routine({ id: "rt-a", name: "Resumo" }),
+        routine({ id: "rt-b", name: "Backups" }),
+        routine({ id: "rt-c", name: "Relatório" }),
+      ],
+      undefined,
+      undefined,
+      "rt-b",
+    );
+    await click(box("Resumo"));
+    await click(bar().getByRole("checkbox", { name: /^Selecionar/ }));
+    await click(bar().getByRole("button", { name: "Apagar" }));
+    const ask = screen().getByRole("dialog", { name: "Apagar 3 rotinas?" });
+    expect(ask.textContent).not.toContain("em andamento");
+    expect(calls).toEqual([]);
+    await click(within(ask).getByRole("button", { name: "Apagar" }));
+    await settle(8);
+    expect(calls.sort()).toEqual(["remove:rt-a", "remove:rt-b", "remove:rt-c"]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(screen().getByText("2 rotinas apagadas.")).toBeTruthy();
+    expect(screen().getByText("1 rotina não mudou.")).toBeTruthy();
+    expect(box("Backups").getAttribute("aria-checked")).toBe("true");
+    expect(screen().queryByText("Resumo")).toBeNull();
+  });
+
+  test("Apagar says the runs in progress stop too", async () => {
+    await open([routine({ id: "rt-a", name: "Resumo", state: "running" }), routine({ id: "rt-b", name: "Backups" })]);
+    for (const name of ["Resumo", "Backups"]) await click(box(name));
+    await click(bar().getByRole("button", { name: "Apagar" }));
+    expect(screen().getByRole("dialog", { name: "Apagar 2 rotinas?" }).textContent).toContain(
+      "As execuções em andamento também param e não podem ser continuadas. Não dá para desfazer.",
+    );
+  });
+
+  test("a one-off already done can only be deleted", async () => {
+    await open([
+      routine({
+        id: "rt-once",
+        name: "Resumo de hoje",
+        active: false,
+        state: "paused",
+        nextRunAt: null,
+        trigger: { type: "once", at: ago(5), timezone: "America/Sao_Paulo", description: "" },
+      }),
+    ]);
+    await click(screen().getByRole("button", { name: /Concluídos/ }));
+    await click(box("Resumo de hoje"));
+    expect(bar().queryByRole("button", { name: /Pausar|Retomar/ })).toBeNull();
+    expect(bar().getByRole("button", { name: "Apagar" })).toBeTruthy();
   });
 });
 
@@ -699,6 +874,20 @@ describe("Rotinas: every code in the person's words", () => {
   });
 });
 
+test("the list by what used the plan most this week, the count in the next run's place", async () => {
+  const used = (id: string, name: string, tokens: number) =>
+    routine({ id, name, usage: { runs: 1, tokens, costNanoUsd: 0, billedTo: "plan" } });
+  const paused = { ...used("d", "Zeta", 0), active: false, state: "paused" as const };
+  await open([used("a", "Alfa", 0), used("b", "Beta", 1_200), used("c", "Gama", 90_000), paused]);
+  const names = () => [...document.querySelectorAll(".routine-row__name > span")].map((el) => el.textContent);
+  expect(names()).toEqual(["Alfa", "Beta", "Gama", "Zeta"]);
+  await pickOrder("Mais usadas na semana");
+  expect(names()).toEqual(["Gama", "Beta", "Alfa", "Zeta"]);
+  expect(routineRow("Gama").querySelector(".routine-row__next")?.textContent).toContain("tokens");
+  expect(routineRow("Alfa").querySelector(".routine-row__next")?.textContent).toBe("");
+  expect(routineRow("Zeta").querySelector(".routine-row__next")?.textContent).toBe("Pausada");
+});
+
 describe("Rotinas: the form's two plain questions", () => {
   test("no routines: what they give, and the one Nova rotina in the middle of the page", async () => {
     await open([]);
@@ -706,7 +895,8 @@ describe("Rotinas: the form's two plain questions", () => {
     expect(empty.querySelector(".ac-empty__title")?.textContent).toBe("Deixe o trabalho repetido com os agentes");
     expect(within(empty).getByRole("button", { name: "Nova rotina" })).toBeTruthy();
     expect(screen().getAllByRole("button", { name: "Nova rotina" })).toHaveLength(1);
-    expect(screen().getByRole("heading", { name: "Calendário" })).toBeTruthy();
+    expect(screen().queryByRole("button", { name: "Criar" })).toBeNull();
+    expect(screen().getByRole("heading", { level: 1, name: "Rotinas" })).toBeTruthy();
     expect(screen().getByRole("radio", { name: "Rotinas" }).getAttribute("aria-checked")).toBe("true");
   });
 
@@ -714,13 +904,12 @@ describe("Rotinas: the form's two plain questions", () => {
     const api = createFakeApi(seedState());
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     // The default: only when there's news. Every routine does what its agent can: nothing to choose there.
-    expect(within(dialog).getByRole("radio", { name: "Só quando tiver novidade" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    const when = within(dialog).getByRole("combobox", { name: "Quando posta" });
+    expect(when.textContent).toBe("Só quando tiver novidade");
     expect(within(dialog).queryByRole("radio", { name: "Só olhar e contar" })).toBeNull();
     expect(within(dialog).queryByRole("radio", { name: "Pode agir" })).toBeNull();
     // What each answer means is one ⓘ beside the question; no line under it.
@@ -728,7 +917,7 @@ describe("Rotinas: the form's two plain questions", () => {
     expect(document.getElementById(posts.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
       "Posta depois de toda execução, mesmo quando nada mudou, ou só quando encontra algo novo.",
     );
-    await click(within(dialog).getByRole("radio", { name: "Toda vez" }));
+    await pick(when, /^Toda vez/);
     expect(posts.closest(".ac-field")?.querySelectorAll(".ac-field__example")).toHaveLength(0);
     await act(async () =>
       fireEvent.change(within(dialog).getByLabelText("O que fazer"), { target: { value: "Revise os PRs abertos." } }),

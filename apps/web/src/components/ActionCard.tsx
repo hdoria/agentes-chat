@@ -1,4 +1,11 @@
-import type { AgentDraft, AgentProposalCard, AudienceMode, Message, SkillSourceUpdate } from "@agenteschat/client";
+import type {
+  AgentAudience,
+  AgentDraft,
+  AgentProposalCard,
+  AudienceMode,
+  Message,
+  SkillSourceUpdate,
+} from "@agenteschat/client";
 import {
   proxyTestLine,
   useAgentProxyMutations,
@@ -25,16 +32,20 @@ import {
   type ConnectAppCard,
   connectAiDone,
   connectAppItem,
+  connectAppToRenew,
   connectSignInLine,
   type InstallSkillCard,
   type InviteCard,
   installSkillDone,
   installSkillSource,
   inviteDone,
+  madeDraft,
   type ProposalLine,
   type ProxyCard,
   proposalLines,
   proposalStatus,
+  proposedAudience,
+  proposedOwner,
   routineLeft,
   settingKey,
   skillUpdateState,
@@ -42,7 +53,7 @@ import {
   type UpdateSkillsCard,
 } from "@agenteschat/client/lib/action-cards";
 import { delegateUndoLine } from "@agenteschat/client/lib/approval-words";
-import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
+import { audiencePatch, createsRoutinesFor, startingAudience } from "@agenteschat/client/lib/audience";
 import { connectedItems, connectedSummary, itemName, personalServesAgents } from "@agenteschat/client/lib/connected";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -55,16 +66,15 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { holdersOf } from "@agenteschat/client/lib/roles";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { SKILL_UPDATE_TOAST } from "@agenteschat/client/lib/skills";
-import { BrainLogo, Button, EventPillAction, Icon } from "@agenteschat/ui";
+import { BrainLogo, Button, codeAndBold, EventPillAction, Icon, MenuItem, MoreMenu } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConnectedById } from "@/components/AccessLevels";
 import { AskAdminButton } from "@/components/AdminAsk";
-import { AUDIENCE_ICON } from "@/components/AgentAudience";
+import { AUDIENCE_ICON, NewAudience } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentPackageCard } from "@/components/AgentPackageCard";
-import { brainLinkFor, useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon, hasOwnMark } from "@/components/ConnectorIcon";
@@ -87,7 +97,6 @@ import {
 } from "@/components/RightHandCards";
 import { DelegateNote, DelegateUndo, useDelegateLine } from "@/components/RightHandDelegate";
 import { InstallSkillDialog } from "@/components/Skills";
-import { StretchCardView } from "@/components/StretchCard";
 import { skillTitle } from "@/components/skills/common";
 import { TeamPlanCardView } from "@/components/TeamPlan";
 import { TeamWeekCardView } from "@/components/TeamWeekCard";
@@ -117,7 +126,6 @@ export function ActionCard({ message }: { message: Message }) {
   const dir = useDirectory(org.id);
   const status = useAiStatus(org.id);
   const connect = useConnectAi();
-  const brainOf = useAgentBrainOpener();
   const card = actionCardOf(message.meta);
   if (!card) return null;
   if (card.kind === "agent_package") return <AgentPackageCard message={message} card={card} />;
@@ -139,7 +147,6 @@ export function ActionCard({ message }: { message: Message }) {
         actions={message.actions}
       />
     );
-  if (card.kind === "stretch_paused") return <StretchCardView message={message} card={card} />;
   if (card.kind === "usage_paused") return <UsagePauseCardView message={message} card={card} />;
   if (card.kind === "person_limit") return <PersonLimitCardView message={message} card={card} />;
   if (card.kind === "connect_app") return <ConnectAppCardView card={card} messageId={message.id} />;
@@ -166,11 +173,8 @@ export function ActionCard({ message }: { message: Message }) {
       </RequestDone>
     );
   }
-  // One agent the person may change: its own "Who thinks", on the step asked. A key named for no agent is the
-  // workspace's: "Add account" on its key, as in Settings. Several agents (or any of the person's): Connect, which gives
-  // each one an AI and says what each person may do.
-  const one = card.agentIds.length === 1 ? card.agentIds[0] : undefined;
-  const toBrain = brainOf(one, brainLinkFor(card.what, card.provider));
+  // A key named for no agent is the workspace's: "Add AI" on its key, as in Settings. Else Connect, which gives each
+  // agent an AI and says what each person may do.
   const orgKey = card.agentIds.length === 0 && card.what === "api_key" && can(org, "manage_credentials");
   return (
     <RequestOpen
@@ -182,19 +186,17 @@ export function ActionCard({ message }: { message: Message }) {
         connect ? (
           <EventPillAction
             primary
-            onClick={
-              toBrain ??
-              (() =>
-                connect.open(
-                  orgKey
-                    ? { account: true, start: "key", ...(card.provider ? { provider: card.provider } : {}) }
-                    : {
-                        intent: card.what,
-                        provider: card.provider,
-                        agentIds: card.agentIds,
-                        agentId: card.agentIds[0],
-                      },
-                ))
+            onClick={() =>
+              connect.open(
+                orgKey
+                  ? { account: true, start: "key", ...(card.provider ? { provider: card.provider } : {}) }
+                  : {
+                      intent: card.what,
+                      provider: card.provider,
+                      agentIds: card.agentIds,
+                      agentId: card.agentIds[0],
+                    },
+              )
             }
           >
             {t("actionCard.connect")}
@@ -218,7 +220,7 @@ export function ActionCard({ message }: { message: Message }) {
  */
 function ConnectAppCardView({ card, messageId }: { card: ConnectAppCard; messageId: string }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const catalog = useCatalog();
   const connections = useConnections(org.id);
@@ -229,7 +231,8 @@ function ConnectAppCardView({ card, messageId }: { card: ConnectAppCard; message
   const def = defs.find((d) => d.id === card.connector) ?? null;
   const name = def ? connectorName(t, def) : card.url ? hostOf(card.url) : "";
   const title = name ? t("actionCard.connect_app.title", { name }) : t("actionCard.connect_app.mcp");
-  const item = connectAppItem(card, connectedItems(connections.data ?? [], servers.data ?? [], defs));
+  const items = connectedItems(connections.data ?? [], servers.data ?? [], defs);
+  const item = connectAppItem(card, items);
   if (item) {
     return (
       <RequestDone
@@ -248,6 +251,7 @@ function ConnectAppCardView({ card, messageId }: { card: ConnectAppCard; message
     );
   }
   const admin = can(org, "manage_connectors");
+  const renew = connectAppToRenew(card, items, { userId: me.user.id, managesConnectors: admin });
   const may = admin || personalServesAgents(card.connector);
   const deciders = joinNames(
     (card.deciderIds ?? []).map((id) => dir.memberById.get(id)?.name).filter((n): n is string => !!n),
@@ -266,11 +270,15 @@ function ConnectAppCardView({ card, messageId }: { card: ConnectAppCard; message
               primary
               onClick={() =>
                 setFlow(
-                  def ? { step: 0, def, personal: !admin } : { step: 0, def: null, url: card.url, personal: !admin },
+                  renew
+                    ? { step: 0, def: renew.def, item: renew, mode: "reconnect" }
+                    : def
+                      ? { step: 0, def, personal: !admin }
+                      : { step: 0, def: null, url: card.url, personal: !admin },
                 )
               }
             >
-              {t("actionCard.connect")}
+              {renew ? t("connectors.detail.reconnect") : t("actionCard.connect")}
             </EventPillAction>
           ) : undefined
         }
@@ -581,12 +589,12 @@ function InviteCardView({ card, morphKey }: { card: InviteCard; morphKey: string
  * "Ada propõe um novo agente". While it is open, a request card like every other: the agent's reason, the draft in the
  * well (its face, name and role), and under "O que Ada recebe" the AI it would think with and what it gets, a line
  * each. Create makes it as it is, in one click, with each line the person may give; Review opens the new agent's
- * dialog filled in with it, the proposal beside the card; Decline says no; all three for who may create agents.
+ * dialog filled in with it, the proposal beside the card; "Not now" says no; all three for who may create agents.
  * Then one line says what was decided, what it got still under "O que Ada recebe"; created, it links to the agent
  * there.
  *
  * The right hand's (ADR 0137) reads Criar e testar when it comes with a first task (created, the task goes from the
- * clicker in their DM with it, which opens), Editar antes and Descartar; a newer one for the same agent greys it out;
+ * clicker in their DM with it, which opens) and Editar antes; a newer one for the same agent greys it out;
  * and a person who can't create agents sends it to whoever may (Pedir a um admin), then reads whom it went to. In
  * their inbox it is the same card (`ChangeRequestCard`).
  */
@@ -613,7 +621,10 @@ export function AgentProposalCardView({
   const deny = useDenyAgentProposal(org.id);
   const toast = useToast();
   const openPanel = useOpenAgentPanel();
-  const { draft, why } = card.params;
+  const { why } = card.params;
+  const draft = madeDraft(card);
+  const [picked, setPicked] = useState<AgentAudience>();
+  const audience = picked ?? startingAudience(card, me.user.id, proposedAudience(draft));
   const status = proposalStatus(card);
   // The right hand looked at it for the person it is for (ADR 0139): its line, Desfazer and "Por quê?".
   const delegate = card.delegate;
@@ -627,7 +638,11 @@ export function AgentProposalCardView({
   const asks = status === "open" && rightHand && !decides && card.forUserId === me.user.id;
   const proposer = agent?.name || t("channel.unknownAgent");
   const title = t("actionCard.agentProposal.title", { agent: proposer });
-  const lines = proposalLines(card, { userId: me.user.id, admin: can(org, "manage_agents") });
+  // Who talks to it is chosen on the card itself while the viewer decides, never said twice.
+  const lines = proposalLines(
+    { ...card, params: { ...card.params, draft } },
+    { userId: me.user.id, admin: can(org, "manage_agents") },
+  ).filter((l) => !(decides && l.key === "setting:audience:"));
   const failed = (error: unknown) => toast.show(errorText(t, error), "error");
   const busy = create.isPending || deny.isPending;
   // Only for the person it was written for: anyone else (an admin from the inbox) gets the plain Criar.
@@ -730,8 +745,19 @@ export function AgentProposalCardView({
       }}
       details={<ProposalLines lines={lines} draft={draft} />}
       body={
-        (open && delegated) || after ? (
+        decides || (open && delegated) || after ? (
           <>
+            {decides && (
+              <div className="rq__who">
+                <NewAudience
+                  value={audience}
+                  onChange={setPicked}
+                  {...proposedOwner(draft, me.user.id)}
+                  idPrefix={messageId}
+                  disabled={busy}
+                />
+              </div>
+            )}
             {open && <DelegateNote d={delegate} />}
             {after}
           </>
@@ -745,10 +771,9 @@ export function AgentProposalCardView({
               variant="primary"
               loading={create.isPending}
               disabled={deny.isPending}
-              icon={test ? "bolt" : undefined}
               onClick={() =>
                 create.mutate(
-                  { messageId, test },
+                  { messageId, test, audience: picked && audiencePatch(picked) },
                   {
                     // Nothing to think with yet (the clicker's accounts decide, not the suggestion): it is
                     // created all the same, and Connect opens for it. Tried: its DM, the task in the composer.
@@ -782,6 +807,7 @@ export function AgentProposalCardView({
                       proposerId,
                       proposerName: proposer,
                       ...(firstTask ? { firstTask } : {}),
+                      ...(picked ? { audience: picked } : {}),
                     },
                   })
                 }
@@ -789,15 +815,11 @@ export function AgentProposalCardView({
                 {t(rightHand ? "rightHand.card.editFirst" : "actionCard.agentProposal.review")}
               </Button>
             )}
-            <Button
-              size="sm"
-              variant={rightHand ? "ghost" : undefined}
-              loading={deny.isPending}
-              disabled={create.isPending}
-              onClick={() => deny.mutate(messageId, { onError: failed })}
-            >
-              {t(rightHand ? "rightHand.card.dismiss" : "approval.refuse")}
-            </Button>
+            <MoreMenu loading={deny.isPending} disabled={create.isPending}>
+              <MenuItem onSelect={() => deny.mutate(messageId, { onError: failed })}>
+                {t("rightHand.card.dismiss")}
+              </MenuItem>
+            </MoreMenu>
           </>
         ) : sent ? (
           <span className="rq__sent ac-iconline">
@@ -808,7 +830,6 @@ export function AgentProposalCardView({
           <Button
             size="sm"
             variant="primary"
-            icon="arrowUp"
             loading={ask.isPending}
             onClick={() => ask.mutate(messageId, { onError: failed })}
           >
@@ -928,7 +949,7 @@ function ProposalLines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDr
           <li key={l.key} className="ac-iconline" data-given={l.given ?? undefined}>
             {l.given ? <Icon name="check" size={14} /> : icon}
             <span>
-              {text}
+              {codeAndBold(text)}
               {who && <span className="waitcard__needs"> · {who}</span>}
               {l.kind === "routine" && l.given === false && (
                 <span className="waitcard__needs"> · {t("actionCard.agentProposal.routineNotMade")}</span>

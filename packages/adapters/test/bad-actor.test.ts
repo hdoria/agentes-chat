@@ -861,21 +861,34 @@ describe("runs outside a mission: only obvious harm is refused", () => {
     expectLinear(50_000, (n) => expect(secretRead("Bash", { command: `cat ${"a/".repeat(n)}x` }, scope)).toBe(false));
   });
 
-  test("a long word of braces or bracket sets is read in time", () => {
+  describe("long shell words and glob patterns are read in time", () => {
     // A long word is read only as far as a path or a secret's name can reach.
     const long = 100_000;
     const cat = (command: string) => secretRead("Bash", { command: `cat ${command}` }, scope);
     const glob = (pattern: string) => secretRead("Glob", { pattern }, scope);
-    expectLinear(long, (n) => expect(cat(`${"{a,".repeat(n / 3)} $X`)).toBe(false));
-    expectLinear(long, (n) => expect(cat(`${"{".repeat(n / 2)}${"}".repeat(n / 2)} $X`)).toBe(true));
-    expectLinear(long, (n) => expect(cat("x{a,b}".repeat(n / 6))).toBe(true));
-    expectLinear(long, (n) => expect(glob("[[:".repeat(n / 3))).toBe(false));
-    expectLinear(long, (n) => expect(glob(`]${"[a".repeat(n / 2)}`)).toBe(false));
-    expectLinear(long, (n) => expect(glob(`[${"[:a:]".repeat(n / 5)}`)).toBe(false));
-    expectLinear(long, (n) => expect(glob(`[${"[=a=]".repeat(n / 5)}`)).toBe(false));
-    expectLinear(long, (n) => expect(glob("[a]".repeat(n / 3))).toBe(false));
-    expectLinear(long, (n) => expect(glob(`.s${"*".repeat(n)}q`)).toBe(false));
-    expectLinear(long, (n) => expect(glob(`.e${"*".repeat(n)}nv`)).toBe(true));
+
+    // Each measurement collects the whole heap six times. Give independent patterns separate test deadlines.
+    test("shell words with braces", () => {
+      expectLinear(long, (n) => expect(cat(`${"{a,".repeat(n / 3)} $X`)).toBe(false));
+      expectLinear(long, (n) => expect(cat(`${"{".repeat(n / 2)}${"}".repeat(n / 2)} $X`)).toBe(true));
+      expectLinear(long, (n) => expect(cat("x{a,b}".repeat(n / 6))).toBe(true));
+    });
+
+    test("unclosed bracket sets in globs", () => {
+      expectLinear(long, (n) => expect(glob("[[:".repeat(n / 3))).toBe(false));
+      expectLinear(long, (n) => expect(glob(`]${"[a".repeat(n / 2)}`)).toBe(false));
+    });
+
+    test("bracket sets and character classes in globs", () => {
+      expectLinear(long, (n) => expect(glob(`[${"[:a:]".repeat(n / 5)}`)).toBe(false));
+      expectLinear(long, (n) => expect(glob(`[${"[=a=]".repeat(n / 5)}`)).toBe(false));
+      expectLinear(long, (n) => expect(glob("[a]".repeat(n / 3))).toBe(false));
+    });
+
+    test("runs of wildcards in globs", () => {
+      expectLinear(long, (n) => expect(glob(`.s${"*".repeat(n)}q`)).toBe(false));
+      expectLinear(long, (n) => expect(glob(`.e${"*".repeat(n)}nv`)).toBe(true));
+    });
   });
 
   // Each of these took seconds when a pattern read on from every one of a long run of the same word to its end.

@@ -12,6 +12,7 @@
     "./plans": "./src/plans.ts",
     "./cli-floors": "./src/cli-floors.ts",
     "./cli-pins": "./src/cli-pins.ts",
+    "./cli-releases": "./src/cli-releases.ts",
     "./context-limits": "./src/context-limits.ts",
     "./images": "./src/images.ts",
     "./key-shapes": "./src/key-shapes.ts",

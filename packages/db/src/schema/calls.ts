@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -18,6 +19,40 @@ import { users } from "./auth";
 import { channels } from "./chat";
 import { artifacts } from "./storage";
 import { organizations } from "./tenancy";
+
+/** Why an agent called someone (ADR 0298, "An agent calls a person"): kept with the call, which is what its limits count. */
+export type AgentRing = {
+  /** Whom it called. */
+  personId: string;
+  /** One line, shown while it rings: read on a locked screen. */
+  reason: string;
+  /** What it says first, or leaves written when nobody hears it. */
+  message: string;
+  /**
+   * Who asked for the call in their own words; null: nobody did, and the agent says it is urgent, or text from outside may
+   * have picked the words (`words`), so the limits of a call nobody asked for hold.
+   */
+  askedBy: string | null;
+  /** Those words, only when they are the called person's own. */
+  words?: string;
+  /** What it is about, any of which rings once: the message its work began with and the one with those words, or `routine:<id>`. */
+  matters: string[];
+  /** The routine's firing it came from: one ring each. */
+  firing?: string;
+  runId: string;
+  /** Goes on the message left as it is on what `send_dm` sends. */
+  meta: Record<string, unknown>;
+  /** When it rang; absent: the agent isn't in the call yet, or never was. */
+  rungAt?: string;
+  /** When its first words were given to the call to say; absent: they are still to be left written. */
+  saidAt?: string;
+  /** When they asked not to be called for this again; absent: they didn't, or took it back. */
+  closedAt?: string;
+  /** Just before the voice service got them: from then on they may have been heard, so they are never given again. */
+  givenAt?: string;
+  /** What had to be written of them is in the conversation, or nothing had to. */
+  leftAt?: string;
+};
 
 /**
  * A call (ADR 0298): people and agents talking in a channel or DM, at most one live call per channel. The media goes
@@ -52,9 +87,16 @@ export const calls = pgTable(
      */
     stageAgentId: uuid().references(() => agents.id, { onDelete: "set null" }),
     stageFileId: uuid().references(() => artifacts.id, { onDelete: "set null" }),
+    /** When a guest last came in: what its agents heard and were asked before it is not for the guest. */
+    freshAt: timestamp({ withTimezone: true }),
+    /** An agent called a person: why, and how far it got. `startedByAgentId` is that agent. */
+    agentRing: jsonb().$type<AgentRing>(),
   },
   (t) => [
     uniqueIndex("calls_one_live").on(t.channelId).where(sql`${t.state} = 'live'`),
+    index("calls_agent_ring")
+      .on(sql`(${t.agentRing}->>'personId')`, t.startedAt)
+      .where(sql`${t.agentRing} is not null`),
     index().on(t.orgId, t.state),
     unique().on(t.orgId, t.id),
     foreignKey({ columns: [t.orgId, t.channelId], foreignColumns: [channels.orgId, channels.id] }).onDelete("cascade"),
@@ -82,6 +124,8 @@ export const callParticipants = pgTable(
     state: text().$type<"ringing" | "joining" | "in" | "left" | "declined" | "missed">().notNull(),
     /** Agents only: `capped` once the workspace's voice time for the month is used up (it still listens). */
     voice: text().$type<"on" | "capped">(),
+    /** Agents only: why its AI can't answer in the call now (`CallAgentAi` in the engine's `calls/types.ts`); null: it can. */
+    ai: jsonb().$type<{ code: string; reason?: string; resetsAt?: string; people?: string[] }>(),
     /**
      * What their device last said while they are in the call (null: not said yet, or they left), so the sidebar shows
      * it to people outside the call too: the room itself tells only the people in it.
@@ -89,9 +133,28 @@ export const callParticipants = pgTable(
     micOn: boolean(),
     cameraOn: boolean(),
     screenOn: boolean(),
+    /**
+     * Agents only, why its screen shows: `ask` stays until someone stops it, `work` (its work in the call opened it)
+     * leaves a while after that work ends. `stopped`: someone asked it off, so its work never turns it on again, only a
+     * new ask does. Null: off, or the voice service turned it on, which stays too.
+     */
+    screenBy: text().$type<"ask" | "work" | "stopped" | "empty">(),
     invitedByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    /** People only, brought into a direct conversation's live call from outside it: they get the call and nothing else of it. */
+    guest: boolean().notNull().default(false),
     joinedAt: timestamp({ withTimezone: true }),
+    /** Null in a guest's `left` seat: they pressed Leave, so they come back as someone new. One who dropped may be back. */
     leftAt: timestamp({ withTimezone: true }),
+    /**
+     * People only: out because nothing was heard of their device, not by a Leave nor taken out, so that device comes
+     * back by itself. False again once they take a seat, leave, decline or are taken out.
+     */
+    dropped: boolean().notNull().default(false),
+    /**
+     * People only: the media session of the device that last took the seat, after the one it replaced (its answer may
+     * have been lost, and then the device still names the older). One not in here is of a device whose seat another took.
+     */
+    mediaSessions: text().array(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -124,6 +187,8 @@ export const callUtterances = pgTable(
       .notNull()
       .references(() => calls.id, { onDelete: "cascade" }),
     speaker: text().notNull(),
+    /** Who said it as an outside meeting's page names them, whose sound is one speaker (`u:meet_<id>`). */
+    speakerName: text(),
     userId: text().references(() => users.id, { onDelete: "cascade" }),
     agentId: uuid().references(() => agents.id, { onDelete: "set null" }),
     startMs: integer().notNull(),

@@ -6,6 +6,7 @@ import {
   createAgent,
   createArtifactToolSource,
   createContextToolSource,
+  createFileArtifact,
   createRoutine,
   createScheduleToolSource,
   indexSource,
@@ -207,7 +208,7 @@ describe("the agents' DM reads only what was made for the same person (consultat
     const expand = async (ctx: ToolContext) =>
       (await toolsOf(createContextToolSource(f.context), ctx))("expand", { item_id: item.id });
     expect((await expand(forAna.infra)).isError).toBeFalsy();
-    expect(await expand(forBob.infra)).toMatchObject({ isError: true, content: "Not found." });
+    expect((await expand(forBob.infra))?.content).toStartWith("Nothing you can open here has that id");
 
     const memory = (personId: string) =>
       retrieveForRun(f.context, {
@@ -250,6 +251,23 @@ describe("the agents' DM reads only what was made for the same person (consultat
     const bobTools = await toolsOf(createArtifactToolSource(f.artifactDeps), forBob.infra);
     expect((await bobTools("list_artifacts", {})).content).not.toContain("Payroll export");
     expect(await bobTools("read_artifact", { artifact_id: id })).toMatchObject({ isError: true });
+  });
+
+  test("the same file brought back for two people is one file each", async () => {
+    const { forAna, forBob } = await twoConsultations();
+    const bring = async ({ agentId, channelId, runId }: ToolContext) =>
+      (
+        await createFileArtifact(f.artifactDeps, { type: "agent", agentId, channelId, runId }, f.org.id, {
+          title: "plan.txt",
+          name: "plan.txt",
+          bytes: new TextEncoder().encode("the plan"),
+          byProduct: true,
+        })
+      ).id;
+    const ana = await bring(forAna.infra);
+    const bob = await bring(forBob.infra);
+    expect(bob).not.toBe(ana);
+    expect([await bring(forAna.infra), await bring(forBob.infra)]).toEqual([ana, bob]);
   });
 });
 

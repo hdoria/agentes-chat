@@ -7,6 +7,7 @@ import { RIGHT_HAND_PLAN_LINES } from "./no-ai";
 import { githubLineKey } from "./notices";
 import { brainName } from "./outages";
 import { usageWhen } from "./plan-usage";
+import { isReminderMessage, reminderBody, reminderWords } from "./routines";
 import { weekDay } from "./team-week";
 import { closedNoteText, creditsEnded, usageWaitOf, usageWindowText } from "./usage-pause";
 import { isVoiceMeta, voiceLength, voiceOf, voiceWord } from "./voice";
@@ -88,6 +89,19 @@ const WAIT_CAUSES: Record<string, string> = {
 const waitCauseOf = (code: unknown) =>
   typeof code === "string" && Object.hasOwn(WAIT_CAUSES, code) ? WAIT_CAUSES[code] : null;
 
+/**
+ * How to update the program an agent waits on (`meta.brainUnavailable.update`): in the app on that computer, or by the
+ * command there. Null where the note doesn't say (an older one, a computer that updates by itself).
+ */
+function updateLine(t: TFunction, wait: unknown): string | null {
+  const update = (wait as { update?: { way?: unknown; computer?: unknown } | null } | null | undefined)?.update;
+  const { way, computer } = update ?? {};
+  if (typeof computer !== "string" || !computer) return null;
+  if (way === "app") return t("chat.body.brain_update_app", { computer });
+  if (way === "command") return t("chat.body.brain_update_command", { computer });
+  return way === "installer" ? t("chat.body.brain_update_installer", { computer }) : null;
+}
+
 /** Why a computer brain's turn stopped after its tools ran (`meta.brainInterrupted.code`), as its note says it. */
 const brainCutKey = (code: unknown) =>
   code === "timeout"
@@ -109,15 +123,15 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   const m = meta ?? {};
   const interrupted = m.interrupted as { text?: unknown } | undefined;
   if (interrupted && typeof interrupted === "object" && typeof interrupted.text === "string") {
-    const note = `_${t("chat.body.interrupted", { defaultValue: "Interrupted by a server restart. Ask again to continue." })}_`;
+    const note = `_${t("chat.body.interrupted", { defaultValue: "Interrupted by a server restart." })}_`;
     return interrupted.text ? `${interrupted.text}\n\n${note}` : note;
   }
-  // A computer brain stopped mid-turn after its tools ran: what it wrote, then why it stopped and the way on. Which tools
+  // A computer brain stopped mid-turn after its tools ran: what it wrote, then why it stopped (Continuar is under it: `cutAnswer`). Which tools
   // ran is for the agent's next turn (the server's English body), not for people.
   const cut = m.brainInterrupted as { brain?: unknown; text?: unknown; code?: unknown } | undefined;
   if (cut && typeof cut === "object" && typeof cut.text === "string") {
     const brain = brainName(typeof cut.brain === "string" ? cut.brain : null);
-    const note = `_${t(brainCutKey(cut.code), { brain, defaultValue: `${brain} stopped before finishing. Ask again to continue.` })}_`;
+    const note = `_${t(brainCutKey(cut.code), { brain, defaultValue: `${brain} stopped before finishing.` })}_`;
     return cut.text ? `${cut.text}\n\n${note}` : note;
   }
   const code = typeof m.bodyCode === "string" ? m.bodyCode : null;
@@ -173,8 +187,11 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
       noAi.reason === "account_on_hold")
       ? `no_ai_${noAi.reason}`
       : null;
-  // The plan's CLI failed: the line says what it said.
-  const cliSaid = noAi?.reason === "cli_failed" && typeof noAi.why === "string" && noAi.why ? noAi.why : null;
+  // The plan's CLI failed: the line says what it said. A guard stopped it: the tool it reached for.
+  const cause =
+    (noAi?.reason === "cli_failed" || noAi?.reason === "plan_tools") && typeof noAi.why === "string" && noAi.why
+      ? noAi.why
+      : null;
   const own =
     signedOut &&
     (noAi?.own === "codex" ||
@@ -263,7 +280,11 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   }
   // Waiting on something that doesn't pass by itself: its cause and who fixes it, not "until it's back".
   const waitCause = code === "brain_unavailable" ? waitCauseOf(waitNote?.code) : null;
-  if (waitCause) return t(`chat.body.brain_unavailable_${waitCause}`, { ...params, defaultValue: body });
+  if (waitCause) {
+    const said = t(`chat.body.brain_unavailable_${waitCause}`, { ...params, defaultValue: body });
+    const how = waitCause === "outdated" ? updateLine(t, m.brainUnavailable) : null;
+    return how ? `${said}\n\n${how}` : said;
+  }
   // A secret request posted before the body named its agent.
   const anon = code === "secret_request" && typeof params.agent !== "string";
   // Still in line after a long while, whatever holds the turn: one wording, older notes too.
@@ -272,7 +293,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     : signedOut
       ? "no_ai_signed_out"
       : planLine
-        ? `${planLine}${cliSaid ? "Why" : ""}`
+        ? `${planLine}${cause ? "Why" : ""}`
         : anon
           ? "secret_requestAnon"
           : code;
@@ -291,7 +312,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     ...params,
     ...model,
     ...notYours,
-    ...(cliSaid ? { why: cliSaid } : {}),
+    ...(cause ? { why: cause } : {}),
     defaultValue: body,
   });
 }
@@ -326,6 +347,9 @@ function previewText(t: TFunction, text: string, meta: Meta | null, mediaKind?: 
     const line = t(p.answerFor ? "chat.notice.github.asked" : githubLineKey(p), { ...p, name: p.agent ?? "" });
     return previewOf(p.said ? `${line}: ${p.said}` : line);
   }
+  // A reminder as its card says it: the reader's "Reminder" label, then its words without the server's prefix.
+  if (isReminderMessage(meta ?? undefined))
+    return previewOf(`${t("channel.reminder")}: ${reminderWords(reminderBody(text, meta ?? undefined))}`);
   if (!text.trim()) {
     const kind = mediaKindOf(mediaKind) ?? mediaKindOf(meta?.mediaKind) ?? mediaKindOf(meta?.media);
     if (kind) return mediaWord(t, kind);

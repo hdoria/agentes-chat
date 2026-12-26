@@ -7,7 +7,7 @@ import { wakeForRuns } from "../machine-wake";
 import { insertMessageWithRuns, messageView } from "../messages";
 import { standingRefusal } from "../standing";
 import { cleanName, INTEGRATION_LIMITS, type IntegrationPrincipal } from "./apps";
-import { appAuthorOf } from "./author";
+import { appAuthorOf, teamOnlySql } from "./author";
 
 const { agents, channels, messages, users } = schema;
 
@@ -170,11 +170,7 @@ export async function postAsApp(deps: TrafficDeps, p: IntegrationPrincipal, inpu
     },
     { startRuns: true },
   );
-  void wakeForRuns(
-    deps.db,
-    p.orgId,
-    runs.map((r) => r.agentId),
-  );
+  void wakeForRuns(deps.db, p.orgId, message.id, runs);
   const view = messageView(message);
   await publishMessageCreated(deps.pubsub, view);
   const answering = [
@@ -258,9 +254,13 @@ async function toAppMessages(db: Database, orgId: string, list: StoredMessage[])
   });
 }
 
-/** What a list may not show an app: a notice for an agent, a confidential thread's words, a deleted message. */
+/**
+ * What a list may not show an app: a notice for an agent, a confidential thread's words, a deleted message, a card
+ * or a pause's words for the team.
+ */
 const readable = sql`${messages.deletedAt} is null and ${messages.meta} -> 'notice' is null
-  and coalesce(${messages.meta} ->> 'confidential', '') <> 'true' and ${messages.body} <> ''`;
+  and coalesce(${messages.meta} ->> 'confidential', '') <> 'true' and ${messages.body} <> ''
+  and not ${teamOnlySql(sql`${messages.meta}`)}`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

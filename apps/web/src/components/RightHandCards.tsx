@@ -10,12 +10,14 @@ import {
   CardVia,
   useActionCard,
   useAgentProposal,
+  useAskedMeansApproved,
   useAuthConfig,
   useCardProposals,
   useChangeRole,
   useChannels,
   useDecideActionCard,
   useDecideProposals,
+  useLinksShown,
   useMembers,
   useModelLabel,
   useRoles,
@@ -53,10 +55,10 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
 import { settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
 import { changeView, proposalWhy, removalOf, reviewWords, settingLineText } from "@agenteschat/client/lib/proposals";
-import { Button, Icon } from "@agenteschat/ui";
+import { Button, Icon, RoleMark } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AgentProposalCardView } from "@/components/ActionCard";
 import { ActorWho, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { ChangeInChat } from "@/components/ChangeLine";
@@ -72,6 +74,7 @@ import { RemoveMemberDialog } from "@/components/RemoveMember";
 import { type RequestAnswer, RequestCard, RequestNote } from "@/components/RequestCard";
 import { DelegateNote, DelegateUndo, useDelegateLine } from "@/components/RightHandDelegate";
 import { useDirectory } from "@/hooks/useDirectory";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
@@ -348,7 +351,10 @@ function SettingsRow({
       icon="refresh"
       loading={redo.isPending}
       onClick={() =>
-        redo.mutate({ agentId: proposer.id, body: t("rightHand.card.redoMessage", g) }, { onError: failed })
+        redo.mutate(
+          { agentId: proposer.id, body: t("rightHand.card.redoMessage", g), untyped: true },
+          { onError: failed },
+        )
       }
     >
       {t("rightHand.card.redo")}
@@ -399,19 +405,20 @@ function SettingsRow({
 
 /**
  * "Ask an admin" in the inbox of whoever may decide it (`change_request`): the same card. A settings row says how its
- * review ended (ADR 0219); a new agent's is created as them from here.
+ * review ended (ADR 0219); a new agent's is created as them from here. `say`, the request's reason, shows only where no
+ * card leads with it: a card gone, or a change already made.
  */
-export function ChangeRequestCard({ n }: { n: AppNotification }) {
+export function ChangeRequestCard({ n, say }: { n: AppNotification; say: ReactNode }) {
   if (n.source.action && n.source.messageId)
-    return <InboxActionCard messageId={n.source.messageId} agentId={n.source.agentId ?? null} />;
-  return <ChangeRequestProposal n={n} />;
+    return <InboxActionCard messageId={n.source.messageId} agentId={n.source.agentId ?? null} say={say} />;
+  return <ChangeRequestProposal n={n} say={say} />;
 }
 
 /** A card of a workspace change sent to this person's inbox: read on its own, decided here as them. */
-function InboxActionCard({ messageId, agentId }: { messageId: string; agentId: string | null }) {
+function InboxActionCard({ messageId, agentId, say }: { messageId: string; agentId: string | null; say: ReactNode }) {
   const { org } = useOrg();
   const view = useActionCard(org.id, messageId).data;
-  if (!view) return null;
+  if (!view) return say;
   return (
     <WorkspaceActionCardView
       where={{ messageId: view.messageId, channelId: view.channelId }}
@@ -421,17 +428,23 @@ function InboxActionCard({ messageId, agentId }: { messageId: string; agentId: s
   );
 }
 
-function ChangeRequestProposal({ n }: { n: AppNotification }) {
+function ChangeRequestProposal({ n, say }: { n: AppNotification; say: ReactNode }) {
   const { org } = useOrg();
   const proposalId = n.source.proposalId;
   const rows = useCardProposals(org.id, proposalId ? [proposalId] : []);
   const agentCard = useAgentProposal(org.id, proposalId ? null : (n.source.messageId ?? null)).data;
   const [p] = rows;
-  if (p && changeView(rows) !== "card") return <ChangeInChat rows={rows} />;
+  if (p && changeView(rows) !== "card")
+    return (
+      <>
+        {say}
+        <ChangeInChat rows={rows} />
+      </>
+    );
   const removal = removalOf(rows);
   if (p && removal) return <RemovalCard rows={rows} removal={removal} />;
   if (p) return <SettingsRow p={p} />;
-  if (!agentCard) return null;
+  if (!agentCard) return say;
   return (
     <AgentProposalCardView messageId={agentCard.messageId} proposerId={agentCard.proposedByAgentId} card={agentCard} />
   );
@@ -540,8 +553,8 @@ function MemberChanges({ message, card }: { message: Message; card: MemberChange
 /**
  * The right hand's offer to open a screen (`offer_open_page`), in its turn as one of its messages: the step the person
  * takes there in its words (`openPageWords`), then a button that names where it goes. The screen asks what it always
- * asks (a deletion's code and typed name, Stripe, our key dialogs) and checks who may: who can't reads it beside the
- * button, which stays off.
+ * asks (a deletion's code and typed name, Stripe, our key dialogs) and checks who may: who can't reads whom to ask in
+ * the button's place.
  */
 export function OpenPageCardView({ message, card }: { message: Message; card: OpenPageCard }) {
   const { t, i18n } = useTranslation();
@@ -551,6 +564,7 @@ export function OpenPageCardView({ message, card }: { message: Message; card: Op
   const server = useAuthConfig().data;
   const navigate = useNavigate();
   const page = APP_PAGES[card.page];
+  const links = useLinksShown();
   const section = SETTINGS_SECTIONS.find(
     (s) => page.web === `/settings/${s.id}` || page.web.startsWith(`/settings/${s.id}?`),
   );
@@ -567,28 +581,27 @@ export function OpenPageCardView({ message, card }: { message: Message; card: Op
         : named;
   const path = appPagePath(page.web, card);
   const allowed = section
-    ? section.allowed(org, server) && (!page.may || can(org, page.may))
+    ? section.allowed(org, server) && (section.id !== "links" || links !== false) && (!page.may || can(org, page.may))
     : !page.may || can(org, page.may);
   const go = allowed && path ? () => void navigate({ href: `/org/${org.id}${path}` }) : undefined;
-  const agent = dir.anyAgent(message.author.id ?? "");
   const { lead, button } = openPageWords(t, card, message, {
     screen,
     locale: i18n.language,
   });
   return (
     <RequestNote
-      agent={agent}
       label={t("chat.body.action_open_page")}
       lead={lead}
       actions={
-        <>
-          <Button size="sm" variant="primary" wrap disabled={!go} onClick={go}>
+        go && (
+          <Button size="sm" variant="primary" wrap onClick={go}>
             {button}
           </Button>
-          {!go && <span className="rq__waits">{t("rightHand.open.notAllowed")}</span>}
-        </>
+        )
       }
-    />
+    >
+      {!go && t("rightHand.open.notAllowed", { screen })}
+    </RequestNote>
   );
 }
 
@@ -630,8 +643,9 @@ export function WorkspaceActionCardView({
     />
   );
   // The answer to their own tap says more than the card everyone reads (an address that already held an invitation).
+  const asked = useAskedMeansApproved();
   const own = decide.data?.card;
-  const detail = actionCardDetail(own?.state === "applied" ? own : card, t, i18n.language);
+  const detail = actionCardDetail(own?.state === "applied" ? own : card, t, i18n.language, asked);
   const may = mayApplyCard(card, { userId: me.user.id, may: (key) => can(org, key) });
   const mine = card.forUserId === me.user.id;
   // Whoever applies it for someone else reads who asked, in the conversation and in their inbox.
@@ -685,7 +699,7 @@ export function WorkspaceActionCardView({
     </span>
   ) : (
     mine && (
-      <Button size="sm" variant="primary" icon="arrowUp" loading={decide.isPending} onClick={() => act("ask")}>
+      <Button size="sm" variant="primary" loading={decide.isPending} onClick={() => act("ask")}>
         {t("rightHand.action.ask")}
       </Button>
     )
@@ -703,7 +717,11 @@ export function WorkspaceActionCardView({
       answer={answer}
       lead={card.params.why || sentence}
       object={{
-        logo: <Icon name={actionCardMark(card)} size={20} />,
+        logo: card.params.words.icon ? (
+          <RoleMark color={card.params.words.color ?? "graphite"} icon={card.params.words.icon} size={20} />
+        ) : (
+          <Icon name={actionCardMark(card)} size={20} />
+        ),
         title: sentence,
         ...(detail ? { detail } : {}),
       }}

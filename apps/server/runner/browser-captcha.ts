@@ -196,6 +196,14 @@ const DISCOVER_SCRIPT = String.raw`(() => {
 const SUBMITS = `(form) => [...form.elements].filter((e) => (e.tagName === 'BUTTON' || e.tagName === 'INPUT') && (e.type === 'submit' || e.type === 'image'))`;
 
 /**
+ * Payment providers whose card fields are frames of their own (hosted fields, as most card forms are now): the card
+ * number is typed there, never in one of the form's elements, so a frame from one of these hosts makes a card form.
+ * ponytail: the common providers only; another one's form counts as a card form through its `cc-*` fields alone. Add
+ * its host when one shows up.
+ */
+const CARD_FRAME_HOSTS = String.raw`/(^|\.)(stripe\.com|braintreegateway\.com|braintree-api\.com|adyen\.com|checkout\.com|squarecdn\.com|squareup\.com|paypal\.com|recurly\.com|chargebee\.com|spreedly\.com|mollie\.com|cybersource\.com|authorize\.net|worldpay\.com|shopifyinc\.com|razorpay\.com|mercadopago\.com|paddle\.com)$/i`;
+
+/**
  * The structure of the form a challenge belongs to, never a field's value: what the decision to send it reads, and what
  * binds that decision (its JSON is hashed). Null: no live form, or more submit controls than a summary lists.
  */
@@ -214,6 +222,12 @@ export const FORM_SUMMARY = String.raw`(form) => {
       const u = new URL(raw, document.baseURI);
       return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin + u.pathname : '';
     } catch { return ''; }
+  };
+  const cardFrame = (f) => {
+    try {
+      const src = f.getAttribute('src');
+      return !!src && ${CARD_FRAME_HOSTS}.test(new URL(src, document.baseURI).hostname);
+    } catch { return false; }
   };
   const submits = (${SUBMITS})(form);
   if (submits.length > ${CAPTCHA_FORM_LIMITS.submits}) return null;
@@ -237,7 +251,9 @@ export const FORM_SUMMARY = String.raw`(form) => {
         ...(own ? { action: where(own) } : {}),
       };
     }),
-    cardFields: [...form.elements].some((e) => /(^|\s)cc-/.test(e.getAttribute('autocomplete') || '')),
+    cardFields:
+      [...form.elements].some((e) => /(^|\s)cc-/.test(e.getAttribute('autocomplete') || '')) ||
+      [...form.querySelectorAll('iframe')].some(cardFrame),
   };
 }`;
 

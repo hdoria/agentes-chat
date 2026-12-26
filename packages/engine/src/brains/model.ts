@@ -5,8 +5,10 @@ import {
   modelInfo,
   modelProvider,
   ProviderError,
+  rememberToolCap,
   type SystemBlock,
   type ToolSpec,
+  toolCapKey,
   toolCountRefusal,
   toolLimitOf,
 } from "@agenteschat/providers";
@@ -78,7 +80,7 @@ export class ModelBrain implements Brain {
   private maxTools: number | null;
 
   constructor(private readonly options: ModelBrainOptions) {
-    this.maxTools = toolLimitOf(options.agent.model);
+    this.maxTools = toolLimitOf(options.agent.model, toolCapKey(options.agent));
   }
 
   run(turn: BrainTurn, io: BrainIO): AsyncIterable<BrainEvent> {
@@ -154,6 +156,8 @@ export class ModelBrain implements Brain {
         const max = refusal.max ?? Math.floor(sent / 2);
         if (max < 1) throw error;
         this.maxTools = max;
+        // The next runs on this key and model list within it from their first turn.
+        rememberToolCap(toolCapKey(this.options.agent), max);
         return send({ ...turn, tools: this.options.fewerTools?.(max) ?? turn.tools });
       })
       .then(

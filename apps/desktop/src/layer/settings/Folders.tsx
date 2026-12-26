@@ -18,7 +18,7 @@ import { ControlError } from "../../control/client";
 import { type Home, orgName, pairedHomes } from "../../control/store";
 import { usePending } from "../../hooks";
 import { AgentFace, HelpLink, OrgTile } from "../../ui/bits";
-import { useToast } from "../../ui/Toast";
+import { useFailed, useToast } from "../../ui/Toast";
 import { baseName, listNames, shortPath } from "../../ui/time";
 
 /**
@@ -41,9 +41,16 @@ export function Folders() {
   const add = async (home: Home) => {
     const path = await host.pickFolder().catch(() => null);
     if (!path) return;
+    // Every agent of the workspace uses it until the person narrows it in the list that opens next.
+    const agents = (home.status?.agents ?? []).map((a) => a.id);
     try {
-      await store.request(home.homeId, { type: "folders.add", path, agents: [] });
-      toast(t("desktop.prefs.folders.added", { folder: baseName(path) }), "drive");
+      await store.request(home.homeId, { type: "folders.add", path, agents });
+      toast(
+        agents.length > 0
+          ? t("desktop.tray.allowedAll", { folder: baseName(path) })
+          : t("desktop.prefs.folders.added", { folder: baseName(path) }),
+        "drive",
+      );
       setOpenFor(`${home.homeId} ${path}`);
     } catch (err) {
       toast(
@@ -245,6 +252,7 @@ function FolderRow({
 export function AgentFolders() {
   const { t } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const homes = pairedHomes(useSnapshot());
   return (
     <Section
@@ -262,7 +270,7 @@ export function AgentFolders() {
           status={h.status?.workspace && <span className="dk-path">{shortPath(h.status.workspace)}</span>}
         >
           {h.status?.workspace && (
-            <Button size="sm" onClick={() => void host.revealFolder(h.status?.workspace ?? "")}>
+            <Button size="sm" onClick={() => void host.revealFolder(h.status?.workspace ?? "").catch(failed)}>
               {t("desktop.common.open")}
             </Button>
           )}

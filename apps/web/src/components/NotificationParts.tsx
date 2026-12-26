@@ -9,21 +9,24 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   askersOf,
   channelOf,
+  headlineName,
   runFailedGroupOf,
   widgetNoticeOf,
   workspaceHeadline,
 } from "@agenteschat/client/lib/notifications";
+import { usageWhen } from "@agenteschat/client/lib/plan-usage";
 import type { Words } from "@agenteschat/client/lib/routine-view";
 import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Avatar, ComputerIcon, cx, Icon } from "@agenteschat/ui";
+import { Avatar, ComputerIcon, cx, Icon, ProviderLogo } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { DeviceFace, DeviceHeadline } from "@/components/devices/DeviceNotice";
 import { useOrg } from "@/components/org-context";
 import type { useDirectory } from "@/hooks/useDirectory";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 
 /**
  * A notification's pieces, the same wherever one shows: the inbox (Atividade), Início's "Para você" and the island
@@ -109,10 +112,18 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <ComputerIcon kind={WORKSPACE_COMPUTER_KIND} size={16} />
       </span>
     );
+  if (n.kind === "plan_near_limit")
+    return <ProviderLogo id={n.latest.provider ?? "claude_code"} size="chip" className={className} />;
   if (n.kind === "platform_ai_refused")
     return (
       <span className={cx("nt-sys", className)} aria-hidden="true">
         <Icon name="wallet" size={16} />
+      </span>
+    );
+  if (n.kind === "mail_paused" || n.kind === "mail_domain")
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="mail" size={16} />
       </span>
     );
   if (n.kind === "composio_limit")
@@ -211,6 +222,7 @@ type WhatKey =
   | "routineStalled"
   | "agentUnreached"
   | "routineWaitingPlan"
+  | "routineWaitingPlanAt"
   | "planResetUnknown"
   | "catchUpClosed"
   | "catchUpClosedAsker"
@@ -229,6 +241,9 @@ type WhatKey =
   | "planLent"
   | "planServes"
   | "planModelDropped"
+  | "planNearWeekly"
+  | "planNearMonthly"
+  | "audienceNarrowed"
   | "joinSuggestion"
   | "joinOutside"
   | "invitationAccepted"
@@ -240,6 +255,8 @@ type WhatKey =
   | "changeRequest"
   | "changeRequestAgent"
   | "changeRequestAction"
+  | "changeRequestTeam"
+  | "changeRequestSkill"
   | "usageLimitWarning"
   | "usageLimitReachedSelf"
   | "usageLimitReached"
@@ -291,7 +308,7 @@ export function Headline({
   );
   const own = workspaceHeadline(n);
   if (own === "computerSetup.notification.ready" && personal) return t("computerSetup.notification.readyPersonal");
-  if (own) return t(own, { name: n.source.label });
+  if (own) return t(own, { name: headlineName(n) });
   if (n.kind === "app_created") return appCreatedLine(t, n);
   if (n.kind === "new_sign_in") return newSignInLine(t, n);
   if (deviceNoticeOf(n)) return <DeviceHeadline n={n} dir={dir} />;
@@ -325,6 +342,8 @@ export function Headline({
       return k("callIncoming", { name });
     case "call_missed":
       return k("callMissed", { name });
+    case "mail_unanswered":
+      return t("agentEmail.unansweredNotice", { name, count: n.count });
     case "agent_reply":
       return label ? k("answeredIn", { name, label }) : k("answered", { name });
     case "agent_question":
@@ -362,7 +381,7 @@ export function Headline({
     case "routine_script":
       return k("routineScript", { name });
     case "routine_stalled":
-      return k("routineStalled", { name });
+      return n.latest.reason === "waiting_ai" ? t("routines.outcome.waitingAi") : k("routineStalled", { name });
     case "agent_unreached":
       return k("agentUnreached", { name });
     case "browser_profile_request":
@@ -384,8 +403,19 @@ export function Headline({
         plan: n.latest.plan ?? "",
         runs: n.latest.nowModel ?? "",
       });
-    case "routine_waiting_plan":
-      return k("routineWaitingPlan", { name });
+    case "plan_near_limit":
+      return k(n.latest.window === "monthly" ? "planNearMonthly" : "planNearWeekly", {
+        plan: n.latest.plan ?? "",
+        percent: n.latest.percent ?? 0,
+      });
+    case "audience_narrowed":
+      return k("audienceNarrowed", { name });
+    case "routine_waiting_plan": {
+      const { plan, resetsAt } = n.latest;
+      return plan && resetsAt && Date.parse(resetsAt) > Date.now()
+        ? k("routineWaitingPlanAt", { count: n.count, plan, when: usageWhen(t, i18n.language, resetsAt) })
+        : k("routineWaitingPlan", { name });
+    }
     case "plan_reset_unknown":
       return k("planResetUnknown", { name, plan: n.latest.title ?? "" });
     case "catch_up_closed":
@@ -434,6 +464,9 @@ export function Headline({
         : k("proposalApplied", { name, count: n.count });
     case "change_request":
       // A card of a workspace change sent on (`source.action`): neither about an agent nor a new one.
+      if (n.source.action === "team_proposal") return k("changeRequestTeam", { name, count: n.latest.agents ?? 0 });
+      if (n.source.action === "connect_app") return k("adminAskConnector", { name, service: n.source.label ?? "" });
+      if (n.source.action === "install_skill") return k("changeRequestSkill", { name, skill: n.source.label ?? "" });
       if (n.source.action) return k("changeRequestAction", { name });
       return k(n.source.proposalId ? "changeRequest" : "changeRequestAgent", { name, agent: n.source.label ?? "" });
     case "usage_limit": {

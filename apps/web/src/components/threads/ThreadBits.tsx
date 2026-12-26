@@ -1,5 +1,5 @@
 import type { ThreadAction, ThreadInfo } from "@agenteschat/client";
-import { keys, liveThreadWorker, useThreadMutation } from "@agenteschat/client";
+import { keys, liveThreadWorker, useFollowThread, useThreadMutation } from "@agenteschat/client";
 import { type ThreadWorkState, threadWorkState, threadWorkWord } from "@agenteschat/client/lib/agent-work";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
@@ -109,6 +109,19 @@ const UNDO: Partial<Record<ThreadAction, ThreadAction>> = {
   return: "move",
 };
 
+/** Follow or unfollow a thread (the header's bell, its root's menu), said in a toast; a refused one is put back. */
+export function useFollowToggle() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const follow = useFollowThread(org.id);
+  return (threadId: string, following: boolean) =>
+    follow.mutate(
+      { threadId, following },
+      { onSuccess: () => toast.show(t(following ? "threads.actions.followed" : "threads.actions.unfollowed")) },
+    );
+}
+
 /**
  * Fechar / Reabrir / Arquivar / Desarquivar (and Tirar do canal / Devolver)
  * on one or more threads: the request, a glass toast with "Desfazer", and,
@@ -148,7 +161,10 @@ export function useThreadControls() {
     const back = UNDO[action];
     toast.show(
       one
-        ? t(`threads.toast.${action}`, { title: threadTitle(one, dir.mentionName), channel: one.channelName })
+        ? t(`threads.toast.${action}`, {
+            title: threadTitle(one, dir.mentionName, t("channel.deleted")),
+            channel: one.channelName,
+          })
         : t(`threads.toast.${action}Many`, { count: done.length }),
       "info",
       back ? { label: t("threads.undo"), run: () => void run(done, back, { undo: false }) } : undefined,
@@ -177,7 +193,9 @@ export function useThreadControls() {
     <Dialog
       open={Boolean(asking)}
       onOpenChange={(o) => !o && setAsking(null)}
-      title={t("threads.work.titleMany", { count: working.length })}
+      title={
+        asking?.threads.length === 1 ? t("threads.work.title") : t("threads.work.titleMany", { count: working.length })
+      }
       closeLabel={t("common.close")}
     >
       <DialogFooter>

@@ -31,7 +31,7 @@ import { replyThreadOf } from "./runs";
 import { SANDBOX_SCOPE } from "./sandbox";
 import { grantedScopeKeys, grantKey, toolAllowScope } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
-import { cleanProgressNote } from "./works";
+import { cleanProgressNote, progressNoteCut } from "./works";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const failed = (error: unknown): ToolOutput => ({
@@ -268,7 +268,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
         const out = await updatePlan(missionDeps(ctx), mission, { items: input.items, source: "executor" });
         const c = out.change;
         return {
-          content: `Plan saved (version ${out.version}: ${out.items.length} items; +${c.added.length} −${c.removed.length} ~${c.changed.length}).`,
+          content: `Plan saved (version ${out.version}: ${out.items.length} items; +${c.added.length} −${c.removed.length} ~${c.changed.length}).${progressNoteCut(input.progress_note)}`,
         };
       },
     }),
@@ -434,14 +434,17 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
 
   return {
     name: "missions",
-    async tools(ctx) {
+    async tools(ctx, run) {
       const keys = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       const names = ["propose_mission", "update_plan", "report", "ask_decision", "request_review", "complete_mission"];
       const granted =
         keys.has(grantKey(null, SANDBOX_SCOPE)) || names.some((n) => keys.has(grantKey(null, toolAllowScope(n))));
       if (!granted || !deps.hub) return [];
       const out: ToolDefinition[] = [];
-      const [agent, mission] = await Promise.all([getAgentCached(ctx.db, ctx.orgId, ctx.agentId), missionOfRun(ctx)]);
+      const [agent, mission] = await Promise.all([
+        getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+        run?.mission?.() ?? missionOfRun(ctx),
+      ]);
       if (agent?.machineId && !mission) {
         const status = await deps.hub.status(agent.machineId);
         if (status && status.orgId === ctx.orgId) {

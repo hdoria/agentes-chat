@@ -1,33 +1,38 @@
 import { type PubSub, redactCommon } from "@agenteschat/adapters";
-import { and, type Database, eq, inArray, isNull, schema } from "@agenteschat/db";
-import { type CodingAppId, codingApps, isCodingApp } from "@agenteschat/providers/coding";
+import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
+import {
+  type CodingAppId,
+  codingApps,
+  isCodingApp,
+  isDirectCodingApp,
+  isPairedCodingApp,
+  reportsSteps,
+} from "@agenteschat/providers/coding";
 import { getAgent, requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { CONFIDENTIAL_META_KEY } from "../confidential";
 import { connectorKeyOf } from "../connector-usage";
-import {
-  type ConnectorDeps,
-  connectionHeaders,
-  noteRefusedSignIn,
-  toolPrefixOfConnection,
-} from "../connectors/connections";
+import { type ConnectorDeps, toolPrefixOfConnection, withConnectionHeaders } from "../connectors/connections";
 import { customScope, isCustom, type ToolAccess } from "../connectors/custom";
 import { connectOverHttp, exposedToolName } from "../connectors/mcp";
+import { signedInBySql } from "../connectors/signed-in-by";
+import { activeConnection, activeService } from "../connectors/transport";
 import { ForbiddenError, ValidationError } from "../errors";
 import type { GitHubAppAccess } from "../git/github-call";
 import type { MachineCaller } from "../machine-hub";
-import { ownTyped } from "../message-origin";
+import { ownBody, ownTyped } from "../message-origin";
 import { getMessage } from "../messages";
 import { codeRunning } from "../sandbox";
 import { assertCanWork } from "../standing";
 import { freshGrantedKeys, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
-import { codingComputers, orcaComputers, requireCodingComputer } from "./computers";
-import type { ProjectImport } from "./project-import";
+import { codingComputers, installedCodingComputers, requireCodingComputer } from "./computers";
+import { declaredSource, readDeclaration, readingTools } from "./declared";
 import { requestedApp } from "./project-request";
 import { projectOptions } from "./projects";
-import type { CodingProvider, McpCodingAdapter } from "./provider";
-import { bindCodingMcp, codingAdapters, codingLaunchTools } from "./registry";
+import type { CodingMcpCall, CodingProvider, McpCodingAdapter, ProjectImport } from "./provider";
+import { bindCodingMcp, codingAdapters, codingLaunchTools, directCodingApps, pairedCodingApps } from "./registry";
+import type { SessionSource } from "./source";
 
 const { codingDestinations, connectorConnections, customTools } = schema;
 
@@ -55,16 +60,15 @@ export async function destination(db: Database, orgId: string, agentId: string) 
   return row && isCodingApp(row.provider) ? row : undefined;
 }
 
-async function codingConnections(db: Database, orgId: string) {
+async function mcpConnections(db: Database, orgId: string) {
   const advertised = await db
     .select({ id: connectorConnections.id, label: connectorConnections.label, tool: customTools.name })
     .from(connectorConnections)
     .innerJoin(customTools, and(eq(customTools.connectionId, connectorConnections.id), eq(customTools.orgId, orgId)))
     .where(
       and(
-        eq(connectorConnections.orgId, orgId),
+        activeService(orgId),
         isNull(connectorConnections.ownerUserId),
-        isNull(connectorConnections.revokedAt),
         eq(connectorConnections.status, "active"),
         inArray(
           customTools.name,
@@ -84,13 +88,20 @@ async function codingConnections(db: Database, orgId: string) {
   return [...byConnection.values()];
 }
 
+/** Only expose the connection ID to the editor. The underlying computer can have several different apps. */
+async function codingPairings(db: Database, orgId: string, userId: string) {
+  const groups = await Promise.all(pairedCodingApps.map((id) => codingAdapters[id].pairing.targets(db, orgId, userId)));
+  return groups.flat().map(({ provider, id, label }) => ({ provider, id, label }));
+}
+
 export async function codingSettings(db: Database, actorId: string, orgId: string, agentId: string) {
   await requireAgentManager(db, actorId, orgId, agentId);
-  const [agent, saved, computers, connections] = await Promise.all([
+  const [agent, saved, computers, connections, pairings] = await Promise.all([
     getAgent(db, orgId, agentId),
     destination(db, orgId, agentId),
     codingComputers(db, orgId, actorId, agentId),
-    codingConnections(db, orgId),
+    mcpConnections(db, orgId),
+    codingPairings(db, orgId, actorId),
   ]);
   const defaultComputerId = computers.find((computer) => computer.id === agent?.machineId)?.id ?? null;
   return {
@@ -99,6 +110,7 @@ export async function codingSettings(db: Database, actorId: string, orgId: strin
     projectId: saved?.projectId ?? null,
     connections,
     computers,
+    ...(pairings.length && { pairings }),
     defaultComputerId,
     hasComputer: !!defaultComputerId,
   };
@@ -110,7 +122,9 @@ export async function codingTargetLabel(db: Database, actorId: string, task: Cod
   const { orgId, agentId, targetId } = task;
   let label: string | undefined;
   if (!isCodingApp(task.provider)) return null;
-  if (codingApps[task.provider].target === "computer") {
+  if (isPairedCodingApp(task.provider)) {
+    label = (await codingAdapters[task.provider].pairing.targets(db, orgId, actorId, targetId))[0]?.label;
+  } else if (isDirectCodingApp(task.provider)) {
     const computers = await codingComputers(db, orgId, actorId, agentId);
     label = computers.find((computer) => computer.id === targetId)?.label;
   } else {
@@ -119,10 +133,9 @@ export async function codingTargetLabel(db: Database, actorId: string, task: Cod
       .from(connectorConnections)
       .where(
         and(
-          eq(connectorConnections.orgId, orgId),
+          activeService(orgId),
           eq(connectorConnections.id, targetId),
           eq(connectorConnections.status, "active"),
-          isNull(connectorConnections.revokedAt),
           isNull(connectorConnections.ownerUserId),
         ),
       );
@@ -142,37 +155,41 @@ function targetLabel(label: string | undefined) {
 export async function codingOptions(deps: CodingDeps, ctx: ToolContext, userId: string) {
   const { db } = deps;
   const { orgId, agentId } = ctx;
-  const [saved, connections, request] = await Promise.all([
+  const [saved, connections, request, pairings] = await Promise.all([
     destination(db, orgId, agentId),
-    codingConnections(db, orgId),
+    mcpConnections(db, orgId),
     deps.hub && ctx.triggerMessageId ? getMessage(db, orgId, ctx.triggerMessageId) : null,
+    deps.hub ? codingPairings(db, orgId, userId) : [],
   ]);
-  const asksOrca =
-    !!request &&
+  const explicit =
+    request &&
     request.channelId === ctx.channelId &&
     request.authorUserId === userId &&
     !request.deletedAt &&
-    ownTyped(request) &&
-    requestedApp([request.body]) === "orca";
-  const computers = deps.hub
-    ? await orcaComputers(
+    ownTyped(request)
+      ? requestedApp([ownBody(request)])
+      : undefined;
+  const candidates = connections.flatMap(({ id, label, providers }) =>
+    providers.map((provider) => ({ provider, targetId: id, label })),
+  );
+  if (deps.hub) {
+    for (const provider of directCodingApps) {
+      const computers = await installedCodingComputers(
         db,
         orgId,
         userId,
         agentId,
-        asksOrca,
-        saved?.provider === "orca" ? saved.targetId : undefined,
+        provider,
+        explicit === provider,
+        saved?.provider === provider ? saved.targetId : undefined,
       ).catch((error) => {
         if (error instanceof ForbiddenError) return [];
         throw error;
-      })
-    : [];
-  const candidates = connections.flatMap(({ id, label, providers }) =>
-    providers.map((provider) => ({ provider, targetId: id, label })),
-  );
-  for (const { id, label } of computers) {
-    candidates.push({ provider: "orca", targetId: id, label });
+      });
+      for (const { id, label } of computers) candidates.push({ provider, targetId: id, label });
+    }
   }
+  for (const { provider, id, label } of pairings) candidates.push({ provider, targetId: id, label });
   const options = await Promise.all(
     candidates.map(async ({ provider, targetId, label }) => {
       const preferred = saved?.targetId === targetId && saved.provider === provider;
@@ -187,6 +204,8 @@ export async function codingOptions(deps: CodingDeps, ctx: ToolContext, userId: 
 export interface CodingAccess {
   provider: CodingProvider;
   projectImport?: ProjectImport;
+  /** Optional read grant. Only used after a definite refusal for lack of a default. */
+  listModels?: (search?: string) => Promise<string[]>;
   mcp?: { prefix: string; key: string; adapter: McpCodingAdapter };
   /** A write that goes through the gateway must carry the same approval as the underlying action. */
   asks: (op: "start" | "send" | "stop") => boolean;
@@ -194,7 +213,7 @@ export interface CodingAccess {
 
 /** Resolve from the stored target every time, including polls. A different computer/account never inherits a task. */
 export async function resolveCoding(deps: CodingDeps, dest: Destination, userId: string): Promise<CodingAccess> {
-  const { db, connectors } = deps;
+  const { db } = deps;
   const { orgId, agentId, targetId } = dest;
   if (!isCodingApp(dest.provider)) throw new ForbiddenError("Unknown coding app");
   const adapter = codingAdapters[dest.provider];
@@ -205,11 +224,22 @@ export async function resolveCoding(deps: CodingDeps, dest: Destination, userId:
   if (adapter.target === "computer") {
     const grant = await codeRunning(db, orgId, agentId, keys);
     if (grant.refused || !deps.hub) throw new ForbiddenError(`${label} needs code access on the agent's computer`);
+    const scope = { id: agent.id, handle: agent.handle, name: agent.name };
+    const asks = () => grant.approvals;
+    if ("pairing" in adapter) {
+      const { pairing } = adapter;
+      const [link] = await pairing.targets(db, orgId, userId, targetId);
+      if (!link) throw new ForbiddenError(`Choose a connected ${label} computer`);
+      return {
+        provider: adapter.create(deps.hub, link.machineId, scope, {
+          id: link.id,
+          revoked: () => pairing.revoke(deps, orgId, link.id, link.machineId),
+        }),
+        asks,
+      };
+    }
     await requireCodingComputer(db, orgId, userId, agentId, targetId);
-    return {
-      provider: adapter.create(deps.hub, targetId, { id: agent.id, handle: agent.handle, name: agent.name }),
-      asks: () => grant.approvals,
-    };
+    return { provider: adapter.create(deps.hub, targetId, scope), asks };
   }
 
   const [connection] = await db
@@ -217,9 +247,8 @@ export async function resolveCoding(deps: CodingDeps, dest: Destination, userId:
     .from(connectorConnections)
     .where(
       and(
-        eq(connectorConnections.orgId, orgId),
+        activeService(orgId),
         eq(connectorConnections.id, targetId),
-        isNull(connectorConnections.revokedAt),
         isNull(connectorConnections.ownerUserId),
         eq(connectorConnections.status, "active"),
       ),
@@ -240,36 +269,124 @@ export async function resolveCoding(deps: CodingDeps, dest: Destination, userId:
   };
   return {
     mcp: { prefix, key: connectorKeyOf(connection), adapter },
-    ...bindCodingMcp(adapter, label, allowed, async (name, args) => {
-      try {
-        const headers = await connectionHeaders(connectors, connection);
-        const session = await (connectors.connect ?? connectOverHttp)(connection, headers);
-        try {
-          const result = await session.callTool(name, args);
-          if (result.meta?.[CONFIDENTIAL_META_KEY] === true) throw new ForbiddenError();
-          // A server can echo an opaque bearer token even in a successful structured reply.
-          const output = JSON.stringify(result.structuredContent ?? result.content);
-          for (const value of Object.values(headers)) {
-            const secret = value.replace(/^Bearer /i, "");
-            if (secret.length >= 8 && output.includes(JSON.stringify(secret).slice(1, -1))) throw new ForbiddenError();
-          }
-          return result;
-        } finally {
-          await session.close().catch(() => {});
-        }
-      } catch (error) {
-        await noteRefusedSignIn(db, connection, error);
-        throw error;
-      }
-    }),
+    ...bindCodingMcp(adapter, label, allowed, codingMcpCall(deps, connection)),
   };
+}
+
+/** Calls the connection's server with its own sign-in. Whoever may call what is decided before this. */
+function codingMcpCall(
+  { connectors }: CodingDeps,
+  connection: typeof connectorConnections.$inferSelect,
+): CodingMcpCall {
+  return (name, args) =>
+    withConnectionHeaders(connectors, connection, async (headers) => {
+      const session = await (connectors.connect ?? connectOverHttp)(connection, headers);
+      try {
+        const result = await session.callTool(name, args);
+        if (result.meta?.[CONFIDENTIAL_META_KEY] === true) throw new ForbiddenError();
+        // A server can echo an opaque bearer token even in a successful structured reply.
+        const output = JSON.stringify(result.structuredContent ?? result.content);
+        for (const value of Object.values(headers)) {
+          const secret = value.replace(/^Bearer /i, "");
+          if (secret.length >= 8 && output.includes(JSON.stringify(secret).slice(1, -1))) throw new ForbiddenError();
+        }
+        return result;
+      } finally {
+        await session.close().catch(() => {});
+      }
+    });
+}
+
+const sessionAdapters = codingLaunchTools.flatMap(({ provider, name }) => {
+  const adapter = codingAdapters[provider];
+  return adapter.target === "mcp" && adapter.sessions
+    ? [{ provider, launch: name, adapter, sessions: adapter.sessions }]
+    : [];
+});
+
+/**
+ * Where this person's own sessions come from (ADR 0320): the connections they signed in to themselves, whose app we
+ * adapt or whose server declares its sessions. Never someone else's: an account's sessions belong to whoever
+ * connected it.
+ */
+export async function ownSessionSources(
+  deps: CodingDeps,
+  userId: string,
+  orgId: string,
+  connectionId?: string,
+): Promise<{ id: string; source: SessionSource }[]> {
+  const rows = await deps.db
+    .select({ connection: connectorConnections, tool: customTools.name, declared: customTools.sessions })
+    .from(connectorConnections)
+    .innerJoin(customTools, and(eq(customTools.connectionId, connectorConnections.id), eq(customTools.orgId, orgId)))
+    .where(
+      and(
+        activeService(orgId),
+        eq(sql`coalesce(${signedInBySql}, ${connectorConnections.createdByUserId})`, userId),
+        // Theirs alone, or the team's that they signed in to.
+        or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, userId)),
+        eq(connectorConnections.status, "active"),
+        or(
+          // A key an administrator pasted may be the team's. Signing in is each person's own.
+          and(
+            eq(connectorConnections.authType, "oauth"),
+            inArray(
+              customTools.name,
+              sessionAdapters.map(({ launch }) => launch),
+            ),
+          ),
+          isNotNull(customTools.sessions),
+        ),
+        isNull(customTools.removedAt),
+        connectionId ? eq(connectorConnections.id, connectionId) : undefined,
+      ),
+    );
+  const found = new Map<string, SessionSource>();
+  for (const { connection, tool } of rows) {
+    const known = sessionAdapters.find(({ launch }) => launch === tool);
+    if (!known || !isCustom(connection)) continue;
+    const call = codingMcpCall(deps, connection);
+    found.set(connection.id, {
+      app: { id: known.provider, name: codingApps[known.provider].label, icon: null },
+      can: reportsSteps(known.provider) ? ["send", "stop", "steps"] : ["send", "stop"],
+      list: known.sessions(call, connection.id),
+      open: () => known.adapter.create(call),
+    });
+  }
+  for (const { connection, tool, declared: raw } of rows) {
+    const declared = readDeclaration(raw);
+    if (!declared || !isCustom(connection) || found.has(connection.id)) continue;
+    if (!(await onlyRead(deps.db, connection.id, readingTools(declared, tool)))) continue;
+    const { label, icon } = connection;
+    found.set(connection.id, declaredSource(declared, tool, { name: label, icon }, codingMcpCall(deps, connection)));
+  }
+  return [...found].map(([id, source]) => ({ id, source }));
+}
+
+/** Typing `#` calls these with nobody pressing anything, so each must be one the workspace lists as only reading. */
+async function onlyRead(db: Database, connectionId: string, names: string[]) {
+  const wanted = new Set(names);
+  const rows = await db
+    .select({ name: customTools.name })
+    .from(customTools)
+    .where(
+      and(
+        eq(customTools.connectionId, connectionId),
+        inArray(customTools.name, [...wanted]),
+        eq(customTools.access, "read"),
+        eq(customTools.sensitive, false),
+        isNull(customTools.removedAt),
+      ),
+    );
+  return rows.length === wanted.size;
 }
 
 async function selected(deps: CodingDeps, actorId: string, orgId: string, agentId: string, input: DestinationInput) {
   await requireAgentManager(deps.db, actorId, orgId, agentId);
-  const agent = await getAgent(deps.db, orgId, agentId);
   if (!isCodingApp(input.provider)) throw new ValidationError("Choose a connected coding app");
-  const targetId = input.connectionId ?? (codingApps[input.provider].target === "computer" ? agent?.machineId : null);
+  const targetId =
+    input.connectionId ??
+    (isDirectCodingApp(input.provider) ? (await getAgent(deps.db, orgId, agentId))?.machineId : null);
   if (!targetId) throw new ValidationError("Choose a connected coding app");
   const dest = { orgId, agentId, provider: input.provider, targetId, projectId: input.projectId ?? null };
   const access = await resolveCoding(deps, dest, actorId);
@@ -308,6 +425,15 @@ export async function setCodingDestination(
   }
   await deps.db.transaction(async (tx) => {
     if (choice) {
+      // Project discovery can finish after a disconnect. Serialize this save with revocation of the same pairing.
+      if (isPairedCodingApp(choice.dest.provider)) {
+        const [live] = await tx
+          .select({ id: connectorConnections.id })
+          .from(connectorConnections)
+          .where(and(activeConnection(orgId), eq(connectorConnections.id, choice.dest.targetId)))
+          .for("share");
+        if (!live) throw new ForbiddenError("Choose a connected computer");
+      }
       await tx
         .insert(codingDestinations)
         .values(choice.dest)

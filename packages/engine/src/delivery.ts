@@ -37,7 +37,8 @@ export interface DeliverNoticeInput {
  * The one way an event reaches an agent's conversation: a notice message
  * (agent-authored, `meta.notice`) plus a run, in the caller's transaction.
  * Like a person's message, it joins the agent's active run in that
- * conversation (read at its next step) or starts one; nothing is ever
+ * conversation (read at its next step), waits for the end of the agent's
+ * background work there (`startOrJoinRun`), or starts one; nothing is ever
  * delivered to a run that already ended. A self-report (`SELF_REPORT_NOTICES`)
  * never starts one. Publish with `publishDelivery`
  * after the commit.
@@ -66,16 +67,17 @@ export async function deliverNotice(
     },
   });
   const wake = input.wake !== false && !SELF_REPORT_NOTICES.includes(input.notice.kind);
-  // What came of work handed off, and work ended in a channel it is responsible for, join its turn open in a
-  // channel's main timeline too (`joinChannelRun`): two reports at once wake one turn, not two acting on the same
-  // results side by side (ADR 0095). Who is behind each still decides (`mayJoin`). Other notices keep a turn of their
-  // own there: a routine's report works within that routine's brief.
-  const joinChannelRun = input.notice.kind === "consult_reply" || input.notice.kind === "channel_work";
+  // Written as the agent, it joins its turn open in a channel's main timeline too (`startOrJoinRun`): two reports at
+  // once wake one turn, not two acting on the same results side by side (ADR 0095). Who is behind each still decides
+  // (`mayJoin`): a routine's report joins only a turn for that routine.
   const runs = wake
-    ? await createAgentRuns(tx, message, [input.agentId], input.trigger ?? "mention", {
-        ...(input.after ? { after: input.after } : {}),
-        ...(joinChannelRun ? { joinChannelRun } : {}),
-      })
+    ? await createAgentRuns(
+        tx,
+        message,
+        [input.agentId],
+        input.trigger ?? "mention",
+        input.after ? { after: input.after } : {},
+      )
     : [];
   return { message, runs };
 }

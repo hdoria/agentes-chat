@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { useToolInput } from "@agenteschat/adapters/call-time";
 import { asc, eq, schema } from "@agenteschat/db";
 import { COMPATIBLE_MAX_TOOLS, ProviderError, systemText } from "@agenteschat/providers";
 import {
@@ -24,7 +25,6 @@ import {
   type ToolDefinition,
   type ToolSource,
   updateAgent,
-  useToolInput,
 } from "../src";
 import { type Fixture, SECRET, setup } from "./fixtures";
 
@@ -598,16 +598,18 @@ test("a run whose judge lists the browser starts the agent's browser while it th
   expect(warmed).toHaveLength(1);
 });
 
-test("afterTool hears each call that worked, never one that failed", async () => {
+test("beforeTool hears each call as it starts, afterTool each that worked with its answer, never one that failed", async () => {
   f = await setup();
   const heard: string[] = [];
+  const started: string[] = [];
   const gateway = createToolGateway({
-    afterTool: (t) => heard.push(t.name),
+    beforeTool: (t) => started.push(t.name),
+    afterTool: (t, _ctx, output) => heard.push(`${t.name}: ${output.content}`),
     sources: [
       {
         name: "fake",
         tools: async () => [
-          tool("list_issues", ""),
+          tool("list_issues", "", { execute: async () => ({ content: "two" }) }),
           tool("create_issue", "", { execute: async () => ({ content: "no", isError: true }) }),
         ],
       },
@@ -615,7 +617,8 @@ test("afterTool hears each call that worked, never one that failed", async () =>
   });
   const ctx = await ctxOf(f, []);
   for (const name of ["list_issues", "create_issue"]) await gateway.invoke(ctx, { toolUseId: name, name, input: {} });
-  expect(heard).toEqual(["list_issues"]);
+  expect(heard).toEqual(["list_issues: two"]);
+  expect(started).toEqual(["list_issues", "create_issue"]);
 });
 
 /** 200 tools in 20 groups of 10, with their scopes: more than an endpoint that takes 150 per request lists. */
@@ -692,6 +695,8 @@ test("a judge that fails on an endpoint that takes 150 tools: the run lists the 
   const [context] = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "context"));
   expect(context?.data.toolGroups).toMatchObject({ source: "error" });
   expect(context?.data.toolsCapped).toMatchObject({ max: COMPATIBLE_MAX_TOOLS, groups });
+  // The run's details say how many it would have listed.
+  expect((context?.data.toolsCapped as { total?: number } | undefined)?.total).toBeGreaterThan(COMPATIBLE_MAX_TOOLS);
 });
 
 test("an endpoint that refuses a request for its number of tools: the turn goes again once with that many", async () => {
@@ -728,4 +733,20 @@ test("an endpoint that refuses a request for its number of tools: the turn goes 
   expect(JSON.stringify(f.provider.calls[2]?.request.messages.at(-1)?.content)).toContain("area19_action_3 ok");
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
   expect(run?.status).toBe("done");
+  // The run's details say the refused cap and how many tools it would have listed.
+  const contexts = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "context"));
+  const refused = contexts.map(
+    (s) => s.data.toolsCapped as { max?: number; total?: number; refused?: boolean } | undefined,
+  );
+  expect(refused).toContainEqual(expect.objectContaining({ max: 40, refused: true }));
+  expect(refused.find((c) => c?.refused)?.total).toBeGreaterThan(COMPATIBLE_MAX_TOOLS);
+
+  // The next run on that key and model lists within it from its first turn: no refusal to pay for again.
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev roda de novo",
+  });
+  await drainOutbox(f.db, f.handlers);
+  const again = f.provider.calls.slice(3).map((c) => c.request.tools?.length ?? 0);
+  expect(again.length).toBeGreaterThan(0);
+  expect(again.every((n) => n > 0 && n <= 40)).toBe(true);
 });

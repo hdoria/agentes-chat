@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DeviceAudience, DeviceStatus, PhoneDevice } from "@agenteschat/client";
+import { waitDecider } from "@agenteschat/client/lib/devices";
 import { placeOf, subtitleOf } from "../../src/features/activity/logic";
 import {
   androidStage,
@@ -31,6 +32,7 @@ function phone(over: Partial<PhoneDevice> & { id: string }): PhoneDevice {
     platform: "android",
     phoneKind: "device",
     name: "Pixel 8",
+    description: "",
     model: "Pixel 8",
     osVersion: "16",
     hostMachineId: "mac",
@@ -134,6 +136,10 @@ describe("the phone in hand", () => {
     expect(reasonText(t, "no_driver", "windows")).toBe("Windows needs the phone maker's USB driver");
     expect(reasonText(t, "no_driver", "linux")).toBe("Linux needs udev rules for this phone");
     expect(reasonText(t, "no_driver")).toBe("Windows needs the phone maker's USB driver");
+  });
+  test("a computer where agents can't run anything says so, not that it isn't ready", async () => {
+    const t = await translator("en");
+    expect(reasonText(t, "work_failed")).toBe("Agents can't run anything there");
   });
   test("the iPhone's steps follow the Mac's reason", () => {
     expect(iphoneStep(null)).toBe(0);
@@ -277,9 +283,23 @@ describe("notices, waits and facts", async () => {
     ).toMatchObject({ device: "Pixel 8", host: "Sam's MacBook Pro", reason: "offline", over: false });
     expect(deviceWaitOf({ brainUnavailable: { kind: "device", device: "Pixel 8", state: "back" } })?.over).toBe(true);
     expect(deviceWaitOf({ brainUnavailable: { brain: "claude_code", machineId: "k1" } })).toBeNull();
+    // A wait on its owner's yes names them and the request they answer on the card itself.
+    const asked = deviceWaitOf({
+      deviceWait: {
+        deviceName: "Sam's MacBook Pro",
+        reason: "asked",
+        requestId: "ar-1",
+        requesterUserId: "u-rui",
+        device: { ownerUserId: "u-sam" },
+      },
+    });
+    expect(asked).toMatchObject({ requestId: "ar-1", ownerUserId: "u-sam", requesterUserId: "u-rui" });
+    expect(waitDecider({ reason: asked?.reason ?? "", ownerUserId: asked?.ownerUserId ?? null })).toBe("u-sam");
+    expect(waitDecider({ reason: "offline", ownerUserId: "u-sam" })).toBeNull();
   });
   test("facts read in the app's language, Android's own prompt included", () => {
     expect(phoneFacts(en, phone({ id: "p" }), "Sam's MacBook Pro")).toBe("Android 16 · on Sam's MacBook Pro");
+    expect(phoneFacts(en, phone({ id: "p", osVersion: "" }), "Sam's Mac")).toBe("Android · on Sam's Mac");
     expect(joinFacts(en, { os: "linux", ip: "203.0.113.7", location: "Lisbon" })).toBe("Linux · 203.0.113.7 · Lisbon");
     expect(pt("mobile.devices.android.prompt.title")).toBe("Permitir a depuração USB?");
     expect(pt("mobile.devices.android.prompt.always")).toBe("Sempre permitir neste computador");
@@ -326,14 +346,4 @@ test("an agent asks for my phone in a code session: the phone reads the shared w
     expect(pt(key)).not.toBe(key);
     expect(pt(key)).not.toBe(en(key));
   }
-});
-
-test("a simulator's screen: Start or Shut down from the shared choice, its toast, the computer's refusal in words", () => {
-  const source = readFileSync(join(import.meta.dir, "../../src/features/devices/PhoneScreen.tsx"), "utf8");
-  expect(source).toContain("const powers = powerChoice(p);");
-  expect(source).toContain("api.devices.powerPhone(orgId, v.id, v.on)");
-  expect(source).toContain('t(powers === "start" ? "devices.power.start" : "devices.power.stop")');
-  expect(source).toContain("disabled={power.isPending}");
-  expect(source).toContain('t(on ? "devices.power.starting" : "devices.power.stopped", { name: p.name })');
-  expect(source).toMatch(/onError: \(err\) => toast\(\{ title: errorText\(t, err\)/);
 });

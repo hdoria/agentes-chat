@@ -132,13 +132,14 @@ html:not([data-pointer]) .onbw__me:focus-visible {
   animation-delay: calc(var(--i) * 0.12s + 0.2s);
 }
 .onbw__cast .team-scene__trail,
-.onbw__cast .connect-scene__marks {
+.onbw__cast .onbw__marks {
   align-self: center;
 }
-.onbw__cast .connect-scene__marks {
+.onbw__cast .onbw__marks {
   display: flex;
+  flex: none;
 }
-.onbw__cast .connect-scene__marks > .team-scene__mark {
+.onbw__cast .onbw__marks > .team-scene__mark {
   width: 40px;
   height: 40px;
   animation: none;
@@ -146,7 +147,7 @@ html:not([data-pointer]) .onbw__me:focus-visible {
     0 0 0 1px var(--line),
     0 6px 18px -8px color-mix(in srgb, var(--shade) 35%, transparent);
 }
-.onbw__cast .connect-scene__marks > .team-scene__mark + .team-scene__mark {
+.onbw__cast .onbw__marks > .team-scene__mark + .team-scene__mark {
   margin-inline-start: calc(-1 * var(--space-2));
 }
 /* On the page's own ground the trail and its walk take the ink, not the sky's white. */
@@ -191,7 +192,7 @@ html:not([data-pointer]) .onbw__me:focus-visible {
   background: var(--raised);
   box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--shade) 50%, transparent);
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 1.38;
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -223,7 +224,7 @@ html:not([data-pointer]) .onbw__me:focus-visible {
   border-radius: var(--radius-section);
   background: var(--surface-raised);
   box-shadow: var(--e2);
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 22px;
 }
 /* A header of its own reaches the box's edges: the sky or the apps, the words under it. */
@@ -242,7 +243,7 @@ html:not([data-pointer]) .onbw__me:focus-visible {
 }
 .onbx__eyebrow {
   margin: 0 0 2px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   font-weight: 550;
   color: var(--faint);
@@ -260,7 +261,7 @@ html:not([data-pointer]) .onbw__me:focus-visible {
 .onbx__lead {
   margin: 0;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 22px;
   text-wrap: pretty;
 }
@@ -313,7 +314,7 @@ html:not([data-pointer]) .onbw__me:focus-visible {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--text-base);
   cursor: pointer;
 }
 .onbx__back:hover:not(:disabled) {
@@ -328,22 +329,21 @@ html:not([data-pointer]) .onbx__back:focus-visible {
   cursor: default;
   opacity: 0.6;
 }
-/* A way out in words alone ("Not now"): no arrow, its text on the box's edge; on a phone (`wayOut` under the
-   buttons) centred on its own line. */
+/* A way out in words alone ("Not now"): no arrow, its text on the box's edge. */
 .onbx__back--text {
   padding-inline: 8px;
 }
-@media (max-width: 640px) {
-  .onbx__back--text {
-    margin-inline: auto;
-  }
+/* Among the buttons at the footer's end the footer pulls it to that edge by its end: a pull at its start too would leave
+   the group narrower than its words. */
+.onbx__foot > :last-child > .onbx__back--text {
+  margin-inline-start: 0;
 }
 .onbx__note {
   display: inline-flex;
   align-items: flex-start;
   gap: var(--space-2);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 /* With an icon the note is an .ac-iconline: the icon on its first line's capitals. */
@@ -358,7 +358,7 @@ html:not([data-pointer]) .onbx__back:focus-visible {
   min-width: 0;
   margin: 0;
   color: var(--faint);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 .onb-usage .ac-link:where(:not(:disabled)) {
@@ -411,12 +411,12 @@ html:not([data-pointer]) .onbx__back:focus-visible {
   gap: 2px;
 }
 .onb-pick__title {
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 22px;
   font-weight: 600;
 }
 .onb-pick__desc {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--muted);
   text-wrap: pretty;
@@ -485,7 +485,7 @@ html:not([data-pointer]) .onbx__back:focus-visible {
 /* On a phone the agent and the person stand in the sky's middle, the bubble rising from the agent towards its right
    edge: it takes the room from there to that edge (half the screen and a little, the pair being centred), never past
    the sky. */
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .onbw__say.onb-photo__say {
     max-width: min(240px, calc(50vw + 8px));
   }
@@ -627,7 +627,7 @@ html:not([data-pointer]) .onbx__back:focus-visible {
 }
 
 /* ---------- a phone: the same box at full width, 16px from the edges ---------- */
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .onbw__top {
     height: calc(52px + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) 16px 0;
@@ -661,13 +661,12 @@ html:not([data-pointer]) .onbx__back:focus-visible {
   }
   .onbw__say {
     max-width: 210px;
-    font-size: 13px;
   }
   .onbx__lede {
     padding-top: 24px;
   }
   .onbx__title {
-    font-size: 21px;
+    font-size: var(--text-h2);
     line-height: 27px;
   }
   /* The way back as a square beside the buttons, which share the rest of the row. */
@@ -734,6 +733,17 @@ html:not([data-pointer]) .onbx__back:focus-visible {
   }
   .onb-wall__row:nth-child(n + 2) {
     display: none;
+  }
+}
+/* On a short computer the portrait is a band shorter again: "Search apps", under the step's last app, stays in view. */
+@media (max-height: 860px) and (min-width: 641px) {
+  .onb-meet {
+    --face: 64px;
+    height: 104px;
+  }
+  .onb-meet__glow {
+    width: 120px;
+    height: 120px;
   }
 }
 /* A phone: only the tiles that fit whole, so the fade narrows to the room beside them. */

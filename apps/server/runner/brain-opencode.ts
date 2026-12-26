@@ -23,12 +23,14 @@ import {
   CodexThreads,
   codexProfileOf,
   codexThreadKey,
+  SPOKEN_STOP_MS,
+  type SpokenAnswer,
 } from "./brain-codex";
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
+import { CODEX_MCP_ENV, MCP_NAME_MAX_ENV, redactDeep, TOOL_NAME_MAX } from "./mcp";
 import { resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
@@ -40,14 +42,15 @@ import { turnZoneEnv } from "./turn-zone";
  * their sources at 1.19.5 and 2.2.7, `packages/opencode/src/acp` and `packages/cli/src/acp`, and run against both,
  * 2026-11-13); 2.x always runs it on a private server of its own, never on the person's background service.
  *
- * - The session: our session → OpenCode's lives in `<runner home>/brain/opencode-sessions.json`, per account and
- *   folder. A stored one is resumed (`session/resume`, no history replayed); one OpenCode no longer has answers with
- *   an error, and a new session starts with the engine's context leading its first prompt (ACP has no system prompt).
- *   Nothing is created silently in its place, so the context is never lost.
+ * - The session: our session → OpenCode's lives in `<runner home>/brain/opencode-sessions.json`, per account,
+ *   folder and bridge name (`opencodeSessionKey`). A stored one is resumed (`session/resume`, no history replayed);
+ *   one OpenCode no longer has answers with an error, and a new session starts with the engine's context leading its
+ *   first prompt (ACP has no system prompt). Nothing is created silently in its place, so the context is never lost.
  * - The model: `session/set_config_option` (`model`), the protocol's own way that both versions list; the config
  *   names it too, so a new session starts with it.
  * - Our MCP server goes with each session (`mcpServers`): stdio `agentes-runner mcp --run <run>` with the token, socket
- *   and home in its env, or the bridge's URL with the token as a bearer.
+ *   and home in its env, or the bridge's URL with the token as a bearer. OpenCode puts the server's name before each
+ *   tool's, and model APIs refuse a name over 64 characters: our process offers the longer ones shortened.
  * - Everything else rides on `OPENCODE_CONFIG_CONTENT`: the permissions (ADR 0053 §3), no sharing, no self-update, the
  *   account's key, the free tier's one provider. OpenCode merges it over the other configs it reads and joins their
  *   plugin lists, so it removes nothing they add: those configs are kept empty instead. `OPENCODE_DISABLE_PROJECT_CONFIG`:
@@ -155,8 +158,13 @@ export const opencodeHomePlanted = (home: string) =>
 /** The env name an account's key reaches the `opencode` provider through. */
 export const OPENCODE_KEY_ENV = "OPENCODE_API_KEY";
 
+export const OPENCODE_MCP_SERVER = "ag";
+
 /** Our bridge's tools as OpenCode names them (`<server>_<tool>`). */
-const BRIDGE_PREFIX = `${CODEX_MCP_SERVER}_`;
+const BRIDGE_PREFIX = `${OPENCODE_MCP_SERVER}_`;
+
+/** The longest tool name that fits behind that prefix. */
+export const OPENCODE_NAME_MAX = TOOL_NAME_MAX - BRIDGE_PREFIX.length;
 
 /**
  * OpenCode's permissions for a profile (ADR 0053 §3): `plan` reads only; nothing reaches outside the turn's folder.
@@ -182,6 +190,8 @@ export function opencodeConfig(input: {
   profile: CommandProfile;
   /** A `chat` turn: `OPENCODE_CHAT_PERMISSION`. */
   chat?: boolean;
+  /** No tool at all. */
+  mute?: boolean;
   /**
    * The turn's model: a new session's, and the one that writes its title, as OpenCode otherwise picks a small model
    * of the same provider for that (github.com/anomalyco/opencode issue 56755, 2026-10), a call on a model nobody
@@ -194,7 +204,11 @@ export function opencodeConfig(input: {
   freeTier?: boolean;
 }): string {
   return JSON.stringify({
-    permission: input.chat ? OPENCODE_CHAT_PERMISSION : opencodePermissions(input.profile),
+    permission: input.mute
+      ? { "*": "deny" }
+      : input.chat
+        ? OPENCODE_CHAT_PERMISSION
+        : opencodePermissions(input.profile),
     ...(input.model ? { model: input.model, small_model: input.model } : {}),
     share: "disabled",
     autoupdate: false,
@@ -212,15 +226,19 @@ export type AcpMcpServer =
 export function opencodeBridge(input: {
   runId: string;
   token: string;
+  name?: string;
   url?: string;
   command?: string[];
   socketPath?: string;
   runnerHome: string;
+  /** The longest tool name the CLI has room for (`ShortToolNames`). By URL the server names them. */
+  nameMax?: number;
 }): AcpMcpServer {
+  const name = input.name ?? OPENCODE_MCP_SERVER;
   if (input.url) {
     return {
       type: "http",
-      name: CODEX_MCP_SERVER,
+      name,
       url: input.url,
       headers: [{ name: "Authorization", value: `Bearer ${input.token}` }],
     };
@@ -228,13 +246,14 @@ export function opencodeBridge(input: {
   const [command = "agentes-runner", ...args] = input.command ?? [];
   const [tokenEnv, socketEnv, homeEnv] = CODEX_MCP_ENV;
   return {
-    name: CODEX_MCP_SERVER,
+    name,
     command,
     args: [...args, "mcp", "--run", input.runId],
     env: [
       { name: tokenEnv, value: input.token },
       ...(input.socketPath ? [{ name: socketEnv, value: input.socketPath }] : []),
       { name: homeEnv, value: input.runnerHome },
+      ...(input.nameMax ? [{ name: MCP_NAME_MAX_ENV, value: String(input.nameMax) }] : []),
     ],
   };
 }
@@ -326,7 +345,7 @@ export class OpencodeTurnReader {
   private boundary = false;
   private afterTool = false;
 
-  constructor(private readonly opts: { chat?: boolean; redact?: (text: string) => string } = {}) {}
+  constructor(private readonly opts: { chat?: boolean; bridge?: boolean; redact?: (text: string) => string } = {}) {}
 
   private clean(text: string) {
     return this.opts.redact ? this.opts.redact(text) : text;
@@ -369,8 +388,9 @@ export class OpencodeTurnReader {
         this.running.add(id);
         this.answer = "";
         this.afterTool = true;
-        if (this.opts.chat && !name.startsWith(BRIDGE_PREFIX) && !this.breach) {
-          this.breach = `OpenCode called a tool of its own (${name}), so the turn stopped.`;
+        const ours = this.opts.bridge !== false && name.startsWith(BRIDGE_PREFIX);
+        if (this.opts.chat && !ours && !this.breach) {
+          this.breach = `OpenCode called a tool${this.opts.bridge === false ? "" : " of its own"} (${name}), so the turn stopped.`;
         }
         return [];
       }
@@ -465,6 +485,8 @@ export interface OpencodeTurnInput {
   freeTier?: boolean;
   /** Protocol 41: the team's right hand, OpenCode's tools all off, stopped at the first one it calls anyway. */
   chat?: boolean;
+  /** Said in a live call: no bridge, any tool at all stops it, and nothing of it is kept. */
+  spoken?: SpokenAnswer;
   /** The turn's agent (for `brain.steer`). */
   agentId?: string;
 }
@@ -486,9 +508,9 @@ export interface OpencodeTurnOptions {
   exitGraceMs?: number;
 }
 
-/** The session key: per account and folder (a resumed OpenCode session keeps the folder it started in). */
+/** The session key: per account, folder and bridge name (a session keeps the folder and tool names it started with). */
 export const opencodeSessionKey = (sessionId: string, account: string | undefined, cwd: string) =>
-  `${codexThreadKey(sessionId, account)}|${cwd}`;
+  `${codexThreadKey(sessionId, account)}|${cwd}|${OPENCODE_MCP_SERVER}`;
 
 /** The env one turn's `opencode acp` runs with (see the header). */
 export function opencodeTurnEnv(input: {
@@ -589,6 +611,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     config: opencodeConfig({
       profile: input.profile ?? "work",
       ...(input.chat ? { chat: true } : {}),
+      ...(input.spoken ? { mute: true } : {}),
       ...(input.model ? { model: input.model } : {}),
       key: Boolean(key),
       freeTier,
@@ -598,6 +621,8 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     ...(input.chat ? { chat: true } : {}),
     platform,
   });
+  // OpenCode keeps every session in one database: this one's goes with the answer's folder.
+  if (input.spoken) env.OPENCODE_DB = path.join(input.spoken.dir, "opencode.db");
   // The agent's shell could print the key (its env, its file in the lent folder).
   const redact = key
     ? (text: string) => redactSecrets(opts.redact ? opts.redact(text) : text, [{ name: OPENCODE_KEY_ENV, value: key }])
@@ -631,7 +656,11 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   child.stderr?.on("data", (c: Buffer) => {
     stderr = (stderr + stderrText.write(c)).slice(-2000);
   });
-  const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
+  const reader = new OpencodeTurnReader({
+    ...(input.chat ? { chat: true } : {}),
+    bridge: !input.spoken,
+    ...(redact ? { redact } : {}),
+  });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
   /** What the turn's callbacks change as it goes. */
   const s = {
@@ -708,7 +737,10 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     s.stopping = why;
     if (s.sessionId) conn.notify("session/cancel", { sessionId: s.sessionId });
     // A tool of its own in a `chat` turn: no waiting for it to run.
-    s.killTimer = setTimeout(() => killTree(child, "SIGKILL"), why === "breach" ? 0 : STOP_WAIT_MS);
+    s.killTimer = setTimeout(
+      () => killTree(child, "SIGKILL"),
+      why === "breach" ? 0 : input.spoken ? SPOKEN_STOP_MS : STOP_WAIT_MS,
+    );
   }
   const onAbort = () => stop("canceled");
   if (opts.signal.aborted) onAbort();
@@ -773,7 +805,10 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       ...(opts.mcpCommand ? { command: opts.mcpCommand } : {}),
       ...(opts.socketPath ? { socketPath: opts.socketPath } : {}),
       runnerHome: opts.runnerHome,
+      nameMax: OPENCODE_NAME_MAX,
     });
+
+    const mcpServers = input.spoken ? [] : [bridge];
 
     // A stored session is resumed; one OpenCode no longer has (or can't resume) starts over, with the context.
     const stored = opts.sessions.get(sessionKey);
@@ -786,7 +821,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
         conn.request<Record<string, unknown> | null>(resume, {
           sessionId: stored,
           cwd: input.cwd,
-          mcpServers: [bridge],
+          mcpServers,
         }),
       ).then(
         (r) => r ?? {},
@@ -802,9 +837,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     } else if (stored) opts.sessions.delete(sessionKey);
     const fresh = !opened;
     if (fresh && !s.stopping) {
-      opened = await setup(
-        conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers: [bridge] }),
-      );
+      opened = await setup(conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers }));
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("OpenCode didn't start a session");
     }
@@ -928,6 +961,8 @@ export interface OpencodeBrainContext {
   /** In a worker, a key root keeps for all agents (protocol 104): what this turn gets (`AccountManager.grant`). */
   grant?: AccountGrant;
   spawn?: Spawn;
+  /** One answer in a live call: a `chat` turn in this folder, with no bridge. */
+  spoken?: SpokenAnswer;
 }
 
 const sessionStores = new Map<string, CodexThreads>();
@@ -946,7 +981,7 @@ export async function handleOpencodeBrainTurn(
   if (typeof req.session?.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(req.session.id)) {
     throw new RunnerError("bad_request", "session.id is invalid");
   }
-  if (typeof req.mcp?.token !== "string" || !req.mcp.token)
+  if (!ctx.spoken && (typeof req.mcp?.token !== "string" || !req.mcp.token))
     throw new RunnerError("bad_request", "mcp.token is required");
   if (typeof req.model === "string" && req.model && !/^[\w.-]{1,40}\/[\w.:-]{1,79}$/.test(req.model)) {
     throw new RunnerError("bad_request", "model is provider/model");
@@ -956,7 +991,7 @@ export async function handleOpencodeBrainTurn(
     throw new RunnerError("bad_request", "OpenCode's free tier thinks only with OpenCode's own models");
   }
   const chat = req.permissions?.mode === "chat";
-  let cwd = ctx.folder;
+  let cwd = ctx.spoken?.cwd ?? ctx.folder;
   // A `chat` turn starts in the agent's own folder, whatever the request names.
   if (!chat && typeof req.cwd === "string" && req.cwd.trim() !== "") {
     const resolved = await resolveForAgent(ctx.folder, ctx.grants, req.cwd);
@@ -1003,6 +1038,7 @@ export async function handleOpencodeBrainTurn(
       profile: codexProfileOf(req),
       ...(freeTier ? { freeTier } : {}),
       ...(chat ? { chat } : {}),
+      ...(ctx.spoken ? { spoken: ctx.spoken } : {}),
       agentId: String(req.agent.id),
     },
     {

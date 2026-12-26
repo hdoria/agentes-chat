@@ -5,13 +5,15 @@ setupDom();
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { codeAndBold } from "@agenteschat/ui";
+import { codeAndBold, MessageText } from "@agenteschat/ui";
+import { applyStyles, px, styleOf } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { Glob } from "bun";
 import { MessageBody } from "@/chat/MessageBody";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
 import { createI18n } from "@/i18n";
 import { inlineWords, Markdown, renderInline } from "@/lib/markdown";
+import { appCss } from "./app-css";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -21,6 +23,61 @@ const body = (text: string, resolve?: (h: string) => string | null) =>
   render(<MessageBody body={text} resolveMention={resolve} />).container;
 
 describe("message Markdown", () => {
+  test("two-space bullets and nested numbered lists stay inside their parent items", () => {
+    const el = body(
+      [
+        "- **Backend**",
+        "  - two generation architectures",
+        "    3. [the plan](https://example.com)",
+        "    4. the tests",
+        "  - deployment",
+        "- Frontend",
+        "  7. follow-up",
+      ].join("\n"),
+    );
+    const top = el.querySelector(".md > ul");
+    expect(top?.children).toHaveLength(2);
+    const backend = top?.firstElementChild;
+    expect(backend?.querySelector(":scope > strong")?.textContent).toBe("Backend");
+    const architectures = backend?.querySelector(":scope > ul > li");
+    expect(architectures?.firstChild?.textContent).toBe("two generation architectures");
+    const ordered = architectures?.querySelector<HTMLElement>(":scope > ol");
+    expect(ordered?.getAttribute("start")).toBe("3");
+    expect(ordered?.style.getPropertyValue("counter-reset")).toBe("md-ol 2");
+    expect(ordered?.children).toHaveLength(2);
+    expect(ordered?.querySelector("a")?.getAttribute("href")).toBe("https://example.com");
+    expect(top?.lastElementChild?.querySelector("ol li:last-child")?.textContent).toBe("follow-up");
+  });
+
+  test("nested tasks keep their own checkbox state and render unsafe markup as text", () => {
+    const el = body("- [x] Parent\n  - [ ] child <img src=x>\n  - [bad](javascript:alert(1))");
+    const parent = el.querySelector(".md > ul > li");
+    const child = parent?.querySelector(":scope > ul > li");
+    expect(parent?.hasAttribute("data-done")).toBe(true);
+    expect(child?.hasAttribute("data-done")).toBe(false);
+    expect(child?.querySelector(".md__task-box")?.getAttribute("aria-label")).toBe("○");
+    expect(child?.textContent).toContain("<img src=x>");
+    expect(el.querySelector("a, img")).toBeNull();
+  });
+
+  test("long code in a message scrolls inside its card, where the kit keeps a bare block from scrolling up and down", async () => {
+    const line = "const total = items.length;";
+    const text = `\`\`\`ts\n${`${line}\n`.repeat(60)}\`\`\``;
+    const { container } = render(
+      <MessageText>
+        <MessageBody body={text} />
+      </MessageText>,
+    );
+    const code = container.querySelector("pre") as HTMLElement;
+    const undo = applyStyles(await appCss());
+    try {
+      expect(px(styleOf(code, "max-height"))).toBeGreaterThan(0);
+      expect(styleOf(code, "overflow-y")).toBe("auto");
+    } finally {
+      undo();
+    }
+  });
+
   test("inline quotes keep the surrounding style and references inside the marks", () => {
     const plain = body('Falha "Sem resposta" e “Tente de novo”.').querySelector("p");
     expect(plain?.textContent).toBe("Falha “Sem resposta” e “Tente de novo”.");
@@ -182,18 +239,6 @@ describe("message Markdown", () => {
     expect(el.querySelector(".ac-mention")).toBeTruthy();
     const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
     expect(css).toMatch(/\.md-run \{\s*word-break: break-all;/);
-  });
-
-  test("a message's blocks keep their rhythm; its numbers stay faint and a quote is a plate with no bar", () => {
-    const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
-    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".md--message > * + *")).toContain("margin-top: 12px;");
-    expect(rule(".md--message li + li")).toContain("margin-top: 6px;");
-    expect(rule(".md--message > .md__h")).toContain("margin: 20px 0 4px;");
-    expect(rule(".md--message ol > li:not(.md__task)::before")).toContain("color: var(--faint);");
-    const quote = rule(".md--message blockquote");
-    expect(quote).toContain("background: var(--plate);");
-    expect(quote).toContain("border: 0;");
   });
 });
 
@@ -470,15 +515,6 @@ describe("Markdown tables", () => {
     const short = body(rowsOf(10));
     expect(short.querySelectorAll(".table-card tbody tr")).toHaveLength(10);
     expect(short.querySelector(".table-card__more")).toBeNull();
-  });
-
-  test("the fade is drawn over the table, so the standing column never fades with it", () => {
-    const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
-    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".table-card__fade")).toContain("linear-gradient(to right, transparent, var(--table-card-bg))");
-    expect(rule(".table-card__fade")).not.toContain("mask");
-    expect(rule(".table-card__body .table-card__stick")).toContain("position: sticky;");
-    expect(rule(".table-card__body .table-card__stick")).toContain("background: var(--table-card-bg);");
   });
 });
 

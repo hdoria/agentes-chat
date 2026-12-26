@@ -1,10 +1,13 @@
-import { keys, useApi } from "@agenteschat/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, keys, type Me, type MeetingPlatform, useApi } from "@agenteschat/client";
+import { answerWithin } from "@agenteschat/client/lib/errors";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useRealtime } from "@/providers/realtime";
 import { useOrgId } from "../shared/hooks";
 import { callsApiOf } from "./api";
-import type { CallLook, CallPresence, CallView } from "./types";
+import { JOIN_LIMIT_MS } from "./logic";
+import type { AgentVoicePatch } from "./routes";
+import type { CallPresence, CallView } from "./types";
 
 /** The calls' own query keys, under the workspace's. */
 export const callKeys = {
@@ -15,6 +18,7 @@ export const callKeys = {
   call: (orgId: string, callId: string) => ["calls", orgId, "call", callId] as const,
   transcript: (orgId: string, callId: string) => ["calls", orgId, "transcript", callId] as const,
   voices: (orgId: string) => ["calls", orgId, "voices"] as const,
+  meetingWays: (orgId: string) => ["calls", orgId, "meeting-ways"] as const,
 };
 
 export function useCalls() {
@@ -22,22 +26,38 @@ export function useCalls() {
   return useMemo(() => callsApiOf(api), [api]);
 }
 
-/**
- * Whether this workspace has calls (ADR 0297: a server with the voice service, the workspace switched on, paying and in
- * good standing). Unknown or refused, no call button shows: a server without calls answers 404.
- */
-export function useCallsAvailable(): boolean {
+/** The app can go to this workspace: one joined since this phone last asked for mine is asked for. Throws when it can't. */
+export async function findWorkspace(qc: QueryClient, orgId: string) {
+  const found = () => qc.getQueryData<Me | null>(keys.me)?.organizations.some((o) => o.id === orgId);
+  if (found()) return;
+  await answerWithin(qc.refetchQueries({ queryKey: keys.me, exact: true }, { throwOnError: true }), JOIN_LIMIT_MS);
+  if (!found()) throw new ApiError(404, "call.not_found", "The call's workspace isn't among this person's");
+}
+
+/** What the server says of this workspace's calls; undefined while unknown or refused. */
+function useAvailableAnswer() {
   const calls = useCalls();
   const orgId = useOrgId();
-  const q = useQuery({
+  return useQuery({
     queryKey: callKeys.available(orgId),
     queryFn: () => calls.available(orgId),
     staleTime: 60_000,
     retry: false,
     meta: { quiet: true },
-  });
-  return q.data?.available === true;
+  }).data;
 }
+
+/**
+ * Whether this workspace has calls (ADR 0297: a server with the voice service, the workspace switched on, paying and in
+ * good standing). Unknown or refused, no call button shows: a server without calls answers 404.
+ */
+export const useCallsAvailable = (): boolean => useAvailableAnswer()?.available === true;
+
+/** Whether people outside a direct conversation can be invited into its call: false on a server that can't yet. */
+export const useCallsTakeGuests = (): boolean => useAvailableAnswer()?.guests === true;
+
+/** Whether agents here speak on their own AI in calls: one that has none can't answer there. */
+export const useCallsOnOwnAi = (): boolean => useAvailableAnswer()?.ownAi === true;
 
 /** Live calls in the conversations this person reads (who is in each). Asked again every half a minute while shown. */
 export function useLiveCalls(enabled: boolean) {
@@ -52,6 +72,21 @@ export function useLiveCalls(enabled: boolean) {
     retry: false,
     meta: { quiet: true },
   });
+}
+
+/** The outside meetings Lodi can be sent to from here; none where the server has no calls. */
+export function useMeetingWays(enabled = true): readonly MeetingPlatform[] {
+  const api = useApi();
+  const orgId = useOrgId();
+  const q = useQuery({
+    queryKey: callKeys.meetingWays(orgId),
+    queryFn: () => api.calls.meetingWays(orgId),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+    meta: { quiet: true },
+  });
+  return q.data?.guest ?? [];
 }
 
 const NO_PRESENCE: ReadonlyMap<string, CallPresence> = new Map();
@@ -75,7 +110,7 @@ export function useCallPresence(): ReadonlyMap<string, CallPresence> {
   return q.data ?? NO_PRESENCE;
 }
 
-/** One call, kept current by its conversation's `call.*` events. */
+/** One call, kept current by its conversation's `call.*` events; a guest in it, who may not follow that, by their own. */
 export function useCall(callId: string | null) {
   const calls = useCalls();
   const orgId = useOrgId();
@@ -89,17 +124,19 @@ export function useCall(callId: string | null) {
     meta: { quiet: true },
   });
   const channelId = q.data?.channelId;
+  const guest = q.data?.guest === true;
   useEffect(() => {
     if (!connection || !channelId || !callId) return;
-    return connection.subscribe(channelId, (event) => {
+    const changed = (event: unknown) => {
       const type = (event as { type?: string }).type ?? "";
       if (!type.startsWith("call.")) return;
       const call = (event as { call?: CallView }).call;
       if (call?.id === callId) qc.setQueryData(callKeys.call(orgId, callId), call);
       else void qc.invalidateQueries({ queryKey: callKeys.call(orgId, callId) });
       void qc.invalidateQueries({ queryKey: callKeys.live(orgId) });
-    });
-  }, [connection, channelId, callId, orgId, qc]);
+    };
+    return guest ? connection.onUserEvent(changed) : connection.subscribe(channelId, changed);
+  }, [connection, channelId, guest, callId, orgId, qc]);
   return q;
 }
 
@@ -131,8 +168,7 @@ export function useSetAgentVoice(agentId: string) {
   const orgId = useOrgId();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (patch: { voiceId?: string; callLook?: CallLook; cameraScene?: string; shareOffice?: boolean }) =>
-      calls.setAgentVoice(orgId, agentId, patch),
+    mutationFn: (patch: AgentVoicePatch) => calls.setAgentVoice(orgId, agentId, patch),
     meta: { silent: true },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });

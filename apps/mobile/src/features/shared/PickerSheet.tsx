@@ -21,6 +21,7 @@ import { useColors } from "./hooks";
 import { SheetTitle } from "./PromptForm";
 import { ActionList } from "./parts";
 import { sectionsOf } from "./picker-sections";
+import { setSheetUp } from "./sheet-up";
 
 /**
  * What leads an option: a person's photo (or initial), an agent's living face, an icon's tile, a mark of the caller's
@@ -39,6 +40,8 @@ export interface PickOption {
   sub?: string | undefined;
   /** Lines `sub` may take when it is a sentence that must be read whole (0: as many as it takes); one when left out. */
   subLines?: number | undefined;
+  /** The same for the label: a name told from the next one by its end (an AI account's). */
+  labelLines?: number | undefined;
   leading?: PickLeading | undefined;
   /** Red, for the action menus that come here ("Apagar conta"). */
   destructive?: boolean | undefined;
@@ -126,10 +129,8 @@ export function showActionSheet(
   title: string,
   actions: readonly {
     label: string;
-    /** What it does, under its name, read whole. */
+    /** What it does, or the choice it changes as it is now, under its name, read whole. */
     sub?: string | undefined;
-    /** The choice it changes, as it is now, faint on the right. */
-    value?: string | undefined;
     icon?: IconName | undefined;
     destructive?: boolean | undefined;
     checked?: boolean | undefined;
@@ -137,13 +138,14 @@ export function showActionSheet(
     disabled?: boolean | undefined;
     onPress: () => void;
   }[],
+  /** One quiet line under the title. */
+  note?: string,
 ): boolean {
   if (!present) return false;
   const options = actions.map((a, i) => ({
     key: String(i),
     label: a.label,
     sub: a.sub,
-    value: a.value,
     destructive: a.destructive,
     ...(a.disabled ? { disabled: true } : {}),
     ...(a.icon ? { leading: { kind: "icon" as const, name: a.icon } } : {}),
@@ -151,6 +153,7 @@ export function showActionSheet(
   const checkedAt = actions.findIndex((a) => a.checked);
   present({
     title,
+    note,
     options,
     value: checkedAt >= 0 ? String(checkedAt) : null,
     mode: "actions",
@@ -193,6 +196,8 @@ export function PickerHost() {
       present = null;
     };
   }, []);
+
+  useEffect(() => setSheetUp(open), [open]);
 
   const finish = (key: string | null) => {
     const pending = current.current;
@@ -267,18 +272,10 @@ export function PickerHost() {
               ...(o.destructive ? { danger: true } : {}),
               ...(o.disabled ? { disabled: true } : {}),
               ...(o.sub ? { hint: o.sub } : {}),
-              // The one in use, in a menu that is a short choice (a template, a level); else the value it changes.
+              // The one in use, in a menu that is a short choice (a template, a level).
               ...(ask.value != null && o.key === ask.value
                 ? { trailing: <Icon name="check" size={CHECK} color={c.ink} /> }
-                : o.value
-                  ? {
-                      trailing: (
-                        <Text variant="body" tone="muted">
-                          {o.value}
-                        </Text>
-                      ),
-                    }
-                  : {}),
+                : {}),
               onPress: () => {
                 pickTick();
                 finish(o.key);
@@ -305,6 +302,7 @@ export function PickerHost() {
                         : {})}
                     {...(o.sub ? { sub: o.sub } : {})}
                     {...(o.subLines !== undefined ? { subLines: o.subLines } : {})}
+                    {...(o.labelLines !== undefined ? { labelLines: o.labelLines } : {})}
                     {...(o.value ? { value: o.value } : {})}
                     {...(o.depth && !typed ? { depth: o.depth, labelLines: 0 } : {})}
                     {...(lead?.kind === "icon" ? { icon: lead.name } : {})}
@@ -348,7 +346,7 @@ export function PickerHost() {
       ) : null}
       {ask && shown.length === 0 ? (
         <Text variant="subhead" tone="muted" style={styles.empty}>
-          {t("mobile.picker.none", { text: typed })}
+          {t("common.noMatch", { q: typed })}
         </Text>
       ) : null}
     </Sheet>

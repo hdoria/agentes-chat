@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { bestLayer, type CallTrack, openSfu, type SfuDeps } from "../src/calls";
 import { FakePeer, fakeSfuServer, type FakeTrack as Track } from "../src/calls/testing";
 
@@ -252,7 +252,7 @@ describe("one device's media through the forwarding unit", () => {
       };
     };
     const { server, peers, statuses, session } = await setup([], { mic: mic() }, { refresh });
-    server.failNext = { op: "open", code: "call.not_in" };
+    server.failNext = { op: "open", code: "call.media_gone" };
     peers[0]?.setConnection("failed");
     await until(() => statuses.at(-1) === "connected");
     expect(statuses).toEqual(["reconnecting", "connected"]);
@@ -273,9 +273,83 @@ describe("one device's media through the forwarding unit", () => {
     session.setState({ mic: true, camera: false, screen: false });
     await until(() => statuses.length > 0);
     await settle();
-    expect(statuses).toEqual(["ended"]);
+    expect(statuses).toEqual(["removed"]);
     expect(joins).toBe(0);
     expect(server.ops().filter((op) => op === "open")).toHaveLength(1);
+  });
+
+  test("let go after a pause: joined again within a reconnect's limit, muted as it was, else only if asked", async () => {
+    let joins = 0;
+    const refresh = async () => {
+      joins++;
+      return { iceServers: [], expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+    };
+    try {
+      const { server, peers, statuses, session } = await setup([], { mic: mic() }, { refresh });
+      peers[0]?.setConnection("connected");
+      const beatAfter = async (pause: number) => {
+        setSystemTime(Date.now() + pause);
+        server.failNext = { op: "state", code: "call.media_gone" };
+        session.setState({ mic: false, camera: false, screen: false });
+        await settle();
+      };
+      await beatAfter(45_000);
+      await until(() => statuses.at(-1) === "connected" && server.ops().at(-1) === "state");
+      expect(statuses).toEqual(["reconnecting", "connected"]);
+      expect(joins).toBe(1);
+      // Told at once: the new session is listed as sending sound until then.
+      expect(server.requests.at(-1)).toMatchObject({ op: "state", sessionId: "s2", mic: false });
+      await beatAfter(130_000);
+      expect(statuses.at(-1)).toBe("away");
+      expect(joins).toBe(1);
+      expect(peers.at(-1)?.closed).toBe(true);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("out for its silence alone, as core says it: away, for the person to choose, never taken out", async () => {
+    const { server, peers, statuses, session } = await setup([], { mic: mic() });
+    server.failNext = { op: "state", code: "call.not_in", params: { dropped: true } };
+    session.setState({ mic: true, camera: false, screen: false });
+    await until(() => statuses.length > 0);
+    expect(statuses).toEqual(["away"]);
+    expect(server.ops().filter((op) => op === "open")).toHaveLength(1);
+    expect(peers[0]?.closed).toBe(true);
+  });
+
+  test("left on another device or taken out while this one was silent or reconnecting: it never comes back by itself", async () => {
+    let joins = 0;
+    const refresh = async () => {
+      joins++;
+      return { iceServers: [], expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+    };
+    try {
+      const slept = await setup([], { mic: mic() }, { refresh });
+      setSystemTime(Date.now() + 45_000);
+      slept.server.failNext = { op: "state", code: "call.not_in" };
+      slept.session.setState({ mic: true, camera: false, screen: false });
+      await settle();
+      expect(slept.statuses).toEqual(["removed"]);
+      const down = await setup([], { mic: mic() }, { refresh });
+      down.server.failNext = { op: "open", code: "call.not_in" };
+      down.peers[0]?.setConnection("failed");
+      await settle();
+      expect(down.statuses).toEqual(["reconnecting", "removed"]);
+      expect(joins).toBe(0);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("a call that is over, or that answers there is none, ends: nobody is said to have been taken out", async () => {
+    for (const code of ["call.ended", "call.not_found"]) {
+      const { server, statuses, session } = await setup([], { mic: mic() });
+      server.failNext = { op: "state", code };
+      session.setState({ mic: true, camera: false, screen: false });
+      await until(() => statuses.length > 0);
+      expect(statuses).toEqual(["ended"]);
+    }
   });
 
   test("a track asked again is unsubscribed and subscribed anew", async () => {
@@ -362,6 +436,24 @@ describe("one device's media through the forwarding unit", () => {
     await session.close();
   });
 
+  test("left while a rebuild waits for its new join: no connection opens after it", async () => {
+    let join: (() => void) | undefined;
+    const refresh = () =>
+      new Promise<{ iceServers: []; expiresAt: string }>((resolve) => {
+        join = () => resolve({ iceServers: [], expiresAt: new Date(Date.now() + 4 * 3600_000).toISOString() });
+      });
+    const { server, peers, session } = await setup([], { mic: mic() }, { refresh });
+    server.failNext = { op: "state", code: "call.media_gone" };
+    session.setState({ mic: true, camera: false, screen: false });
+    await until(() => join !== undefined);
+    const left = session.close();
+    join?.();
+    await left;
+    await settle();
+    expect(peers).toHaveLength(1);
+    expect(server.ops().filter((op) => op === "open")).toHaveLength(1);
+  });
+
   test("ICE credentials are renewed before they expire, on the live connection too", async () => {
     let joins = 0;
     const refresh = async () => {
@@ -401,6 +493,42 @@ describe("one device's media through the forwarding unit", () => {
     await settle();
     expect(statuses.at(-1)).toBe("ended");
     expect(server.ops().filter((op) => op === "open")).toHaveLength(2);
+  });
+});
+
+describe("how long a description waits for network routes", () => {
+  /** A join whose gathering never ends, as where a TURN address doesn't answer. */
+  const join = (gatherMs: number) => {
+    const server = fakeSfuServer([track("u:bo", "mic")]);
+    const peer = new FakePeer<Track>();
+    peer.iceGatheringState = "gathering";
+    const opened = openSfu<Track>(
+      { media: server.media, createPeer: () => peer, iceServers: [], identity: ME, gatherMs },
+      { mic: mic() },
+    );
+    return { server, peer, opened };
+  };
+
+  for (const typ of ["srflx", "relay"] as const)
+    test(`the first ${typ} route sends the offer, and the answer after it waits for nothing`, async () => {
+      const { server, peer, opened } = join(60_000);
+      await settle();
+      peer.foundRoute("host");
+      await settle();
+      expect(server.ops()).toEqual([]);
+      peer.foundRoute(typ);
+      await until(() => server.ops().includes("answer"));
+      expect(server.ops()).toEqual(["open", "subscribe", "answer"]);
+      expect(server.requests[0]).toMatchObject({ offer: { sdp: expect.stringContaining(`typ ${typ}`) } });
+      await (await opened).close();
+    });
+
+  test("with no route from outside, the offer still goes at the limit", async () => {
+    const { server, peer, opened } = join(5);
+    peer.foundRoute("host");
+    await until(() => server.ops().includes("open"));
+    expect(server.ops()[0]).toBe("open");
+    await (await opened).close();
   });
 });
 

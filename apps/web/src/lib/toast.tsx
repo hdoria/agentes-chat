@@ -51,6 +51,8 @@ export type ToastText = string | { text: string; who: ToastWho };
 export interface ToastAction {
   label: string;
   run: () => void;
+  /** The only way back for this one thing: the same words said of another don't take its toast away. */
+  keeps?: true;
 }
 
 interface ToastApi {
@@ -74,6 +76,14 @@ export const TOAST_MS = 6000;
 let nextId = 1;
 /** A toast's exit (`--dur-fast`). */
 const LEAVE_MS = 140;
+/** The check is for what was done; a neutral toast only tells. */
+const TONE_ICON: Record<Toast["tone"], IconName> = {
+  success: "check",
+  info: "check",
+  warning: "alert",
+  error: "alert",
+  neutral: "info",
+};
 
 /** A tiny store so non-React code (the QueryClient) can raise toasts. */
 export function createToastStore() {
@@ -102,7 +112,7 @@ export function createToastStore() {
         ...(actions.length > 0 ? { actions } : {}),
       };
       // The same words replace the older one ("Salvo" after "Salvo": the newest detail and Desfazer).
-      toasts = [...toasts.filter((t) => t.text !== text), toast].slice(-3);
+      toasts = [...toasts.filter((t) => t.text !== text || t.actions?.some((a) => a.keeps)), toast].slice(-3);
       emit();
       setTimeout(() => {
         toasts = toasts.map((t) => (t.id === toast.id ? { ...t, leaving: true } : t));
@@ -177,7 +187,7 @@ export function ToastProvider({
               role={toast.tone === "error" ? "alert" : "status"}
               data-leaving={toast.leaving || undefined}
             >
-              <Icon name={toast.icon ?? (toast.tone === "error" || toast.tone === "warning" ? "alert" : "check")} />
+              <Icon name={toast.icon ?? TONE_ICON[toast.tone]} />
               {/* Actions that don't fit beside the words go under them, the × stays beside the first line. */}
               <span className="ac-actline">
                 <span className="ac-toast__text">

@@ -2,6 +2,7 @@ import {
   isPushPhotoAddress,
   type Presence,
   PUSH_FROM_LIMITS,
+  PUSH_WORKSPACE_MAX,
   PushError,
   type PushFrom,
   type PushMessage,
@@ -15,11 +16,13 @@ import {
   and,
   asc,
   type Database,
+  desc,
   eq,
   gt,
   gte,
   inArray,
   isNull,
+  like,
   lte,
   ne,
   notInArray,
@@ -28,7 +31,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { approvalTitleIn, approvalWordingOn } from "./approval-wording";
-import { phoneJoinsCalls } from "./calls/types";
+import { PHONE_CALLS_SINCE, phoneJoinsCalls, phoneRingsAlone, RING_MS } from "./calls/types";
 import { errorNumber } from "./errors";
 import { machineNameIn } from "./machine-names";
 import { mediaOf } from "./media";
@@ -37,6 +40,7 @@ import { type NoticeCategory, type NoticePrefs, noticeCategoryOf, noticeOn, read
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
 import { type PushLocale, type PushTextInput, pushLocale, renderPush } from "./push-messages";
+import { routinePlanWaits, routineRunsOpen } from "./routine-plan-waits";
 import { accountClosed } from "./standing";
 import { isPersonalWorkspace } from "./workspace-mode";
 
@@ -49,6 +53,7 @@ const {
   sessions,
   connectorConnections,
   machines,
+  organizationMembers,
   organizations,
 } = schema;
 
@@ -65,7 +70,7 @@ const {
  * stopped or failed). Not what is read, done or snoozed by the time the job runs. Grouped notifications push
  * once per group while unread (only the event that opened the row pushes). Something not waiting on the
  * person waits `PUSH_ACTIVE_DELAY_MS` while they have the app open (ADR 0071 §5): read meanwhile, it never
- * pushes.
+ * pushes. A missed call never waits: it takes its ring's place on their devices (ADR 0298).
  */
 
 /** Devices kept per person, phones and browsers together (the oldest are dropped when a new one registers). */
@@ -80,8 +85,60 @@ export const PUSH_ACTIVE_DELAY_MS = 45_000;
  */
 export const ROUTINE_STALLED_GATHER_MS = 60_000;
 
+/**
+ * Routines waiting on a plan whose reset is known stay in the inbox: the push waits for the reset and this margin, and
+ * goes only when the wait outlived it (a plan that answers again closes the row first).
+ */
+export const ROUTINE_PLAN_LATE_MS = 30 * 60_000;
+
+type Waiting = Pick<NotificationRow, "kind" | "latest">;
+const planResetOf = (row: Waiting) =>
+  row.kind === "routine_waiting_plan" ? Date.parse((row.latest as NotificationLatest).resetsAt ?? "") : Number.NaN;
+
+/** When that reset is overdue (NaN: the plan never said). */
+const planLateAt = (row: Waiting) => planResetOf(row) + ROUTINE_PLAN_LATE_MS;
+
+/** Routines wait on a plan that said when it comes back, still ahead: the inbox alone says so, on no device yet. */
+export const planResetAhead = (row: Waiting, now: Date) => planResetOf(row) > now.getTime();
+
+/** When a row's push may go: a stalled computer's after its gather window, a known plan reset's once it is overdue. */
+function pushRunAt(row: NotificationRow, now: Date): Date | undefined {
+  if (row.kind === "routine_stalled") return new Date(now.getTime() + ROUTINE_STALLED_GATHER_MS);
+  return planLateAt(row) > now.getTime() ? new Date(planLateAt(row)) : undefined;
+}
+
+/**
+ * Whether the push of routines waiting on a plan goes now. Not while its reset isn't overdue (the row may name a later
+ * one since the push was queued) nor while the ones it lists are asking the plan again, or their next slot is about to:
+ * it is queued once more, and their row's end drops it. With no run of theirs open it never goes.
+ */
+async function planPushDue(db: Database, row: NotificationRow, now: Date): Promise<boolean> {
+  const listed = (row.latest as NotificationLatest).routineIds ?? [];
+  const waits = (await routinePlanWaits(db, row.orgId)).filter(
+    (w) => listed.includes(w.routineId) && (w.group === null || w.group === row.groupKey),
+  );
+  if (waits.length === 0 && !(await routineRunsOpen(db, row.orgId, listed))) return false;
+  const notYet = planLateAt(row) > now.getTime();
+  if (!notYet && waits.some((w) => w.group !== null)) return true;
+  const at = notYet ? planLateAt(row) : now.getTime() + ROUTINE_PLAN_LATE_MS;
+  await enqueue(db, {
+    orgId: row.orgId,
+    kind: "push.send",
+    payload: { notificationId: row.id },
+    dedupeKey: `push.send:${row.id}:late:${at}`,
+    runAt: new Date(at),
+    maxAttempts: 4,
+  });
+  return false;
+}
+
 /** How long a browser's push service keeps a push while the browser is away. */
 export const WEB_PUSH_TTL_SECONDS = 86_400;
+/**
+ * A call that rings is pushed to phones again this often until it is answered or over: one push rings only once. Not to
+ * one that keeps ringing by itself (`phoneRingsAlone`).
+ */
+export const RING_AGAIN_MS = 5000;
 
 /**
  * Phone platforms: Android with its FCM token, iOS with its APNs device token. Browsers register as `web` with
@@ -97,6 +154,8 @@ export type PushPlatform = (typeof PUSH_PLATFORMS)[number];
 /**
  * `sharedWith`: the other accounts signed in on the same device, by id (ADR 0183): their registrations of this token
  * stay beside this one. Anyone else's goes (the device changed hands).
+ *
+ * `elsewhere`: a phone also signed in to another server (ADR 0154), which this one can't know by itself.
  */
 export type PushDeviceInput =
   | {
@@ -110,6 +169,7 @@ export type PushDeviceInput =
       /** The app's version, from its `X-Agentes-App-Version` header. */
       appVersion?: string | null;
       sharedWith?: readonly string[];
+      elsewhere?: boolean;
     }
   | {
       platform: "web";
@@ -136,11 +196,11 @@ type NotificationRow = typeof notifications.$inferSelect;
 
 /** Whether a notification should be on the person's devices (now), given their choices in its workspace. */
 export function pushWorthy(
-  row: Pick<NotificationRow, "kind" | "waiting" | "readAt" | "doneAt" | "snoozedUntil">,
+  row: Pick<NotificationRow, "kind" | "waiting" | "actors" | "latest" | "readAt" | "doneAt" | "snoozedUntil">,
   now: Date,
   prefs: NoticePrefs = {},
 ): boolean {
-  if (!noticeOn(prefs, row.kind, row.waiting)) return false;
+  if (!noticeOn(prefs, row)) return false;
   if (row.readAt || row.doneAt) return false;
   return !(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime());
 }
@@ -164,12 +224,45 @@ export async function enqueuePush(
     .where(eq(pushDevices.userId, row.userId))
     .limit(1);
   if (!device) return false;
+  const ring = row.kind === "call_missed" ? await ringMissed(db, row) : undefined;
   await enqueue(db, {
     orgId: row.orgId,
     kind: "push.send",
-    payload: { notificationId: row.id },
+    payload: { notificationId: row.id, line: ring?.id },
     dedupeKey,
-    ...(row.kind === "routine_stalled" ? { runAt: new Date(now.getTime() + ROUTINE_STALLED_GATHER_MS) } : {}),
+    runAt: pushRunAt(row, now),
+    maxAttempts: 4,
+  });
+  return true;
+}
+
+/** The ring this missed call was written for: the person's latest of that call. */
+async function ringMissed(db: Database, row: NotificationRow) {
+  const [ring] = await db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, row.orgId),
+        eq(notifications.userId, row.userId),
+        eq(notifications.kind, "call_incoming"),
+        like(notifications.groupKey, `call:${(row.source as NotificationSource).callId}:%`),
+        lte(notifications.createdAt, row.updatedAt),
+      ),
+    )
+    .orderBy(desc(notifications.createdAt))
+    .limit(1);
+  return ring;
+}
+
+/** The phones that ring by themselves hear that this ring (`call_incoming`'s id) is over. False: the person has none. */
+export async function enqueueRingOver(db: Database, orgId: string, userId: string, ringId: string): Promise<boolean> {
+  if (!(await listPushDevices(db, userId)).some(phoneRingsAlone)) return false;
+  await enqueue(db, {
+    orgId,
+    kind: "push.send",
+    payload: { notificationId: ringId, over: true },
+    dedupeKey: `push.send:${ringId}:over`,
     maxAttempts: 4,
   });
   return true;
@@ -234,7 +327,9 @@ export async function registerPushDevice(
           apnsSandbox: input.platform === "ios" && input.sandbox === true,
           appVersion: input.appVersion ?? null,
         };
-  const stays = [userId, ...(input.sharedWith ?? []).slice(0, MAX_SHARED_ACCOUNTS)];
+  const shared = (input.sharedWith ?? []).filter((id) => id !== userId).slice(0, MAX_SHARED_ACCOUNTS);
+  const stays = [userId, ...shared];
+  const elsewhere = shared.length > 0 || (input.platform !== "web" && input.elsewhere === true);
   const seen = {
     platform: device.platform,
     webKeys: device.webKeys,
@@ -243,6 +338,7 @@ export async function registerPushDevice(
     appId: device.appId,
     apnsSandbox: device.apnsSandbox,
     appVersion: device.appVersion,
+    elsewhere,
     lastSeenAt: now,
   };
   await db.transaction(async (tx) => {
@@ -256,14 +352,14 @@ export async function registerPushDevice(
     if (mine.length > 0) return;
     const made = await tx
       .insert(pushDevices)
-      .values({ userId, ...device, lastSeenAt: now })
+      .values({ userId, ...device, elsewhere, lastSeenAt: now })
       .onConflictDoNothing()
       .returning({ id: pushDevices.id });
     if (made.length > 0) return;
     // A database where a token is still one person's (its own unique constraint, until the migration that makes
     // it one row per account): the token moves to whoever registered last, as it always did.
     await tx.delete(pushDevices).where(eq(pushDevices.token, device.token));
-    await tx.insert(pushDevices).values({ userId, ...device, lastSeenAt: now });
+    await tx.insert(pushDevices).values({ userId, ...device, elsewhere, lastSeenAt: now });
   });
   const devices = await db
     .select({ id: pushDevices.id })
@@ -285,18 +381,20 @@ export async function unregisterPushDevice(db: Database, userId: string, token: 
 }
 
 /**
- * A phone app that joins calls (`version`) asked something: the person's phones still registered as too old to join
- * take its version, so their calls ring there. The app registers again at most once a day, so its row may still name
- * the build it was updated from. A second phone of theirs that really is that old rings too until it registers again.
+ * A phone app that joins calls asked something: the person's phones still registered as too old to join count as the
+ * first version that does, so their calls ring there. The app registers again at most once a day, so its row may still
+ * name the build it was updated from. Which phone asked isn't known, so none takes the asking app's own version: another
+ * phone of theirs would be sent what only that version understands (`phoneRingsAlone`). One that really is too old rings
+ * too until it registers again.
  */
-export async function notePhoneJoinsCalls(db: Database, userId: string, version: string) {
+export async function notePhoneJoinsCalls(db: Database, userId: string) {
   const phones = await db
     .select({ id: pushDevices.id, appVersion: pushDevices.appVersion })
     .from(pushDevices)
     .where(and(eq(pushDevices.userId, userId), ne(pushDevices.platform, "web")));
   const behind = phones.filter((d) => !phoneJoinsCalls(d.appVersion)).map((d) => d.id);
   if (behind.length > 0)
-    await db.update(pushDevices).set({ appVersion: version }).where(inArray(pushDevices.id, behind));
+    await db.update(pushDevices).set({ appVersion: PHONE_CALLS_SINCE }).where(inArray(pushDevices.id, behind));
 }
 
 export async function listPushDevices(db: Database, userId: string) {
@@ -307,7 +405,7 @@ export async function listPushDevices(db: Database, userId: string) {
  * Where a person's pushes go: every phone, and each browser whose session is still on. `ended`: browsers
  * whose session is over (signed out elsewhere, run out), to forget; a sign-in again subscribes them anew.
  */
-async function pushTargets(db: Database, userId: string, now: Date) {
+export async function pushTargets(db: Database, userId: string, now: Date) {
   const rows = await db
     .select({ device: pushDevices, sessionEndsAt: sessions.expiresAt, userLocale: users.locale })
     .from(pushDevices)
@@ -380,19 +478,20 @@ export function pushIsQuiet(kind: string, waiting: boolean): boolean {
 /**
  * How a push groups on an iPhone (ADR 0071, addendum of 2026-12-07): `thread`, its conversation (a thread, else a
  * channel or DM, else its kind), so one conversation's pushes stack together; `collapseId`, what a later push replaces.
- * An agent's answers replace each other per conversation, so the list holds its latest answer there, not each one; any
- * other notification replaces only its own earlier push (a reminder, a snooze's wake).
+ * An agent's answers replace each other per conversation, so the list holds its latest answer there, not each one, and
+ * a missed call its ring (`line`, that ring's id); any other notification replaces only its own earlier push (a
+ * reminder, a snooze's wake). Never one key for a whole call: released apps open each key once while they run, so
+ * Answer on a second ring of the call would do nothing.
  */
 export function pushGrouping(
   row: Pick<NotificationRow, "id" | "kind">,
   source: Pick<NotificationSource, "channelId" | "threadId">,
+  line?: string,
 ): { thread: string; collapseId: string } {
   const conversation = source.threadId ?? source.channelId;
   const place = source.threadId ? `t:${source.threadId}` : source.channelId ? `c:${source.channelId}` : null;
-  return {
-    thread: place ?? `k:${row.kind}`,
-    collapseId: row.kind === "agent_reply" && conversation ? `reply:${conversation}` : row.id,
-  };
+  const reply = row.kind === "agent_reply" && conversation ? `reply:${conversation}` : null;
+  return { thread: place ?? `k:${row.kind}`, collapseId: line ?? reply ?? row.id };
 }
 
 /**
@@ -474,6 +573,22 @@ export function pushFrom(
 }
 
 const withFrom = (from: PushFrom | null) => (from ? { from } : {});
+
+/**
+ * The workspace a push names (ADR 0071, addendum of 2026-12-23) and whether the person is in another one on this
+ * server: with only one, its name would say nothing on each notification, unless the device is signed in to another
+ * account or server too (`push_devices.elsewhere`).
+ */
+async function workspaceOf(db: Database, orgId: string, userId: string) {
+  const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
+  const [other] = await db
+    .select({ orgId: organizationMembers.orgId })
+    .from(organizationMembers)
+    .where(and(eq(organizationMembers.userId, userId), ne(organizationMembers.orgId, orgId)))
+    .limit(1);
+  const name = org?.name.replace(/\s+/g, " ").trim();
+  return { name: name ? cut(name, PUSH_WORKSPACE_MAX) : null, several: other !== undefined };
+}
 
 /**
  * Languages whose title goes on from the name with a particle bound to it (Japanese "が…", Korean "님이…"): what
@@ -612,6 +727,8 @@ async function stalledRoutines(db: Database, row: NotificationRow) {
         isNull(notifications.doneAt),
         gte(notifications.createdAt, new Date(row.createdAt.getTime() - ROUTINE_STALLED_GATHER_MS)),
         sql`${notifications.source}->>'machineId' = ${machineId}`,
+        // Away and unable to run an AI are two pushes: each says its own cause.
+        sql`coalesce(${notifications.latest}->>'reason', '') = ${(row.latest as NotificationLatest).reason ?? ""}`,
       ),
     )
     .orderBy(asc(notifications.createdAt), asc(notifications.id));
@@ -628,6 +745,33 @@ async function stalledRoutines(db: Database, row: NotificationRow) {
 }
 
 /**
+ * This ring was missed while its push was on its way to `phones`: it may land after the missed call and take its place,
+ * so they get that one again, behind it.
+ */
+async function missedBehind(db: Database, ring: NotificationRow, phones: { id: string }[], nth: number) {
+  const [missed] = await db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, ring.orgId),
+        eq(notifications.userId, ring.userId),
+        eq(notifications.groupKey, `call_missed:${(ring.source as NotificationSource).callId}`),
+        gte(notifications.updatedAt, ring.createdAt),
+      ),
+    )
+    .limit(1);
+  if (!missed) return;
+  await enqueue(db, {
+    orgId: ring.orgId,
+    kind: "push.send",
+    payload: { notificationId: missed.id, line: ring.id, only: phones.map((d) => d.id) },
+    dedupeKey: `push.send:${missed.id}:behind:${ring.id}:${nth}`,
+    maxAttempts: 4,
+  });
+}
+
+/**
  * Sends the push of one notification to every device of its person, unless
  * it was read, done or snoozed meanwhile: phones through `push` (one call),
  * browsers whose session is still on through `webPush` (one per subscription).
@@ -641,11 +785,20 @@ async function stalledRoutines(db: Database, row: NotificationRow) {
  * failure can be retried, so a retry never pushes a device twice; a failed
  * phone request that can't be retried, with nothing sent, also throws (the
  * job fails, as before browsers). Without senders it does nothing.
+ *
+ * A call that rings goes to the phones again every `RING_AGAIN_MS` (`ring`: which time this is), each push replacing
+ * the last one there, until its row is done (answered, declined, missed or ended anywhere) or the ring is over. A
+ * browser hears it once: its own ring goes on by itself. A repeat never throws, since the next one is its retry.
+ * A phone that rings by itself (`phoneRingsAlone`) gets one push, with the ring's `endsAt` in its data, and
+ * `deliverRingOver` when it stops: with no repeat to make up for it, one its sender may take later is tried again alone
+ * (`only`, devices' ids).
+ *
+ * A missed call takes the place of the ring it was written for (`line`, that ring's id), never of a newer one.
  */
 export async function deliverPush(
   deps: PushDeps,
   notificationId: string,
-  options: { held?: boolean } = {},
+  options: { held?: boolean; ring?: number; only?: string[]; line?: string } = {},
 ): Promise<PushDelivery> {
   const none: PushDelivery = { sent: 0, removed: 0, failed: 0 };
   if (!deps.push && !deps.webPush) return none;
@@ -653,8 +806,13 @@ export async function deliverPush(
   const now = deps.now?.() ?? new Date();
   const [row] = await db.select().from(notifications).where(eq(notifications.id, notificationId));
   if (!row || !pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) return none;
+  const ringEnds = row.kind === "call_incoming" ? row.createdAt.getTime() + RING_MS : null;
+  if (ringEnds !== null && now.getTime() >= ringEnds) return none;
+  // A device that was away through the ring never hears of it as one: the missed call has a notice of its own.
+  const ringLeft = ringEnds === null ? null : Math.ceil((ringEnds - now.getTime()) / 1000);
   const stalled = row.kind === "routine_stalled" ? await stalledRoutines(db, row) : null;
   if (stalled?.quiet) return none;
+  if (row.kind === "routine_waiting_plan" && !(await planPushDue(db, row, now))) return none;
   const targets = await pushTargets(db, row.userId, now);
   // A browser whose session is over hears nothing more (ADR 0071); signing in there again subscribes it anew.
   if (targets.ended.length > 0) {
@@ -664,12 +822,17 @@ export async function deliverPush(
   }
   // A ring on a phone too old to join the call would open a call it can't answer: its other devices ring instead.
   const phones = deps.push
-    ? targets.phones.filter((d) => row.kind !== "call_incoming" || phoneJoinsCalls(d.appVersion))
+    ? targets.phones.filter((d) => {
+        if (options.only) return options.only.includes(d.id);
+        return ringEnds === null || (phoneJoinsCalls(d.appVersion) && !(options.ring && phoneRingsAlone(d)));
+      })
     : [];
-  const browsers = deps.webPush ? targets.browsers : [];
+  const browsers = deps.webPush && !options.ring && !options.only ? targets.browsers : [];
   if (phones.length === 0 && browsers.length === 0) return none;
 
-  if (!options.held && !row.waiting && (await isLooking(deps.presence, row.orgId, row.userId))) {
+  // A missed call is as urgent as what waits on them: until it comes, their devices say someone is calling.
+  const urgent = row.waiting || row.kind === "call_missed";
+  if (!options.held && !urgent && (await isLooking(deps.presence, row.orgId, row.userId))) {
     await enqueue(db, {
       orgId: row.orgId,
       kind: "push.send",
@@ -679,6 +842,20 @@ export async function deliverPush(
       maxAttempts: 4,
     });
     return { ...none, held: true };
+  }
+
+  // Before this one is sent: a push that fails doesn't end the ringing.
+  const againInTime = ringEnds !== null && now.getTime() + RING_AGAIN_MS < ringEnds;
+  if (againInTime && phones.some((d) => !phoneRingsAlone(d))) {
+    const next = (options.ring ?? 0) + 1;
+    await enqueue(db, {
+      orgId: row.orgId,
+      kind: "push.send",
+      payload: { notificationId: row.id, ring: next },
+      dedupeKey: `push.send:${row.id}:ring:${next}`,
+      runAt: new Date(now.getTime() + RING_AGAIN_MS),
+      maxAttempts: 1,
+    });
   }
 
   const source = row.source as NotificationSource;
@@ -715,6 +892,9 @@ export async function deliverPush(
     if (source[key] != null && source[key] !== "") data[key] = String(source[key]);
   }
   const personal = await isPersonalWorkspace(db, row.orgId);
+  const workspace = await workspaceOf(db, row.orgId, row.userId);
+  const workspaceOn = (d: { elsewhere: boolean }) =>
+    workspace.name && (workspace.several || d.elsewhere) ? { workspace: workspace.name } : {};
   const computer = stalled?.machine;
   const text: PushTextInput = {
     kind: row.kind,
@@ -741,7 +921,8 @@ export async function deliverPush(
     reason: typeof latest.reason === "string" ? latest.reason : null,
     // Read once for every device: only the words change (ADR 0159), never who is told or when.
     personal,
-    routines: stalled?.count ?? null,
+    routines: stalled?.count ?? (row.kind === "routine_waiting_plan" ? row.count : null),
+    overdue: Boolean(latest.resetsAt),
     computerIn: computer ? (locale) => machineNameIn(computer, computer.orgName, locale, personal) : null,
   };
 
@@ -751,11 +932,13 @@ export async function deliverPush(
   // The phone request failed, or a phone refused its push for good (FCM's 400 for a malformed message): with
   // nothing delivered, the job fails, so it is listed.
   let phoneFailed = false;
+  /** The phones' tokens whose sender may take the push later. */
+  const later = new Set<string>();
 
   if (deps.push && phones.length > 0) {
     // How it presents and groups on an iPhone; Android takes neither.
     const quiet = pushIsQuiet(row.kind, row.waiting);
-    const grouping = pushGrouping(row, source);
+    const grouping = pushGrouping(row, source, options.line);
     const messages: PushMessage[] = phones.map((d) => ({
       to: d.token,
       platform: d.platform === "ios" ? "ios" : "android",
@@ -766,12 +949,18 @@ export async function deliverPush(
       ...renderPush(pushLocale(d.locale), text),
       // Their face in place of the app's icon (ADR 0071, addendum of 2026-12-10).
       ...withFrom(pushFrom(pushLocale(d.locale), text, actor, image)),
-      data,
-      priority: row.waiting ? "high" : "default",
+      ...workspaceOn(d),
+      data: {
+        ...data,
+        ...(options.line && d.platform !== "ios" ? { line: options.line } : {}),
+        ...(ringEnds !== null && phoneRingsAlone(d) ? { endsAt: new Date(ringEnds).toISOString() } : {}),
+      },
+      priority: urgent ? "high" : "default",
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind; a call that
       // rings, Decline and Answer, and Android's calls channel (ADR 0298).
       ...(row.kind.startsWith("device.") || row.kind === "call_incoming" ? { category: row.kind } : {}),
       ...(row.kind === "call_incoming" && d.platform !== "ios" ? { ring: true } : {}),
+      ...(ringLeft === null ? {} : { ttlSeconds: ringLeft }),
       ...(d.platform === "ios" ? { ...grouping, ...(quiet ? { quiet: true } : {}) } : {}),
     }));
     try {
@@ -783,11 +972,13 @@ export async function deliverPush(
       for (const r of results) {
         if (r.ok || r.unregistered || r.skipped) continue;
         if (r.retryable !== true) phoneFailed = true;
+        else later.add(r.token);
         failures.push({ retryable: r.retryable === true, error: r.error ?? "not sent", status: r.status });
       }
     } catch (error) {
       const retryable = (error as { retryable?: unknown } | null)?.retryable;
       phoneFailed = true;
+      if (retryable !== false) for (const d of phones) later.add(d.token);
       failures.push({
         retryable: retryable !== false,
         error: String(error),
@@ -801,13 +992,21 @@ export async function deliverPush(
     const results = await Promise.all(
       browsers.map(async (d): Promise<[string, WebPushResult]> => {
         const { title, body } = renderPush(pushLocale(d.locale), text);
+        // A browser's notification has a title and a text, nothing between them: the workspace ends the title.
+        const { workspace } = workspaceOn(d);
         const result = await web
           .send({
             endpoint: d.token,
             keys: d.webKeys as WebPushKeys,
-            payload: { title, body, tag: row.id, url: pushPagePath(row.orgId), data },
-            ttlSeconds: WEB_PUSH_TTL_SECONDS,
-            urgency: row.waiting ? "high" : "normal",
+            payload: {
+              title: workspace ? `${title} · ${workspace}` : title,
+              body,
+              tag: row.id,
+              url: pushPagePath(row.orgId),
+              data,
+            },
+            ttlSeconds: ringLeft ?? WEB_PUSH_TTL_SECONDS,
+            urgency: urgent ? "high" : "normal",
             topic: row.id.replace(/-/g, ""),
           })
           .catch((error: unknown) => ({ ok: false, gone: false, retryable: true, error: String(error) }));
@@ -825,7 +1024,22 @@ export async function deliverPush(
   if (gone.length > 0) {
     await db.delete(pushDevices).where(and(eq(pushDevices.userId, row.userId), inArray(pushDevices.token, gone)));
   }
-  if (sent === 0 && failures.length > 0) {
+  if (ringEnds !== null && phones.length > 0) await missedBehind(db, row, phones, options.ring ?? 0);
+  const unrung = phones.filter((d) => phoneRingsAlone(d) && later.has(d.token)).map((d) => d.id);
+  // The outbox tries this one again for all of them: a ring heard twice changes nothing on a phone that has it.
+  if (againInTime && options.only && unrung.length > 0) throw new PushError("a phone wasn't told of its ring", true);
+  // Nothing sent at all is the outbox's retry, below.
+  if (againInTime && sent > 0 && unrung.length > 0) {
+    await enqueue(db, {
+      orgId: row.orgId,
+      kind: "push.send",
+      payload: { notificationId: row.id, only: unrung },
+      dedupeKey: `push.send:${row.id}:only`,
+      runAt: new Date(now.getTime() + RING_AGAIN_MS),
+      maxAttempts: 4,
+    });
+  }
+  if (sent === 0 && failures.length > 0 && !options.ring) {
     const retryable = failures.every((f) => f.retryable);
     if (retryable || phoneFailed) {
       // The status a sender answered, when it is the only failure: several failures have no one status.
@@ -834,6 +1048,45 @@ export async function deliverPush(
     }
   }
   return { sent, removed: gone.length, failed: failures.length };
+}
+
+/**
+ * A ring that is over, told to the phones that keep ringing by themselves (ADR 0298): a push that shows nothing (no title
+ * nor text) and names its ring (`ringId`, the ring push's `notificationId`), so the phone takes down only that one,
+ * never a later ring of the same call nor its missed call. Not once the ring's time is up: the phone stopped by itself.
+ * Never an iPhone. Throws when a phone may take it later: hearing it twice changes nothing.
+ */
+export async function deliverRingOver(deps: PushDeps, ringId: string): Promise<void> {
+  if (!deps.push) return;
+  const [row] = await deps.db.select().from(notifications).where(eq(notifications.id, ringId));
+  const now = deps.now?.() ?? new Date();
+  const ringLeft = row ? Math.ceil((row.createdAt.getTime() + RING_MS - now.getTime()) / 1000) : 0;
+  // Nor to who has calls off: no phone of theirs was told of it.
+  if (!row || ringLeft <= 0 || !noticeOn(await readNoticePrefs(deps.db, row.orgId, row.userId), row)) return;
+  const phones = (await listPushDevices(deps.db, row.userId)).filter(phoneRingsAlone);
+  if (phones.length === 0) return;
+  const data = {
+    orgId: row.orgId,
+    kind: "call_ring_over",
+    ringId,
+    callId: (row.source as NotificationSource).callId,
+    reason: (row.latest as NotificationLatest).reason,
+    ...(deps.server ? { server: deps.server } : {}),
+    user: row.userId,
+  };
+  const results = await deps.push.send(
+    phones.map((d) => ({
+      to: d.token,
+      platform: "android",
+      title: "",
+      body: "",
+      data,
+      priority: "high",
+      ttlSeconds: ringLeft,
+    })),
+  );
+  const failed = results.find((r) => r.retryable);
+  if (failed) throw new PushError(`ring over not delivered: ${failed.error}`, true, failed.status);
 }
 
 /** Ids `POST /push/stale` takes at once. */

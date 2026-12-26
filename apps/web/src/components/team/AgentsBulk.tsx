@@ -1,5 +1,5 @@
-import type { AgentGroup, TeamAgent } from "@agenteschat/client";
-import { useAgentsBulk } from "@agenteschat/client";
+import type { Agent, AgentGroup, TeamAgent } from "@agenteschat/client";
+import { useAgentsBulk, useAiHub } from "@agenteschat/client";
 import { groupOf, NO_GROUP } from "@agenteschat/client/lib/agent-groups";
 import { ownerPatchOf, ownerValueOf } from "@agenteschat/client/lib/agent-owner";
 import {
@@ -11,15 +11,18 @@ import {
   sectorToStart,
   splitByRight,
 } from "@agenteschat/client/lib/agents-bulk";
+import { aiChoiceStart } from "@agenteschat/client/lib/ai-choice";
 import { managesAgent } from "@agenteschat/client/lib/audience";
-import { AUTO } from "@agenteschat/client/lib/providers";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { BulkBar, Button, Dialog, DialogBody, DialogFooter, Field, Locked, Select, SettingNote } from "@agenteschat/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NO_OWNER, OwnerSelect } from "@/components/AgentFields";
-import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { AiChoiceDialog } from "@/components/ai/AiChoiceDialog";
 import { UseOnAgentsDialog } from "@/components/ai/UseOnAgents";
+import { WhoThinksDialog } from "@/components/ai/WhoThinksDialog";
+import { useConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { workArea } from "@/lib/work-area";
@@ -48,8 +51,9 @@ export function AgentsBulkBar({
   const { t } = useTranslation();
   const toast = useUndoToast();
   const [open, setOpen] = useState<Open | null>(null);
-  const button = (key: Open, icon: "bulb" | "members" | "person") => (
-    <Button size="sm" variant="ghost" icon={icon} onClick={() => setOpen(key)}>
+  // In words alone: with icons a phone's bar folds them to icons nobody can tell apart.
+  const button = (key: Open) => (
+    <Button size="sm" variant="ghost" onClick={() => setOpen(key)}>
       {t(`team.list.bulk.${key}`)}
     </Button>
   );
@@ -62,11 +66,13 @@ export function AgentsBulkBar({
         clear={{ label: t("team.list.bulk.clear"), onClear }}
         container={workArea()}
       >
-        {button("ai", "bulb")}
-        {groups.length > 0 && button("sector", "members")}
-        {button("owner", "person")}
+        {button("ai")}
+        {groups.length > 0 && button("sector")}
+        {button("owner")}
       </BulkBar>
-      {open === "ai" && <AgentsAiDialog picked={picked} names={names} onClose={() => setOpen(null)} />}
+      {open === "ai" && (
+        <AgentsAiDialog picked={picked} names={names} onClose={() => setOpen(null)} onReopen={() => setOpen("ai")} />
+      )}
       {open === "sector" && (
         <SectorDialog picked={picked} groups={groups} names={names} onClose={() => setOpen(null)} />
       )}
@@ -76,52 +82,55 @@ export function AgentsBulkBar({
 }
 
 /**
- * Mudar IA for the agents picked: one agent gets the one "Quem pensa" dialog every other place opens for it; several
- * get the setup for all of them at once, named by how many.
+ * Mudar IA for the agents picked: one agent gets the one "Quem pensa" dialog every other place opens for it (the team's
+ * right hand: the viewer's own AI for it, ADR 0137 §11); several get the setup for all of them at once, named by how
+ * many. `onReopen`: this dialog again, where "Adicionar IA" goes Back to. `onDone`: several agents changed.
  */
 export function AgentsAiDialog({
   picked,
   names,
   onClose,
+  onReopen,
+  onDone,
 }: {
-  picked: readonly Pick<TeamAgent, "id" | "name">[];
+  picked: readonly Pick<Agent, "id" | "name" | "builtin">[];
   names: string;
   onClose: () => void;
+  onReopen: () => void;
+  onDone?: () => void;
 }) {
   const { t } = useTranslation();
-  const openPanel = useOpenAgentPanel();
+  const { org, me } = useOrg();
+  const connect = useConnectAi();
+  const { hub, loading } = useAiHub(org.id);
   const [one] = picked;
-  if (picked.length === 1 && one)
+  const add = connect
+    ? () => {
+        onClose();
+        connect.open({ account: true, agentIds: picked.map((a) => a.id), onBack: onReopen });
+      }
+    : undefined;
+  if (picked.length === 1 && one && isRightHand(one))
     return (
       <AiChoiceDialog
         open
         onClose={onClose}
         agent={one}
-        target={{ kind: "agent", agentId: one.id }}
-        title={t("brain.picker.open", { agent: one.name })}
-        note={t("brain.picker.applies")}
-        {...(openPanel ? { onAdd: () => openPanel(one.id, "settings", "brain:add") } : {})}
-        links={
-          openPanel
-            ? [
-                {
-                  label: t("brain.picker.more"),
-                  onOpen: () => {
-                    onClose();
-                    openPanel(one.id, "settings", "brain:more");
-                  },
-                },
-              ]
-            : []
-        }
+        target={{ kind: "lodi", agentId: one.id, scope: "mine" }}
+        title={t("rightHand.settings.mineTitle", agentGrammar(one.name))}
+        {...(add ? { onAdd: add } : {})}
       />
     );
+  if (picked.length === 1 && one) return <WhoThinksDialog open onClose={onClose} onReopen={onReopen} agent={one} />;
+  if (loading) return null;
   return (
     <UseOnAgentsDialog
-      initial={{ brain: "model", model: AUTO }}
+      initial={aiChoiceStart(hub, me.user.id)}
+      {...(add ? { onAdd: add } : {})}
       agentIds={picked.map((a) => a.id)}
       title={t("agentsBulk.aiFor", { count: picked.length })}
       description={names}
+      {...(onDone ? { onDone } : {})}
       onClose={onClose}
     />
   );

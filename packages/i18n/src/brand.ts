@@ -33,7 +33,6 @@ export const APP_SHORT_NAME_KEYS = [
   "routines.event.issue.updated",
   "aiAccounts.connect.needs.keys",
   "mail.step.2",
-  "connect.home",
   "agentComputer.state.outdated",
   "taskManager.program.agentes",
 ] as const;

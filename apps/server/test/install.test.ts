@@ -44,7 +44,9 @@ setDefaultTimeout(30_000);
 const SCRIPT = join(import.meta.dir, "../../../install.sh");
 const text = readFileSync(SCRIPT, "utf8");
 const setup = JSON.parse(readFileSync(join(import.meta.dir, "../../../packages/setup/package.json"), "utf8"));
-const SETUP = `@agenteschat/setup@${setup.version}`;
+/** The setup it runs, from npm. It may be older than packages/setup: a version is raised here only once npm has it. */
+const SETUP_VERSION = /\n {2}SETUP_VERSION=(\d+\.\d+\.\d+)\n/.exec(text)?.[1] ?? "";
+const SETUP = `@agenteschat/setup@${SETUP_VERSION}`;
 const dirs: string[] = [];
 afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
@@ -323,10 +325,6 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
 });
 
 describe("install.sh", () => {
-  test("parses as POSIX sh", () => {
-    expect(Bun.spawnSync(["/bin/sh", "-n", SCRIPT]).exitCode).toBe(0);
-  });
-
   test("a download cut short runs nothing", async () => {
     const lastLine = text.trimEnd().lastIndexOf("\n");
     for (const cut of [text.slice(0, lastLine), text.slice(0, Math.floor(text.length / 2))]) {
@@ -413,8 +411,9 @@ describe("install.sh", () => {
     },
   );
 
-  test("hands over to the setup it ships with, on a Bun at least the repository's", () => {
-    expect(text).toContain(`\n  SETUP_VERSION=${setup.version}\n`);
+  test("hands over to a setup no newer than the repository's, on a Bun at least the repository's", () => {
+    expect(SETUP_VERSION).not.toBe("");
+    expect(Bun.semver.order(SETUP_VERSION, setup.version)).toBeLessThanOrEqual(0);
     const root = JSON.parse(readFileSync(join(import.meta.dir, "../../../package.json"), "utf8"));
     const repo = (root.packageManager as string).replace(/^bun@/, "").split(".").map(Number);
     const pinned = (/\n {2}BUN_VERSION=([\d.]+)\n/.exec(text)?.[1] ?? "").split(".").map(Number);

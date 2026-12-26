@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHAT_RHYTHM } from "@agenteschat/client/lib/chat-look";
-import { MENTION_INSET, MSG_INSET, mentionPlateFrame } from "../../src/features/chat/logic";
+import { MENTION_INSET, MSG_INSET, mentionPlateFrame, tintsMention } from "../../src/features/chat/logic";
 
 const src = (file: string) => readFileSync(join(import.meta.dir, "../../src", file), "utf8");
 
@@ -31,13 +31,9 @@ describe("a mention of me outside a bubble sits on a plate", () => {
     );
   });
 
-  test("the row draws the plate behind its parts, not as its own background", () => {
-    const row = src("features/chat/MessageRow.tsx");
-    expect(row).toContain("{tintsMe && !inBubble ? (");
-    // Never on a reminder: its head ("For you") or its tag says whom it is for.
-    expect(row).toContain("const tintsMe = mentionsMe && !reminder;");
-    expect(row).toContain("mentionPlateFrame(rhythm.block, plateGap, quoteAbove || liveRef !== null),");
-    expect(row).toContain('mentionPlate: { position: "absolute", borderRadius: 14 },');
-    expect(row).not.toContain("tintsMe && !inBubble && { backgroundColor:");
+  test("never on a reminder, whose head or tag says whom it is for, nor on a page, which has no plates", () => {
+    expect(tintsMention(false, false)).toBe(true);
+    expect(tintsMention(true, false)).toBe(false);
+    expect(tintsMention(false, true)).toBe(false);
   });
 });

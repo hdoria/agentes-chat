@@ -978,7 +978,7 @@ test("why a message did or did not start a run", async () => {
       },
     ],
     routing: null,
-    workspace: { standing: "active", billingHold: null, deleting: false },
+    workspace: { standing: "active", billingHold: null, deleting: false, agentsPaused: false },
     postedJob: expect.objectContaining(job),
   });
 
@@ -1125,7 +1125,7 @@ test("what an explanation works out as things are now: holds, standing, and who 
   expect(await explain(reply)).toMatchObject({
     verdict: "not_routed",
     skipped: "workspace_paused",
-    workspace: { standing: "suspended", billingHold: null, deleting: false },
+    workspace: { standing: "suspended", billingHold: null, deleting: false, agentsPaused: false },
   });
   // A run that took a message says so itself, when the message doesn't (the router or an agent sent it there).
   await t.db.update(schema.messages).set({ meta: {} }).where(eq(schema.messages.id, sent.second));
@@ -1212,6 +1212,94 @@ async function bareRun(
 }
 type ToolCall = Record<string, unknown> & { seq: number };
 const traceOf = (runId: string) => get(`/runs/${runId}/trace`).then((res) => ok<Trace>(res));
+
+test("a wait in line for a busy computer says why on its step, as the error step of older runs does", async () => {
+  const run = await bareRun();
+  const wait = { reason: "brain_unavailable", code: "busy", message: "canary", room: "line" };
+  await addRunStep(t.db, run, "error", wait);
+  await addRunStep(t.db, run, "context", wait);
+  // On any other context step the same names may hold text.
+  await addRunStep(t.db, run, "context", { reason: "canary", code: "canary" });
+  const result = await traceOf(run.id);
+  expect(result.steps.map((s) => [s.kind, s.reason, s.code])).toEqual([
+    ["error", "brain_unavailable", "busy"],
+    ["context", "brain_unavailable", "busy"],
+    ["context", null, null],
+  ]);
+  expect(JSON.stringify(result.steps)).not.toContain("canary");
+});
+
+test("script results on the trace use the settled proof and only listed reasons, including older trials", async () => {
+  const run = await bareRun();
+  const scriptId = crypto.randomUUID();
+  const routineId = crypto.randomUUID();
+  await t.db.insert(schema.routines).values({
+    id: routineId,
+    orgId: run.orgId,
+    agentId: run.agentId,
+    name: "canary",
+    prompt: "canary",
+    target: { type: "widget" },
+    triggerType: "schedule",
+  });
+  const line: schema.RoutineRunScript = {
+    scriptId,
+    mode: "shadow",
+    outcome: "report",
+    calls: 1,
+    ms: 5,
+    settled: true,
+    verdict: "disagreed",
+    mismatch: "widget_note",
+  };
+  await t.db.insert(schema.routineRuns).values({
+    routineId,
+    orgId: run.orgId,
+    agentRunId: run.id,
+    at: new Date(),
+    trigger: "schedule",
+    status: "reported",
+    summary: "canary",
+    script: line,
+  });
+  const mark = { scriptId, mode: line.mode, outcome: line.outcome, error: "canary-error" };
+  await addRunStep(t.db, run, "context", { routineScript: mark });
+  await addRunStep(t.db, run, "context", { routineScript: { ...mark, scriptId: crypto.randomUUID() } });
+  await addRunStep(t.db, run, "context", { routineScript: { ...mark, mode: "canary" } });
+  const trial = async (name: string, script: string) =>
+    addRunStep(t.db, run, "tool_result", {
+      toolUseId: crypto.randomUUID(),
+      name,
+      isError: true,
+      data: { script },
+      content: "canary-input",
+    });
+  await trial("propose_routine_script", "differs");
+  await trial("propose_routine_script", "script.data");
+  await trial("propose_routine_script", "canary");
+  await trial("another_tool", "invalid");
+  const result = await traceOf(run.id);
+  expect(result.steps.map((s) => s.code)).toEqual([
+    "script.shadow.widget_note",
+    null,
+    null,
+    "script.trial.differs",
+    "script.trial.data",
+    null,
+    null,
+  ]);
+  expect(JSON.stringify(result)).not.toContain("canary");
+  const first = async (script: schema.RoutineRunScript) => {
+    await t.db.update(schema.routineRuns).set({ script }).where(eq(schema.routineRuns.agentRunId, run.id));
+    return (await traceOf(run.id)).steps[0]?.code;
+  };
+  const legacy: schema.RoutineRunScript = { scriptId, mode: "shadow", outcome: "report", calls: 1, ms: 5 };
+  expect(await first({ ...legacy, verdict: "disagreed" })).toBe("script.shadow.disagreed");
+  expect(await first({ ...legacy, verdict: "agreed" })).toBe("script.shadow.agreed");
+  expect(await first({ ...legacy, outcome: "error", code: "script.tool" })).toBe("script.shadow.tool");
+  expect(await first({ ...legacy, outcome: "error", code: "canary" })).toBeNull();
+});
+
 const callsOf = async (run: { id: string; orgId: string }) =>
   (
     await ok<{ calls: ToolCall[] }>(

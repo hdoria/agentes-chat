@@ -1,20 +1,18 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, type Database, eq, gte, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, gte, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { adminAskKey } from "../admin-asks";
 import { publishDelivery } from "../delivery";
 import { publishMessageCreated } from "../events";
 import { messageView } from "../messages";
 import type { Notice } from "../notices";
+import { CARD_WAITS_MS, cardAskGroup } from "../notification-producers";
 import { resolveNotifications } from "../notifications";
 import { deliverNoticeToRun } from "../run-resume";
 import { serverKey } from "./oauth-mcp";
 import { isOwnGitAccount } from "./own-github";
-import { presetForServer } from "./presets";
+import { presetOf } from "./presets";
 
-const { agentRuns, agentScopes, customTools, messages, users } = schema;
-
-/** How far back a Connect card still waits for its connection: past this, the agent's task is long over. */
-const CARD_WAITS_MS = 7 * 24 * 3600_000;
+const { agentRuns, agentScopes, channels, customTools, messages, users } = schema;
 
 /**
  * A connection's tools are usable now, however it was made (the card's own dialog, Settings, after an admin was
@@ -52,9 +50,7 @@ export async function settleConnectCards(
     }
     const key = serverKey(connection.serverUrl);
     // A one-click server's card names its preset, not its address.
-    const ids = custom
-      ? [presetForServer(connection.serverUrl)?.id].filter((x): x is string => !!x)
-      : [connection.connector];
+    const ids = custom ? [presetOf(connection)?.id].filter((x): x is string => !!x) : [connection.connector];
     const card = sql`${messages.meta}->'actionCard'`;
     const matches = sql`(${card}->'params'->>'connector' in (${sql.join(
       (ids.length ? ids : [""]).map((id) => sql`${id}`),
@@ -71,6 +67,12 @@ export async function settleConnectCards(
       .where(
         and(
           eq(messages.orgId, connection.orgId),
+          // By (channel_id, created_at): no index of messages starts with the workspace, so without its conversations
+          // this read every workspace's week.
+          inArray(
+            messages.channelId,
+            deps.db.select({ id: channels.id }).from(channels).where(eq(channels.orgId, connection.orgId)),
+          ),
           // The messages' partitions: only the recent ones are read.
           gte(messages.createdAt, new Date(Date.now() - CARD_WAITS_MS)),
           eq(messages.authorType, "agent"),
@@ -92,6 +94,7 @@ export async function settleConnectCards(
         groupKey: adminAskKey(connection.orgId, { what: "connector", messageId: message.id }, ""),
         kind: "admin_ask",
       }).catch(() => 0);
+      await resolveNotifications(deps, connection.orgId, { groupKey: cardAskGroup(message.id) }).catch(() => 0);
       if (!message.agentRunId) continue;
       const [run] = await deps.db
         .select()

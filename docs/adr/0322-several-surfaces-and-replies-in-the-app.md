@@ -1,6 +1,6 @@
 # 0322. Several surfaces on one server, and a surface whose replies stay in the app
 
-- Status: Accepted
+- Status: Accepted (a message goes to the workspace it is about: ADR 0326)
 - Date: 2026-12-20 (§6 to §10 added the same day)
 - Extends: ADR 0187 (outside chat surfaces), ADR 0117 (outside content), ADR 0250 (whose words count)
 - Code: config `packages/config/src/schema.ts` (`SURFACES`) and its rules in `index.ts`; engine
@@ -11,11 +11,11 @@
   `context.ts` (`appSurfaceTurnLine`, `outsideContextNote`, `viaLine`); server `apps/server/src/surface/app.ts`
   (the token decides the surface, `APP_SURFACE_ROUTES`) and `operator/app.ts`, app routes
   `apps/server/src/routes/app/surfaces.ts` (`surfaces[]`, a code's `surface`); client `lib/surface-links.ts`
-  (`surfacesOf`, `surfaceViaName`, `surfaceMarkUrl`, `SURFACE_LINK_RESULTS`, `linksShown`), `lib/reply.ts`
+  (`surfacesOf`, `surfaceViaName`, `surfaceMarkUrl`, `SURFACE_LINK_RESULTS`), `lib/reply.ts`
   (`outsideQuotesOf`, `postAuthorUrl`), `lib/settings-nav.ts` (`links` under `account`); web `components/SurfaceLink.tsx`
   (`LinkedAccountsSection`), `routes/surface-link.tsx`, `pages/settings-sections.ts` (`links`), kit
   `packages/ui/src/components/Avatar.tsx`; phone `features/me/SurfaceLink.tsx` (`LinkedAccountsPage`),
-  `app/(app)/(main,sheet)/me/linked-accounts.tsx`, `features/links/app-links.ts`; db `surface_links.avatar_url`
+  `app/(app)/(main)/me/linked-accounts.tsx`, `features/links/app-links.ts`; db `surface_links.avatar_url`
   (migration 0484); contract `apps/server/test/surface-openapi.json`
 
 ## Context
@@ -73,7 +73,8 @@ A server that already bridges a chat must keep it, with no change to its environ
 
 ### 4. Outside context beside the person's words
 - `POST /messages` takes `context`: JSON, at most 3 posts `{ kind: "replied_to" | "quoted", author, name?, text
-  (≤ 4000), url? (https), createdAt? }`. Core keeps them as `meta.outsideContext`, cut to size, a key in them hidden.
+  (≤ 24,000, a long article's words), url? (https), createdAt? }`. Core keeps them as `meta.outsideContext`, cut to
+  size, a key in them hidden.
   `text` stays the sender's own words and keeps `meta.ownWords`.
 - The agent reads each post after the message, labeled as someone else's words and inside the `<external_data>`
   envelope (ADR 0117), on every later turn that has the message in its history too. So a message carrying
@@ -84,6 +85,11 @@ A server that already bridges a chat must keep it, with no change to its environ
   (its replies, its `tell_agent`, `hand_off` and `ask_agent` notes, which other agents read as relayed outside
   content), and a relay to the person's chat surface must be asked for by name. A narrower mark (the waking message
   alone) was rejected: those later runs still read the posts, and the marks exist for what a run reads.
+- A long post is read whole while its message is recent. In a message the history cuts (past the last eight), and in one
+  handed to a turn at work (whose text is cut to a size, so a post could push out the message after it), a post over
+  1,500 characters reads as its start, and `expand` with `<message id>#<n>` reopens the n-th whole; that answer marks
+  the run as one that read outside content. A post that fills the limit and ends with "…" was cut by its service
+  (`cut`), and the agent is told it reads only the start.
 - The apps show each post as a quote line on the message (`@author` and an excerpt), with no message of ours to open.
   The phone shows the first one in the reply quote's place. Each line opens its post on the surface and its author's
   profile there when it has the post's address (§10).
@@ -141,7 +147,7 @@ person back to `${PUBLIC_URL}/surface-link?surface=<id>&result=<pending|denied|e
   › Your account › Linked accounts on the web (`/settings/links`, a tab beside Notifications) and Você › Linked
   accounts on the phone (`/me/linked-accounts`). A link is an account on another app, not a notification setting: it
   sits with the account's other sign-ins.
-- Shown to an account some bridged surface lets link (`linksShown`); while the list loads, only when it is the
+- Shown to an account some bridged surface lets link (`useLinksShown`); while the list loads, only when it is the
   section opened.
 - `/settings/notifications?link=…`, which emails sent before, opens Linked accounts with the same dialog, on the web
   and from the phone's links. The link request email names `/settings/links?link=asked`.

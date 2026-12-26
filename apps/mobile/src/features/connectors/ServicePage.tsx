@@ -1,6 +1,7 @@
-import type { ConnectorDef } from "@agenteschat/client";
+import { type ConnectorDef, useWorkspaceApprovalsLevel } from "@agenteschat/client";
 import { brandLook } from "@agenteschat/client/lib/brand-look";
 import { type ConnectedItem, personalAllowed } from "@agenteschat/client/lib/connected";
+import { availableMaestriComputers } from "@agenteschat/client/lib/maestri-pairing";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactNode } from "react";
@@ -22,10 +23,9 @@ import {
 } from "@/ui";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll } from "@/ui/cover";
 import { router } from "@/ui/navigation";
-import { openComputer } from "../devices/DevicesScreen";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useDirectory } from "../shared/hooks";
+import { useDirectory, useOrgId } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { BrandArt } from "./BrandArt";
@@ -33,6 +33,7 @@ import { ConnectorIcon } from "./ConnectorIcon";
 import { useGallery, useStoreWords } from "./ConnectorsScreen";
 import { openAddress, openConnectForm, openConnection, useConnectNow } from "./connect";
 import { connectChoices, connectionOf, galleryTiles, storeDetails } from "./logic";
+import { MaestriSheet } from "./MaestriSheet";
 import type { CodingTile } from "./plugins";
 
 /** The page's brand art, behind the bar and the mark, going into the page under it. */
@@ -86,7 +87,8 @@ function Page({ def, g }: { def: ConnectorDef | CodingTile; g: Gallery }) {
   const { t, i18n } = useTranslation();
   const words = useStoreWords();
   const existing = "provider" in def ? undefined : connectionOf(def, g.tabs.items);
-  const facts = storeDetails(t, (key) => i18n.exists(key), def, g.personal, !!existing);
+  const level = useWorkspaceApprovalsLevel(useOrgId());
+  const facts = storeDetails(t, (key) => i18n.exists(key), def, g.personal, !!existing, level);
   const several = "provider" in def && def.targets.length > 1 ? def : null;
   return (
     <ServiceLayout
@@ -118,7 +120,7 @@ function Page({ def, g }: { def: ConnectorDef | CodingTile; g: Gallery }) {
                   ? { sub: t("connectors.composio.needsReconnect"), subTone: "amber" as const }
                   : {})}
                 chevron
-                onPress={() => (several.target === "computer" ? openComputer(target.id) : openConnection(target.id))}
+                onPress={() => manageCoding(several, g, target.id)}
               />
             ))}
           </GroupedList>
@@ -244,7 +246,7 @@ function CatalogActions({ def, g, existing }: { def: ConnectorDef; g: Gallery; e
   if (!galleryTiles([def], tabs.items)[0]?.opens) {
     return (
       <Text variant="small" tone="muted" style={styles.center}>
-        {t("mobile.connectors.soon")}
+        {t("common.soon")}
       </Text>
     );
   }
@@ -273,18 +275,27 @@ function CatalogActions({ def, g, existing }: { def: ConnectorDef; g: Gallery; e
   );
 }
 
-/** An MCP account opens the connection settings. A paired computer opens the device settings. */
+function manageCoding(app: CodingTile, g: Gallery, id: string) {
+  if (app.target === "computer") return g.openComputerApp(app.provider, id);
+  return openConnection(id);
+}
+
 function CodingActions({ app, g }: { app: CodingTile; g: Gallery }) {
   const { t } = useTranslation();
   const computer = app.target === "computer";
-  const query = computer ? g.devices : g.servers;
+  const pair = () =>
+    router.push({ pathname: "/settings/devices/connect", params: { kind: "app", codingApp: app.provider } });
+  const { query, add } = {
+    t3: { query: g.servers, add: () => openAddress({ codingApp: app.provider }) },
+    orca: { query: g.devices, add: pair },
+    maestri: {
+      query: g.maestri,
+      add: () => (availableMaestriComputers(g.maestri.data).length ? g.sheet.open(<MaestriSheet />) : pair()),
+    },
+  }[app.provider];
   if (query.isLoading) return <SkeletonList rows={1} />;
   if (query.isError && !query.data) return <LoadFailed onRetry={() => void query.refetch()} size="panel" />;
   const canAdd = !g.frozen && (computer ? g.pair : g.manages && !g.personal);
-  const add = () =>
-    computer
-      ? router.push({ pathname: "/settings/devices/connect", params: { kind: "app", codingApp: app.provider } })
-      : openAddress({ codingApp: app.provider });
   if (!app.targets.length) {
     return (
       <>
@@ -301,7 +312,6 @@ function CodingActions({ app, g }: { app: CodingTile; g: Gallery }) {
     );
   }
   const only = app.targets.length === 1 ? app.targets[0] : undefined;
-  const manage = computer ? openComputer : openConnection;
   const users = computer
     ? []
     : g.tabs.items
@@ -313,7 +323,7 @@ function CodingActions({ app, g }: { app: CodingTile; g: Gallery }) {
         agentIds={[...new Set(users)]}
         account={only?.name ?? null}
         reconnect={!app.connected}
-        {...(only ? { onPress: () => manage(only.id) } : {})}
+        {...(only ? { onPress: () => manageCoding(app, g, only.id) } : {})}
       />
       {canAdd ? (
         <Button

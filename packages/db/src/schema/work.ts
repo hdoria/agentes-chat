@@ -178,7 +178,7 @@ export const issues = pgTable(
      */
     afterIssueId: uuid().references((): AnyPgColumn => issues.id, { onDelete: "set null" }),
     afterBy: text(),
-    /** `[{ number, url, openedBy }]`. */
+    /** `[{ number, url, openedBy, state?, at? }]`; `state`: `merged` or `closed` on GitHub; `at`: its last close or reopening. */
     pullRequests: jsonb().$type<Record<string, unknown>[]>().notNull().default([]),
     /** The GitHub issue or pull request this task is about: a link and nothing more, no sync. */
     githubUrl: text(),
@@ -329,6 +329,11 @@ export const routines = pgTable(
      * default while habits are tried out, a person turns it on; off, it has none.
      */
     scriptsAllowed: boolean().notNull().default(false),
+    /**
+     * The model its runs think with, on the brain it was picked for (ADR 0331); null: its agent's. While the agent
+     * thinks with another brain it means nothing, and the agent's is used.
+     */
+    model: jsonb().$type<{ brain: string; model: string }>(),
     nextRunAt: timestamp({ withTimezone: true }),
     lastRunAt: timestamp({ withTimezone: true }),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
@@ -356,10 +361,23 @@ export interface RoutineRunScript {
   ms: number;
   /**
    * A shadow or recheck firing, once its routine run ended: whether the script's ending matched the agent's (silence
-   * against silence, a report against a report that says the same; a widget's data against the agent's update). Unset
-   * for an escalation, a failure, an agent that didn't finish, or two reports nobody could tell apart or alike.
+   * against silence, a report against a report that says the same; a widget's data against the agent's update; an
+   * escalation against a firing that needed the agent, ADR 0330). Unset for an escalation nothing shows was needed, a
+   * failure, an agent that didn't finish or used its computer in ways nobody can follow, or two reports nobody could
+   * tell apart or alike.
    */
   verdict?: "agreed" | "disagreed";
+  /** What disagreed, without a field path, a value, the report or any other content. Absent on older runs. */
+  mismatch?:
+    | "widget_note"
+    | "widget_number"
+    | "widget_text"
+    | "widget_structure"
+    | "agent_action"
+    | "delivery"
+    | "report";
+  /** The one scheduled agent run offered an early repair of this failed shadow proof. */
+  repairRunId?: string;
   /** Until the firing closes, its proposed cursor and the cursor it was computed from. Never sent to clients. */
   pending?: { previous: string | null; readAt: string; state: Record<string, unknown> };
   /** An inconclusive proof is settled once too. */
@@ -460,7 +478,7 @@ export const routineScripts = pgTable(
     status: text().notNull().default("shadow"),
     /** Confirmed agreements with the agent while in shadow. */
     agreements: integer().notNull().default(0),
-    /** Consecutive failures or inconclusive comparisons. An execution error in shadow retires it at once. */
+    /** Consecutive failures or inconclusive comparisons, including failed reads in shadow. */
     failuresInRow: integer().notNull().default(0),
     /** While active: firings it finished alone, and firings it handed to the agent. */
     finished: integer().notNull().default(0),
@@ -614,6 +632,8 @@ export const calendarEvents = pgTable(
     overrideOf: uuid(),
     originalStart: timestamp({ withTimezone: true }),
     channelId: uuid(),
+    /** Held as a call in `channelId`: a linked channel alone is only what the event is about. */
+    call: boolean().notNull().default(false),
     issueId: uuid(),
     createdByType: text().notNull(),
     createdById: text().notNull(),
@@ -621,7 +641,10 @@ export const calendarEvents = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId, t.startAt)],
+  (t) => [
+    index().on(t.orgId, t.startAt),
+    index("calendar_events_calls_index").on(t.channelId).where(sql`${t.call} and ${t.deletedAt} is null`),
+  ],
 );
 
 export const calendarAttendees = pgTable(
@@ -638,6 +661,17 @@ export const calendarAttendees = pgTable(
     /** `needs_action`, `accepted` or `declined`. */
     status: text().notNull().default("needs_action"),
     respondedAt: timestamp({ withTimezone: true }),
+    /**
+     * Whose rights an agent joins the event's call or meeting with: who invited it, or last changed where the event is
+     * held. Null: whoever created the event.
+     */
+    addedById: text(),
+    /** When the right hand was last sent to the event's outside meeting: set before it goes, so it goes once a date. */
+    joinedAt: timestamp({ withTimezone: true }),
+    /** That meeting (`call_meetings`); null with no `join_error`: whoever was sending it may have died. */
+    meetingId: uuid(),
+    /** Why it couldn't go: an error's code. */
+    joinError: text(),
   },
   (t) => [unique().on(t.eventId, t.attendeeType, t.attendeeId), index().on(t.orgId, t.attendeeId)],
 );
@@ -664,6 +698,9 @@ export const calendarProposals = pgTable(
     participants: jsonb().$type<{ type: string; id: string }[]>().notNull().default([]),
     /** A repeating proposal (`ScheduleRule`). */
     rule: jsonb().$type<Record<string, unknown>>(),
+    location: text(),
+    /** Where the event would be held as a call. */
+    callChannelId: uuid(),
     note: text(),
     /** `pending`, `confirmed` or `dismissed`. */
     status: text().notNull().default("pending"),

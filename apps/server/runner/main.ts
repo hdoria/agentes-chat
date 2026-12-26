@@ -6,13 +6,13 @@
  *   bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile agentes-runner
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   type AgentScope,
-  browserNeeded,
+  CHROME_NEEDED,
   MACHINE_PROTOCOL_VERSION,
   type RunnerTools,
 } from "@agenteschat/adapters/machine-protocol";
@@ -74,10 +74,11 @@ import {
 } from "./desktop-session";
 import { localSources, runDoctor } from "./doctor";
 import { RUNNER_VERSION } from "./errors";
+import { askFolderOnMac } from "./folder-ask";
 import { defaultHostState, HostComputer, readTokenFile, runnerChild } from "./host";
 import { writeJson } from "./json-file";
 import { hasBunTerminal, runningCompiled, thisRunner } from "./launch";
-import { acquireLock, lockedMessage, pidAlive, readLock } from "./lock";
+import { acquireLock, lockedMessage, readLock, stillHeld } from "./lock";
 import { RotatingFile } from "./logfile";
 import { addUsualDirs, adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
@@ -296,9 +297,11 @@ function storedOrNull(home = runnerHome()): StoredConfig | null {
 /**
  * Whether this home is the server's own computer (`agentes-runner host`): its top-level config is the machine's
  * (`mode: "system"`), never a connection's, so it has no token — the connections are the organizations', one per home
- * (`hostOrgHomes`). A runner of someone's own is a system-mode home too, and always paired: its token is here.
+ * (`hostOrgHomes`). On a Mac the service runs as the person, in `<home>/host`, and leaves no top-level config.
+ * A runner of someone's own is a system-mode home too, and always paired: its token is here.
  */
-const isHostComputer = (stored: StoredConfig | null) => stored?.mode === "system" && !stored.token;
+const isHostComputer = (stored: StoredConfig | null, home = runnerHome()) =>
+  stored ? stored.mode === "system" && !stored.token : existsSync(path.join(home, "host", "orgs"));
 
 /**
  * The device-code connection from a terminal (ADR 0036 §5): prints a code and a link, waits for the site.
@@ -493,7 +496,11 @@ async function start(): Promise<number> {
     mode: "start",
     log,
     print: (line) => console.log(line),
+    // Its person's own session: a system service has no screen, and asks with the command alone.
+    ...(process.platform === "darwin" && config.mode !== "system" ? { askFolder: askFolderOnMac } : {}),
     cliCopies: true,
+    // Not on a computer with no browser (the installer's `--no-browser`: too small for one, so for a screen too).
+    installDesktops: () => findChrome() !== null,
     taskRoom: taskRoomNow,
   });
   const stop = () => void daemon.stop();
@@ -848,7 +855,7 @@ async function standby(p: Parsed, on: boolean): Promise<number> {
   }
   const ask = askStandby(home, minutes);
   const holder = readLock(home);
-  if (!holder || !pidAlive(holder.pid)) {
+  if (!holder || !stillHeld(holder)) {
     console.log(on ? "No runner is running here: one that starts now stays in standby." : "No runner is running here.");
     return 0;
   }
@@ -880,7 +887,7 @@ const PARK_ANSWER_MS = 85_000;
 async function park(): Promise<number> {
   const home = runnerHome();
   const holder = readLock(home);
-  if (!holder || !pidAlive(holder.pid)) {
+  if (!holder || !stillHeld(holder)) {
     console.log(JSON.stringify({ desktops: 0, browsers: 0 }));
     return 0;
   }
@@ -931,9 +938,8 @@ async function update(): Promise<number> {
   }
   writeFileSync(`${script}.new`, text, { mode: 0o755 });
   renameSync(`${script}.new`, script);
-  // Runners from ADR 0133 on drive the computer's own Google Chrome (Chromium on Linux on ARM, ADR 0153), which this
-  // user can't install.
-  const chrome = findChrome() ? undefined : browserNeeded();
+  // The runner installs Google Chrome itself where it can; on Linux without root, the person does.
+  const chrome = process.platform !== "linux" || findChrome() ? undefined : CHROME_NEEDED;
   if (!serviceStatus()) {
     return printed(
       term,
@@ -961,8 +967,9 @@ function status(): number {
   // The version worth reporting is the one of the runner serving this home, which keeps in the lock what it puts
   // in its `hello`. This command may be another install's shim: its own constant is only the answer when no runner
   // reports one, and then the line says whose version it is.
-  const holder = readLock(home);
-  const running = holder && pidAlive(holder.pid) ? holder : null;
+  // The setup's service on a Mac holds the lock of `<home>/host`, where its connections are.
+  const holder = readLock(home) ?? (orgs.length ? readLock(path.join(home, "host")) : null);
+  const running = holder && stillHeld(holder) ? holder : null;
   const version = running?.version ?? RUNNER_VERSION;
   const protocol = running?.protocol ?? MACHINE_PROTOCOL_VERSION;
   const here = `agentes-runner ${version} (protocol ${protocol})`;
@@ -1185,9 +1192,24 @@ function safeReal(p: string) {
 
 /** `agentes-runner tools …`. */
 function tools(p: Parsed): number {
-  const paired = pairedOrExit(p, runnerHome());
-  if (!paired) return 1;
   const [, sub = "list", ...names] = p.positional;
+  const home = runnerHome();
+  const stored = storedOrNull(home);
+  // Not connected yet (the installer's `--no-pair --no-desktop`): the desktop's "off" is kept in this home's config,
+  // and `pair` keeps it (`configFromGrant`), so the runner never installs the desktops itself.
+  if (
+    sub === "disable" &&
+    names.length === 1 &&
+    names[0] === "desktop" &&
+    !stored?.token &&
+    hostOrgHomes(home).length === 0
+  ) {
+    updateConfig((c) => ({ ...c, access: setTool(effectiveAccess(c), "desktop", false) }), home);
+    console.log(`${TOOL_LABELS.desktop} off.`);
+    return 0;
+  }
+  const paired = pairedOrExit(p, home);
+  if (!paired) return 1;
   const access = effectiveAccess(paired.stored);
   if (sub === "list") {
     for (const t of TOOL_NAMES) console.log(`${t.padEnd(9)} ${access.tools[t] ? "on " : "off"}  ${TOOL_LABELS[t]}`);

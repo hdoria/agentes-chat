@@ -4,9 +4,11 @@
  */
 export { type VaultRunPerson, type VaultViewer, vaultPersonOfRun } from "./access";
 export {
+  certificatesAsked,
   checkVaultLogin,
   deleteVaultItemByAgent,
   listUnreachedConnections,
+  listUnsharedTeamVault,
   listUsableVault,
   listVaultPlaces,
   releaseVaultKeys,

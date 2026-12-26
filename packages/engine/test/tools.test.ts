@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { asc, eq, schema } from "@agenteschat/db";
+import { asc, eq, schema, sql } from "@agenteschat/db";
 import { issuedBy } from "@agenteschat/db/testing";
 import { textOf } from "@agenteschat/providers";
 import {
   actionHash,
   canonicalJson,
-  createJobHandlers,
   createToolGateway,
   decideApproval,
   decidedByLine,
@@ -137,6 +136,39 @@ describe("Tool Gateway", () => {
     const steps = await f.db.select().from(schema.agentRunSteps).orderBy(asc(schema.agentRunSteps.seq));
     expect(steps.filter((s) => s.kind === "tool_call")).toHaveLength(5);
     expect(steps.filter((s) => s.kind === "tool_result")).toHaveLength(5);
+  });
+
+  test("a query the database refuses: the agent reads the database's words and code, never the SQL or its values", async () => {
+    f = await setup();
+    const ctx = await ctxOf(f);
+    // Something in the database (here a trigger) refuses every change to routines, as a held row would.
+    await f.db.execute(sql`create function refuse_routines() returns trigger language plpgsql as $$
+      begin raise exception 'routine is held by another session' using errcode = '55P03'; end $$`);
+    await f.db.execute(
+      sql`create trigger refuse_routines before update on routines for each statement execute function refuse_routines()`,
+    );
+    const tool: ToolDefinition = {
+      name: "resume_routine",
+      description: "Resume a routine",
+      scope: "test:write",
+      inputSchema: { type: "object", properties: {} },
+      async execute() {
+        await f.db
+          .update(schema.routines)
+          .set({ active: true, pausedReason: null })
+          .where(eq(schema.routines.name, "private words of the person"));
+        return { content: "resumed" };
+      },
+    };
+    const tools = createToolGateway({ sources: [{ name: "test-tools", tools: async () => [tool] }] });
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: tool.scope }]);
+    const result = await tools.invoke(ctx, { toolUseId: "held", name: tool.name, input: {} });
+    expect(result).toMatchObject({
+      output: {
+        isError: true,
+        content: "Tool failed: The database refused it (SQLSTATE 55P03): routine is held by another session",
+      },
+    });
   });
 
   test("a script cannot invoke a read that has become a write since the tool listing", async () => {
@@ -398,6 +430,51 @@ describe("Tool Gateway", () => {
     ]);
   });
 
+  test("a connected app's write with no answer in time says it may have happened; a read and a refusal don't", async () => {
+    f = await setup();
+    const throwing = (name: string, scope: string, code: number, external = true): ToolDefinition => ({
+      name,
+      description: name,
+      inputSchema: { type: "object" },
+      scope,
+      ...(external ? { external: true } : {}),
+      execute: async () => {
+        throw Object.assign(new Error("Request timed out"), { code });
+      },
+    });
+    const tools = createToolGateway({
+      sources: [
+        {
+          name: "t",
+          tools: async () => [
+            throwing("send_report", "acme.write", -32001),
+            throwing("list_reports", "acme.read", -32001),
+            throwing("list_mine", "custom:c1:read", 504),
+            throwing("send_refused", "acme.write", 403),
+            throwing("own_tool", "acme.write", -32001, false),
+          ],
+        },
+      ],
+    });
+    const ctx = await ctxOf(f);
+    const scopes = ["acme.write", "acme.read", "custom:c1:read"];
+    await grantScopes(
+      f.db,
+      f.org.id,
+      f.agent.id,
+      scopes.map((scope) => ({ connectionId: null, scope })),
+    );
+    const unsure = async (name: string) => {
+      const r = await tools.invoke(ctx, { toolUseId: `tu_${name}`, name, input: {} });
+      const said = r.type === "result" ? r.output.content : "";
+      expect(said).toContain("Request timed out");
+      return said.includes("it may have happened");
+    };
+    expect(await unsure("send_report")).toBe(true);
+    for (const name of ["list_reports", "list_mine", "send_refused", "own_tool"])
+      expect(await unsure(name)).toBe(false);
+  });
+
   test("external tool output is wrapped as external_data after the cap; internal output is not", async () => {
     f = await setup();
     const reply = { text: "" };
@@ -424,11 +501,26 @@ describe("Tool Gateway", () => {
     );
     expect(await content("list_notes")).toBe(reply.text);
 
+    // What people read under the run hides a key in a connected app's answer; the agent that asked for it has it.
+    reply.text = "Staging login: password=not-a-real-password";
+    expect(await content("acme_read_ticket")).toContain("not-a-real-password");
+    await content("list_notes");
+    const kept = (await f.db.select().from(schema.agentRunSteps))
+      .filter((s) => s.kind === "tool_result")
+      .map((s) => s.data as { name: string; content: string })
+      .filter((d) => d.content.includes("Staging"));
+    expect(kept.map((d) => [d.name, d.content.includes("not-a-real-password")]).sort()).toEqual([
+      ["acme_read_ticket", false],
+      ["list_notes", true],
+    ]);
+
     reply.text = "x".repeat(60_000);
     const long = await content("acme_read_ticket");
     expect(long.startsWith('<external_data source="acme_read_ticket">\n')).toBe(true);
-    expect(long.endsWith("\n[truncated]\n</external_data>")).toBe(true);
-    expect(long.length).toBeLessThan(50_100);
+    expect(long).toEndWith(
+      "x\n[truncated: 10000 more characters. Ask for less (a filter, fewer items) or the next page]\n</external_data>",
+    );
+    expect(long.length).toBeLessThan(50_200);
     expect(wrapExternal("a", "b")).toBe('<external_data source="a">\nb\n</external_data>');
   });
 });
@@ -572,6 +664,44 @@ describe("approval flow (end to end)", () => {
     expect(results).toEqual(["orders_slow ok", "orders_quick ok", "orders_write ok"]);
     const steps = await f.db.select().from(schema.agentRunSteps);
     expect(steps.filter((s) => s.kind === "tool_result")).toHaveLength(3);
+  });
+
+  test("a turn reads up to ten web pages at the same time, a connected app four", async () => {
+    let running = 0;
+    let most = 0;
+    const tool = (name: string, scope: string): ToolDefinition => ({
+      name,
+      description: `${name} (fake)`,
+      scope,
+      inputSchema: { type: "object" },
+      execute: async () => {
+        most = Math.max(most, ++running);
+        await Bun.sleep(30);
+        running--;
+        return { content: "ok" };
+      },
+    });
+    let ask = "web_fetch";
+    f = await setup({
+      toolSources: [
+        { name: "fake-reads", tools: async () => [tool("web_fetch", ""), tool("list_orders", "orders:list.read")] },
+      ],
+      reply: (req) => {
+        const last = req.messages.at(-1);
+        if (typeof last?.content !== "string" && last?.content.some((b) => b.type === "tool_result"))
+          return { chunks: ["Done."] };
+        return { chunks: ["Looking."], toolUses: Array.from({ length: 12 }, () => ({ name: ask, input: {} })) };
+      },
+    });
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "orders:list.read" }]);
+    await post(f, "@dev read them");
+    await drainOutbox(f.db, f.handlers);
+    expect(most).toBe(10);
+    ask = "list_orders";
+    most = 0;
+    await post(f, "@dev and the orders");
+    await drainOutbox(f.db, f.handlers);
+    expect(most).toBe(4);
   });
 
   test("meta.work names each app once: a connector's many tools or the browser's leave room for the next apps", async () => {
@@ -895,18 +1025,18 @@ describe("approval flow (end to end)", () => {
     expect(gh.executed.map((e) => e.tool)).toEqual(["github_get_pr", "github_merge_pr"]);
   });
 
-  test("tool loops are capped per run", async () => {
+  test("a tool loop that repeats is ended by stuck detection, not by a count of calls", async () => {
     const gh = fakeGithub();
     f = await setup({
       toolSources: [gh.source],
+      judge: (kind) => (kind === "stuck_run" ? 0.9 : undefined),
       reply: () => ({ chunks: [], toolUses: [{ name: "github_get_pr", input: { repo: "a/b", pr: 1 } }] }),
     });
     await grantScopes(f.db, f.org.id, f.agent.id, ALL_GITHUB_SCOPES);
     await post(f, "@dev loop forever");
-    await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, maxToolTurns: 4 }));
+    await drainOutbox(f.db, f.handlers);
     const [run] = await f.db.select().from(schema.agentRuns);
-    // It ends saying it ran out of steps, with Continuar, never as a failure (step-limit.test.ts). A judge that
-    // reads it as stuck stops it sooner (stuck.test.ts).
-    expect([run?.status, run?.error, run?.turns]).toEqual(["done", null, 4]);
+    // Stuck at its 3rd call, stuck again at its 6th, two calls to say where it stands (stuck.test.ts): never a failure.
+    expect([run?.status, run?.error, run?.turns]).toEqual(["done", null, 8]);
   });
 });

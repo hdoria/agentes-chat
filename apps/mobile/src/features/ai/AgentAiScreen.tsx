@@ -1,17 +1,9 @@
 import type { AgentBrain, BrainScope, MachineAccount } from "@agenteschat/client";
-import {
-  keys,
-  useAgentBrain,
-  useAiAccounts,
-  useAiChoice,
-  useAiStatus,
-  useApi,
-  useMachines,
-  useModels,
-} from "@agenteschat/client";
+import { keys, useAgentBrain, useAiAccounts, useAiChoice, useApi, useMachines, useModels } from "@agenteschat/client";
 import { CLI_OF_BRAIN } from "@agenteschat/client/lib/activity";
 import {
   accountChoices,
+  accountInChain,
   accountInLine,
   accountSub,
   limitOrderText,
@@ -27,14 +19,13 @@ import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { aiChoiceOf, aiStateOf, planOfAccount, planOfKind } from "@agenteschat/client/lib/no-ai";
+import { aiChoiceOf, planOfAccount, planOfKind } from "@agenteschat/client/lib/no-ai";
 import { modelLimitText } from "@agenteschat/client/lib/plan-usage";
 import { brainMissingHint, brainPlan, geminiPersonal, isPlanId, planFreeHint } from "@agenteschat/client/lib/plans";
 import { apiModelName, apiProviderOf, isAuto, providerLabel } from "@agenteschat/client/lib/providers";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { limitOffers, planState } from "@agenteschat/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
-import { useIsFocused } from "expo-router";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
@@ -68,12 +59,9 @@ import { useColors, useDirectory, useMeId, usePullRefresh } from "../shared/hook
 import { changesAgentAi } from "../shared/owner";
 import { PushedHeader } from "../shared/parts";
 import { AgentAccountPicker } from "./AgentAccountPicker";
-import { openAgentAddAccount } from "./AgentAddAccountScreen";
 import { openAgentAdvanced } from "./AgentAdvancedScreen";
 import { AiChoiceFields } from "./AiChoice";
-import { agentAiHref, agentSignInHref } from "./brain-flow";
 import { CliFetchNote } from "./CliFetchNote";
-import { answerOnce } from "./connect-flow";
 import { EffortRow, useEffortChoice } from "./EffortRow";
 import { choiceText } from "./hub";
 import {
@@ -105,12 +93,11 @@ import { useSaveBrain } from "./useSaveBrain";
  * An agent's AI on the phone (the web's "Quem pensa", ADR 0059; ADR 0032, addendum of 2026-12-10), from "Pensa com"
  * on its profile: the agent with the AI it thinks with on its corner, over what thinks in one sentence ("Opus 5.5 pelo
  * Claude"). The active account opens a sheet with the plan logins and workspace keys. Choosing a row previews the
- * selection. A single confirmation applies it, with Undo in a toast. Sign-in and Add account open their own steps.
- * Then the model and the effort, and “Mais opções” (ADR 0086: context, who it answers, using the same AI in
- * other agents). Whoever may change its AI opens it (its owner, by name or by role, and who manages it:
- * `changesAgentAi`); only its owner picks an account or lets other people talk to it on the plan (`canUsePlans`). A
- * notice about the agent opens it at the step it asked for (`brain-flow.ts`), the message answered once the agent can
- * think.
+ * selection. A single confirmation applies it, with Undo in a toast. Signing in and adding an AI are the one flow's
+ * (`openConnectAi`), over this screen. Then the model and the effort, and “Mais opções” (ADR 0086: context, who it
+ * answers, using the same AI in other agents). Whoever may change its AI opens it (its owner, by name or by role, and
+ * who manages it: `changesAgentAi`); only its owner picks an account or lets other people talk to it on the plan
+ * (`canUsePlans`).
  */
 
 /** The computer's own sign-in's row (no account of its own). */
@@ -142,45 +129,18 @@ interface Switched {
 }
 
 /** Opens an agent's AI. */
-export const openAgentAi = (agentId: string) => router.push(agentAiHref(agentId) as never);
-
-/**
- * The message a notice opened this screen from (`from`), answered once the agent can think, as the web's
- * `useAnswerOnceConnected`: an account picked here, or one a step over it connected. Only after it was seen without
- * an AI here, so a screen opened on an agent that already thinks answers nothing; once per message with Connect's own
- * answer (`answerOnce`).
- */
-function useAnswerOnceReady(agentId: string, from: string | undefined) {
-  const api = useApi();
-  const { orgId } = useOrg();
-  const state = aiStateOf(useAiStatus(orgId, from !== undefined).data, agentId);
-  const waited = useRef(false);
-  useEffect(() => {
-    if (!from || state === undefined) return;
-    if (state === "no_ai") waited.current = true;
-    else if (waited.current) answerOnce(from, (id) => api.chat.answerNow(orgId, id));
-  }, [from, state, api, orgId]);
-}
+export const openAgentAi = (agentId: string) => router.push(`/agent-ai/${agentId}` as never);
 
 /** Opens an agent's model, from its AI. `scope`: which of the right hand's two AIs (its own by default). */
 export const openAgentModel = (agentId: string, scope?: BrainScope) =>
   router.push(`/agent-model/${agentId}${scope ? `?scope=${scope}` : ""}` as never);
 
-interface AgentAiProps {
-  agentId: string;
-  /** The message a notice opened it from: answered once the agent can think. */
-  from?: string;
-  /** Opened under a step adding an account (a notice's key or plan): the new one is said against what it has now. */
-  adding?: boolean;
-}
-
-export function AgentAiScreen(props: AgentAiProps) {
+export function AgentAiScreen({ agentId }: { agentId: string }) {
   const dir = useDirectory();
   const meId = useMeId();
   // Whoever may not change its AI loads none of it (its accounts, its keys): what it thinks with, and the lock.
-  if (!changesAgentAi(dir.memberById, meId, dir.agentById.get(props.agentId)))
-    return <AgentAiLocked agentId={props.agentId} />;
-  return <AgentAiPage {...props} />;
+  if (!changesAgentAi(dir.memberById, meId, dir.agentById.get(agentId))) return <AgentAiLocked agentId={agentId} />;
+  return <AgentAiPage agentId={agentId} />;
 }
 
 /** The agent, the AI it thinks with on its corner, then what thinks in one sentence. */
@@ -233,7 +193,7 @@ function AgentAiLocked({ agentId }: { agentId: string }) {
   );
 }
 
-function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps) {
+function AgentAiPage({ agentId }: { agentId: string }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const hold = usePlanHold(orgId, org);
@@ -255,7 +215,6 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
   const choice = useAiChoice(orgId, { kind: "agent", agentId });
   const { pending, save } = useSaveBrain(agentId);
   const qc = useQueryClient();
-  const focused = useIsFocused();
   const [switched, setSwitched] = useState<Switched | null>(null);
   // The toast can outlive the render that made it. Only the last saved switch can be undone.
   const latest = useRef<Switched | null>(null);
@@ -263,16 +222,6 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
   const [switching, setSwitching] = useState(false);
   // Preview the confirmed choice while it saves, including the read of a login’s current holders.
   const [tapped, setTapped] = useState<AccountSelection | null>(null);
-  // "Add account" opened: what it had and the account it left, so the one a sign-in brings is said on coming back.
-  const adding = useRef<{
-    before: PreviousBrain;
-    left: MachineAccount | undefined;
-    keyId: string | null;
-    undoTo: AiChoice | null;
-  } | null>(null);
-  // Opened under a notice's step: armed with what it has once that loads (`adding`).
-  const armed = useRef(addingNow);
-  useAnswerOnceReady(agentId, allowed ? from : undefined);
   // Looking at the plan: its usage is looked up again (it comes back as `machine.updated`).
   useEffect(() => {
     void api.machines.refreshAccountUsage(orgId).catch(() => undefined);
@@ -312,7 +261,6 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
     if (changing.current) return;
     changing.current = true;
     setSwitching(true);
-    adding.current = null;
     try {
       await work();
     } catch (error) {
@@ -384,81 +332,21 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
         missed: [],
       });
     });
-  // "Add account", or a row's own sign-in: its screen over this one; coming back with the account a sign-in brought
-  // (or a key saved for it), the change is said here.
-  const arm = () => {
-    const before = hadNow();
-    if (!before || !view || changing.current) return false;
-    adding.current = {
-      before,
-      left: current,
-      keyId: view.keyId ?? null,
-      undoTo: beforeKeyChange(choice.current, agent?.hasCredential),
-    };
-    return true;
-  };
-  const startAdd = () => {
-    if (arm()) openAgentAddAccount(agentId, from);
-  };
-  /** At its limit with nothing to go on with: one more account of its AI, signed in for this agent to think with now. */
-  const addNow = () => {
-    if (!kind || !arm()) return;
-    const plan = current ? planOfAccount(current) : planOfKind(kind);
-    router.push(agentSignInHref(agentId, { plan, from }) as never);
-  };
-  /** A row's sign-in, for this agent: that login signed in again, or one more login of its account. */
-  const signIn = (a: MachineAccount, how: "again" | "also") => {
-    if (changing.current || (how === "also" && !arm())) return;
-    router.push(
-      agentSignInHref(agentId, {
-        plan: planOfAccount(a),
-        ...(how === "again" ? { again: a.id } : a.email ? { email: a.email } : {}),
-        from,
-      }) as never,
-    );
-  };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when what it has first loads
-  useEffect(() => {
-    if (armed.current && view && arm()) armed.current = false;
-  }, [view !== undefined]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the account, brain or key it thinks with changes
-  useEffect(() => {
-    const was = adding.current;
-    if (!focused || !was || !view) return;
-    // A key saved for it: on the API now, or on another of the workspace's keys. Else an account a sign-in brought.
-    const key = view.brain === "model" && (was.before.brain !== "model" || (view.keyId ?? null) !== was.keyId);
-    const account = view.brain !== "model" && (view.brain !== was.before.brain || view.account !== was.before.account);
-    if (!account && !key) return;
-    adding.current = null;
-    if (key) {
-      const label = choice.selected?.apiKey?.label ?? t("mobile.aiHub.choice.key");
-      announce({
-        line: [name, label].filter(Boolean).join(" · "),
-        said: "",
-        before: was.before,
-        team: [],
-        from: "",
-        others: [],
-        missed: [],
-        ...(was.undoTo ? { undoTo: was.undoTo } : { undoable: false }),
-      });
-      return;
-    }
-    const now = view.accounts.find((x) => x.id === view.account);
-    const said = now ? accountInLine(t, now) : "";
-    announce({
-      line: [name, said].filter(Boolean).join(" · "),
-      said,
-      before: was.before,
-      target: { brain: view.brain, account: view.account },
-      team: teamOn(was.left, now),
-      from: was.left ? accountInLine(t, was.left) : "",
-      others: [],
-      missed: [],
+  /** One more AI, starting with this agent; `spare`, for nobody yet: next in the order at the limit. */
+  const addOne = (spare = false) =>
+    openConnectAi({
+      add: "1",
+      agentId,
+      ...(kind ? { plan: current ? planOfAccount(current) : planOfKind(kind) } : {}),
+      ...(spare ? { spare: "1" } : {}),
     });
-  }, [focused, view?.account, view?.brain, view?.keyId]);
+  /** A row's sign-in, for this agent: that login signed in again, or one more login of its account. */
+  const signIn = (a: MachineAccount, how: "again" | "also") =>
+    openConnectAi(
+      how === "again" ? { again: a.id } : { agentId, plan: planOfAccount(a), ...(a.email ? { email: a.email } : {}) },
+    );
   const refreshAgents = () => {
-    for (const key of [keys.agents(orgId), keys.aiAccounts(orgId), keys.aiStatus(orgId)])
+    for (const key of [keys.agents(orgId), keys.aiAccounts(orgId), keys.credentials(orgId)])
       void qc.invalidateQueries({ queryKey: key });
   };
   // The optional team action stays available after the toast leaves, as long as this account is still selected.
@@ -496,8 +384,6 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
       const restored = await save(
         before.brain === "model" ? { brain: "model", effort: before.effort } : before,
         null,
-        undefined,
-        undefined,
         giveBack,
       );
       if (!restored) return;
@@ -542,8 +428,8 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
     chain.next === null || signedOut || waits
       ? null
       : chain.goesOnWith
-        ? t("agentPage.work.brain.limit.now", { account: accountInLine(t, chain.goesOnWith) })
-        : limitOrderText(t, chain.next);
+        ? t("agentPage.work.brain.limit.now", { account: accountInChain(t, chain.goesOnWith, kind) })
+        : limitOrderText(t, chain.next, kind);
   const ownRow = view !== undefined && kind !== null && ownSignInListed(view, row, kind);
   const choices = view ? accountChoices(accounts, [view.account]) : [];
   const adds = allowed && view?.canManageAccounts === true;
@@ -657,8 +543,8 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
           ? t("aiAccounts.page.newKey")
           : signInAgain
             ? t("agentPage.work.brain.signInAgain")
-            : t("agentPage.work.brain.addAccount"),
-        onPress: () => (signInAgain && current ? signIn(current, "again") : startAdd()),
+            : t("aiFlow.title"),
+        onPress: () => (signInAgain && current ? signIn(current, "again") : openConnectAi({ add: "1", agentId })),
       }
     : null;
 
@@ -722,19 +608,7 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
               <>
                 <Gap />
                 <GroupedList>
-                  <GroupedRow
-                    icon="plus"
-                    label={t("usageCard.addAccount")}
-                    onPress={() =>
-                      waits
-                        ? addNow()
-                        : openConnectAi({
-                            plan: planOfKind(kind),
-                            more: "1",
-                            ...(view?.computer ? { machine: view.computer.machineId } : {}),
-                          })
-                    }
-                  />
+                  <GroupedRow icon="plus" label={t("usageCard.addAccount")} onPress={() => addOne(!waits)} />
                 </GroupedList>
               </>
             ) : null}

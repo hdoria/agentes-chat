@@ -3,16 +3,12 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { ApiError, type Issue, type IssueWork } from "@agenteschat/client";
-import { toYmd } from "@agenteschat/client/lib/format";
+import { ApiError, type Issue, type IssueActivity, type IssueWork } from "@agenteschat/client";
 import { browserTimezone } from "@agenteschat/client/lib/routines";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { mondayOf } from "@/pages/CalendarPage";
 import { splitCriteria } from "@/pages/IssuesPage";
-import { pinClockInDescribe } from "./clock";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { nextCronRun, parseSchedulePhrase } from "./fakes/planning";
-import { renderApp, screen, settle } from "./render";
+import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { openRoutine, renderApp, routineRow, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -149,7 +145,7 @@ describe("Issues (board and list)", () => {
     expect(router.state.location.href).not.toContain("open=");
   });
 
-  test("the dialog's bar: #131 and the title, then one ⋯ beside the × with the conversation, its page and Excluir", async () => {
+  test("the dialog's bar: #131 and the title, then one ⋯ beside the × with its page and Excluir", async () => {
     const { router } = await go("issues?open=131");
     const dialog = screen().getByRole("dialog", { name: "Confirmação do agendamento por WhatsApp" });
     const close = dialog.querySelector(".ac-details__close") as HTMLElement;
@@ -163,8 +159,8 @@ describe("Issues (board and list)", () => {
     more.focus();
     await key(more, "Enter");
     const items = within(screen().getByRole("menu")).getAllByRole("menuitem");
-    expect(items.map((m) => m.textContent)).toEqual(["Conversa", "Abrir página da tarefa", "Excluir tarefa"]);
-    await click(items[1] as HTMLElement);
+    expect(items.map((m) => m.textContent)).toEqual(["Abrir página da tarefa", "Excluir tarefa"]);
+    await click(items[0] as HTMLElement);
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues/131`);
   });
@@ -525,7 +521,7 @@ describe("Issue detail", () => {
     );
   });
 
-  test("at every width the fields are one strip under who made it, in the order Projeto, Coluna, Responsável, Prioridade, Prazo, Depois de, Quem vê", async () => {
+  test("at every width the fields are one strip under who made it, in the order Coluna, Responsável, Prioridade, Prazo; what is not set waits behind Adicionar", async () => {
     await go("issues/131");
     // No side column, however wide the window.
     expect(screen().queryByRole("complementary", { name: "Detalhes da tarefa" })).toBeNull();
@@ -536,14 +532,26 @@ describe("Issue detail", () => {
     expect(strip.previousElementSibling?.classList.contains("issue-details__head")).toBe(true);
     expect(strip.nextElementSibling?.querySelector('[role="tablist"]')).toBeTruthy();
     expect([...strip.querySelectorAll(".issue-prop")].map((p) => p.getAttribute("title"))).toEqual([
-      "Projeto",
       "Coluna",
       "Responsável",
       "Prioridade",
       "Prazo",
-      "Depois de uma tarefa",
-      "Quem vê",
     ]);
+    const add = within(strip).getByRole("button", { name: "Adicionar" });
+    await act(async () => fireEvent.keyDown(add, { key: "Enter" }));
+    await settle(2);
+    const menu = () => screen().getByRole("menu", { name: "Adicionar" });
+    expect(
+      within(menu())
+        .getAllByRole("menuitem")
+        .map((m) => m.textContent),
+    ).toEqual(["Projeto", "Depois de uma tarefa", "Quem vê"]);
+    // The field comes to the strip with its list already open.
+    await click(within(menu()).getByRole("menuitem", { name: "Depois de uma tarefa" }));
+    await settle(3);
+    expect(strip.querySelector('[aria-label="Depois de uma tarefa"]')).toBeTruthy();
+    expect(screen().getByRole("listbox", { name: "Depois de uma tarefa" })).toBeTruthy();
+    await act(async () => fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }));
     // A face in Responsável, the stage's mark in Coluna, the priority's in Prioridade.
     expect(within(strip).getByRole("button", { name: "Responsável: João" }).querySelector(".ac-avatar")).toBeTruthy();
     expect(within(strip).getByRole("combobox", { name: "Coluna" }).querySelector(".ac-icon")).toBeTruthy();
@@ -598,8 +606,9 @@ describe("Issue detail", () => {
     expect(screen().getByText("Salvo")).toBeTruthy();
 
     await click(screen().getByRole("button", { name: "Editar a descrição" }));
+    // The visual editor (contenteditable): its words are written in place, as typing would.
     const description = screen().getByRole("textbox", { name: "Descrição" });
-    await type(description, "Mandar a confirmação 24 h antes da consulta.");
+    description.innerHTML = "<p>Mandar a confirmação 24 h antes da consulta.</p>";
     await act(async () => fireEvent.blur(description));
     await settle(4);
     expect((await api.issues.get(ORG_ID, 131)).description).toBe("Mandar a confirmação 24 h antes da consulta.");
@@ -730,20 +739,42 @@ describe("Issue detail", () => {
     expect(screen().getByRole("region", { name: "Histórico" }).textContent).toContain("mudou o status para Em revisão");
   });
 
-  test("the conversation (variant B): Conversa in the bar's ⋯ opens the thread panel beside the details, chat's own box", async () => {
+  test("the history of a merge: a GitHub account of nobody here by its name, and what keeps the task in review", async () => {
+    const api = createFakeApi(seedState());
+    const ada = { type: "agent" as const, id: ADA_ID };
+    const row = { kind: "event" as const, author: ada, text: "", createdAt: new Date().toISOString() };
+    api.issues.activity = async (): Promise<IssueActivity[]> => [
+      { ...row, id: "m1", textCode: "pr_merged", textParams: { number: "40", login: "octocat" } },
+      {
+        ...row,
+        id: "m2",
+        textCode: "pr_merged_open_criteria",
+        textParams: { number: "41", count: "1", status: "in_review" },
+      },
+      {
+        ...row,
+        id: "m3",
+        textCode: "pr_merged_open_steps",
+        textParams: { number: "42", count: "2", status: "in_review" },
+      },
+    ];
+    await go("issues/129", api);
+    await tab("Histórico");
+    const history = screen().getByRole("region", { name: "Histórico" }).textContent ?? "";
+    expect(history).toContain("octocat fez o merge do PR #40");
+    expect(history).toContain(
+      "Ada fez o merge do PR #41. Ainda há 1 critério em aberto, então a tarefa continua Em revisão",
+    );
+    expect(history).toContain("Ainda há 2 subtarefas em aberto");
+  });
+
+  test("the conversation is the task's first tab, with chat's own box", async () => {
     const { api } = await go("issues?open=131");
     const dialog = screen().getByRole("dialog", { name: "Confirmação do agendamento por WhatsApp" });
-    // Where Discussão was: one line that opens it.
-    const summary = within(dialog).getByRole("button", { name: /Conversar sobre a tarefa/ });
-    expect(summary).toBeTruthy();
-    const more = within(dialog).getByRole("button", { name: "Mais opções" });
-    more.focus();
-    await key(more, "Enter");
-    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Conversa" }));
+    expect(within(dialog).getAllByRole("tab")[0]?.textContent).toBe("Conversa");
+    await tab("Conversa");
     await settle(6);
-    expect(dialog.className).toContain("ac-details--side");
-    expect(within(dialog).getByRole("heading", { name: "Conversa da tarefa" })).toBeTruthy();
-    // The chat's composer, never locked while sending; the message shows in the panel, oldest first.
+    // The chat's composer, never locked while sending; the message shows above it, oldest first.
     const box = within(dialog).getByRole("combobox", { name: "Comentar na tarefa · use @ para chamar um agente" });
     await type(box, "Começo amanhã.");
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
@@ -754,11 +785,8 @@ describe("Issue detail", () => {
     const posted = (await api.chat.messages(ORG_ID, at?.channelId ?? "", { threadId: at?.rootId })).map((m) => m.body);
     expect(posted.at(-1)).toBe("Começo amanhã.");
     expect(within(dialog).getByText("Começo amanhã.")).toBeTruthy();
-    // Its root stands for the task: never drawn in the panel.
+    // Its root stands for the task: never drawn in the conversation.
     expect(within(dialog).queryByText(/^Task #131/)).toBeNull();
-    // Closing the panel gives the details their width back.
-    await click(within(dialog).getByRole("button", { name: "Fechar a conversa" }));
-    expect(dialog.className).not.toContain("ac-details--side");
   });
 
   test("a card with new replies counts its messages among its facts; a turn live in it is the card's one state", async () => {
@@ -800,7 +828,7 @@ describe("Issue detail", () => {
     const at = await api.issues.conversation(ORG_ID, (await api.issues.get(ORG_ID, 131)).id);
     const said = await api.chat.post(ORG_ID, at.channelId, { body: "Olhem isto", threadId: at.rootId });
     await go(`issues/131?m=${said.id}`, api);
-    expect(screen().getByRole("complementary", { name: "Conversa da tarefa" })).toBeTruthy();
+    expect(screen().getByRole("tab", { name: "Conversa" }).getAttribute("aria-selected")).toBe("true");
     expect(screen().getByText("Olhem isto")).toBeTruthy();
   });
 
@@ -810,6 +838,22 @@ describe("Issue detail", () => {
     expect(screen().getByText("Esta tarefa não existe ou você não tem acesso.")).toBeTruthy();
     // Not an error's red strip: nothing broke.
     expect(document.querySelector(".ac-alert")).toBeNull();
+  });
+
+  test("a delegated task links to the review instead of asking to restart its parent", async () => {
+    const api = createFakeApi(seedState());
+    const get = api.issues.get;
+    api.issues.get = async (org, number) => ({
+      ...(await get(org, number)),
+      work: null,
+      downstream: [{ number: 49, title: "Review copy", state: "in_review", agentId: ADA_ID }],
+    });
+    await go("issues/129", api);
+    const link = document.querySelector(".issue-handoffs a");
+    expect(link?.getAttribute("href")).toBe(`/org/${ORG_ID}/issues/49`);
+    expect(link?.textContent).toContain("Em revisão");
+    expect(link?.textContent).toContain("Review copy");
+    expect(document.querySelector(".issue-work.is-stalled")).toBeNull();
   });
 
   test("the agent's work: the same step in a row once with how many; a refused command says so", async () => {
@@ -836,6 +880,33 @@ describe("Issue detail", () => {
     ]);
   });
 
+  test("Parar on a task's work asks first only when the run is a routine's", async () => {
+    const page = async (background: boolean) => {
+      const api = createFakeApi(seedState());
+      const get = api.issues.get;
+      api.issues.get = async (orgId, number) => {
+        const issue = await get(orgId, number);
+        return issue.work
+          ? { ...issue, work: { ...issue.work, state: "running", runId: "r-work", background } }
+          : issue;
+      };
+      const cancel = spyOn(api.agents, "cancelRun");
+      await go("issues/129", api);
+      const work = document.querySelector(".issue-work") as HTMLElement;
+      await click(within(work).getByRole("button", { name: "Parar" }));
+      return cancel;
+    };
+    const chat = await page(false);
+    expect(screen().queryByRole("dialog", { name: "Parar a execução desta rotina?" })).toBeNull();
+    expect(chat).toHaveBeenCalledTimes(1);
+    cleanup();
+    const routine = await page(true);
+    const ask = screen().getByRole("dialog", { name: "Parar a execução desta rotina?" });
+    expect(routine).not.toHaveBeenCalled();
+    await click(within(ask).getByRole("button", { name: "Parar" }));
+    expect(routine).toHaveBeenCalledTimes(1);
+  });
+
   test("the agent's work never names the task's own number; another task's stays", async () => {
     const api = createFakeApi(seedState());
     const get = api.issues.get;
@@ -851,126 +922,85 @@ describe("Issue detail", () => {
     };
     await go("issues/129", api);
     const lines = [...document.querySelectorAll(".issue-work__steps li")];
-    expect(lines.map((li) => li.children[1]?.textContent)).toEqual([
-      "Atualizou uma tarefa · #7",
-      "Atualizou uma tarefa",
-    ]);
+    // "Updated a task" on that very task says nothing: no line.
+    expect(lines.map((li) => li.children[1]?.textContent)).toEqual(["Atualizou uma tarefa · #7"]);
   });
 });
 
 describe("Rotinas", () => {
-  test("rows with agent, target, schedule, next and last run; no money", async () => {
+  test("one quiet list: the agent's face and name, when it repeats and when it runs next, the next one first", async () => {
     await go("routines");
-    const weekly = screen().getByRole("article", { name: "Resumo da semana" });
-    // Two lines: its name, then when it runs and the next run. Where it delivers and its runs are in its details.
-    expect(weekly.textContent).not.toContain("entrega em #eng");
+    const weekly = routineRow("Resumo da semana");
+    // The row is one button, all of it: what can be done with it is one press further, or in its own menu.
+    expect(within(weekly).getAllByRole("button")).toHaveLength(1);
+    expect(weekly.querySelector(".ac-avatar--agent")).toBeTruthy();
     expect(weekly.textContent).toContain("Toda segunda às 09:00");
-    // When it runs next: "Roda agora" in the minute it is due (Mondays at 12:00 UTC), else its time.
-    expect(weekly.textContent).toMatch(/Próxima|Roda agora/);
-    // No money on the rows.
+    expect(weekly.querySelector(".routine-row__next")?.textContent).not.toBe("");
+    // Where it delivers and what it cost are in its details.
+    expect(weekly.textContent).not.toContain("#eng");
     expect(weekly.textContent).not.toContain("US$");
-    expect(within(weekly).queryByRole("img", { name: /^(Últimas execuções|Nenhuma execução)/ })).toBeNull();
-    const pr = screen().getByRole("article", { name: "Revisar PR aberto" });
-    expect(pr.textContent).toContain("PR aberto no GitHub");
-    expect(pr.textContent).toMatch(/Espera/);
     // Its zone (São Paulo, the profile's too) is named only on a device elsewhere, which draws the next run in its own.
     expect(weekly.textContent?.includes("(horário\u00a0de\u00a0Brasília)")).toBe(
       browserTimezone() !== "America/Sao_Paulo",
     );
-    expect(within(weekly).getByRole("switch", { name: "Ativa: Resumo da semana" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    const monthly = screen().getByRole("article", { name: "Relatório mensal de reviews" });
-    expect(monthly.getAttribute("data-paused")).toBe("true");
-    expect(within(monthly).getByText("Pausada")).toBeTruthy();
-    expect(within(monthly).queryByRole("checkbox")).toBeNull();
-    // The horizon: one lane per agent with a scheduled, active routine.
-    expect(screen().getByRole("region", { name: "Próximas horas" })).toBeTruthy();
+    const pr = routineRow("Revisar PR aberto");
+    expect(pr.textContent).toContain("PR aberto no GitHub");
+    // It waits on something other than the clock: no next run to say.
+    expect(pr.querySelector(".routine-row__next")?.textContent).toBe("");
+    // Paused ones are last, and muted.
+    const rows = [...document.querySelectorAll(".routines-list > li")];
+    const monthly = routineRow("Relatório mensal de reviews");
+    expect(rows.at(-1)).toBe(monthly);
+    expect(monthly.hasAttribute("data-quiet")).toBe(true);
+    expect(monthly.textContent).toContain("Pausada");
+    expect(rows.indexOf(weekly)).toBeLessThan(rows.indexOf(pr));
   });
 
-  test("the horizon has one lane per agent, and a lane's label filters the list by its agent", async () => {
-    const api = createFakeApi(seedState());
-    const list = api.routines.list;
-    const soon = new Date(Date.now() + 10 * 60_000).toISOString();
-    api.routines.list = (async (...args: Parameters<typeof list>) =>
-      (await list(...args)).map((r) => ({ ...r, active: true, nextRunAt: soon }))) as typeof list;
-    await go("routines", api);
-    const horizon = screen().getByRole("region", { name: "Próximas horas" });
-    const labels = () => [...horizon.querySelectorAll<HTMLButtonElement>(".routines-horizon__label")];
-    const names = labels().map((b) => b.querySelector("b")?.textContent ?? "");
-    // Its times every 3 hours; those between the 6-hourly ones give way where they'd run into each other (a phone).
-    const times = [...horizon.querySelectorAll<HTMLElement>(".routines-horizon__scale span")];
-    expect(times.length).toBeGreaterThan(0);
-    for (const time of times)
-      expect(time.classList.contains("is-minor")).toBe(
-        !/^(00|06|12|18):00$/.test(time.textContent ?? "") && !time.classList.contains("is-day"),
-      );
-    const css = (await Bun.file(new URL("../src/pages/routines.css", import.meta.url).pathname).text()).replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
-    expect(css).toMatch(
-      /@container \(max-width: 480px\) \{\s*\.routines-horizon__scale span\.is-minor \{\s*display: none;/,
-    );
-    // An agent with several routines has one lane, and no more lanes than the page shows at once.
-    expect(names.length).toBeGreaterThan(0);
-    expect(names.length).toBeLessThanOrEqual(5);
-    expect(new Set(names).size).toBe(names.length);
-    expect(labels()[0]?.getAttribute("aria-pressed")).toBe("false");
-    await click(labels()[0] as HTMLElement);
-    await settle(4);
-    expect(labels()[0]?.getAttribute("aria-pressed")).toBe("true");
-    for (const row of screen().getAllByRole("article"))
-      expect(row.querySelector(".routine-row__who")?.textContent).toBe(names[0] as string);
-    // Again: the filter goes away.
-    await click(labels()[0] as HTMLElement);
-    await settle(4);
-    expect(labels()[0]?.getAttribute("aria-pressed")).toBe("false");
-  });
-
-  test("pause with the switch, run now, stop, and see runs in the details", async () => {
+  test("pause, run and stop from the row's menu; its runs in the details", async () => {
     await go("routines");
-    const weekly = () => screen().getByRole("article", { name: "Resumo da semana" });
-    await click(within(weekly()).getByRole("switch", { name: "Ativa: Resumo da semana" }));
-    await settle(5);
-    expect(weekly().getAttribute("data-paused")).toBe("true");
-    expect(within(weekly()).getByText("Pausada")).toBeTruthy();
+    const weekly = () => routineRow("Resumo da semana");
+    const menu = async (item: string) => {
+      await act(async () => fireEvent.contextMenu(within(weekly()).getByRole("button")));
+      await settle(3);
+      await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: item }));
+      await settle(5);
+    };
+    await menu("Pausar");
+    expect(weekly().textContent).toContain("Pausada");
     expect(screen().getByText(/Rotina pausada\./)).toBeTruthy();
-    await click(within(weekly()).getByRole("switch", { name: "Ativa: Resumo da semana" }));
+    await menu("Retomar");
+    expect(weekly().textContent).not.toContain("Pausada");
+    await menu("Rodar agora");
+    expect(weekly().dataset.state).toBe("running");
+    await menu("Parar");
+    expect(weekly().dataset.state).toBe("running");
+    const ask = screen().getByRole("dialog", { name: "Parar “Resumo da semana”?" });
+    await click(within(ask).getByRole("button", { name: "Parar" }));
     await settle(5);
-    expect(weekly().hasAttribute("data-paused")).toBe(false);
-    const run = within(weekly()).getByRole("button", { name: "Rodar agora" });
-    expect(run.getAttribute("title")).toBe("Rodar agora");
-    await click(run);
-    await settle(4);
-    // Running: "Parar" takes the place of "Rodar agora", and stops it quietly.
-    expect(weekly().getAttribute("data-state")).toBe("running");
-    await click(within(weekly()).getByRole("button", { name: "Parar Resumo da semana" }));
-    await settle(4);
     expect(screen().getByText("Execução parada.")).toBeTruthy();
-    expect(weekly().getAttribute("data-state")).toBe("active");
-    // The title opens the details: what it does, when, where, and the run history in plain words.
-    await click(within(weekly()).getByRole("button", { name: "Resumo da semana" }));
-    await settle(4);
+    expect(weekly().dataset.state).toBe("active");
+    // Straight to its runs, in plain words.
+    await menu("Ver execuções");
     const details = screen().getByRole("dialog", { name: "Resumo da semana" });
-    expect(details.textContent).toContain("Resuma o que");
-    // The runs are their own tab (Radix tabs switch on mouse down).
-    await act(async () => fireEvent.mouseDown(within(details).getByRole("tab", { name: /^Execuções/ }), { button: 0 }));
-    await settle(2);
+    expect(
+      within(details)
+        .getByRole("tab", { name: /^Execuções/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
     expect(details.textContent).toContain("Parada por");
     expect(details.textContent).toContain("O orçamento do mês acabou");
-    expect(details.textContent).toContain("Contou o que achou");
     expect(details.textContent).toContain("Resumo postado no canal");
     await click(within(details).getByRole("button", { name: "Fechar detalhes" }));
     expect(screen().queryByRole("dialog", { name: "Resumo da semana" })).toBeNull();
+    expect((await openRoutine("Resumo da semana")).textContent).toContain("Resuma o que");
   });
 
   test("Nova rotina: natural-language schedule is parsed before creating", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
-    expect(dialog.textContent).toContain("Toda segunda às 09:00");
+    expect((within(dialog).getByLabelText("Frequência") as HTMLInputElement).value).toBe("Toda segunda às 09:00");
     // The zone has its own select, so the person can change it.
     expect(within(dialog).getByRole("combobox", { name: "Fuso horário" }).textContent).toContain(
       "Horário de Brasília · UTC−3",
@@ -988,13 +1018,12 @@ describe("Rotinas", () => {
     await type(within(dialog).getByLabelText("Nome (opcional)"), "PRs parados");
     await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
     await settle(5);
-    const card = screen().getByRole("article", { name: "PRs parados" });
-    expect(card.textContent).toContain("De segunda a sexta, às 08:30");
+    expect(routineRow("PRs parados").textContent).toContain("De segunda a sexta, às 08:30");
   });
 
   test("Nova rotina: a template from one search fills the form, and all of it stays editable", async () => {
     const { api } = await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
     const select = within(dialog).getByRole("combobox", { name: "Começar de um modelo" });
@@ -1018,26 +1047,27 @@ describe("Rotinas", () => {
     await settle(4);
     expect((within(dialog).getByLabelText("O que fazer") as HTMLTextAreaElement).value).toContain("Resuma a semana");
     expect((within(dialog).getByLabelText("Nome (opcional)") as HTMLInputElement).value).toBe("Fechamento da semana");
-    expect(dialog.textContent).toContain("Toda sexta às 17:00");
-    expect(within(dialog).getByRole("radio", { name: "Toda vez" }).getAttribute("aria-checked")).toBe("true");
+    expect((within(dialog).getByLabelText("Frequência") as HTMLInputElement).value).toBe("Toda sexta às 17:00");
+    expect(within(dialog).getByRole("combobox", { name: "Quando posta" }).textContent).toBe("Toda vez");
     expect(select.textContent).toContain("Fechamento da semana");
     await type(within(dialog).getByLabelText("Nome (opcional)"), "Sexta da equipe");
     await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
     await settle(5);
-    const card = screen().getByRole("article", { name: "Sexta da equipe" });
-    expect(card.textContent).toContain("Toda sexta às 17:00");
+    expect(routineRow("Sexta da equipe").textContent).toContain("Toda sexta às 17:00");
     const made = (await api.routines.list(ORG_ID)).find((r) => r.name === "Sexta da equipe");
     expect(made?.report).toBe("always");
   });
 
   test("Nova rotina: a template's app says so once picked, with a way to connect one not connected", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Vigiar erros novos/);
     expect(dialog.textContent).toContain("Precisa deste app: Sentry");
-    expect(dialog.textContent).toContain("A cada hora");
+    expect((within(dialog).getByLabelText("Frequência") as HTMLInputElement).value).toBe(
+      "A cada hora, a partir das 00:00",
+    );
     // The fake workspace has Sentry on neither list, so its page in the app store is one click away, over this page.
     const toStore = new URL(
       within(dialog).getByRole("link", { name: "Abrir a loja de apps" }).getAttribute("href") ?? "",
@@ -1050,22 +1080,24 @@ describe("Rotinas", () => {
     ]);
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Resumo diário de um canal/);
     expect(dialog.textContent).not.toContain("Precisa deste app");
-    expect(dialog.textContent).toContain("De segunda a sexta, às 09:00");
+    expect((within(dialog).getByLabelText("Frequência") as HTMLInputElement).value).toBe(
+      "De segunda a sexta, às 09:00",
+    );
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Organizar tarefas novas/);
     expect(within(dialog).getByRole("combobox", { name: "Quando" }).textContent).toContain(
       "Quando um evento acontecer",
     );
     expect(within(dialog).getByRole("combobox", { name: "Evento" }).textContent).toContain("Tarefa criada no agentes");
     // A mailbox is the email trigger's own: the workspace has none, so its note and its link say what to do.
-    await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Preparar respostas de email/);
-    expect(within(dialog).getByRole("combobox", { name: "Quando" }).textContent).toContain("Quando chegar um email");
-    expect(dialog.textContent).toContain("Conecte uma caixa de email primeiro.");
+    await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Preparar respostas de e-mail/);
+    expect(within(dialog).getByRole("combobox", { name: "Quando" }).textContent).toContain("Quando chegar um e-mail");
+    expect(dialog.textContent).toContain("Conecte uma caixa de e-mail primeiro.");
     expect(within(dialog).getByRole("button", { name: "Criar rotina" }).hasAttribute("disabled")).toBe(true);
   });
 
   test("Nova rotina: a template never writes over the person's words unasked", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
     const what = within(dialog).getByLabelText("O que fazer") as HTMLTextAreaElement;
@@ -1093,7 +1125,7 @@ describe("Rotinas", () => {
 
   test("Nova rotina: a template's part in brackets holds the routine back, and says so", async () => {
     const { api } = await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Vigiar uma página/);
@@ -1110,7 +1142,7 @@ describe("Rotinas", () => {
 
   test("Nova rotina: the search finds templates by words of their instructions, without accents", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
     const select = within(dialog).getByRole("combobox", { name: "Começar de um modelo" });
@@ -1128,12 +1160,12 @@ describe("Rotinas", () => {
     expect(found()).toEqual([expect.stringContaining("De olho na concorrência")]);
     await type(search, "sem resultado aqui");
     expect(found()).toEqual([]);
-    expect(screen().getByRole("listbox").textContent).toContain("Nenhum modelo encontrado");
+    expect(screen().getByRole("listbox").textContent).toContain("Nada encontrado com");
   });
 
   test("Nova rotina: the templates work from the keyboard alone, and Esc leaves the form open", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
     const select = within(dialog).getByRole("combobox", { name: "Começar de um modelo" });
@@ -1159,7 +1191,7 @@ describe("Rotinas", () => {
 
   test("an event-driven routine", async () => {
     await go("routines");
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await pick(within(dialog).getByRole("combobox", { name: "Quando" }), /^Quando um evento acontecer/);
     // Where events come from: the Event field's ⓘ, which also describes the select.
@@ -1171,67 +1203,7 @@ describe("Rotinas", () => {
     await type(within(dialog).getByLabelText("O que fazer"), "Confira os erros depois do deploy.");
     await click(within(dialog).getByRole("button", { name: "Criar rotina" }));
     await settle(5);
-    expect(
-      screen()
-        .getAllByRole("article")
-        .some((a) => a.textContent?.includes("Deploy concluído")),
-    ).toBe(true);
-  });
-});
-
-describe("Calendário", () => {
-  pinClockInDescribe();
-  const openPanel = async () => {
-    const show = screen().queryByRole("button", { name: "Mostrar painel" });
-    if (show) await click(show);
-  };
-  test("week of 7 days with events and issue due dates, never routine runs; filter chips hide them", async () => {
-    const api = createFakeApi(seedState());
-    const monday = mondayOf(new Date());
-    await api.issues.create(ORG_ID, { title: "Fechar a release", dueDate: toYmd(monday) });
-    await go("calendar?view=week", api);
-    expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
-    expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
-    expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
-    expect(screen().getByRole("button", { name: /^Prazos de tarefas · seg/ })).toBeTruthy();
-    // Routine forecasts never occupy slots on the time grid.
-    expect(screen().queryByRole("button", { name: /Resumo da semana|Erros do Sentry/ })).toBeNull();
-
-    await openPanel();
-    const filters = screen().getByRole("group", { name: "Filtros" });
-    expect(within(filters).queryByRole("button", { name: /^Rotinas/ })).toBeNull();
-    await click(within(filters).getByRole("button", { name: /^Prazos de tarefas/ }));
-    expect(screen().queryByRole("button", { name: /^Prazos de tarefas ·/ })).toBeNull();
-    expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
-    // "Dias úteis": Monday to Friday only.
-    await click(screen().getByRole("button", { name: "Dias úteis" }));
-    expect(document.querySelectorAll(".cal-week__col")).toHaveLength(5);
-  });
-
-  test("an event opens its details in a popover; an agent's proposal is confirmed by a person", async () => {
-    await go("calendar?view=week");
-    await click(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" }));
-    await settle(2);
-    const details = screen().getByRole("region", { name: "Daily de produto" });
-    expect(within(details).getByRole("heading", { name: "Daily de produto" })).toBeTruthy();
-    const owner = within(details).getByText("Organizado por Walter");
-    expect(owner.parentElement?.querySelector(".ac-avatar")?.getAttribute("data-kind")).toBe("person");
-    expect(within(details).getByRole("button", { name: "Editar" })).toBeTruthy();
-    await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
-    await settle(2);
-    await openPanel();
-    const side = screen().getByRole("complementary", { name: "Painel do calendário" });
-    // Who sends invitations is background (the approvals help page), not a note in the panel.
-    expect(side.textContent).not.toContain("Agentes só propõem horários.");
-    const proposal = within(side).getByRole("group", { name: "Proposta de evento" });
-    expect(proposal.textContent).toContain("Revisão do roadmap");
-    expect(proposal.textContent).toContain("livre para todos");
-    // Each person once.
-    expect(proposal.textContent).toContain(" · Walter e João · ");
-    await click(within(proposal).getByRole("button", { name: "Confirmar e convidar" }));
-    await settle(5);
-    expect(screen().getByText("Evento criado e convites enviados.")).toBeTruthy();
-    expect(screen().getByRole("button", { name: "Revisão do roadmap, 15:00–15:45" })).toBeTruthy();
+    expect(document.querySelector(".routines-list")?.textContent).toContain("Deploy concluído");
   });
 });
 
@@ -1251,31 +1223,6 @@ describe("sidebar", () => {
 });
 
 describe("planning helpers", () => {
-  test("the mock's schedule table and next runs", () => {
-    expect(parseSchedulePhrase("toda segunda às 9h")).toMatchObject({ ok: true, cron: "0 9 * * 1" });
-    expect(parseSchedulePhrase("dias úteis às 18h")).toMatchObject({ ok: true, cron: "0 18 * * 1-5" });
-    expect(parseSchedulePhrase("dia 1 às 8h")).toMatchObject({ ok: true, cron: "0 8 1 * *" });
-    expect(parseSchedulePhrase("")).toMatchObject({ ok: false });
-    expect(parseSchedulePhrase("quando der")).toMatchObject({ ok: false });
-    const wed = new Date(2026, 9, 14, 12, 0);
-    expect(nextCronRun("0 9 * * 1", wed)?.toDateString()).toBe(new Date(2026, 9, 19).toDateString());
-    expect(nextCronRun("0 18 * * 1-5", wed)?.getHours()).toBe(18);
-  });
-
-  test("the mock's routine runs next when its rule's next runs say, in the routine's own zone", async () => {
-    const api = createFakeApi(seedState());
-    const rule = { freq: "weekly", byWeekday: ["MO"], times: ["09:00"], timezone: "Asia/Tokyo" } as const;
-    const routine = await api.routines.create(ORG_ID, {
-      name: "Backups",
-      agentId: ADA_ID,
-      prompt: "Confira os backups.",
-      target: { type: "channel", channelId: ENG_ID },
-      trigger: { type: "schedule", rule },
-    } as never);
-    const info = await api.routines.describeRule(ORG_ID, rule as never);
-    expect(routine.nextRunAt).toBe(info.ok ? (info.nextRuns[0] ?? "") : "");
-  });
-
   test("criteria come from list lines", () => {
     expect(splitCriteria("Contexto.\n- um\n* dois\n[ ] três")).toEqual({
       description: "Contexto.",

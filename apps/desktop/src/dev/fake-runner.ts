@@ -232,7 +232,7 @@ const joinedSeed = (org: { id: string; name: string }): FakeOrgSeed => ({
 });
 
 /** Pair links the fake knows: the live one joins Estúdio Norte, the other one's maker says no. */
-export const FAKE_LINKS = { live: "ABCDEFGH", denied: "HGFEDCBA" } as const;
+export const FAKE_LINKS = { live: "ABCDEFGH", denied: "HGFEDCBA", here: "HEREHERE" } as const;
 const LINK_ORG = { id: "o-norte", name: "Estúdio Norte" };
 
 /** Organizations a fake sign-in can land in, in order. */
@@ -255,7 +255,10 @@ export class FakeRunner {
   private pairTimers: ReturnType<typeof setTimeout>[] = [];
   private tick: ReturnType<typeof setInterval> | null = null;
   private machineName = "Ana's MacBook";
-  /** Added Claude/Codex accounts (ADR 0041) and sign-ins in progress: done ~6 s after `account.begin`. */
+  /**
+   * Added Claude/Codex accounts (ADR 0041) and sign-ins in progress: Codex's done ~6 s after `account.begin`, Claude's
+   * ~2 s after its code (`account.code`), as Claude Code waits for the code its page shows.
+   */
   private accounts: RunnerAccountInfo[] = [
     {
       id: "4b1f2c3d-0000-4000-8000-000000000001",
@@ -271,6 +274,7 @@ export class FakeRunner {
   server = FAKE_SERVER;
   /** The code of a pairing in progress, for the fake site's confirm. */
   pendingCode: string | null = null;
+  private live = false;
   /** The OS permissions agents' work waits on here (`setPermissions`), ended by `permission.clear`. */
   permissions: PermissionNeed[] = [];
   /** The coding tools this computer has (`?tools=` in the fake host): Claude Code and Codex by default. */
@@ -356,6 +360,12 @@ export class FakeRunner {
     if (!this.seed) return;
     this.connection = online ? "online" : "offline";
     this.emit({ kind: "status", status: this.status() });
+  }
+
+  /** Dev controls: its agents finish what they do; `live`: something else goes on that closing the app would cut. */
+  endJobs(live: boolean) {
+    if (this.seed) this.seed.jobs = [];
+    this.live = live;
   }
 
   /** Dev controls: someone asks from the apps for a folder here (`access.pick`), for the first agent or all. */
@@ -544,12 +554,22 @@ export class FakeRunner {
         return reply({ accounts: this.accounts });
       case "account.begin": {
         const loginId = crypto.randomUUID();
-        this.logins.set(loginId, { kind: msg.kind, doneAt: Date.now() + 6000 });
+        this.logins.set(loginId, {
+          kind: msg.kind,
+          doneAt: msg.kind === "codex" ? Date.now() + 6000 : Number.POSITIVE_INFINITY,
+        });
         return reply(
           msg.kind === "codex"
             ? { loginId, url: "https://auth.openai.com/codex/device", userCode: "K7QF-4ZPXM" }
-            : { loginId, url: "https://claude.ai/oauth/authorize?code=true" },
+            : { loginId, url: "https://claude.ai/oauth/authorize?code=true&state=fake5tate" },
         );
+      }
+      case "account.code": {
+        const login = this.logins.get(msg.loginId);
+        if (!login) return fail("not_found", "no such sign-in");
+        if (!msg.code.trim()) return fail("bad_request", "That doesn't look like a sign-in code");
+        login.doneAt = Date.now() + 2000;
+        return reply({ sent: true });
       }
       case "account.status": {
         const login = this.logins.get(msg.loginId);
@@ -683,6 +703,7 @@ export class FakeRunner {
       agents: s?.agents ?? [],
       access: s?.access,
       ...(s ? { phones: this.phones, user: "sam", permissions: this.permissions } : {}),
+      ...(this.live ? { live: true as const } : {}),
     };
   }
 

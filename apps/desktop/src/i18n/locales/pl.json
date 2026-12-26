@@ -175,8 +175,10 @@
     "refusedBody": "Połącz ponownie, żeby wrócić z tymi samymi agentami i uprawnieniami.",
     "reconnectMac": "Połącz ponownie to urządzenie ({{device}})",
     "incompatibleTitle": "Zainstaluj aplikację ponownie",
-    "appTooOldLine": "Wymaga nowszej wersji tej aplikacji.",
-    "serverTooOldLine": "Wymaga aktualizacji, aby działać z tą aplikacją.",
+    "appTooOldTitle": "Zaktualizuj tę aplikację, żeby używać {{host}}",
+    "serverTooOldTitle": "{{host}} wymaga aktualizacji",
+    "appTooOldLine": "Serwer wymaga nowszej wersji aplikacji.",
+    "serverTooOldLine": "Poproś osobę, która prowadzi ten serwer, o aktualizację.",
     "incompatibleBody": "Części aplikacji do siebie nie pasują. Pobierz najnowszą wersję z agentes.chat.",
     "requests": "Prośby",
     "wantsFolder": "{{agent}} chce użyć folderu",
@@ -210,8 +212,6 @@
     "thisDevice": "Ten {{device}}",
     "settings": "Ustawienia – ten {{device}}",
     "essential": {
-      "turnOn": "Włącz",
-      "turnOnAgain": "Włącz ponownie",
       "fix": "Napraw",
       "launchAtLogin": {
         "title": "agentes.chat nie otwiera się po zalogowaniu",
@@ -315,7 +315,6 @@
       "wrongServer": "Adres prowadzi do innego serwera",
       "wrongHelp": "agentes.chat już działa na tym urządzeniu ({{device}}). Przed włączeniem dostępu sprawdź, dokąd prowadzi tunel lub serwer proxy.",
       "changeAddress": "Zmień adres",
-      "correct": "Popraw adres",
       "doneTitle": "Zaloguj się na telefonie",
       "qrPrivate": "Ten kod otwiera Twoje konto. Używaj go tylko na własnym telefonie i nikomu go nie udostępniaj.",
       "phone1": "Zainstaluj aplikację agentes.chat",
@@ -408,8 +407,13 @@
     "unreachableHere": "Pod adresem {{host}} nic nie odpowiada na tym urządzeniu ({{device}}). Uruchom tutaj agentes.chat i spróbuj ponownie.",
     "certificate": "Certyfikat {{host}} jest nieprawidłowy. Porozmawiaj z osobą, która zarządza serwerem.",
     "notAgentes": "{{host}} nie jest serwerem agentes.chat. Sprawdź adres.",
-    "serverTooOld": "{{host}} wymaga aktualizacji, żeby działać z tą aplikacją.",
+    "serverTooOld": "{{host}} wymaga aktualizacji. Poproś o nią osobę, która prowadzi ten serwer.",
     "appTooOld": "Zaktualizuj aplikację, żeby korzystać z {{host}}."
+  },
+  "oldProcessor": {
+    "title": "Procesor tego urządzenia ({{device}}) jest za stary",
+    "server": "Serwer lokalny na nim nie działa. Jeśli to maszyna wirtualna, ustaw jej typ procesora na host i uruchom ją ponownie.",
+    "agents": "Agenci nie mogą pracować na tym urządzeniu ({{device}}). Jeśli to maszyna wirtualna, ustaw jej typ procesora na host i uruchom ją ponownie."
   },
   "here": {
     "title": "Przygotujmy to urządzenie ({{device}})",
@@ -418,7 +422,7 @@
     "nameNeeded": "Wpisz swoje imię.",
     "email": "Twój e-mail",
     "emailNeeded": "Wpisz swój e-mail, na przykład ana@example.com.",
-    "reach": "Dostęp z telefonu i dla zespołu",
+    "reach": "Dostęp z innych urządzeń",
     "reachText": "Przez Tailscale, darmową prywatną sieć dla twoich urządzeń, albo przez twój własny adres: twój telefon i zaproszone osoby otwierają agentes.chat z każdego miejsca.",
     "reachStage": {
       "sharing": "Prośba do Tailscale o udostępnienie…",
@@ -447,10 +451,10 @@
       "warn": "wymaga twojej uwagi"
     },
     "fail": {
+      "computer": "Urządzenie {{device}} nie mogło połączyć się z agentes.chat.",
       "start": "agentes.chat nie uruchomił się na tym urządzeniu ({{device}}).",
       "database": "Baza danych nie została przygotowana.",
-      "account": "Twoje konto nie zostało utworzone.",
-      "computer": "Urządzenie {{device}} nie mogło połączyć się z agentes.chat."
+      "account": "Twoje konto nie zostało utworzone."
     },
     "reason": {
       "https": "HTTPS jest wyłączone w twojej sieci Tailscale",
@@ -466,6 +470,11 @@
     "operatorRun": "Daj to pozwolenie raz, w terminalu:",
     "turnOn": "Włącz",
     "copyDetails": "Kopiuj szczegóły",
+    "otherApp": "{{folder}} zawiera dane innej aplikacji. Użyj ich w agentes.chat albo zacznij z nową bazą danych.",
+    "keepData": "Użyj tych danych",
+    "foreign": "{{folder}} zawiera bazę danych utworzoną przez inną aplikację. agentes.chat zostawia ją bez zmian.",
+    "newDatabase": "Zacznij z nową bazą danych",
+    "help": "Potrzebujesz pomocy? <report>Wyślij raport</report> lub <issues>zapytaj na GitHubie</issues>.",
     "slow": "Trwa to trochę dłużej, niż oczekiwano",
     "notifyFailed": "Konfiguracja agentes.chat na tym urządzeniu ({{device}}) się nie zakończyła",
     "notifyFailedBody": "Otwórz agentes.chat, aby zobaczyć, co się stało.",
@@ -537,7 +546,7 @@
     "phoneOff": "Najpierw włącz dostęp.",
     "showQr": "Pokaż kod QR",
     "usageRestart": "Zmiana na chwilę uruchomi ponownie agentes.chat.",
-    "jev": "Jev",
+    "jev": "Szybki model (Jev)",
     "jevText": "Szybki model od TypeSafe, który wybiera, kto odpowiada, porządkuje pamięć i pozwala agentom widzieć ekran. Opcjonalny, z twoim własnym kluczem.",
     "reachFailed": "Dostęp z twoich urządzeń się nie włączył: {{reason}}.",
     "backup": "Zrób kopię zapasową teraz",
@@ -546,8 +555,7 @@
     "revealFiles": "Pokaż w Plikach",
     "start": "Uruchom",
     "stop": "Zatrzymaj",
-    "restart": "Uruchom ponownie",
-    "stopHere": "Przestań uruchamiać tutaj",
+    "restart": "Uruchom agentes.chat ponownie",
     "stopHereTitle": "Zatrzymać agentes.chat na tym urządzeniu ({{device}})?",
     "stopHereBody": "Zatrzyma się teraz i nie będzie już startować z aplikacją. Dane zostają w {{path}}.",
     "stopHereConfirm": "Zatrzymaj",
@@ -567,7 +575,6 @@
     "help": "Pomoc",
     "gotIt": "Rozumiem",
     "notHere": "Nie działa tutaj. Dane wciąż są w {{path}}.",
-    "startHere": "Uruchom tutaj",
     "stoppedBanner": "agentes.chat zatrzymany na tym urządzeniu ({{device}})",
     "stoppedBody": "Nikt nie może z niego korzystać, dopóki znowu nie wystartuje.",
     "failingBanner": "agentes.chat nie uruchamia się na tym urządzeniu ({{device}})",
@@ -623,13 +630,14 @@
     "body": "{{host}} o to poprosił. Agenci dostaną polecenia, przeglądarkę i narzędzia do kodu. Foldery dodasz w Ustawieniach.",
     "allow": "Zezwól",
     "notNow": "Nie teraz",
-    "offerOnlyIf": "Tylko jeśli chcesz, żeby to urządzenie ({{device}}) też wykonywało pracę agentów. Po wybraniu Nie teraz nadal korzystasz tu z {{org}} jak zwykle.",
+    "offerOnlyIf": "Opcjonalne. Możesz tu używać {{org}} także bez tego.",
     "canDo": "Co agenci mogą tu robić",
     "linkTitle": "Połączyć to urządzenie ({{device}}) z {{org}}?",
     "connectTitle": "Połączyć to urządzenie ({{device}})?",
     "linkBody": "Jeśli to nie Ty prosisz, wybierz Nie teraz.",
     "waiting": "Czekam na zgodę od {{by}}…",
     "done": "Połączono z {{org}}",
+    "already": "To urządzenie ({{device}}) jest już połączone z {{org}}",
     "doneLead": "Agenci mogą już pracować na tym urządzeniu ({{device}}).",
     "share": "Pozwól całej przestrzeni roboczej z niego korzystać",
     "internet": "Agenci korzystają z internetu tego komputera",
@@ -654,7 +662,9 @@
     "ready": {
       "title": "Przygotować to urządzenie ({{device}}) dla agentów z {{org}}?",
       "browser": "Własna przeglądarka agentów",
-      "browserDesc": "Bez twoich loginów i haseł.",
+      "browserDesc": "Bez twoich loginów i haseł. Połącz swojego Chrome w Urządzeniach, żeby używali go, gdy poprosisz.",
+      "apps": "Twoje aplikacje, gdy żadna przeglądarka nie da rady",
+      "appsDesc": "Agenci używają ich przez dostępność systemu, nigdy twojej myszy ani klawiatury.",
       "code": "Polecenia i narzędzia do kodu",
       "codeOne": "{{tool}} już tu jest. Działają jako twój użytkownik.",
       "codeTwo": "{{a}} i {{b}} już tu są. Działają jako twój użytkownik.",
@@ -667,11 +677,12 @@
       "allow": "Przygotuj"
     },
     "prepare": {
-      "title": "macOS pyta o trzy rzeczy, jeden raz",
+      "title": "macOS pyta o cztery rzeczy, jeden raz",
       "notifications": "Powiadomienia",
       "notificationsDesc": "Gdy agent cię potrzebuje.",
       "screenDesc": "Żeby agenci widzieli, co robią na ekranie.",
       "diskDesc": "Żeby otwierać foldery, na które pozwolisz, bez ponownych pytań macOS.",
+      "accessibilityDesc": "Żeby agenci mogli używać twoich aplikacji bez twojej myszy i klawiatury.",
       "waitList": "W Ustawieniach systemowych, które się otworzyły, włącz agentes.chat na liście.",
       "waitNotifications": "W Ustawieniach systemowych, które się otworzyły, zezwól na powiadomienia agentes.chat.",
       "later": "Zrób to później"
@@ -685,6 +696,7 @@
     "screenAgain": "macOS pyta ponownie mniej więcej raz w miesiącu. Wybierz Zezwól.",
     "disk": "Pełny dostęp do dysku",
     "diskDesc": "Pozwala agentom otwierać twoje pliki bez pytań macOS o każdy folder.",
+    "accessibility": "Dostępność",
     "notifications": "Powiadomienia",
     "notificationsDesc": "Mówią ci, kiedy agenci cię potrzebują i kiedy coś na tym urządzeniu ({{device}}) przestaje działać.",
     "diskHow": "W Ustawieniach włącz agentes.chat na liście albo dodaj go przyciskiem +.",
@@ -729,6 +741,20 @@
         "body": "Uruchom ponownie agentes.chat tutaj, żeby urządzenie nie usypiało, gdy korzystają z niego twój telefon i zespół."
       }
     }
+  },
+  "programs": {
+    "title": "Co zainstalować dla agentów?",
+    "lead": "Możesz też zainstalować te programy później w sekcji Foldery i narzędzia.",
+    "tools": "Narzędzia programistyczne",
+    "desktop": "Pulpit wirtualny dla agentów",
+    "install": "Zainstaluj i kontynuuj",
+    "installed": "Zainstalowano {{name}}.",
+    "permission": "System może poprosić o zgodę na instalację przy użyciu {{manager}}.",
+    "manual": "Zainstaluj program w systemie.",
+    "checkFailed": "Nie udało się sprawdzić programów na urządzeniu {{device}}.",
+    "failed": "Program jest nadal niedostępny. Spróbuj ponownie lub zainstaluj go później.",
+    "wait": "Jeśli przejdziesz dalej, zakończy się tylko bieżąca instalacja.",
+    "leave": "Kontynuuj bez czekania"
   },
   "tools": {
     "accessHelp": "Przełącznikami wybierasz, z czego mogą korzystać agenci. Instalacja nie zmienia uprawnień.",
@@ -799,7 +825,6 @@
   },
   "notch": {
     "label": "Agenci w notchu",
-    "here": "Na tym urządzeniu ({{device}})",
     "needs": "{{agent}} cię potrzebuje",
     "inBrowser": "{{agent}} w przeglądarce",
     "done": "{{agent}}: gotowe",
@@ -872,7 +897,6 @@
       "edit": "Edytuj",
       "pickTitle": "Kto może używać tego urządzenia ({{device}})",
       "search": "Szukaj osób",
-      "noMatch": "Nikogo nie znaleziono",
       "ownerAlways": "Jako właściciel zawsze możesz z niego korzystać.",
       "save": "Zapisz",
       "saved": "Zapisano",
@@ -884,6 +908,7 @@
       "wider": "Tylko ja oznacza ciebie i agentów, którzy dla ciebie pracują. Agenci innych osób działają tu jako {{user}} i mogą czytać twoje pliki.",
       "phoneWho": "Może używać: {{who}}",
       "signedOut": "Zaloguj się w aplikacji do {{server}}, żeby zobaczyć, kto może używać tego urządzenia ({{device}}).",
+      "phonesSignedOut": "Zaloguj się w aplikacji do {{server}}, żeby zobaczyć telefony podłączone do tego urządzenia ({{device}}).",
       "unreachable": "Nie udało się połączyć z {{server}}. Sprawdź połączenie i spróbuj ponownie.",
       "placeHere": "Na tym urządzeniu ({{device}})",
       "placeCloud": "agentes.chat Cloud",
@@ -941,7 +966,8 @@
       "failedTitle": "Konto nie zostało dodane",
       "failedExpired": "Czas na zalogowanie minął. Spróbuj ponownie.",
       "failedLogin": "Logowanie się nie zakończyło. Spróbuj ponownie.",
-      "failedError": "Nie udało się teraz rozpocząć logowania. Spróbuj ponownie."
+      "failedError": "Nie udało się teraz rozpocząć logowania. Spróbuj ponownie.",
+      "loadFailed": "Nie udało się wczytać kont."
     },
     "updates": {
       "title": "Aktualizacje",
@@ -956,6 +982,8 @@
       "downloading": "Pobieranie…",
       "installing": "Instalowanie…",
       "installFailed": "Nie udało się zaktualizować automatycznie. Pobierz i zainstaluj ręcznie.",
+      "autoInstallAway": "Instaluj aktualizacje samodzielnie, gdy nikt nie używa komputera",
+      "autoInstallAwayDesc": "Aplikacja sama się zamyka i otwiera ponownie, nigdy podczas pracy agenta ani rozmowy.",
       "autoInstall": "Instaluj aktualizacje samodzielnie, w nocy",
       "autoInstallDesc": "Serwer i agenci uruchamiają się ponownie na minutę. Jeśli nowa wersja się nie uruchomi, aplikacja sama wróci do poprzedniej.",
       "download": "Pobierz wersję {{version}}",
@@ -1040,6 +1068,7 @@
       "brainMaxDesc": "Ile zostaje otwartych w każdej przestrzeni roboczej. Więcej oznacza szybsze odpowiedzi, ale większe zużycie pamięci.",
       "brainIdle": "Zamknij nieaktywną rozmowę po",
       "mixed": "Nie wszędzie tak samo: {{values}}. Zmiana tutaj dotyczy wszystkich.",
+      "loadFailed": "Nie udało się wczytać tych limitów.",
       "folder": "Folder agentów",
       "folderDesc": "Jeden folder na przestrzeń roboczą, z folderem dla każdego agenta."
     }
@@ -1055,7 +1084,6 @@
       "app": "Ustawienia aplikacji",
       "search": "Szukaj ustawień",
       "clearSearch": "Wyczyść wyszukiwanie",
-      "noResults": "Nie znaleziono ustawień",
       "needs_one": "{{count}} sprawa wymaga twojej uwagi",
       "needs_few": "{{count}} sprawy wymagają twojej uwagi",
       "needs_many": "{{count}} spraw wymaga twojej uwagi",
@@ -1079,17 +1107,16 @@
       "optional": "Ustawienia opcjonalne",
       "active": "Włączone ustawienia",
       "turnOn": "Włącz",
-      "turnOnAgain": "Włącz ponownie",
       "permissions": "Uprawnienia macOS",
       "permissionsOff": "Nadal wyłączone: {{names}}.",
       "launchAtLogin": "Otwiera się, gdy urządzenie ({{device}}) się uruchamia",
-      "reach": "Dostęp z każdego miejsca",
+      "reach": "Dostęp z innych urządzeń",
       "reachDown": "Tailscale nie jest połączony na tym urządzeniu ({{device}}).",
       "reachApprove": "Tailscale czeka na włączenie HTTPS w twojej sieci.",
       "reachAddress": "Twój adres nie prowadzi teraz tutaj.",
       "checkAgain": "Sprawdź ponownie",
       "backup": "Kopia zapasowa co noc",
-      "autoUpdate": "Aktualizuje się samo w nocy",
+      "autoUpdate": "Aktualizuje się samo",
       "updateRequired": "Ta wersja nie może dalej działać.",
       "awake": "Nie usypia, gdy agenci pracują",
       "powerRestart": "Włącza się samo po awarii zasilania"
@@ -1107,7 +1134,7 @@
       "backupsOff": "Nocne kopie zapasowe są wyłączone",
       "headLocal": "Działa, tylko na tym urządzeniu ({{device}})",
       "headStuck": "Działa, ale nikt z zewnątrz do niego nie dociera",
-      "localLine": "Nikt z zewnątrz jeszcze do niego nie dociera. Włącz dostęp, żeby korzystać z niego na telefonie, na innym komputerze i z zespołem.",
+      "localLine": "Włącz dostęp, żeby korzystać z niego na telefonie, na innym komputerze i z zespołem.",
       "wayTailscaleLine": "Przez Tailscale, z kłódką: docierają do niego tylko urządzenia z twojej sieci.",
       "wayAddressLine": "Pod twoim własnym adresem.",
       "failingLine": "Uruchom go ponownie. Jeśli dalej się zatrzymuje, logi powiedzą dlaczego.",
@@ -1187,8 +1214,9 @@
     "progress": "Konfiguracja iPhone'a"
   },
   "cover": {
-    "offline": "Brak połączenia z internetem · próbujemy ponownie…",
-    "unreachable": "Nie można połączyć się z {{host}} · próbujemy ponownie…",
+    "offline": "Brak połączenia z internetem",
+    "unreachable": "Nie można połączyć się z {{host}}",
+    "trying": "Próbujemy ponownie…",
     "starting": "Uruchamianie agentes.chat na tym urządzeniu ({{device}})…",
     "migrating": "Aktualizowanie agentes.chat na tym urządzeniu ({{device}})…",
     "stopped": "agentes.chat zatrzymany na tym urządzeniu ({{device}})",
@@ -1199,7 +1227,7 @@
     "retry": "Spróbuj ponownie",
     "openTailscale": "Otwórz Tailscale",
     "otherServer": "Użyj innego serwera",
-    "stuck": "Strona się nie otworzyła.",
+    "stuck": "Strona się nie otworzyła",
     "notAppTitle": "{{host}} nie odpowiada jako agentes.chat",
     "showAnyway": "Pokaż mimo to",
     "copyFailed": "Nie udało się skopiować",
@@ -1213,7 +1241,6 @@
     "privateMissing": "Tailscale nie ma jeszcze na tym urządzeniu ({{device}}).",
     "privateTray": "Tailscale jest wyłączony na tym urządzeniu ({{device}}). Włącz go ikoną na pasku zadań.",
     "privateElsewhere": "Tailscale jest wyłączony na tym urządzeniu ({{device}}). Włącz go.",
-    "useOther": "Użyj innej przestrzeni roboczej",
     "getTailscale": "Pobierz Tailscale"
   },
   "report": {
@@ -1242,7 +1269,6 @@
   "menu": {
     "about": "O agentes.chat",
     "updates": "Sprawdź aktualizacje",
-    "prefs": "Preferencje aplikacji",
     "orgSettings": "Ustawienia przestrzeni roboczej",
     "services": "Usługi",
     "hide": "Ukryj agentes.chat",
@@ -1252,7 +1278,7 @@
     "servers": "Serwery",
     "file": "Plik",
     "newChannel": "Nowy kanał",
-    "newAgent": "Nowy agent",
+    "newAgent": "Utwórz agenta",
     "search": "Szukaj lub zapytaj",
     "print": "Drukuj",
     "closeWindow": "Zamknij okno",
@@ -1289,20 +1315,7 @@
     "helpCenter": "Centrum pomocy",
     "sendFeedback": "Wyślij opinię",
     "whatsNew": "Co nowego",
-    "downloaded": "Pobieranie zakończone"
-  },
-  "programs": {
-    "title": "Co zainstalować dla agentów?",
-    "lead": "Możesz też zainstalować te programy później w sekcji Foldery i narzędzia.",
-    "tools": "Narzędzia programistyczne",
-    "desktop": "Pulpit wirtualny dla agentów",
-    "install": "Zainstaluj i kontynuuj",
-    "permission": "System może poprosić o zgodę na instalację przy użyciu {{manager}}.",
-    "manual": "Zainstaluj program w systemie.",
-    "checkFailed": "Nie udało się sprawdzić programów na urządzeniu {{device}}.",
-    "failed": "Program jest nadal niedostępny. Spróbuj ponownie lub zainstaluj go później.",
-    "wait": "Jeśli przejdziesz dalej, zakończy się tylko bieżąca instalacja.",
-    "leave": "Kontynuuj bez czekania",
-    "installed": "Zainstalowano {{name}}."
+    "downloaded": "Pobieranie zakończone",
+    "downloadFailed": "Pobieranie nie powiodło się"
   }
 }

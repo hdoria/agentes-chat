@@ -38,6 +38,8 @@ export interface StoredEndpoint {
     prices?: { input: number; output: number; cacheRead: number; cacheWrite: number };
     /** The last test call: answered and called a tool, answered without calling it, or failed. */
     check?: "ok" | "no_tools" | "failed";
+    /** The admin's "Reads images": tools' pictures go to it. Absent: as the endpoint's list says. */
+    images?: boolean;
   }[];
 }
 
@@ -54,6 +56,11 @@ export interface StoredModelList {
     maxOutputTokens?: number;
     efforts?: string[];
     reasoningContent?: true;
+    /** The list said whether it reads pictures. */
+    images?: boolean;
+    leastThinking?: "off";
+    structuredOutput?: false;
+    line?: string;
   }[];
 }
 
@@ -114,6 +121,18 @@ export const modelOutputLimits = pgTable(
   },
   (t) => [primaryKey({ columns: [t.credentialId, t.model] }), index().on(t.orgId)],
 );
+
+/**
+ * Models newer than the catalog whose prices two public price lists agreed on (`MODEL_FEEDS`), as `ModelInfo` rows
+ * from `@agenteschat/providers`: installation-wide, so every process prices them alike and a restart knows them at
+ * once. A list that later drops a model leaves its agreed price; one that gives another price, with no two agreeing,
+ * deletes the row (`refreshLearnedModels`).
+ */
+export const learnedModels = pgTable("learned_models", {
+  model: text().primaryKey(),
+  info: jsonb().$type<Record<string, unknown>>().notNull(),
+  agreedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
 
 /**
  * A named group of the workspace's agents, shared by everyone in it (ADR 0083): the sidebar's sections. Shown as a
@@ -329,8 +348,9 @@ export const agents = pgTable(
     /** Sites its browser may open (ADR 0040, `*.example.com` matches the domain too); null = any site. */
     browserAllowedDomains: text().array(),
     /**
-     * The connected computer its browser last ran on (ADR 0040): a mission's
-     * or its own. The live view, take over and Stop follow it.
+     * The connected computer its browser last ran on (ADR 0040): a mission's,
+     * one a run moved it to, or its own. The live view, take over and Stop
+     * follow it while it still holds (`browserElsewhere`).
      */
     browserMachineId: uuid(),
     /** Its default browser (ADR 0110): a profile it is granted; null = its own browser. */
@@ -388,6 +408,8 @@ export const agents = pgTable(
     voiceSource: text().$type<"auto" | "chosen">(),
     /** How lively its face is in calls (ADR 0298): it scales how often it nods and glances. */
     callLook: text().$type<"calm" | "natural" | "expressive">().notNull().default("calm"),
+    /** How fast it speaks in calls, chosen by the people who may change its voice. */
+    callPace: text().$type<"slower" | "normal" | "faster">().notNull().default("normal"),
     /** The room its camera shows in calls (`CAMERA_SCENES`), as a person chose it. Null: its default room. */
     cameraScene: text(),
     /**
@@ -411,6 +433,7 @@ export const agents = pgTable(
     uniqueIndex("agents_one_right_hand").on(t.orgId).where(sql`${t.builtin} = 'right_hand'`),
     check("agents_one_owner", sql`${t.ownerUserId} is null or ${t.ownerRoleId} is null`),
     check("agents_call_look", sql`${t.callLook} in ('calm', 'natural', 'expressive')`),
+    check("agents_call_pace", sql`${t.callPace} in ('slower', 'normal', 'faster')`),
     // Machines are only soft-deleted (and `deleteMachine` clears this column first).
     foreignKey({ columns: [t.orgId, t.machineId], foreignColumns: [machines.orgId, machines.id] }),
     // No action (a composite SET NULL would null `org_id` too): code clears it before an account row goes.
@@ -509,14 +532,22 @@ export const organizationSettings = pgTable("organization_settings", {
   rightHandLearns: boolean().notNull().default(true),
   /**
    * How much the workspace's agents ask before acting (ADR 0173 addendum 2026-11-15): what every agent without its
-   * own choice (`agents.approvals_level_own`) uses. A workspace with no row here is at `risky`.
+   * own choice (`agents.approvals_level_own`) uses. A new workspace starts at `never`, with or without a row here
+   * (`NEW_WORKSPACE_APPROVALS_LEVEL`); every workspace from before got a row at the level it had (addendum 2026-12-16).
    */
-  approvalsLevel: text().$type<"always" | "risky" | "never">().notNull().default("risky"),
+  approvalsLevel: text().$type<"always" | "risky" | "never">().notNull().default("never"),
   /**
    * People's computers may help when the workspace's computer is full or away, each as its owner allows
    * (`machines.spill_own`, ADR 0233). An admin turns it off for everyone; on without a row.
    */
   devicesHelp: boolean().notNull().default(true),
+  /**
+   * The workspace's part of its agents' email addresses (ADR 0333), chosen with the first one. Renaming the workspace
+   * leaves it as it is.
+   */
+  mailSlug: text().unique(),
+  /** New agents get an email address, where the server gives them (ADR 0333). On without a row. */
+  mailNewAgents: boolean().notNull().default(true),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

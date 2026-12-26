@@ -1,6 +1,14 @@
 import type { WikiPageSummary } from "@agenteschat/client";
-import { headingOf, parseWikiToken, type TableAlign, tableAt } from "@agenteschat/client/lib/markdown";
+import {
+  headingOf,
+  indentOf,
+  nestLevel,
+  parseWikiToken,
+  type TableAlign,
+  tableAt,
+} from "@agenteschat/client/lib/markdown";
 import { type WikiFolder, wikiTree } from "@agenteschat/client/lib/wiki";
+import { type Inline, parseInline } from "../chat/logic";
 import { latestFirst } from "../chats/logic";
 
 /**
@@ -77,32 +85,67 @@ export function suggestPages(pages: WikiPageSummary[], query: string, limit = 5)
   return [...starts.sort(byTitle), ...has.sort(byTitle)].slice(0, limit);
 }
 
-/** A run of a line: plain words (with the chat's marks), or a `[[link]]` with its target and label. */
-export type DocRun = { kind: "text"; text: string } | { kind: "link"; title: string; label: string };
+/**
+ * A run of a line: words with the chat's marks, or a `[[link]]` with its target and its
+ * label, in the emphasis around it.
+ */
+export type DocRun = { kind: "text"; inline: Inline[] } | { kind: "link"; title: string; label: Inline };
 
 /** A block of a page as the reader draws it; `line` is where a task sits in the text (to check it). */
 export type DocBlock =
   | { kind: "heading"; level: number; runs: DocRun[] }
   | { kind: "paragraph"; runs: DocRun[] }
-  | { kind: "bullet"; runs: DocRun[]; ordinal: string | null }
-  | { kind: "task"; runs: DocRun[]; done: boolean; line: number }
+  /** `level`: how deep it is nested under the items above it (0 at its list's own depth). */
+  | { kind: "bullet"; runs: DocRun[]; ordinal: string | null; level: number }
+  | { kind: "task"; runs: DocRun[]; done: boolean; line: number; level: number }
   | { kind: "quote"; runs: DocRun[] }
   | { kind: "code"; text: string }
   | { kind: "table"; header: string[]; rows: string[][]; align: TableAlign[] }
   | { kind: "rule" };
 
+/**
+ * Holds a `[[link]]`'s place while the marks around it are read: no space at its ends, so a mark opens and closes right
+ * beside it, and `<` ends an address.
+ */
+const HELD = "<\v>";
+
 /** A line's `[[links]]` apart from its words; an embed (`![[foto.png]]`) stays as its name, in italics. */
 export function docRuns(text: string): DocRun[] {
+  const links: string[] = [];
+  const held = text
+    .replaceAll("\v", " ")
+    .replace(/!\[\[([^[\]\n]+)\]\]/g, (tok) => `_${parseWikiToken(tok.slice(1)).label}_`)
+    .replace(/\[\[([^[\]\n]+)\]\]/g, (tok) => {
+      links.push(tok);
+      return HELD;
+    });
   const out: DocRun[] = [];
-  const plain = text.replace(/!\[\[([^[\]\n]+)\]\]/g, (tok) => `_${parseWikiToken(tok.slice(1)).label}_`);
-  let at = 0;
-  for (const m of plain.matchAll(/\[\[([^[\]\n]+)\]\]/g)) {
-    if (m.index > at) out.push({ kind: "text", text: plain.slice(at, m.index) });
-    const { title, label } = parseWikiToken(m[0]);
-    out.push({ kind: "link", title, label: label === title ? label.replace(/#.*$/, "").trim() : label });
-    at = m.index + m[0].length;
+  const words = (span: Inline) => {
+    const prev = out.at(-1);
+    if (prev?.kind === "text") prev.inline.push(span);
+    else out.push({ kind: "text", inline: [span] });
+  };
+  // Nothing opens inside code or a link's own words: a `[[link]]` there stays as typed.
+  const typed = (piece: string) => piece.replaceAll(HELD, () => links.shift() ?? "");
+  for (const span of parseInline(held)) {
+    if (span.kind === "link" && span.words) {
+      const own = span.words.map((w) => ({ ...w, text: typed(w.text) }));
+      words({ ...span, text: own.map((w) => w.text).join(""), words: own });
+      continue;
+    }
+    if (span.kind === "code" || span.kind === "link") {
+      words({ ...span, text: typed(span.text) });
+      continue;
+    }
+    for (const [i, piece] of span.text.split(HELD).entries()) {
+      if (i > 0) {
+        const { title, label } = parseWikiToken(links.shift() ?? "");
+        const shown = label === title ? label.replace(/#.*$/, "").trim() : label;
+        out.push({ kind: "link", title, label: { ...span, text: shown } });
+      }
+      if (piece) words({ ...span, text: piece });
+    }
   }
-  if (at < plain.length) out.push({ kind: "text", text: plain.slice(at) });
   return out;
 }
 
@@ -111,6 +154,8 @@ export function docBlocks(body: string): DocBlock[] {
   const out: DocBlock[] = [];
   const lines = body.split("\n");
   let para: string[] = [];
+  // The indents of the list levels open above the line (`nestLevel`).
+  let open: number[] = [];
   const flush = () => {
     if (para.length) out.push({ kind: "paragraph", runs: docRuns(para.join("\n")) });
     para = [];
@@ -143,18 +188,21 @@ export function docBlocks(body: string): DocBlock[] {
       continue;
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
-    const task = /^\s*[-*]\s+\[([ xX])\]\s?(.*)$/.exec(line);
-    const bullet = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(line);
+    const task = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s?(.*)$/.exec(line);
+    const bullet = /^\s*(?:[-*+•]|(\d+)[.)])\s+(.*)$/.exec(line);
     const quote = /^>\s?(.*)$/.exec(line);
+    const level = task || bullet ? nestLevel(indentOf(line), open) : 0;
+    // Words at the margin end the list; indented ones are an item's own lines.
+    if (!task && !bullet && indentOf(line) === 0) open = [];
     if (heading) {
       flush();
       out.push({ kind: "heading", level: heading[1]?.length ?? 2, runs: docRuns(heading[2] ?? "") });
     } else if (task) {
       flush();
-      out.push({ kind: "task", runs: docRuns(task[2] ?? ""), done: task[1] !== " ", line: n });
+      out.push({ kind: "task", runs: docRuns(task[2] ?? ""), done: task[1] !== " ", line: n, level });
     } else if (bullet) {
       flush();
-      out.push({ kind: "bullet", runs: docRuns(bullet[2] ?? ""), ordinal: bullet[1] ?? null });
+      out.push({ kind: "bullet", runs: docRuns(bullet[2] ?? ""), ordinal: bullet[1] ?? null, level });
     } else if (quote) {
       flush();
       out.push({ kind: "quote", runs: docRuns(quote[1] ?? "") });

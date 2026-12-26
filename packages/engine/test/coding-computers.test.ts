@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
-import { codingComputers, orcaComputers, requireCodingComputer } from "../src/coding/computers";
+import { codingComputers, installedCodingComputers, requireCodingComputer } from "../src/coding/computers";
 import { ForbiddenError } from "../src/errors";
 import { setAgentComputerTarget, setWorkspaceComputers } from "../src/machines";
 import { addMember, adminRoleId, type Fixture, setup } from "./fixtures";
@@ -20,7 +20,8 @@ test("Orca discovery uses a platform-specific installation signal and only autho
   f = await setup();
   const other = await addMember(f.db, f.org.id, "member", "sam");
   const { machineId } = await pairMachine(f, f.owner.id, f.org.id, { ...RUNNER, name: "Box", os: "linux", exec: true });
-  const found = (explicit = false, user = f.owner.id) => orcaComputers(f.db, f.org.id, user, f.agent.id, explicit);
+  const found = (explicit = false, user = f.owner.id) =>
+    installedCodingComputers(f.db, f.org.id, user, f.agent.id, "orca", explicit);
   const report = (os: string, name: string) =>
     f.db
       .update(schema.machines)

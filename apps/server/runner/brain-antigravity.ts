@@ -19,13 +19,21 @@ import {
 } from "./accounts";
 import { AGY_CHAT_AGENT, prepareAgyHome } from "./agy-home";
 import { LIMIT_TEXT } from "./brain";
-import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
-import { cursorPrompt, promptMaxOn } from "./brain-cursor";
+import {
+  type CodexBrainEvent,
+  CodexThreads,
+  chatFolder,
+  codexProfileOf,
+  codexThreadKey,
+  forgetAnswer,
+  type SpokenAnswer,
+} from "./brain-codex";
+import { cursorPrompt } from "./brain-cursor";
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { AGY_BIN, cliSpawn } from "./executors";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
+import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep, toolLabel } from "./mcp";
 import { resolveForAgent } from "./paths";
 import { resetFromWords } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
@@ -52,8 +60,8 @@ import { turnZoneEnv } from "./turn-zone";
  *   without asking), `plan` doesn't (an edit needs an approval nobody gives in headless mode, so it is refused).
  * - `chat` (the team's right hand, ADR 0137 §4): `--agent agenteschat-chat` (no built-in tool, no commands, never a
  *   subagent), in an empty folder with none of the agent's secrets. `antigravityChatBreach` kills the turn on an
- *   `init` listing any tool but our server's, on anything before `init`, on a tool step that isn't ours and on a
- *   subagent.
+ *   `init` listing any tool but our server's, on anything before `init` but the CLI's word that it couldn't start, on a
+ *   tool step that isn't ours and on a subagent.
  * - Our server's calls are not repeated as `tool_call`: the engine ran them. The CLI's own tools are, as what the turn
  *   tried. Usage is the plan's (`source: "plan"`): the turn's `agent_response` steps summed (`result.usage` counts
  *   the whole conversation).
@@ -109,6 +117,35 @@ export function isOurAgyToolCall(name: unknown, info?: Record<string, unknown> |
   return info.parameters.ServerName === CODEX_MCP_SERVER;
 }
 
+/** A server's name, spelling aside. */
+const plainName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Our server as a model misspells it: other case or separators, or half of the name. */
+const OURS_MISSPELT = new Set([CODEX_MCP_SERVER, ...CODEX_MCP_SERVER.split("_")].map(plainName));
+
+/**
+ * A `call_mcp_tool` the model wrote wrong: no server named, or ours misspelt. The CLI, whose one server is ours,
+ * reports the step (`ACTIVE`), refuses the call (`ERROR`: "missing property 'ServerName'", "not enabled for server …")
+ * and the model writes it again (seen on 1.5.14 and 1.6.4). In any other state it was answered, by nobody we can name.
+ */
+function refusedAgyCall(name: unknown, info: Record<string, unknown> | null, state: unknown): boolean {
+  if (name !== "call_mcp_tool" || (state !== "ACTIVE" && state !== "ERROR")) return false;
+  const server = isRecord(info?.parameters) ? info.parameters.ServerName : undefined;
+  return typeof server !== "string" || !server.trim() || OURS_MISSPELT.has(plainName(server));
+}
+
+/** The tool a step used, as the error says it: a `call_mcp_tool` with the server and the tool it named. */
+function agyToolLabel(name: unknown, info: Record<string, unknown> | null): string {
+  const label = toolLabel(name) || "unknown";
+  if (name !== "call_mcp_tool") return label;
+  const { ServerName, ToolName } = isRecord(info?.parameters) ? info.parameters : {};
+  const asked = toolLabel(ServerName, ToolName);
+  return asked ? `${label}: ${asked}` : label;
+}
+
+/** A turn that never started (an unknown model or conversation, an effort refused): one `result`, with no `init`. */
+const agyNeverStarted = (ev: Record<string, unknown>) =>
+  ev.event === "result" && isRecord(ev.result) && ev.result.status === "ERROR" && !ev.result.num_turns;
+
 /**
  * `--effort`: low, medium or high (`xhigh` and `max` as high: not every model has the extra level); a model that takes
  * none (`antigravityTakesEffort`) gets none, whatever an older server sent.
@@ -148,10 +185,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /**
  * A `chat` turn's guard (protocol 44), line by line: `init` must either confirm our locked chat agent or list our
- * server's tools alone, nothing may come before it, and no step may be a tool that isn't ours or a subagent. Null
- * when the line is fine.
+ * server's tools alone, nothing may come before it but the CLI's word that it couldn't start, and no step may be a
+ * tool that isn't ours (`refusedAgyCall` aside: nothing ran) or a subagent. Null when the line is fine. Without a
+ * `bridge` no tool is ours.
  */
-export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: boolean): string | null {
+export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: boolean, bridge = true): string | null {
   const stop = (why: string) => `${why}, so the turn stopped.`;
   if (ev.event === "init") {
     const init = isRecord(ev.init) ? ev.init : undefined;
@@ -160,20 +198,19 @@ export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: bool
     // Antigravity CLI 1.5.x lists its static built-in catalog in `init.tools` even when `--agent agenteschat-chat`
     // strips built-in tools from the prompt; require the locked agent name and keep guarding every tool step below.
     if (init?.agent === AGY_CHAT_AGENT) return null;
-    const theirs = tools.filter((t) => !isOurAgyTool(t)).map((t) => String(t).slice(0, 64));
+    const theirs = tools.filter((t) => !(bridge && isOurAgyTool(t))).map((t) => String(t).slice(0, 64));
     if (theirs.length === 0) return null;
     return `The Antigravity CLI offers tools of its own here (${theirs.slice(0, 8).join(", ")}), so the turn stopped before it could use them.`;
   }
-  if (!sawInit) return stop("The Antigravity CLI answered before listing its tools");
+  if (!sawInit) return agyNeverStarted(ev) ? null : stop("The Antigravity CLI answered before listing its tools");
   if (ev.event !== "step_update") return null;
   const step = isRecord(ev.step_update) ? ev.step_update : {};
   if (step.subagent_info !== undefined) return stop("The Antigravity CLI started another agent");
   const info = isRecord(step.tool_info) ? step.tool_info : null;
   const name = step.tool_name ?? info?.name;
-  if ((step.step_type === "tool" || name !== undefined) && !isOurAgyToolCall(name, info)) {
-    return stop(`The Antigravity CLI used a tool of its own (${String(name ?? "unknown").slice(0, 64)})`);
-  }
-  return null;
+  if (step.step_type !== "tool" && name === undefined) return null;
+  if (bridge && (isOurAgyToolCall(name, info) || refusedAgyCall(name, info, step.state))) return null;
+  return stop(`The Antigravity CLI used a tool${bridge ? " of its own" : ""} (${agyToolLabel(name, info)})`);
 }
 
 /** `AGY_ERROR: {…}` on stderr (CLI 1.2.x): what it says, and whether it is a limit or a refused sign-in. */
@@ -270,6 +307,8 @@ export interface AntigravityTurnInput {
   profile?: CommandProfile;
   /** The team's right hand (`cwd` its empty `chatFolder`): killed at a tool of the CLI's own. */
   chat?: boolean;
+  /** Said in a live call: no bridge, any tool at all stops it, and nothing of it is kept. */
+  spoken?: SpokenAnswer;
 }
 
 export interface AntigravityTurnOptions {
@@ -314,10 +353,14 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   const base: NodeJS.ProcessEnv = {
     ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
     ...(opts.env ?? {}),
-    [AGY_RUN_ENV]: input.runId,
-    [CODEX_MCP_ENV[0]]: input.mcp.token,
-    ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
-    ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
+    ...(input.spoken
+      ? {}
+      : {
+          [AGY_RUN_ENV]: input.runId,
+          [CODEX_MCP_ENV[0]]: input.mcp.token,
+          ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
+          ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
+        }),
   };
   const env = accountEnv("antigravity", input.account.home, base, platform);
   const clean = (text: string) => (opts.redact ? opts.redact(text) : text);
@@ -330,8 +373,8 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   let initMs: number | undefined;
   let firstEventMs: number | undefined;
 
-  // One retry, as a new chat, when the CLI doesn't have the conversation it was to resume; one without `--effort` when
-  // the CLI refuses it for a model `antigravityTakesEffort` doesn't know takes none.
+  // One retry, as a new chat, when the CLI doesn't have the conversation it was to resume, or answers it with a quota
+  // refusal; one without `--effort` when the CLI refuses it for a model `antigravityTakesEffort` doesn't know takes none.
   let effort = input.effort;
   let toldFresh = false;
   for (let attempt = 0; ; attempt++) {
@@ -342,7 +385,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       opts.emit({ type: "session_fresh" });
     }
     const args = antigravityTurnArgs({
-      prompt: cursorPrompt(input.system, fresh ?? input.prompt, !chat, promptMaxOn(platform)),
+      prompt: cursorPrompt(input.system, fresh ?? input.prompt, !chat, platform),
       ...(chat ? { chat } : {}),
       ...(input.model ? { model: input.model } : {}),
       ...(effort ? { effort } : {}),
@@ -398,7 +441,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       }
       if (!isRecord(ev)) return;
       if (input.chat) {
-        breach = antigravityChatBreach(ev, sawInit);
+        breach = antigravityChatBreach(ev, sawInit, !input.spoken);
         if (breach) {
           killTree(child, "SIGKILL");
           return;
@@ -540,13 +583,20 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           : exit.code === 0
             ? "The Antigravity CLI ended without finishing the turn"
             : `The Antigravity CLI exited with code ${exit.code ?? "?"}${stderr.trim() ? `: ${stderr.trim().slice(-500)}` : ""}`);
-    for (const event of antigravityProblem(clean(why), {
+    const events = antigravityProblem(clean(why), {
       worked: worked || streamed,
       limit: agyError?.limit ?? false,
       auth: agyError?.auth ?? false,
       ...(opts.now ? { now: opts.now() } : {}),
-    }))
-      opts.emit(event);
+    });
+    if (events.some((e) => e.type === "limit")) {
+      // The CLI keeps a quota refusal in the conversation and answers every later turn of it with the same one, on any
+      // model and after the reset: the next turn starts another. A resumed one may only repeat an old refusal, so this
+      // turn, when it did nothing yet, asks again there.
+      opts.chats.delete(chatKey);
+      if (chat && attempt === 0 && !worked && !streamed) continue;
+    }
+    for (const event of events) opts.emit(event);
     return;
   }
 }
@@ -566,6 +616,8 @@ export interface AntigravityBrainContext {
   grant?: AccountGrant;
   spawn?: Spawn;
   platform?: NodeJS.Platform;
+  /** One answer in a live call: a `chat` turn in this folder, with no bridge. */
+  spoken?: SpokenAnswer;
 }
 
 const chatStores = new Map<string, CodexThreads>();
@@ -584,7 +636,7 @@ export async function handleAntigravityBrainTurn(
   if (typeof req.session?.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(req.session.id)) {
     throw new RunnerError("bad_request", "session.id is invalid");
   }
-  if (typeof req.mcp?.token !== "string" || !req.mcp.token)
+  if (!ctx.spoken && (typeof req.mcp?.token !== "string" || !req.mcp.token))
     throw new RunnerError("bad_request", "mcp.token is required");
   // ADR 0041: the account's folder or nothing (the computer's own sign-in would need our bridge in its config).
   const accountId: unknown = req.account;
@@ -626,7 +678,7 @@ export async function handleAntigravityBrainTurn(
   try {
     // A `chat` turn starts in an empty folder of its own, whatever the request names.
     const chat = req.permissions?.mode === "chat";
-    const folder = chat ? chatFolder(ctx.runnerHome, String(req.agent.id)) : ctx.folder;
+    const folder = ctx.spoken ? ctx.spoken.cwd : chat ? chatFolder(ctx.runnerHome, String(req.agent.id)) : ctx.folder;
     let cwd = folder;
     if (!chat && typeof req.cwd === "string" && req.cwd.trim() !== "") {
       const resolved = await resolveForAgent(folder, ctx.grants, req.cwd);
@@ -651,6 +703,7 @@ export async function handleAntigravityBrainTurn(
         account: { id: accountId, home: signIn.home },
         profile: codexProfileOf(req),
         ...(chat ? { chat } : {}),
+        ...(ctx.spoken ? { spoken: ctx.spoken } : {}),
       },
       {
         chats,
@@ -665,6 +718,14 @@ export async function handleAntigravityBrainTurn(
         ...(ctx.platform ? { platform: ctx.platform } : {}),
       },
     );
+    if (ctx.spoken) {
+      const session = chats.get(codexThreadKey(req.session.id, accountId));
+      await forgetAnswer(
+        ctx.spoken,
+        session,
+        ["conversations", "brain", "implicit"].map((d) => path.join(signIn.home, ".gemini", "antigravity-cli", d)),
+      );
+    }
   } finally {
     signIn.release?.();
   }

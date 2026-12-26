@@ -3,6 +3,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { ADA_ID, type FakeState, withRightHand } from "../../test/fake-api";
 import { ATLAS_ID, ORG_ID, screen } from "../app";
 import { stillFor } from "../chat/still";
+import { dialogOpen, onPage, press } from "../plays";
 
 const meta = {
   title: "Web/Agents/Team",
@@ -65,23 +66,56 @@ const asMember = (state: FakeState) => {
   return state;
 };
 
-/** The view is kept in the browser; each story picks it with the header's control. */
-const view = (name: string, state?: (s: FakeState) => FakeState) =>
-  screen(TEAM, {
-    state,
-    play: async () => {
-      const group = await body().findByRole("radiogroup", { name: "Team view" }, { timeout: 5000 });
-      await userEvent.click(within(group).getByRole("radio", { name }));
-      await expect(within(group).getByRole("radio", { name })).toBeChecked();
-    },
-  });
+/** The view is kept in the browser; each story picks it with the header's tabs. */
+const pickView = async (name: string) => {
+  const tabs = await body().findByRole("tablist", { name: "Team view" }, { timeout: 5000 });
+  await userEvent.click(within(tabs).getByRole("tab", { name }));
+  await expect(within(tabs).getByRole("tab", { name, selected: true })).toBeVisible();
+};
+const view = (name: string, state?: (s: FakeState) => FakeState) => screen(TEAM, { state, play: () => pickView(name) });
 
 export const List: StoryObj = screen(TEAM, { state: (s) => withSectors(s) });
+/** The people, from the switch at the toolbar's start. */
+export const People: StoryObj = screen(TEAM, {
+  state: (s) => withSectors(s),
+  play: async () => {
+    await userEvent.click(await body().findByRole("radio", { name: /^People/ }, { timeout: 5000 }));
+    // The one heading a phone keeps.
+    await body().findByText("Person", { selector: "th" }, { timeout: 5000 });
+  },
+});
 export const OrgChart: StoryObj = view("Org chart", withSectors);
 export const ChannelMap: StoryObj = view("Map", withSectors);
 export const Departments: StoryObj = view("Departments", withSectors);
+/** Everything a department can have: its lead and substitute, its agents, channels and routines. */
+export const DepartmentsFilled: StoryObj = view("Departments", (s) => {
+  const state = withSectors(s);
+  state.agentGroups = state.agentGroups?.map((g) => ({ ...g, leadUserId: "u-walter", backupUserId: "u-joao" }));
+  return state;
+});
+/** Set a lead, pressed: its row comes, to pick who. */
+export const DepartmentsSetLead: StoryObj = screen(TEAM, {
+  state: (s) => withSectors(s),
+  play: async () => {
+    await pickView("Departments");
+    const [set] = await body().findAllByRole("button", { name: "Set a lead" }, { timeout: 5000 });
+    await userEvent.click(set as HTMLElement);
+    await body().findByRole("combobox", { name: "Lead of Integrations" }, { timeout: 5000 });
+  },
+});
 export const DepartmentsNone: StoryObj = view("Departments");
 export const GovernanceAndUsage: StoryObj = view("Governance and usage");
+
+/** Importing agents, over the page. */
+export const ImportAgents: StoryObj = screen(TEAM, {
+  state: (s) => withSectors(s),
+  play: async () => {
+    const head = within(await onPage(".ac-pagehead"));
+    await userEvent.click(await head.findByRole("button", { name: "More options" }, { timeout: 5000 }));
+    await press("Bring agents from another app", "menuitem");
+    await dialogOpen("Bring agents from another app");
+  },
+});
 
 export const ManyAgents: StoryObj = screen(TEAM, { state: (s) => withSectors(withManyAgents(s)) });
 export const ManyAgentsOrgChart: StoryObj = view("Org chart", (s) => withSectors(withManyAgents(s)));
@@ -108,13 +142,34 @@ export const AsMemberEmpty: StoryObj = screen(TEAM, {
   },
 });
 
-export const ArchivedAgents: StoryObj = screen(TEAM, {
-  state: (s) => {
-    s.former = [
-      { id: "agent-old-1", name: "Nico", role: "Support", appearance: null, deleted: false, canManage: true },
-      { id: "agent-old-2", name: "Opal", role: "Sales", appearance: null, deleted: false, canManage: true },
-    ];
-    return s;
+const withArchived = (s: FakeState) => {
+  s.former = [
+    { id: "agent-old-1", name: "Nico", role: "Support", appearance: null, deleted: false, canManage: true },
+    { id: "agent-old-2", name: "Opal", role: "Sales", appearance: null, deleted: false, canManage: true },
+  ];
+  return s;
+};
+
+/** Agents archived: closed at the list's foot, with how many. */
+export const ArchivedAgents: StoryObj = screen(TEAM, { state: withArchived });
+
+/** The archived ones open: each with its ⋯ to restore or delete it. */
+export const ArchivedAgentsOpen: StoryObj = screen(TEAM, {
+  state: withArchived,
+  play: async () => {
+    await userEvent.click(await body().findByRole("heading", { name: "Archived" }, { timeout: 5000 }));
+    await expect(await body().findByRole("button", { name: "Nico options" }, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** Archived agents picked: the same bar as the table's, with Restore. */
+export const ArchivedAgentsPicked: StoryObj = screen(TEAM, {
+  state: withArchived,
+  play: async () => {
+    await userEvent.click(await body().findByRole("heading", { name: "Archived" }, { timeout: 5000 }));
+    for (const name of ["Select Nico", "Select Opal"])
+      await userEvent.click(await body().findByRole("checkbox", { name }, { timeout: 5000 }));
+    await expect(await body().findByRole("button", { name: "Restore" }, { timeout: 5000 })).toBeVisible();
   },
 });
 

@@ -1,8 +1,9 @@
 name: Desktop
 
-# The desktop app for macOS, Windows and Linux. Started by hand on main with `release` = fix/feature/major: one
+# The desktop app for macOS, Windows and Linux. Started by hand on main with `release` = fix/feature/major, or on a
+# `release/desktop-*` branch at an older commit of main, whose version commit then reaches main by a pull request: one
 # job bumps the version (patch/minor/major) in tauri.conf.json, package.json and Cargo.toml, commits and tags
-# `desktop-v<version>` on main; jobs build it (macOS universal, signed with our Developer ID and
+# `desktop-v<version>` there; jobs build it (macOS universal, signed with our Developer ID and
 # notarized when the Apple secrets are set, ad-hoc signed without them; Windows NSIS and Linux AppImage and deb,
 # each for x64 and ARM64 on a runner of that architecture),
 # each with the updater bundle signed with the updater key;
@@ -97,13 +98,27 @@ jobs:
           HAS_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
         run: |
           if [ "$HAS_KEY" != "true" ]; then
-            echo "::error::The RELEASE_DEPLOY_KEY secret is missing: a release pushes its version commit to main with that deploy key"
+            echo "::error::The RELEASE_DEPLOY_KEY secret is missing: a release pushes its version commit with that deploy key"
             exit 1
           fi
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Releases are cut from main (this run is on $GITHUB_REF); pick release = none for a test build"
-            exit 1
-          fi
+          BRANCH="${GITHUB_REF#refs/heads/}"
+          case "$BRANCH" in
+            main) ;;
+            # A release of an older commit of main, when main has gone on to what no server runs yet.
+            release/desktop-*)
+              BASE=$(git merge-base HEAD origin/main) || { echo "::error::$BRANCH shares no commit with main"; exit 1; }
+              EXTRA=$(git diff --no-renames --name-only "$BASE" HEAD -- . ':(exclude).github/workflows/desktop.yml')
+              git diff --quiet HEAD origin/main -- .github/workflows/desktop.yml || EXTRA="$EXTRA .github/workflows/desktop.yml"
+              if [ -n "$EXTRA" ]; then
+                echo "::error::$BRANCH may hold a commit of main and main's own desktop.yml, nothing else. Not so:" $EXTRA
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Releases are cut from main or a release/desktop-* branch (this run is on $GITHUB_REF); pick release = none for a test build"
+              exit 1
+              ;;
+          esac
           CURRENT=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
           IFS=. read -r MAJOR MINOR PATCH <<< "$CURRENT"
           case "$RELEASE" in
@@ -132,13 +147,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "chore(desktop): $NEXT"
-          # main may move while this runs: rebase onto it and retry. Commit and tag go up
-          # together (--atomic), so a rejected push never leaves a tag outside main.
+          # main may move while this runs: rebase onto it and retry. A release/desktop-* branch that moved holds
+          # something the check above never saw, so its push is refused. Commit and tag go up together (--atomic),
+          # so a rejected push never leaves a tag outside the branch.
           for attempt in 1 2 3; do
-            git pull --rebase origin main
+            if [ "$BRANCH" = main ]; then git pull --rebase origin main; fi
             git tag -f -a "$TAG" -m "$NOTES"
-            if git push --atomic origin HEAD:main "refs/tags/$TAG"; then break; fi
-            if [ "$attempt" = 3 ]; then echo "::error::Couldn't push the version to main"; exit 1; fi
+            if git push --atomic origin "HEAD:$BRANCH" "refs/tags/$TAG"; then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::Couldn't push the version to $BRANCH"; exit 1; fi
           done
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
 
@@ -361,26 +377,6 @@ jobs:
         shell: bash
         run: rm -rf apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
 
-      - name: Build the app (universal, signed, notarized)
-        if: ${{ steps.signing.outputs.apple == 'true' }}
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.profiling && 'false' || 'true' }}
-          CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.profiling && 'line-tables-only' || 'false' }}
-        with:
-          projectPath: apps/desktop
-          tauriScript: bun run tauri
-          args: >-
-            --target universal-apple-darwin --config src-tauri/tauri.native.conf.json
-            ${{ inputs.profiling && '--features devtools' || '' }}
-
       # Our own code-signing certificate (apps/desktop/scripts/self-signed-cert.sh), in a keychain of this job,
       # trusted for code signing so codesign takes it; the build names it as the signing identity. Nothing is
       # notarized, so no APPLE_* variables.
@@ -413,6 +409,54 @@ jobs:
           echo "SIGNING_CONFIG=--config $RUNNER_TEMP/signing.conf.json" >> "$GITHUB_ENV"
           echo "SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
+      # The Dock tile plug-in (ADR 0179), signed before the build with the app's identity: Tauri signs the app
+      # around it, not inside it. With the Apple secrets, the Developer ID from a keychain of this step alone (the
+      # build imports it again in its own), with the hardened runtime and timestamp notarization asks for.
+      - name: Dock tile plug-in
+        shell: bash
+        env:
+          APPLE: ${{ steps.signing.outputs.apple }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ "$APPLE" = "true" ]; then
+            KC="$RUNNER_TEMP/dock-tile.keychain-db"
+            KC_PASSWORD=$(openssl rand -hex 24)
+            printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/dock-tile.p12"
+            security create-keychain -p "$KC_PASSWORD" "$KC"
+            security unlock-keychain -p "$KC_PASSWORD" "$KC"
+            security import "$RUNNER_TEMP/dock-tile.p12" -k "$KC" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASSWORD" "$KC" > /dev/null
+            security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+            apps/desktop/scripts/dock-tile.sh "$APPLE_SIGNING_IDENTITY" --runtime
+            security delete-keychain "$KC"
+            rm -f "$RUNNER_TEMP/dock-tile.p12"
+          else
+            apps/desktop/scripts/dock-tile.sh "${SIGNING_IDENTITY:--}"
+          fi
+          lipo -info apps/desktop/src-tauri/native/DockTile.plugin/Contents/MacOS/DockTile
+
+      - name: Build the app (universal, signed, notarized)
+        if: ${{ steps.signing.outputs.apple == 'true' }}
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.profiling && 'false' || 'true' }}
+          CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.profiling && 'line-tables-only' || 'false' }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: bun run tauri
+          args: >-
+            --target universal-apple-darwin --config src-tauri/tauri.native.conf.json
+            ${{ inputs.profiling && '--features devtools' || '' }}
+
       # No Apple secrets: no APPLE_* variables at all (an empty one still counts as set for the bundler), and
       # no hardened runtime, which with an ad-hoc or our own signature keeps WebKit's content process from starting.
       - name: Build the app (universal, ad-hoc or our own signature)
@@ -443,6 +487,8 @@ jobs:
           "$APP/Contents/MacOS/agent-browser" --version
           codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/agent-desktop"
           codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/agent-desktop-macos-helper"
+          codesign --verify --strict --verbose=2 "$APP/Contents/PlugIns/DockTile.plugin"
+          test "$(plutil -extract NSDockTilePlugIn raw "$APP/Contents/Info.plist")" = DockTile.plugin
           "$APP/Contents/MacOS/agent-desktop" --version
           test -s "$APP/Contents/Resources/licenses/agent-desktop/LICENSE"
           test -s "$APP/Contents/Resources/licenses/agent-browser/LICENSE"

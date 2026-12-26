@@ -162,9 +162,12 @@ pub fn mode_for(route: &Route, site_there: bool, overlay: bool) -> Mode {
 /// views side by side, so the site always gives the layer the window. On macOS a web view covered by another still
 /// sets the cursor for its own page under the mouse (WebKit before 313907@main, "WebView on macOS fights with other
 /// views for NSCursor control"), so the site under a full layer flipped the layer's pointer back to its arrow while the
-/// mouse moved over a link: there the site hides too. A sheet shows the site through its scrim, so it stays.
-pub fn hides_site(mode: Mode, linux: bool, mac: bool) -> bool {
-    linux || (mac && mode == Mode::Full)
+/// mouse moved over a link: there the site hides too. A sheet shows the site through its scrim, so it stays. A site
+/// that isn't there yet (`there`: painted, its cover gone) stays too: a hidden WKWebView runs no animation frames, so
+/// it would never say it painted (apps/web `firstScreenPainted`), its cover would never lift, and the layer would wait
+/// for it as a full window for good.
+pub fn hides_site(mode: Mode, linux: bool, mac: bool, there: bool) -> bool {
+    linux || (mac && mode == Mode::Full && there)
 }
 
 /// A name a page or the popover sends (a workspace's): trimmed, at most 80 characters, no control characters.
@@ -256,6 +259,8 @@ struct Inner {
     seq: u64,
     mode: Mode,
     route: Option<Route>,
+    /// The window comes in front with it (`show`).
+    front: bool,
     /// The layer is sized and shown now.
     shown: bool,
     /// The route `seq` was put on screen already (a late paint or timer for it does nothing).
@@ -352,7 +357,8 @@ pub fn shown(app: &AppHandle) -> bool {
 // ───────────────────────────── showing and hiding ─────────────────────────────
 
 /// The layer's web view, made the first time: the last child of the main window, so it is over the site and its cover.
-fn ensure_layer(app: &AppHandle) -> Result<tauri::Webview, String> {
+/// `focused`: a focused web view brings the whole app forward on a Mac.
+fn ensure_layer(app: &AppHandle, focused: bool) -> Result<tauri::Webview, String> {
     if let Some(layer) = app.get_webview(LABEL) {
         return Ok(layer);
     }
@@ -365,6 +371,7 @@ fn ensure_layer(app: &AppHandle) -> Result<tauri::Webview, String> {
         .transparent(OVERLAY)
         .background_color(main_window::backdrop(theme))
         .auto_resize()
+        .focused(focused)
         // Files dragged into the window go to the site; the layer drops nothing.
         .disable_drag_drop_handler()
         // Only the app's own pages load in the layer (its links go through `open_external`); a new window's link opens
@@ -389,7 +396,7 @@ fn ensure_layer(app: &AppHandle) -> Result<tauri::Webview, String> {
         .add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(0.0, 0.0))
         .map_err(|e| e.to_string())?;
     let layer = app.get_webview(LABEL).ok_or("no layer")?;
-    let _ = layer.hide();
+    main_window::set_shown(&layer, false);
     Ok(layer)
 }
 
@@ -409,7 +416,16 @@ fn own_page(url: &Url) -> bool {
 /// the layer needs to paint).
 pub fn show(app: &AppHandle, route: Route) -> Result<(), String> {
     main_window::ensure_window(app)?;
-    ensure_layer(app)?;
+    put(app, route, true)
+}
+
+/// As `show`, in a main window already made: it stays where it is, without the keyboard (`main_window::come_back`).
+pub fn show_in_place(app: &AppHandle, route: Route) -> Result<(), String> {
+    put(app, route, false)
+}
+
+fn put(app: &AppHandle, route: Route, front: bool) -> Result<(), String> {
+    ensure_layer(app, front)?;
     // Size the hidden layer to the window's logical size before emitting the route so React lays out and starts
     // entrance animations at real dimensions instead of 0x0.
     if let (Some(layer), Some(Ok(size))) =
@@ -424,6 +440,7 @@ pub fn show(app: &AppHandle, route: Route) -> Result<(), String> {
         let mut inner = lock(app);
         inner.seq += 1;
         inner.route = Some(route);
+        inner.front = front;
         inner.mode = mode;
         inner.hide_after_paint = None;
         (inner.seq, if inner.loaded { PAINT_WAIT } else { FIRST_PAINT_WAIT })
@@ -439,27 +456,28 @@ pub fn show(app: &AppHandle, route: Route) -> Result<(), String> {
 
 /// The page painted route `seq` (or the wait for it ran out): the layer takes its place in the window.
 fn reveal(app: &AppHandle, seq: u64) {
-    let (route, mode) = {
+    let (route, mode, front) = {
         let mut inner = lock(app);
         if inner.seq != seq || inner.revealed >= seq || inner.route.is_none() {
             return;
         }
         inner.revealed = seq;
         inner.shown = true;
-        (inner.route.clone(), inner.mode)
+        (inner.route.clone(), inner.mode, inner.front)
     };
     let Some(layer) = app.get_webview(LABEL) else { return };
     if let Some(Ok(size)) = app.get_window(main_window::LABEL).map(|w| main_window::window_points(&w)) {
         let _ = layer.set_size(size);
     }
-    let _ = layer.show();
+    main_window::set_shown(&layer, true);
     crate::title_bar::tell(app);
     if let Some(site) = app.get_webview(main_window::LABEL) {
-        if hides_site(mode, cfg!(target_os = "linux"), cfg!(target_os = "macos")) {
-            let _ = site.hide();
+        if hides_site(mode, cfg!(target_os = "linux"), cfg!(target_os = "macos"), site_there(app)) {
+            main_window::set_shown(&site, false);
+            crate::cover::there_unseen(app, false);
         } else if cfg!(target_os = "macos") {
             // A sheet after a full route: the site shows through the scrim again.
-            let _ = site.show();
+            main_window::set_shown(&site, true);
         }
     }
     // Named after what fills it (the Dock's list, the Window menu), never a second "agentes.chat".
@@ -467,7 +485,11 @@ fn reveal(app: &AppHandle, seq: u64) {
     if let (Mode::Full, Some(title), Some(window)) = (mode, title, app.get_window(main_window::LABEL)) {
         let _ = window.set_title(&title);
     }
-    let _ = main_window::front(app);
+    if front {
+        let _ = main_window::front(app);
+    } else {
+        main_window::focus_top(app, true);
+    }
     main_window::keep_lights(app);
 }
 
@@ -492,12 +514,12 @@ pub fn hide(app: &AppHandle) {
     };
     crate::prepare::closed(app, &route);
     if let Some(layer) = app.get_webview(LABEL) {
-        let _ = layer.hide();
+        main_window::set_shown(&layer, false);
         let _ = layer.set_size(LogicalSize::new(0.0, 0.0));
     }
     #[cfg(not(target_os = "windows"))]
     if let Some(site) = app.get_webview(main_window::LABEL) {
-        let _ = site.show();
+        main_window::set_shown(&site, true);
     }
     if let Some(window) = app.get_window(main_window::LABEL) {
         let _ = window.set_title(main_window::window_title(title.as_deref().unwrap_or_default()));
@@ -539,9 +561,20 @@ pub fn site_painted(app: &AppHandle) {
     emit_state(app);
 }
 
-/// The site or its cover changed (a page loaded, the cover came or went): the layer hears whether the site is there.
+/// The site or its cover changed (a page loaded, the cover came or went): the layer hears whether the site is there,
+/// and a route that took the whole window only because no site was behind it (`mode_for`) becomes the sheet over it.
 pub fn site_changed(app: &AppHandle) {
-    emit_state(app);
+    let to_sheet = {
+        let inner = lock(app);
+        let waits_for_site = inner.mode == Mode::Full && inner.hide_after_paint.is_none();
+        inner.route.clone().filter(|r| waits_for_site && mode_for(r, true, OVERLAY) == Mode::Sheet)
+    };
+    match to_sheet.filter(|_| site_there(app)) {
+        Some(route) => {
+            let _ = show(app, route);
+        }
+        None => emit_state(app),
+    }
 }
 
 /// The site's title changed: kept for when the layer steps aside. False while the layer names the window itself,
@@ -618,7 +651,7 @@ pub fn layer_hide(app: AppHandle, webview: tauri::Webview, after_site_paints: Op
     // A hidden web view doesn't paint: a site hidden under a full layer (macOS, `hides_site`) comes back under it now.
     #[cfg(target_os = "macos")]
     if let Some(site) = app.get_webview(main_window::LABEL) {
-        let _ = site.show();
+        main_window::set_shown(&site, true);
     }
     std::thread::spawn(move || {
         std::thread::sleep(SITE_PAINT_WAIT);
@@ -780,12 +813,17 @@ mod tests {
 
     #[test]
     fn the_site_hides_under_a_full_layer_on_macos_and_always_on_linux() {
-        // (mode, linux, mac)
-        assert!(hides_site(Mode::Full, false, true), "macOS: a covered site would set the cursor");
-        assert!(!hides_site(Mode::Sheet, false, true), "macOS: the site shows through a sheet's scrim");
-        assert!(hides_site(Mode::Full, true, false));
-        assert!(hides_site(Mode::Sheet, true, false), "Linux packs web views side by side");
-        assert!(!hides_site(Mode::Full, false, false), "Windows");
+        // (mode, linux, mac, there)
+        assert!(hides_site(Mode::Full, false, true, true), "macOS: a covered site would set the cursor");
+        assert!(!hides_site(Mode::Sheet, false, true, true), "macOS: the site shows through a sheet's scrim");
+        assert!(
+            !hides_site(Mode::Full, false, true, false),
+            "macOS: a site still loading stays shown, or it never paints and its cover never lifts"
+        );
+        assert!(hides_site(Mode::Full, true, false, true));
+        assert!(hides_site(Mode::Full, true, false, false), "Linux packs web views side by side");
+        assert!(hides_site(Mode::Sheet, true, false, true), "Linux packs web views side by side");
+        assert!(!hides_site(Mode::Full, false, false, true), "Windows");
     }
 
     #[test]

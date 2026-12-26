@@ -15,6 +15,7 @@ import {
   usePlugins,
   useTakeConnectionOffAgent,
 } from "@agenteschat/client";
+import { computerAppOpeners } from "@agenteschat/client/lib/coding-store";
 import { composioUsageText, nearComposioLimit } from "@agenteschat/client/lib/composio";
 import {
   type ConnectedItem,
@@ -27,6 +28,7 @@ import {
 } from "@agenteschat/client/lib/connected";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { serverAppToSetUp } from "@agenteschat/client/lib/github-app";
+import { useMaestri } from "@agenteschat/client/lib/maestri";
 import { choiceOf, MAIL_BRANDS, mailboxName } from "@agenteschat/client/lib/mail";
 import { can } from "@agenteschat/client/lib/permissions";
 import { pluginName, pluginWords } from "@agenteschat/client/lib/plugins";
@@ -79,6 +81,7 @@ import {
   shelfColumns,
   shownMailboxes,
 } from "./logic";
+import { MaestriSheet } from "./MaestriSheet";
 import { MailboxSheet } from "./MailboxSheet";
 import { connectorsHref } from "./nav";
 import { InstalledPlugins } from "./PluginRows";
@@ -210,6 +213,7 @@ export function useGallery(picked: ConnectionTab | null) {
   );
   const devices = useDevices();
   const pair = can(org, "pair_computers") && !settingsFrozen(org, "devices");
+  const maestri = useMaestri(orgId, pair);
   const coding = useMemo(
     () =>
       codingTiles({
@@ -217,8 +221,9 @@ export function useGallery(picked: ConnectionTab | null) {
         pair,
         servers: servers.data ?? [],
         devices: devices.data?.devices ?? [],
+        pairings: { maestri: maestri.data?.links ?? [] },
       }),
-    [manages, personal, pair, servers.data, devices.data],
+    [manages, personal, pair, servers.data, devices.data, maestri.data],
   );
   const open = (def: StoreDef) => (isPluginTile(def) ? openPlugin(def.recipe.id) : openService(def.id, personal));
   return {
@@ -239,9 +244,13 @@ export function useGallery(picked: ConnectionTab | null) {
     installs,
     plugins,
     coding,
-    computerApp: personal ? undefined : coding.find((app) => app.target === "computer"),
+    computerApps: personal ? [] : coding.filter((app) => app.target === "computer"),
+    openComputerApp: computerAppOpeners(openComputer, {
+      maestri: (id) => sheet.open(<MaestriSheet linkId={id} />),
+    }),
     pair,
     devices,
+    maestri,
   };
 }
 
@@ -267,8 +276,11 @@ function Apps() {
     installs,
     plugins,
     coding,
-    computerApp,
+    computerApps,
+    openComputerApp,
     devices,
+    maestri,
+    pair,
   } = useGallery(picked);
   const pull = usePullRefresh(async () => {
     await Promise.all([
@@ -276,6 +288,7 @@ function Apps() {
       connections.refetch(),
       servers.refetch(),
       devices.refetch(),
+      ...(pair ? [maestri.refetch()] : []),
       mailAccounts.refetch(),
       serverApp.refetch(),
       // A refetch asks even where the query is off: plugins only for who manages apps.
@@ -290,7 +303,8 @@ function Apps() {
   const rowMail = personal ? [] : mailboxes;
   // The team's installed plugins are a group of their own, as the web's Settings › Apps has them.
   const installed = !personal && manages ? (installs.data ?? []) : [];
-  const connectedCount = items.length + rowMail.length + (computerApp?.targets.length ?? 0);
+  const connectedCount =
+    items.length + rowMail.length + computerApps.reduce((count, app) => count + app.targets.length, 0);
   // What the store offers on this side, said on the way to it: what isn't connected yet and opens here, and plugins.
   const offered = useMemo(
     () =>
@@ -333,9 +347,9 @@ function Apps() {
     else openAddressScreen({ url: mcp || undefined, personal: theirs });
   });
   const catalogFailed = catalog.isError && !catalog.data;
-  const loading = catalog.isLoading || connections.isLoading || servers.isLoading;
+  const listFailed = [connections, servers].find((q) => q.isError && !q.data);
+  const loading = catalog.isLoading || connections.isLoading || servers.isLoading || (!personal && maestri.isLoading);
   const empty = connectedCount === 0 && installed.length === 0 && !(personal && mailboxes.length > 0);
-  // As a section sheet's first screen (the iPhone's toolbar) the sheet's close leads the bar (`SheetClose`).
   const bar: HeaderAction[] = mayAdd
     ? [{ icon: "plus", sf: "plus", label: t("connectors.add"), onPress: toStore }]
     : [];
@@ -374,6 +388,8 @@ function Apps() {
       ) : catalogFailed ? (
         // A catalog that didn't load is not an empty one: what happened, and the way to ask again.
         <LoadFailed onRetry={() => void catalog.refetch()} size="panel" />
+      ) : listFailed ? (
+        <LoadFailed onRetry={() => void listFailed.refetch()} size="panel" />
       ) : (
         <>
           {/* The way to the app store, with how many apps wait there, as the web's band over what is connected. */}
@@ -427,16 +443,18 @@ function Apps() {
                 {[...apps, ...mcps].map((item) => (
                   <ConnectedRow key={item.id} item={item} onPress={() => openItem(item)} />
                 ))}
-                {computerApp?.targets.map((device) => (
-                  <GroupedRow
-                    key={device.id}
-                    leading={<ConnectorIcon def={computerApp} label={computerApp.label} size={ROW_MARK} />}
-                    label={computerApp.label}
-                    sub={device.name}
-                    chevron
-                    onPress={() => openComputer(device.id)}
-                  />
-                ))}
+                {computerApps.flatMap((computerApp) =>
+                  computerApp.targets.map((device) => (
+                    <GroupedRow
+                      key={`${computerApp.id}:${device.id}`}
+                      leading={<ConnectorIcon def={computerApp} label={computerApp.label} size={ROW_MARK} />}
+                      label={computerApp.label}
+                      sub={device.name}
+                      chevron
+                      onPress={() => openComputerApp(computerApp.provider, device.id)}
+                    />
+                  )),
+                )}
               </GroupedList>
             </View>
           ) : installed.length > 0 ? null : (

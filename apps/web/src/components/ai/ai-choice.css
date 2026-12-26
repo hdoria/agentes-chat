@@ -49,39 +49,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .aa-room {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
   margin-left: auto;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.aa-room__bar {
-  width: 28px;
-  height: 4px;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-  overflow: hidden;
-}
-.aa-room__bar > i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ink-muted);
 }
 .aa-room[data-level="almost"] {
   color: var(--warn);
 }
-.aa-room[data-level="almost"] .aa-room__bar > i {
-  background: var(--warn);
-}
-.aa-room[data-level="limited"] {
+.aa-room:is([data-level="critical"], [data-level="limited"]) {
   color: var(--danger);
 }
 /* The open list: each account on two lines (the name over its plan and whose it is), its room and the check at the end. */
@@ -161,7 +144,7 @@
   margin-left: var(--space-1);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   /* One line on a phone too: the name and the room; the plan and owner are the tooltip's. */
   .aa-opt > .aa-meta {
     min-width: 0;
@@ -169,8 +152,17 @@
   .aa-meta__plan {
     display: none;
   }
-  .aa-row__end .aa-room__bar {
-    display: none;
+  /* The closed field: the name keeps its width, what stops its account wraps beside it. */
+  .aa-value .aa-meta {
+    flex: 0 100 auto;
+    min-width: min-content;
+    margin-inline-start: auto;
+  }
+  .aa-value .aa-room {
+    flex: 0 1 auto;
+    line-height: 16px;
+    text-align: end;
+    white-space: normal;
   }
   .aa-pair {
     grid-template-columns: minmax(0, 1fr);
@@ -209,4 +201,37 @@
 :is(.aa-stays, .aa-stays-list)[aria-busy] {
   opacity: 0.6;
   transition: opacity 0.15s;
+}
+
+/* "Quem usa esta IA?" (WhoUses.tsx): a check per agent under "Selecionar todos", which stays in sight while they
+   scroll. Rows on one edge, grouped by space alone. */
+.who-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.who-list .scope-row {
+  align-items: center;
+  border-top: 0;
+}
+.who-list .scope-row[data-off] {
+  cursor: default;
+}
+/* The face alone steps back: the name and why it can't change still read. */
+.who-list .scope-row[data-off]:not(.who-list__all) > :nth-child(2) {
+  opacity: 0.6;
+}
+.who-list__all {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--dialog-face);
+  font-weight: 600;
+}
+.who-list__count {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }

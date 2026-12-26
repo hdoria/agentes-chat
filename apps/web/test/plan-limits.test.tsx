@@ -5,8 +5,9 @@ setupDom();
 
 import { type AiAccounts, type AiComputer, ApiError, type PlanUsage } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { accountRows, aiRows, rowMain, rowSub, rowTitle } from "./ai-rows";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
-import { accountsTab, openOrder } from "./plan-rows";
+import { openOrder, usageTab } from "./plan-rows";
 import { renderApp, screen, settingsPath, settle } from "./render";
 
 /*
@@ -107,7 +108,7 @@ describe("Sua conta: your plans' limits", () => {
     expect(plan.querySelector(".ac-setrow__lead .ac-brand")?.getAttribute("data-mark")).toBeTruthy();
     expect(plan.querySelector(".ac-setrow__title")?.textContent).toBe("walt@acme.com");
     // Its tightest windows and one bar for the fullest: the line the agents' facts and AI accounts draw.
-    expect(plan.querySelector(".ac-planmeter__line")?.textContent).toBe("semana 40% · 5h 12%");
+    expect(plan.querySelector(".ac-planmeter__line")?.textContent).toBe("semana 40% · 5h 12% usado");
     expect(
       within(plan)
         .getAllByRole("meter")
@@ -136,31 +137,28 @@ describe("IA e uso: budget only where the workspace uses the API", () => {
   const BUDGET = ["API do workspace", "Gastos da API por tipo", "Orçamento padrão dos agentes"];
   const regions = () => BUDGET.filter((name) => screen().queryByRole("region", { name }));
 
-  test("on plans alone: Uso first with no budget, then the accounts and the keys, never a budget", async () => {
+  test("on plans alone: Contas first with the accounts and the keys, then the agents and Consumo, never a budget", async () => {
     await go("settings/usage", onPlans());
-    // Uso first (ADR 0296): whether the plans last and how much was used, with nothing billed per use under it.
+    // Contas first (ADR 0061, addendum of 2026-12-21): every AI in one list, the workspace's key after the accounts.
     const tabs = within(screen().getByRole("tablist", { name: "IA e uso" })).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Uso", "Contas de IA", "Pessoas"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Contas", "Agentes", "Consumo", "Pessoas"]);
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-    expect(regions()).toEqual([]);
-    await accountsTab();
     expect(screen().getByRole("region", { name: "Contas" })).toBeTruthy();
-    expect(
-      within(screen().getByRole("region", { name: "Contas" })).getByRole("region", { name: "Chaves de API" }),
-    ).toBeTruthy();
+    expect(rowSub(aiRows().at(-1))).toStartWith("Chave de API");
     expect(regions()).toEqual([]);
-    const body = document.querySelector(".settings__body")?.textContent ?? "";
-    expect(body).not.toMatch(/orçamento|US\$/i);
+    expect(document.querySelector(".settings__body")?.textContent).not.toMatch(/orçamento|US\$/i);
+    await usageTab();
+    expect(regions()).toEqual([]);
   });
 
-  test("on plans alone with no key: only the accounts, and the first key is added from Add account", async () => {
+  test("on plans alone with no key: only the accounts, and the first key is added from Conectar uma IA", async () => {
     const state = onPlans();
     state.credentials = [];
     await go("settings/usage?tab=accounts", state);
     expect(screen().getByRole("region", { name: "Contas" })).toBeTruthy();
-    expect(screen().queryByRole("region", { name: "Chaves de API" })).toBeNull();
+    expect(aiRows().filter((r) => rowSub(r)?.startsWith("Chave de API"))).toHaveLength(0);
     expect(regions()).toEqual([]);
-    await click(screen().getByRole("button", { name: "Adicionar conta" }));
+    await click(screen().getByRole("button", { name: "Conectar uma IA" }));
     expect(within(screen().getByRole("dialog")).getByRole("button", { name: "Chave de API" })).toBeTruthy();
   });
 
@@ -170,7 +168,7 @@ describe("IA e uso: budget only where the workspace uses the API", () => {
     // Ada stays on the API (her key is the workspace's); Atlas thinks with Claude Team.
     const atlas = state.agents.find((a) => a.id === ATLAS_ID);
     if (atlas) atlas.brain = { kind: "claude_code", model: "Sonnet", account: "Claude Team", usage: used(12, 40) };
-    await go("settings/usage", state);
+    await go("settings/usage?tab=usage", state);
     expect(regions()).toEqual(BUDGET);
     expect(screen().getByLabelText("Orçamento mensal por agente (US$)")).toBeTruthy();
   });
@@ -189,15 +187,12 @@ describe("IA e uso › Contas with many accounts and long names", () => {
     usage: i === 11 ? null : used(5 * i, i < 2 ? 96 - 10 * i : 7 * i),
   }));
 
-  test("each is one row of Contas de IA, its name whole in a tooltip; one opens its detail with its email", async () => {
+  test("each is one row of Contas, its name whole; one opens its detail with its email", async () => {
     await go("settings/usage?tab=accounts", onPlans(), MANY);
     // The computer's own sign-in, a line of its own, comes after the accounts.
-    const rows = [...document.querySelectorAll(".aa-list .plan-row:not(.plan-row--own)")] as HTMLElement[];
-    expect(rows).toHaveLength(12);
-    expect(rows.map((r) => r.querySelector(".plan-row__title")?.getAttribute("title"))).toEqual(
-      MANY.map((a) => a.label),
-    );
-    await click(rows[2]?.querySelector(".plan-row__head") as HTMLElement);
+    const rows = accountRows();
+    expect(rows.map(rowTitle)).toEqual(MANY.map((a) => a.label));
+    await click(rowMain(rows[2]));
     const detail = screen().getAllByRole("dialog").at(-1) as HTMLElement;
     expect(detail.textContent).toContain("conta-3-com-um-endereco-bem-comprido@subdominio.example.com");
   });
@@ -249,12 +244,9 @@ describe("IA e uso › Contas: the quota per model", () => {
       models: { "glm-5.3": { at: AT, until: LATER }, "minimax-m3": { at: AT, off: true } },
     },
   };
-  /** A plan account of "Contas de IA", its detail open. */
+  /** A plan account on Contas, its detail open. */
   const openRow = async (name: string): Promise<HTMLElement> => {
-    const row = [...document.querySelectorAll(".aa-list .plan-row")].find((r) =>
-      r.textContent?.includes(name),
-    ) as HTMLElement;
-    await click(row.querySelector(".plan-row__head") as HTMLElement);
+    await click(rowMain(accountRows().find((r) => r.textContent?.includes(name))));
     return screen().getAllByRole("dialog").at(-1) as HTMLElement;
   };
 
@@ -314,12 +306,13 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
     shared: true,
     ...over,
   });
-  const ORDER: AiAccounts["accounts"] = [
+  const CLAUDES: AiAccounts["accounts"] = [
     claude("acct_b", "Pessoal", { useOrder: 1 }),
     claude("acct_a", "Trabalho", { useOrder: 0 }),
     claude("acct_j", "Conta do João", { mine: false, ownerId: "u-joao", ownerName: "João", email: null }),
-    { ...claude("acct_x", "ChatGPT Plus"), kind: "codex" },
   ];
+  const CHATGPT = { ...claude("acct_x", "ChatGPT Plus"), kind: "codex" as const };
+  const ELSEWHERE = { ...CHATGPT, machineId: "machine_2", computer: "Servidor" };
   const plans = () => screen().getByRole("dialog", { name: "Ordem de uso" });
   const order = () => plans().querySelector(".plan-order") as HTMLElement | null;
   const places = () =>
@@ -328,12 +321,12 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
       r.querySelector(".plan-row__title")?.textContent?.trim(),
     ]);
 
-  test("a plan's accounts come together under one heading, first to last, each with its place; an order of one has none", async () => {
-    await go("settings/usage?tab=accounts", onPlans(), ORDER);
+  test("a computer's accounts come together under one heading, first to last, each with its place; an order of one has none", async () => {
+    await go("settings/usage?tab=accounts", onPlans(), [...CLAUDES, ELSEWHERE]);
     await openOrder();
     const group = order();
     if (!group) throw new Error("no order");
-    // The seeded workspace has accounts on two computers: the heading says which one.
+    // Accounts on two computers: the heading says which one.
     expect(group.querySelector(".plan-order__title .ac-hintline > span")?.textContent).toBe("Claude · MacBook");
     // The plan's mark leads the heading, the rows start with their places.
     expect(group.querySelector(".plan-order__title .ac-brand")).toBeTruthy();
@@ -347,7 +340,7 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
     // Only whoever may move an account gets its grip: João's is a number.
     const grips = [...group.querySelectorAll("button.plan-row__place")].map((b) => b.getAttribute("aria-label"));
     expect(grips).toEqual(["Mover Trabalho, número 1 na ordem", "Mover Pessoal, número 2 na ordem"]);
-    // ChatGPT has one account: its own box, the account first and alone, nothing to move it past.
+    // The other computer has one account: its own box, the account first and alone, nothing to move it past.
     const boxes = plans().querySelectorAll(".plan-order");
     expect(boxes).toHaveLength(2);
     expect(boxes[1]?.querySelectorAll("button.plan-row__place")).toHaveLength(0);
@@ -355,9 +348,15 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
     expect(boxes[1]?.querySelector(".plan-row__title")?.textContent).toBe("acct_x@example.com");
   });
 
+  test("one account on each computer: nothing to put in order, so no row that opens on nothing", async () => {
+    await go("settings/usage?tab=accounts", onPlans(), [CLAUDES[0], ELSEWHERE] as AiAccounts["accounts"]);
+    const limit = screen().getByRole("region", { name: "Quando uma conta chega no limite" });
+    expect(within(limit).queryByRole("button", { name: /^Ordem de uso/ })).toBeNull();
+  });
+
   test("an account a run never moves to keeps its row in the order with no number, starting where the others do", async () => {
     await go("settings/usage?tab=accounts", onPlans(), [
-      ...ORDER,
+      ...CLAUDES,
       claude("acct_solo", "Só da Ada", { useOrder: 0, shared: false }),
       claude("acct_out", "Saiu", { status: "signed_out" }),
     ]);
@@ -377,7 +376,7 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
 
   test("Mover para baixo from the place's menu saves the new place and the list follows", async () => {
     const state = onPlans();
-    await go("settings/usage?tab=accounts", state, ORDER);
+    await go("settings/usage?tab=accounts", state, CLAUDES);
     await openOrder();
     const grip = within(order() as HTMLElement).getByRole("button", { name: "Mover Trabalho, número 1 na ordem" });
     await click(grip);
@@ -400,7 +399,7 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
   };
 
   test("after a move the keyboard stays on the moved account's grip, which says its new place", async () => {
-    await go("settings/usage?tab=accounts", onPlans(), ORDER);
+    await go("settings/usage?tab=accounts", onPlans(), CLAUDES);
     await openOrder();
     await moveDown("Mover Trabalho, número 1 na ordem");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Mover Trabalho, número 2 na ordem");
@@ -408,7 +407,7 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
   });
 
   test("a move the server refuses says why; while one is saving, no grip takes another", async () => {
-    const { api } = await go("settings/usage?tab=accounts", onPlans(), ORDER);
+    const { api } = await go("settings/usage?tab=accounts", onPlans(), CLAUDES);
     await openOrder();
     api.machines.moveAccountInOrder = async () => {
       throw new ApiError(403, "account.order_forbidden", "Only the account's owner or an admin may move it");
@@ -512,7 +511,7 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
 
   test("a drop before another row moves the account there", async () => {
     const state = onPlans();
-    await go("settings/usage?tab=accounts", state, ORDER);
+    await go("settings/usage?tab=accounts", state, CLAUDES);
     await openOrder();
     const rows = [...(order() as HTMLElement).querySelectorAll<HTMLElement>(".plan-row")];
     const grip = rows[1]?.querySelector("button.plan-row__place") as HTMLElement;
@@ -530,5 +529,27 @@ describe("IA e uso › Contas: the order of use at a limit (ADR 0041 §6)", () =
     expect(state.calls.filter((c) => c.method === "machines.moveAccountInOrder").map((c) => c.args.slice(1))).toEqual([
       ["acct_b", 0],
     ]);
+  });
+
+  test("one order across makers, Gemini's in it, each row with its maker's mark", async () => {
+    await go("settings/usage?tab=accounts", onPlans(), [
+      ...CLAUDES,
+      CHATGPT,
+      { ...claude("acct_g", "Gemini"), kind: "antigravity", email: "gemini@example.com" },
+    ]);
+    await openOrder();
+    const boxes = plans().querySelectorAll(".plan-order");
+    expect(boxes).toHaveLength(1);
+    // One computer in the order: its heading needs no computer's name.
+    expect(boxes[0]?.querySelector(".plan-order__title .ac-hintline > span")?.textContent).toBe("Todos os provedores");
+    expect(boxes[0]?.querySelector(".plan-order__title .ac-brand")).toBeNull();
+    expect(places().map(([, name]) => name)).toEqual([
+      "Trabalho",
+      "Pessoal",
+      "Conta do João",
+      "acct_x@example.com",
+      "gemini@example.com",
+    ]);
+    expect(boxes[0]?.querySelectorAll(".plan-row__head .ac-brand")).toHaveLength(5);
   });
 });

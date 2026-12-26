@@ -20,6 +20,7 @@ import { useState } from "react";
 import * as Y from "yjs";
 import { DocumentEditor, docSchema, docViewOf, tableAt } from "@/components/live/document";
 import { DocCover } from "@/components/live/document/DocCover";
+import { bubbleLeft } from "@/components/live/document/DocumentEditor";
 import { pastedText } from "@/components/live/document/input";
 import type { LiveReveal, LiveSelection } from "@/components/live/editor";
 import { LiveCover } from "@/components/live/LiveCover";
@@ -387,15 +388,45 @@ describe("pasting", () => {
   });
 });
 
+describe("a link in the text", () => {
+  test("a click opens it while reading; while writing, only with ⌘ or Ctrl", async () => {
+    const link = "https://example.com/plan";
+    const { view } = await setup({
+      blocks: [{ type: "paragraph", id: "p1aaaaaaaa", runs: [{ text: "See " }, { text: "the plan", link }] }],
+    });
+    // The editor's own opening, which stops the click; a browser follows no link in text that can be edited.
+    const open = window.open;
+    let opened: unknown[] = [];
+    window.open = ((url: string) => opened.push(url)) as unknown as typeof window.open;
+    const words = document.querySelector(".lf-doc__body a") as HTMLAnchorElement;
+    const opens = async (init: MouseEventInit = {}) => {
+      opened = [];
+      let ours = false;
+      await act(async () => {
+        fireEvent.mouseDown(words, init);
+        fireEvent.mouseUp(words, init);
+        ours = !fireEvent.click(words, init);
+      });
+      return ours && opened.length === 1 && opened[0] === link;
+    };
+    try {
+      expect(await opens()).toBe(true);
+      await act(async () => view().focus());
+      expect(await opens()).toBe(false);
+      expect(await opens({ metaKey: true, ctrlKey: true })).toBe(true);
+    } finally {
+      window.open = open;
+    }
+  });
+});
+
 describe("read-only", () => {
-  test("no toolbar, the text can't be typed in, the title is only a heading", async () => {
+  test("no toolbar, and the text can't be typed in", async () => {
     await setup({ readOnly: true });
     expect(screen().queryByRole("toolbar", { name: "Ferramentas do documento" })).toBeNull();
     const body = document.querySelector(".lf-doc__body");
     expect(body?.getAttribute("contenteditable")).toBe("false");
     expect(body?.getAttribute("aria-readonly")).toBe("true");
-    expect(screen().queryByRole("textbox", { name: "Título do documento" })).toBeNull();
-    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Campanha de verão");
   });
 });
 
@@ -471,6 +502,51 @@ describe("the file's conversation", () => {
     expect(screen().queryByRole("button", { name: "Pedir ao Atlas" })).toBeNull();
     await act(async () => fireEvent.click(quote));
     expect(seen.quoted).toEqual(["Pessoas de 25 a 40 anos\n\nBanner principal"]);
+  });
+
+  test("near a line's right edge the bubble moves left, its Citar whole inside the page", async () => {
+    const { view } = await setup({ ask: true });
+    // The layout a browser has: a 760px page, a 230px bubble ("Pedir ao Atlas" + "Citar"), a selection at 700px.
+    const widths = (el: Element) =>
+      el.classList.contains("lf-doc__ask") ? 230 : el.classList.contains("lf-doc__page") ? 760 : 0;
+    const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return widths(this);
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return widths(this);
+      },
+    });
+    try {
+      const v = view();
+      v.coordsAtPos = () => ({ left: 700, right: 700, top: 40, bottom: 60 });
+      act(() => {
+        v.focus();
+        select(v, 10, 17);
+      });
+      await waitFor(() => screen().getByRole("button", { name: "Citar" }));
+      const bubble = document.querySelector<HTMLElement>(".lf-doc__ask");
+      expect(bubble?.style.left).toBe(`${760 - 230 - 8}px`);
+      expect(bubble?.style.top).toBe("40px");
+    } finally {
+      if (offset) Object.defineProperty(HTMLElement.prototype, "offsetWidth", offset);
+      else delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+      if (client) Object.defineProperty(HTMLElement.prototype, "clientWidth", client);
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+    }
+  });
+
+  test("the bubble's place: at the selection, left of the right edge, never past the left one", () => {
+    expect(bubbleLeft(100, 230, 760)).toBe(100);
+    expect(bubbleLeft(700, 230, 760)).toBe(522);
+    expect(bubbleLeft(700, 230, 200)).toBe(0);
+    expect(bubbleLeft(0, 230, 760)).toBe(0);
   });
 
   test("a message's line about the document: its words selected and lit", async () => {

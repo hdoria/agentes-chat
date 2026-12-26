@@ -7,7 +7,7 @@ import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineOfflineError } from "../machines";
 import { type NotificationDeps, notify } from "../notifications";
 import { can, requireActiveMembership, requireChangePermission, requirePermission } from "../organizations";
-import { BROWSER_HANDOFF_TOPIC, openRefusal, type PageMove, pageCommand } from "./handoff";
+import { BROWSER_HANDOFF_TOPIC, browserElsewhere, openRefusal, type PageMove, pageCommand } from "./handoff";
 
 const { agents, agentRuns, browserProfiles, browserProfileGrants, machines, organizationMembers, users } = schema;
 
@@ -471,22 +471,28 @@ export async function profileGrantees(db: Executor, orgId: string, profileId: st
   return rows.map((r) => r.agentId);
 }
 
-/** The profiles an agent is granted (live ones), oldest grant first. */
-export async function agentBrowserProfiles(db: Executor, orgId: string, agentId: string) {
-  return db
-    .select({ id: browserProfiles.id, name: browserProfiles.name, machineId: browserProfiles.machineId })
-    .from(browserProfileGrants)
-    .innerJoin(browserProfiles, eq(browserProfiles.id, browserProfileGrants.profileId))
-    .where(
-      and(
-        eq(browserProfileGrants.orgId, orgId),
-        eq(browserProfileGrants.agentId, agentId),
-        isNull(browserProfiles.deletedAt),
-        onSingleModeMachine,
-      ),
+/** The workspace's live profiles, as they stand for an agent: the ones it is granted, oldest grant first, and the others. */
+export async function browserProfilesFor(db: Executor, orgId: string, agentId: string) {
+  const rows = await db
+    .select({
+      id: browserProfiles.id,
+      name: browserProfiles.name,
+      machineId: browserProfiles.machineId,
+      grantedAt: browserProfileGrants.createdAt,
+    })
+    .from(browserProfiles)
+    .leftJoin(
+      browserProfileGrants,
+      and(eq(browserProfileGrants.profileId, browserProfiles.id), eq(browserProfileGrants.agentId, agentId)),
     )
+    .where(and(eq(browserProfiles.orgId, orgId), isNull(browserProfiles.deletedAt), onSingleModeMachine))
     .orderBy(asc(browserProfileGrants.createdAt));
+  return { granted: rows.filter((r) => r.grantedAt), others: rows.filter((r) => !r.grantedAt) };
 }
+
+/** The profiles an agent is granted (live ones), oldest grant first. */
+export const agentBrowserProfiles = async (db: Executor, orgId: string, agentId: string) =>
+  (await browserProfilesFor(db, orgId, agentId)).granted;
 
 /**
  * "Pedir mais um perfil": a person who can't grant asks the people who can (`manage_connectors`) to give the agent
@@ -498,7 +504,11 @@ export async function requestBrowserProfile(deps: NotificationDeps, actorId: str
     .select({
       name: agents.name,
       handle: agents.handle,
-      machineId: sql<string | null>`coalesce(${agents.browserMachineId}, ${agents.machineId})`,
+      id: agents.id,
+      orgId: agents.orgId,
+      builtin: agents.builtin,
+      machineId: agents.machineId,
+      browserMachineId: agents.browserMachineId,
       ...REACH_COLUMNS,
     })
     .from(agents)
@@ -507,7 +517,8 @@ export async function requestBrowserProfile(deps: NotificationDeps, actorId: str
   if (!managesAgent(agent, actorId, membership) && !ownsAgent(agent, actorId, membership.roleIds)) {
     throw new ForbiddenError("Only an admin or the agent's owner can ask for a profile");
   }
-  if (agent.machineId) await requireSingleMode(deps.db, orgId, agent.machineId);
+  const machineId = (await browserElsewhere(deps.db, agent)) ?? agent.machineId;
+  if (machineId) await requireSingleMode(deps.db, orgId, machineId);
   const members = await deps.db
     .select({ userId: organizationMembers.userId, role: organizationMembers.role })
     .from(organizationMembers)
@@ -745,6 +756,7 @@ export function profileControlRow(
     requestedForUserId: holder.userId,
     controllerUserId: holder.userId,
     seatUserId: null,
+    callId: null,
     note: null,
     expiresAt: p.heldUntil,
     pageReadAt: null,

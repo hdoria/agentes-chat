@@ -18,10 +18,12 @@ import { createQueryClient } from "@/app/query-client";
 import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
+import type { ConnectCallMedia } from "@/calls/media";
 import { OrgProvider } from "@/components/org-context";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
 import { queryVisible } from "@/lib/activity-dom";
+import { forgetComposerFiles } from "@/lib/composer-files";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
 import { RealtimeProvider } from "@/realtime/context";
@@ -92,6 +94,15 @@ export const dialogs = () =>
   screen()
     .queryAllByRole("dialog")
     .filter((d) => !d.classList.contains("settings-dialog"));
+/** A routine's row, by its name. */
+export const routineRow = (name: string) =>
+  screen().getByText(name, { selector: ".routine-row__name > span" }).closest("li") as HTMLElement;
+/** Opens a row, and hands back the details. */
+export async function openRoutine(name: string) {
+  fireEvent.click(within(routineRow(name)).getByRole("button"));
+  await settle(4);
+  return screen().getByRole("dialog", { name });
+}
 
 /** Opens the ⋯ ("Mais opções") inside `scope` from the keyboard, as Radix menus open in a test, and returns the menu. */
 export async function openMore(scope: HTMLElement) {
@@ -132,6 +143,39 @@ export async function pickMore(scope: HTMLElement, name: string) {
   if (!item) throw new Error(`no "${name}" in the menu`);
   await act(async () => fireEvent.click(item));
   await settle(4);
+}
+
+/** A row of an agent's Apps tab (an app, a mailbox, a database, Approvals…), by its name; null when it isn't there. */
+export const agentAppRow = (name: string): HTMLElement | null =>
+  [...document.querySelectorAll<HTMLElement>(".ac-setrow--mark")].find(
+    (row) => row.querySelector(".ac-setrow__title")?.textContent === name,
+  ) ?? null;
+
+/** The dialog an app opened. */
+const appDialog = () => screen().getAllByRole("dialog").at(-1) as HTMLElement;
+
+/** Opens that row, and hands back its dialog. */
+export async function openAgentApp(name: string) {
+  const row = agentAppRow(name);
+  if (!row) throw new Error(`no "${name}" on the Apps tab`);
+  await act(async () => fireEvent.click(row));
+  await settle(6);
+  return appDialog();
+}
+
+/** Gives the agent an app it doesn't use yet, from "Adicionar app", and hands back the dialog it opens. */
+export async function addAgentApp(name: string) {
+  const trigger = screen().getByRole("button", { name: "Adicionar app" });
+  trigger.focus();
+  await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
+  await settle(4);
+  const item = within(screen().getByRole("menu"))
+    .getAllByRole("menuitem")
+    .find((i) => entryName(i) === name);
+  if (!item) throw new Error(`no "${name}" to add`);
+  await act(async () => fireEvent.click(item));
+  await settle(6);
+  return appDialog();
 }
 
 /**
@@ -301,6 +345,8 @@ export async function renderApp(
     strict?: boolean;
     /** A reload of the same browser: keep what this browser wrote down (unsent composer text). */
     reload?: boolean;
+    /** Calls' media, when the test brings its own. */
+    connectCall?: ConnectCallMedia;
   },
 ) {
   // Unsent composer text lives in localStorage, a flow's way back in sessionStorage: an app starts like a fresh
@@ -311,6 +357,8 @@ export async function renderApp(
   }
   // Messages shown whole live as long as the app does: a reload, or the next test, starts with none.
   shownWhole.clear();
+  // Files in the composers live in memory: a reload starts with the ones each draft kept.
+  forgetComposerFiles();
   // Each app starts in its own language (pt-BR), whatever page language a test before it showed (`showIn`).
   document.documentElement.lang = "";
   forgetExits();
@@ -319,6 +367,7 @@ export async function renderApp(
   const services: AppServices = makeServices(options.api, options.auth, options.createSocket ?? sockets.factory, () =>
     backToSignIn({ router, ...services }),
   );
+  if (options.connectCall) services.connectCall = options.connectCall;
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),

@@ -20,7 +20,7 @@ import {
 import { liveSubLine } from "@agenteschat/client/lib/agent-computer";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { computerName } from "@agenteschat/client/lib/computer";
-import { withServerTries } from "@agenteschat/client/lib/errors";
+import { errorText, withServerTries } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   BUTTON,
@@ -116,6 +116,8 @@ import { useNotNow } from "../browser/HandoffCard";
 import { keyPastDraft } from "../browser/logic";
 import { TypeBar } from "../browser/parts";
 import { useFinishHandoff } from "../browser/useFinishHandoff";
+import { useNoCallBar } from "../calls/bar";
+import { holdFullSize } from "../calls/session";
 import { AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { mayStopRun } from "../chat/logic";
 import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
@@ -193,6 +195,7 @@ export function AgentScreen({
   view,
   run,
   canTakeOver,
+  callId,
   banner,
   top,
 }: {
@@ -201,7 +204,9 @@ export function AgentScreen({
   run: LiveRun | null;
   /** No hold or pause on it (the server still decides who may). */
   canTakeOver: boolean;
-  /** The agent held or its computer paused. */
+  /** The call it was opened from: control taken here is shared with everyone in it. */
+  callId?: string;
+  /** The agent held, its computer paused, or the call that sees this control. */
   banner: ReactNode;
   /** The screen's bar, saying `sub` under its title. */
   top: (sub: string) => ReactNode;
@@ -248,6 +253,10 @@ export function AgentScreen({
   const inControl = mode === "control";
   const sideways = useSideways(inControl);
   const wide = sideways.wide;
+  useNoCallBar(wide);
+  // Under another page (the call's own, answered over it) nobody looks at it: the phone may be at the ear.
+  const inFront = useIsFocused();
+  useEffect(() => (inFront ? holdFullSize() : undefined), [inFront]);
   const reduced = useReducedMotion();
   const connect = blocked === null && active;
   const shown: DesktopViewState = blocked ?? page;
@@ -369,19 +378,30 @@ export function AgentScreen({
     if (!offer) setAsking(false);
   }, [offer]);
 
+  // In someone else's hands from this same call: whoever may drive the computer takes it over from them, from the dock
+  // alone. A tap on the screen never does.
+  const from =
+    callId && status?.canControl && status.controlShared && status.controllerUserId !== userId
+      ? (status.controllerUserId ?? undefined)
+      : undefined;
+
   // Pressed through a `Button` or the dock's `PressScale`, which give the press's haptic.
   const take = async () => {
     setTaking(true);
     try {
-      if (waiting) await actions.takeControl(waiting.id);
+      if (callId && status?.canControl) await actions.takeover(agentId, run?.runId, "desktop", callId, from);
+      else if (waiting) await actions.takeControl(waiting.id);
       else if (status?.canControl) await actions.takeover(agentId, run?.runId, "desktop");
       // Whoever may take over the agent's browser but not its screen takes the browser, as on the web.
       else await actions.takeover(agentId, run?.runId);
       await view.desktopQ.refetch();
       successHaptic();
     } catch (err) {
-      const busy = (err as { status?: number }).status === 409;
-      toast({ title: busy ? t("browser.card.busy") : t("mobile.app.failed"), icon: "x" });
+      const { status: http, code } = err as { status?: number; code?: string };
+      const title = code?.startsWith("call.")
+        ? errorText(t, err)
+        : t(http === 409 ? "browser.card.busy" : "mobile.app.failed");
+      toast({ title, icon: "x" });
     } finally {
       setTaking(false);
     }
@@ -398,7 +418,7 @@ export function AgentScreen({
 
   // What can be done with the screen now, on the capsule across its bottom edge (sideways, the side dock has it):
   // in control the keyboard, laying it down, a note and the way out; watching, taking control.
-  const mayTake = live && !status?.controllerUserId && !waiting && canTakeOver && words.mayTake;
+  const mayTake = live && (!status?.controllerUserId || from) && !waiting && canTakeOver && words.mayTake;
   const dock = inControl ? (
     <>
       <DockIcon icon="keyboard" label={t("desktop.keyboard.label")} onPress={() => setTyping("screen")} />
@@ -491,6 +511,7 @@ export function AgentScreen({
             <Button
               variant="primary"
               size="sm"
+              centered
               icon="person"
               label={words.browserOnly ? t("desktop.takeBrowser") : t("desktop.takeover")}
               loading={taking}
@@ -500,6 +521,7 @@ export function AgentScreen({
           <Button
             variant="text"
             size="sm"
+            centered
             label={words.mayTake ? t("common.cancel") : t("common.close")}
             onPress={() => setAsking(false)}
           />

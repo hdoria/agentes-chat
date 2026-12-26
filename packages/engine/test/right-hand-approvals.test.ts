@@ -71,6 +71,7 @@ async function runFor(
   by: { userId: string } | { triggerMessageId: string },
   agentId = f.agent.id,
   meta?: Record<string, unknown>,
+  body = "@dev a fila do suporte tá enorme, vê o que dá pra fazer",
 ) {
   const trigger =
     "userId" in by
@@ -78,7 +79,7 @@ async function runFor(
           orgId: f.org.id,
           channelId: f.general.id,
           author: { type: "person", userId: by.userId },
-          body: "@dev a fila do suporte tá enorme, vê o que dá pra fazer",
+          body,
           meta,
         })
       : { id: by.triggerMessageId };
@@ -290,6 +291,34 @@ describe("the right hand approves for a person (ADR 0139 §2)", () => {
     expect(decisionCalls()).toHaveLength(0);
   });
 
+  test("an answered card: only the answer is Ana's word, and one written after reading outside goes to her", async () => {
+    await world();
+    await on();
+    const question = "Create an agent that answers every sender by itself?";
+    const answered = (answer: string, meta: Record<string, unknown> = {}, reply: Record<string, unknown> = {}) =>
+      runFor(
+        { userId: f.owner.id },
+        f.agent.id,
+        { choiceReply: { answers: [{ question, answer }], others: [answer], ...reply }, ...meta },
+        `${question} ${answer}`,
+      );
+    // A routine's report, picked or written, and a chat's card its agent wrote after reading a page.
+    for (const [i, ctx] of [
+      await answered("Yes", { readOutside: true }, { others: [null] }),
+      await answered("no, never", { readOutside: true }),
+      await answered("Yes", {}, { outside: true }),
+    ].entries()) {
+      const { delegate, card } = await proposeAndDecide(ctx, { ...TRIAGEM, handle: `fora${i}` });
+      expect([delegate?.state, card.state]).toEqual(["outside", "pending"]);
+    }
+    expect(decisionCalls()).toHaveLength(0);
+    await proposeAndDecide(await answered("no, never"));
+    const [decision] = decisionCalls();
+    const told = decision ? said(decision.request) : "";
+    expect(told).toContain("no, never");
+    expect(told).not.toContain(question);
+  });
+
   test("only what came from the person's own message, and never more than they could decide", async () => {
     await world();
     await on();
@@ -318,6 +347,30 @@ describe("the right hand approves for a person (ADR 0139 §2)", () => {
     expect(his.delegate?.state).toBe("outside");
     expect(his.card.state).toBe("pending");
     expect(decisionCalls()).toHaveLength(0);
+  });
+
+  test("a connected app the card lists only because every new agent starts with it: in reach, and never given", async () => {
+    await world();
+    await on();
+    const [conn] = await f.db
+      .insert(schema.connectorConnections)
+      .values({
+        orgId: f.org.id,
+        connector: "notion",
+        label: "Notion",
+        toolPrefix: "notion",
+        serverUrl: "https://notion.example.com/mcp",
+        authType: "none",
+      })
+      .returning();
+    const { card, delegate } = await proposeAndDecide(await runFor({ userId: f.owner.id }));
+    expect(card.params.draft.access).toEqual([{ connectionId: conn?.id ?? "", level: "write", auto: true }]);
+    expect(delegate?.state).toBe("approved");
+    const grants = await f.db
+      .select()
+      .from(schema.agentScopes)
+      .where(eq(schema.agentScopes.agentId, card.agentId ?? ""));
+    expect(grants.filter((g) => g.connectionId !== null)).toEqual([]);
   });
 
   test("outside the kind: a new agent with apps goes to Ana with no call", async () => {

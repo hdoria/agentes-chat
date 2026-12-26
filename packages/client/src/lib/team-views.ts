@@ -22,6 +22,8 @@ export function filterTeam(
     /** Agents with a request waiting for me (`waiting`). */
     waitingIds?: ReadonlySet<string>;
     channelName?: (id: string) => string | undefined;
+    /** An agent's department, by the agent's id. */
+    sectorName?: (agentId: string) => string | undefined;
   },
 ): TeamAgent[] {
   const q = opts.q.trim().toLowerCase();
@@ -31,7 +33,13 @@ export function filterTeam(
     if (opts.filter === "waiting" && !opts.waitingIds?.has(a.id)) return false;
     if (opts.filter === "noOwner" && hasAgentOwner(a)) return false;
     if (!q) return true;
-    const words = [a.name, a.handle, a.role, ...(a.channelIds ?? []).map((id) => opts.channelName?.(id) ?? "")];
+    const words = [
+      a.name,
+      a.handle,
+      a.role,
+      opts.sectorName?.(a.id) ?? "",
+      ...(a.channelIds ?? []).map((id) => opts.channelName?.(id) ?? ""),
+    ];
     return words.some((w) => w.toLowerCase().includes(q));
   });
 }
@@ -272,7 +280,3 @@ export const noSectorsCopy = (arranges: boolean) =>
   arranges
     ? ({ title: "team.sectors.emptyTitle", text: "team.sectors.empty" } as const)
     : ({ title: "team.sectors.emptyViewerTitle", text: "team.sectors.emptyViewer" } as const);
-
-/** What a setor is missing, as a word the apps translate: no lead first, then no substitute; null when covered. */
-export const sectorGap = (group: AgentGroup): "noLead" | "noBackup" | null =>
-  !group.leadUserId ? "noLead" : !group.backupUserId ? "noBackup" : null;

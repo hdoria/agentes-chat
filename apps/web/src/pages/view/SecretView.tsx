@@ -2,12 +2,13 @@ import { ApiError } from "@agenteschat/client";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { hostOf } from "@agenteschat/client/lib/import/shared";
 import { sealSecret, secretAad } from "@agenteschat/client/lib/secret-box";
-import { secretValueProblem } from "@agenteschat/client/lib/secret-requests";
+import { CODE_DIGITS, codeSendable, secretValueProblem } from "@agenteschat/client/lib/secret-requests";
 import type { ViewApi, ViewSecret, ViewSecretValue } from "@agenteschat/client/lib/surface-view";
 import { Button, Checkbox, CodeInput, Field, Input, Segmented } from "@agenteschat/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SecretInput } from "@/components/SecretInput";
 import { savesToVault } from "@/components/vault/VaultSave";
 import { navigateAway } from "@/lib/navigate";
 import { Said } from "./Said";
@@ -144,7 +145,7 @@ function SecretForm({
     e.preventDefault();
     const wrong = secretValueProblem(value);
     if (wrong) return setProblem(t(wrong));
-    if (codeDigits && value.length !== codeDigits) return setProblem(t("vault.card.codeShort", { count: codeDigits }));
+    if (codeDigits && !codeSendable(value)) return setProblem(t("vault.card.codeShort", { count: codeDigits }));
     setProblem(null);
     send.mutate(value, { onSettled: () => send.reset() });
   };
@@ -186,6 +187,7 @@ function SecretForm({
           {codeDigits ? (
             <CodeInput
               length={codeDigits}
+              max={CODE_DIGITS.max}
               value={value}
               onChange={setValue}
               label={valueLabel}
@@ -194,16 +196,15 @@ function SecretForm({
               disabled={busy}
             />
           ) : (
-            <Input
-              type="password"
+            <SecretInput
               // A login lets the phone's password manager fill or keep it; a key is nobody's saved password.
               autoComplete={login ? (draft ? "new-password" : "current-password") : "off"}
-              spellCheck={false}
               value={value}
               placeholder={t("secret.placeholder")}
               invalid={Boolean(problem)}
               disabled={busy}
-              onChange={(e) => setValue(e.target.value)}
+              onValue={setValue}
+              lines={request?.target.kind === "file"}
               autoFocus
             />
           )}
@@ -237,9 +238,8 @@ function SecretForm({
             {draft ? t("surface.view.secret.save") : t("surface.view.secret.send")}
           </Button>
           <Button
-            type="button"
-            size="lg"
-            block
+            variant="link"
+            className="auth__quiet"
             loading={decline.isPending}
             disabled={send.isPending}
             onClick={() => decline.mutate()}

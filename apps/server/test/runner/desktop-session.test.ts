@@ -273,6 +273,84 @@ test("info: Linux, the runner on Bun 1.3.5 or newer, and the packages (installed
   expect(ask({ uid: 0 }).reason).toContain("never run as root");
 });
 
+/**
+ * A computer without the desktops' packages for `installMissing`: `apt-get` installs them (unless `aptFails`), `sudo -n`
+ * would succeed where `sudo` says so, and every command it was asked to run is in `calls`.
+ */
+function bareComputer(
+  t: ReturnType<typeof setup>,
+  over: { uid?: number; sudo?: boolean; apt?: boolean; aptFails?: boolean },
+) {
+  let installed = false;
+  const calls: string[] = [];
+  const system: DesktopSystem = {
+    ...t.fake.system,
+    uid: over.uid ?? 1000,
+    which: (c) =>
+      (c === "Xtigervnc" && !installed) || (c === "apt-get" && over.apt === false) || (c === "sudo" && !over.sudo)
+        ? null
+        : `/usr/bin/${c}`,
+    spawn(argv) {
+      calls.push(argv.join(" "));
+      let code = 0;
+      if (argv.join(" ") === "sudo -n true") code = over.sudo ? 0 : 1;
+      else if (argv.includes("tigervnc-standalone-server")) {
+        if (over.aptFails) code = 100;
+        else installed = true;
+      }
+      return { pid: 4242, exited: Promise.resolve(code) };
+    },
+  };
+  return { calls, system };
+}
+
+test("installMissing: the runner installs the desktops itself as root (system mode) alone, once", async () => {
+  const t = setup();
+  const apt = "env DEBIAN_FRONTEND=noninteractive apt-get -qq -o DPkg::Lock::Timeout=600";
+  const packages =
+    "tigervnc-standalone-server xauth dbus-x11 xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal adwaita-icon-theme elementary-xfce-icon-theme fonts-noto-core python3 python3-gi python3-xlib xdotool scrot at-spi2-core";
+
+  // System mode: the runner is root, apt runs as it is; the page hears it starts and ends, `info` says so meanwhile.
+  const root = bareComputer(t, { uid: 0 });
+  const desktops = new DesktopSessions({ ...t.opts, system: root.system, agentUsers: true });
+  expect(desktops.info().code).toBe("desktop_install");
+  const seen: (string | undefined)[] = [];
+  const done = desktops.installMissing(() => seen.push(desktops.info().code));
+  expect(desktops.info()).toMatchObject({ available: false, code: "desktop_installing" });
+  await done;
+  expect(root.calls).toEqual([
+    `${apt} update`,
+    `${apt} install -y --no-install-recommends ${packages}`,
+    `${apt} install -y --no-install-recommends orchis-gtk-theme librsvg2-common`,
+    `${apt} install -y --no-install-recommends fonts-noto-cjk`,
+    `${apt} install -y --no-install-recommends xfce4-docklike-plugin`,
+  ]);
+  expect(seen).toEqual(["desktop_installing", undefined]);
+  expect(desktops.info().available).toBe(true);
+
+  // A person's runner never escalates, even where sudo asks no password; nor without apt (not Debian or Ubuntu):
+  // nothing runs, the command stays.
+  for (const over of [{ sudo: true }, { sudo: false }, { apt: false, uid: 0 }]) {
+    const none = bareComputer(t, over);
+    const d = new DesktopSessions({ ...t.opts, system: none.system, agentUsers: over.uid === 0 });
+    let heard = 0;
+    await d.installMissing(() => heard++);
+    expect(none.calls).toEqual([]);
+    expect(heard).toBe(0);
+    expect(d.info().code).toBe("desktop_install");
+  }
+
+  // apt fails: the command to copy again, and no second try while the runner runs.
+  const failing = bareComputer(t, { uid: 0, aptFails: true });
+  const f = new DesktopSessions({ ...t.opts, system: failing.system, agentUsers: true });
+  await f.installMissing(() => undefined);
+  expect(f.info().code).toBe("desktop_install");
+  expect(failing.calls).toHaveLength(2);
+  await f.installMissing(() => undefined);
+  expect(failing.calls).toHaveLength(2);
+  expect(t.logs).toContain("installing the agents' desktops failed: apt-get failed");
+});
+
 test("a runner running as root starts a desktop only through a launcher that runs it as the agent", async () => {
   const t = setup();
   const root = { ...t.fake.system, uid: 0 };
@@ -1387,6 +1465,28 @@ test("running desktops take a new look one after another; one renamed takes it a
   next.close();
 });
 
+test("a desktop a live call shows: until a moment after its last tile closes, and not while a person is in control", async () => {
+  const told: boolean[] = [];
+  const t = setup({ callLeftMs: 50, onViewers: (agentId) => told.push(t.desktops.inCall(agentId)) });
+  await t.desktops.ensure(dev);
+  const card = t.desktops.hold(dev.id);
+  const tile = t.desktops.hold(dev.id, "call");
+  const recording = t.desktops.hold(dev.id, "call");
+  const person = t.desktops.hold(dev.id, "control");
+  person?.();
+  tile?.();
+  tile?.();
+  recording?.();
+  // One that closed only to open again changes nothing.
+  const again = t.desktops.hold(dev.id, "call");
+  await waitFor(() => told.length === 10);
+  expect(told).toEqual([false, true, true, false, true, true, true, true, true, true]);
+  again?.();
+  card?.();
+  await waitFor(() => told.length === 13);
+  expect(told.slice(10)).toEqual([true, true, false]);
+});
+
 test("a desktop stays on: a day with no viewer and no use, and it still runs; a viewer is counted", async () => {
   // Each viewer that comes or goes is told (system mode: the agent's worker learns it).
   const viewers: number[] = [];
@@ -1578,6 +1678,40 @@ test("short of memory, a desktop is never parked while a command runs in its Ter
   expect(await t.desktops.parkIdle()).toBe(1);
   expect(t.desktops.status(dev).running).toBe(false);
   t.desktops.close();
+});
+
+test("asked, a desktop says whether an app's window is open on it, and says nothing when its keeper can't tell", async () => {
+  const t = setup();
+  const ctx = { workspaceReal: t.folders, exec: true, token: "agm_x", desktops: t.desktops };
+  const status = async (windows = true) =>
+    handleRequest(
+      ctx,
+      { op: "desktop.session.status", agent: dev, windows },
+      { signal: new AbortController().signal, output: () => {} },
+    ) as Promise<{ hasWindow?: boolean }>;
+  expect(await status()).toEqual({ running: false, streams: 0 } as object);
+  const { display } = await t.desktops.ensure(dev);
+  const home = (await t.opts.user(dev)).home;
+  expect(await status()).not.toHaveProperty("hasWindow");
+  // A list from before this session started.
+  const file = keeperList(home, { v: 1, browser: true, apps: [] });
+  utimesSync(file, 1, 1);
+  expect(await status()).not.toHaveProperty("hasWindow");
+  keeperList(home, { v: 1, browser: false, apps: [] });
+  expect((await status()).hasWindow).toBe(false);
+  expect(await status(false)).not.toHaveProperty("hasWindow");
+  for (const open of [{ browser: true }, { apps: [{ argv: ["mousepad"], cwd: home }] }, { unkept: true }]) {
+    keeperList(home, { v: 1, browser: false, apps: [], ...open });
+    expect((await status()).hasWindow).toBe(true);
+  }
+  // A Terminal, which the runner finds by itself.
+  keeperList(home, { v: 1, browser: false, apps: [] });
+  t.fake.stats.push(
+    { pid: 7000, ppid: 1, name: "xfce4-terminal", start: 50, cpu: 1 },
+    { pid: 7001, ppid: 7000, name: "bash", start: 51, cpu: 0 },
+  );
+  t.fake.envs.set(7000, { DISPLAY: `:${display}` });
+  expect((await status()).hasWindow).toBe(true);
 });
 
 test("short of memory, a desktop whose apps the keeper can't vouch for, or whose Terminal runs a program, is never parked", async () => {

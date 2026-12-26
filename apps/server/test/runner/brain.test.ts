@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -79,7 +80,15 @@ import { agentWorkspace } from "../../runner/paths";
 import { withRateLimit } from "../../runner/plan-usage";
 import { claudeSessionFile } from "../../runner/tasks";
 import { runnerVault } from "../../runner/vault";
-import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
+import {
+  errorCode,
+  LINUX_ARGUMENT_BYTES,
+  LONG_INSTRUCTIONS,
+  longestArgument,
+  removeDirs,
+  tempDir,
+  waitFor,
+} from "./helpers";
 
 const dirs: string[] = [];
 const managers: BrainManager[] = [];
@@ -215,7 +224,12 @@ test("hello: Claude Code's own models, as its stream-json initialize lists them"
           models: [
             { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)" },
             { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5" },
-            { value: "zephyr", resolvedModel: "claude-zephyr-1", displayName: "Zephyr 1" },
+            {
+              value: "zephyr",
+              resolvedModel: "claude-zephyr-1",
+              displayName: "Zephyr 1",
+              supportedEffortLevels: ["low", "high", "max"],
+            },
             { value: "claude-opus-4-6", displayName: "Opus 4.6", overflow: true },
             { displayName: "no value" },
           ],
@@ -225,7 +239,7 @@ test("hello: Claude Code's own models, as its stream-json initialize lists them"
   ].join("\n");
   const models = [
     { id: "opus", label: "Opus 5.5", resolved: "claude-opus-5-5" },
-    { id: "zephyr", label: "Zephyr 1", resolved: "claude-zephyr-1" },
+    { id: "zephyr", label: "Zephyr 1", resolved: "claude-zephyr-1", efforts: ["low", "high", "max"] },
     { id: "claude-opus-4-6", label: "Opus 4.6", overflow: true },
   ];
   expect(parseClaudeModels(answer)).toEqual(models);
@@ -254,8 +268,14 @@ test("hello: Claude Code's own models, as its stream-json initialize lists them"
   ]);
   // The server keeps both CLIs' lists now (an older server dropped them).
   expect(
-    parseExecutors({ claude: { version: "2.1", models }, codex: { version: "0.180", models: [{ id: "gpt-9" }] } }),
-  ).toEqual({ claude: { version: "2.1", models }, codex: { version: "0.180", models: [{ id: "gpt-9" }] } });
+    parseExecutors({
+      claude: { version: "2.1", models },
+      codex: { version: "0.180", models: [{ id: "gpt-9", efforts: ["high", "max"] }] },
+    }),
+  ).toEqual({
+    claude: { version: "2.1", models },
+    codex: { version: "0.180", models: [{ id: "gpt-9", efforts: ["high", "max"] }] },
+  });
 });
 
 test.if(posix)("the computer's own sign-in: its tier read through a link, as Claude Code reads it", async () => {
@@ -1417,6 +1437,64 @@ test.if(posix)(
   },
 );
 
+test.if(posix)(
+  "onParked: a process between turns, never one with a turn, with work of the agent's or gone",
+  async () => {
+    const said: number[][] = [];
+    /** Whether the CLI had a turn each time. */
+    const during: boolean[] = [];
+    const { m, spawns, turn } = setup({
+      onParked: (pids) => {
+        said.push(pids);
+        during.push(Boolean(m.process(AGENT.id, SESSION(1))?.turn));
+      },
+    });
+    await turn(1, "first");
+    const pid = spawns()[0]?.pid ?? 0;
+    expect(said).toEqual([[pid]]);
+    // Off the list before the turn's prompt is written to it.
+    const proc = m.process(AGENT.id, SESSION(1));
+    if (!proc) throw new Error("no process");
+    const write = proc.write.bind(proc);
+    const atWrite: unknown[] = [];
+    proc.write = (text) => {
+      atWrite.push(said.at(-1));
+      write(text);
+    };
+    await turn(2, "second");
+    expect(atWrite).toEqual([[]]);
+    expect(said).toEqual([[pid], [], [pid]]);
+    // A dev server keeps it off after the turn.
+    await turn(3, "SERVE the app");
+    expect(said.slice(3)).toEqual([[]]);
+    expect(during).toEqual([false, false, false, false]);
+    expect(proc.holdsWork).toBe(true);
+    await turn(4, "UNSERVE");
+    expect(said.slice(4)).toEqual([[pid]]);
+    process.kill(pid, "SIGKILL");
+    await waitFor(() => said.length === 6);
+    expect(said[5]).toEqual([]);
+    // A background turn's one-shot is never listed.
+    await turn(5, "routine", { keepAlive: false });
+    expect(said).toHaveLength(6);
+  },
+);
+
+test.if(posix)("onParked: a turn the CLI starts by itself takes it off the list until that turn ends", async () => {
+  const said: number[][] = [];
+  const { m, turn } = delegatedSetup({}, { onParked: (pids) => said.push(pids) });
+  await turn(1, "hi");
+  const proc = m.process(AGENT.id, SESSION(1));
+  const pid = proc?.child.pid ?? 0;
+  m.toolNotice(AGENT.id, shell("running"));
+  expect(said).toEqual([[pid], []]);
+  m.toolNotice(AGENT.id, shell("completed"));
+  expect(said).toHaveLength(2);
+  await waitFor(() => proc?.ownTurns === 1);
+  await waitFor(() => said.length === 3);
+  expect(said[2]).toEqual([pid]);
+});
+
 test.if(posix)("reclaimIdle: the least recently used idle process closes, and resolves once it exited", async () => {
   const { m, turn } = setup({ maxProcesses: 3 });
   for (const n of [1, 2, 3]) await turn(n, `t${n}`, { session: { id: SESSION(n), resume: false } });
@@ -1669,6 +1747,41 @@ test.if(posix)("a wrong session flag on a one-shot start is retried once with th
   }
 });
 
+// A turn stopped as its session starts can leave a transcript with no conversation in it: refused by both flags.
+for (const keepAlive of [true, false]) {
+  test.if(posix)(
+    `a refused resume sets the transcript aside and starts the session over (${keepAlive ? "kept" : "one-shot"} process)`,
+    async () => {
+      const accountDir = tempDir("claude-account-");
+      dirs.push(accountDir);
+      const { spawns, turn, ws } = setup({
+        accounts: { accountDir: (kind, id) => (kind === "claude_code" && id === ACCOUNT ? accountDir : null) },
+      });
+      const file = claudeSessionFile(accountDir, await agentWorkspace(ws, AGENT), SESSION(1));
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, "");
+      process.env.FAKE_CLAUDE_EMPTY_TRANSCRIPT = file;
+      try {
+        const whole = "The conversation so far:\n\nUser: build it\n\nNow answer this:\n\nand now?";
+        const r = await turn(1, "and now?", {
+          account: ACCOUNT,
+          keepAlive,
+          session: { id: SESSION(1), resume: true },
+          promptFresh: whole,
+        });
+        expect(r.final).toMatchObject({ type: "done", text: `echo 1: ${whole}` });
+        expect(spawns().map((s) => s.args.at(-2))).toEqual(["--resume", "--session-id"]);
+        expect(r.events.map((e) => e.type)).toContain("session_fresh");
+        expect(r.events.map((e) => e.type)).not.toContain("error");
+        expect(existsSync(file)).toBe(false);
+        expect(readFileSync(`${file}.refused`, "utf8")).toBe("");
+      } finally {
+        delete process.env.FAKE_CLAUDE_EMPTY_TRANSCRIPT;
+      }
+    },
+  );
+}
+
 test.if(posix)("no Claude Code, a canceled turn, and bad requests", async () => {
   const missing = setup({ claudeCommand: ["/nonexistent/claude-xyz"] });
   expect((await missing.turn(1, "hi")).final).toMatchObject({ code: "cli_missing", retryable: true });
@@ -1749,6 +1862,17 @@ test.if(posix)("a turn in one of its checkouts keeps the agent's whole folder (-
   expect(r.final).toMatchObject({ type: "done" });
   const args = spawns()[0]?.args ?? [];
   expect(args[args.indexOf("--add-dir") + 1]).toBe(folder);
+});
+
+test.if(posix)("a folder granted to the agent is one of its folders for the command check too", async () => {
+  const { spawns, turn, ws } = setup();
+  const folder = await agentWorkspace(ws, AGENT);
+  const shared = tempDir("brain-shared-");
+  dirs.push(shared);
+  await turn(1, "hi", {}, undefined, { grants: [shared] });
+  const args = spawns()[0]?.args ?? [];
+  const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8"));
+  expect(config.mcpServers.agentes.env.AGENTES_MCP_FOLDERS.split(path.delimiter)).toEqual([folder, shared]);
 });
 
 test.if(posix)(
@@ -3116,6 +3240,7 @@ function delegatedSetup(over: Partial<DelegatedTurn> = {}, opts: Partial<BrainMa
       cwd: room,
     }),
     carry: () => {},
+    setAside: (file) => renameSync(file, `${file}.refused`),
     bridge: async (f) => void frames.push(f),
     cancel: (session) => void canceled.push(session),
     detach: (session) => void detached.push(session),
@@ -3219,6 +3344,26 @@ test.if(posix)("delegated: root reads nothing of the folder; what it writes come
   expect(JSON.stringify(again.final)).not.toContain("planted");
 });
 
+test.if(posix)("delegated: a resumed session starts with the text it kept, the folder not read again", async () => {
+  let reads = 0;
+  const s = delegatedSetup({
+    text: async () => {
+      reads++;
+      return `\n\n# Read ${reads}`;
+    },
+  });
+  await s.turn(1, "hi", { keepAlive: false });
+  expect(reads).toBe(1);
+  const file = claudeSessionFile(s.configDir, s.ws, SESSION(1));
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  await s.turn(1, "again", { keepAlive: false });
+  const [first, second] = s.spawns() as unknown as { args: string[]; system: string }[];
+  expect(second?.args).toContain("--resume");
+  expect(second?.system).toBe(first?.system as string);
+  expect(reads).toBe(1);
+});
+
 test.if(posix)("delegated: the turn's tools are the worker's to ask for, never asked here too", async () => {
   const asked: string[] = [];
   const { turn, frames } = delegatedSetup({}, { prefetchTools: (id) => void asked.push(id) });
@@ -3261,6 +3406,47 @@ test.if(posix)("delegated: a resume needs root's record and a plain transcript, 
   expect(await resumed({ [session]: { agent: "someone-else", account: SHARED } }, "plain")).toBe("--session-id");
   expect(await resumed({ [session]: { agent: AGENT.id, account: "another" } }, "plain")).toBe("--session-id");
 });
+
+test.if(posix)(
+  "delegated: a refused resume has the sign-in's user set the transcript aside; where it can't, the turn says why",
+  async () => {
+    const session = SESSION(1);
+    const refused = async (setAside: (file: string) => void) => {
+      const asked: string[] = [];
+      const s = delegatedSetup({
+        setAside: (file) => {
+          asked.push(file);
+          setAside(file);
+        },
+      });
+      writeFileSync(
+        path.join(s.room, "sessions.json"),
+        JSON.stringify({ [session]: { agent: AGENT.id, account: SHARED } }),
+      );
+      const file = claudeSessionFile(s.configDir, s.ws, session);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, "");
+      process.env.FAKE_CLAUDE_EMPTY_TRANSCRIPT = file;
+      try {
+        const r = await s.turn(1, "hi", { session: { id: session, resume: true } });
+        expect(asked).toEqual([file]);
+        const flags = s.spawns().map((spawn) => spawn.args.at(-2));
+        s.m.close();
+        return { final: r.final, flags };
+      } finally {
+        delete process.env.FAKE_CLAUDE_EMPTY_TRANSCRIPT;
+      }
+    };
+    const over = await refused((file) => renameSync(file, `${file}.refused`));
+    expect(over.final).toMatchObject({ type: "done" });
+    expect(over.flags).toEqual(["--resume", "--session-id"]);
+    const stuck = await refused(() => {
+      throw new Error("not allowed");
+    });
+    expect(stuck.final).toMatchObject({ type: "error", message: expect.stringContaining("No conversation found") });
+    expect(stuck.flags).toEqual(["--resume"]);
+  },
+);
 
 test.if(posix)(
   "delegated: a warm start is the sign-in's own CLI, guessed from the agent's last turn on it; the turn takes it",
@@ -3733,6 +3919,62 @@ test.if(posix)("turn.context: the worker's answer: the folder as the agent resol
   expect(said).toContain("first");
 });
 
+test.if(posix)("turn.context: a slow git status never holds the start, nor passes for a clean folder", async () => {
+  const folder = realpath(tempDir("turn-context-slow-"));
+  const bin = tempDir("slow-git-");
+  dirs.push(folder, bin);
+  execFileSync("git", ["init", "-b", "work"], { cwd: folder, stdio: "ignore" });
+  writeFileSync(path.join(folder, "notes.md"), "changed");
+  const git = execFileSync("sh", ["-c", "command -v git"]).toString().trim();
+  // A checkout whose status takes long to read; the rest answers.
+  writeFileSync(
+    path.join(bin, "git"),
+    `#!/bin/sh\nfor a in "$@"; do [ "$a" = status ] && exec sleep 20; done\nexec "${git}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  const PATH = process.env.PATH;
+  process.env.PATH = `${bin}:${PATH}`;
+  try {
+    execFileSync(
+      git,
+      ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "commit", "--allow-empty", "-m", "first"],
+      {
+        cwd: folder,
+        stdio: "ignore",
+      },
+    );
+    const from = performance.now();
+    const said = (await turnContext({ folder, grants: [], text: true })).text;
+    expect(performance.now() - from).toBeLessThan(4000);
+    expect(said).toContain("Current branch: work");
+    expect(said).toContain("first");
+    expect(said).toContain("Status:\n(not read");
+    expect(said).not.toContain("(clean)");
+  } finally {
+    process.env.PATH = PATH;
+  }
+});
+
+test.if(posix)("turn.context: when git answers nothing in time, the agent is told so", async () => {
+  const folder = realpath(tempDir("turn-context-no-git-"));
+  const bin = tempDir("stuck-git-");
+  dirs.push(folder, bin);
+  writeFileSync(path.join(bin, "git"), "#!/bin/sh\nexec sleep 20\n", { mode: 0o755 });
+  const PATH = process.env.PATH;
+  process.env.PATH = `${bin}:${PATH}`;
+  try {
+    const from = performance.now();
+    const said = (await turnContext({ folder, grants: [], text: true })).text;
+    expect(performance.now() - from).toBeLessThan(4000);
+    expect(said).toContain("Git didn't answer in time");
+    // It may be no repository: nothing says it is one, nor that it is clean.
+    expect(said).not.toContain("is a git repository");
+    expect(said).not.toContain("(clean)");
+  } finally {
+    process.env.PATH = PATH;
+  }
+});
+
 // ── Idle time across sleep, and warm starts (protocol 74) ────────────────────
 
 test.if(posix)(
@@ -3978,7 +4220,50 @@ test.if(posix)(
     // Warmed for sonnet; the turn came with opus, whose `--fallback-model` only a start sets.
     expect(await warm(2, "sonnet")).toEqual({ open: true, started: true });
     const b = await turn(2, "there", { system: "S1", model: "opus", session: { id: SESSION(2), resume: false } });
-    expect(cold(b.final)).toMatchObject({ warm: false, cold: "warm_settings" });
+    expect(cold(b.final)).toMatchObject({ warm: false, cold: "warm_settings", changed: ["model"] });
+  },
+);
+
+test.if(posix)(
+  "a conversation's warm start opens in its own last folder, not in the one the agent's other conversation used since",
+  async () => {
+    const { m, ws, spawns, turn } = setup({ maxProcesses: 1 });
+    const ctx = { agent: AGENT, folder: await agentWorkspace(ws, AGENT), emit: () => {} };
+    for (const dir of ["site", "api"]) mkdirSync(path.join(ctx.folder, dir));
+    const on = (n: number, cwd: string, resume = true) => ({
+      system: "S1",
+      cwd,
+      session: { id: SESSION(n), resume },
+    });
+    await turn(1, "hi", on(1, "site", false));
+    // Another conversation, on another repository, takes the agent's only process.
+    await turn(2, "there", on(2, "api", false));
+    const warm = await m.prewarm({ kind: "claude_code", session: { id: SESSION(1), resume: true }, cwd: "" }, ctx);
+    expect(warm).toEqual({ open: true, started: true });
+    const back = await turn(3, "again", on(1, "site"));
+    expect(back.final).toMatchObject({ type: "done", timings: { warm: true } });
+    expect(spawns()).toHaveLength(3);
+    // A turn that does start elsewhere says which part of its launch that was, never what it held.
+    const moved = await turn(4, "elsewhere", on(1, "api"));
+    expect(moved.final).toMatchObject({ type: "done", timings: { warm: false, cold: "settings", changed: ["cwd"] } });
+  },
+);
+
+test.if(posix)(
+  "the same permissions with their fields in another order go on with the open process; other ones start a new one",
+  async () => {
+    const { spawns, turn } = setup();
+    const on = (permissions: BrainTurnRequest["permissions"], resume = true) => ({
+      system: "S1",
+      permissions,
+      session: { id: SESSION(1), resume },
+    });
+    await turn(1, "hi", on({ mode: "work", branchPrefix: "agentes/ada/", asks: "never" }, false));
+    const same = await turn(2, "again", on({ asks: "never", mode: "work", branchPrefix: "agentes/ada/" }));
+    expect(same.final).toMatchObject({ type: "done", timings: { warm: true } });
+    expect(spawns()).toHaveLength(1);
+    const other = await turn(3, "more", on({ asks: "always", mode: "work", branchPrefix: "agentes/ada/" }));
+    expect(other.final).toMatchObject({ type: "done", timings: { cold: "settings", changed: ["perm"] } });
   },
 );
 
@@ -4235,3 +4520,12 @@ test.if(posix)(
     }
   },
 );
+
+test.if(posix)("200 KB of instructions reach Claude Code whole, in its file, never in an argument", async () => {
+  const { spawns, turn } = setup();
+  const { final } = await turn(1, "first", { system: LONG_INSTRUCTIONS });
+  expect(final).toMatchObject({ type: "done", text: "echo 1: first" });
+  const [started] = spawns();
+  expect(longestArgument(started?.args)).toBeLessThan(LINUX_ARGUMENT_BYTES);
+  expect(started?.system).toContain(LONG_INSTRUCTIONS);
+});

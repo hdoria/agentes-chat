@@ -1,16 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import {
-  type CodeSession,
-  type CodingProvider,
-  codingProgressText,
-  openConversationThreads,
-} from "@agenteschat/client";
+import { type CodeSession, codingProgressText, openConversationThreads } from "@agenteschat/client";
 import {
   codingAddress,
-  codingContext,
-  codingEntry,
   codingExampleApp,
   codingRequest,
   codingResume,
@@ -30,11 +21,7 @@ import {
   splitPath,
   statWords,
 } from "../../src/features/coding/logic";
-import { MAIN, mainLayout } from "../main-stack";
 import { message, thread, translator } from "./fixtures";
-
-const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
-const route = (path: string) => readFileSync(join(MAIN, path), "utf8");
 
 describe("coding details in a conversation", () => {
   const root = {
@@ -108,67 +95,14 @@ describe("coding details in a conversation", () => {
     expect(codingStatus(t, { ...task, state: "disconnected" }, false)).toContain(t("coding.disconnected"));
   });
 
-  test("the question leads to the native reply only for a reader who can answer", () => {
-    const task = { state: "waiting", canControl: true, threadId: "root", text: "Include **guest carts**?" } as const;
-    expect(codingEntry(task, true, false, 3)).toMatchObject({
-      action: "question.answer",
-      signal: { kind: "answer", key: "threads.status.needsYou", icon: "comment", color: "amberInk" },
-      replies: 3,
-    });
-    expect(JSON.stringify(codingEntry(task, true, false, 3))).not.toContain("guest carts");
-    expect(codingEntry(task, false, false, 3)).toMatchObject({ action: "coding.details", replies: undefined });
-    expect(codingEntry(task, true, true, 3)).toMatchObject({
-      action: "coding.openThread",
-      signal: { key: "coding.waiting" },
-      replies: 3,
-    });
-    expect(codingEntry({ ...task, canControl: false }, true, false, 3).action).toBe("coding.openThread");
-    expect(codingEntry({ ...task, text: null }, true, false, 3)).toMatchObject({
-      action: "coding.openThread",
-      signal: { kind: "app", key: "coding.reviewInApp" },
-    });
-    expect(codingEntry({ ...task, waitingFor: "approval" }, true, false)).toMatchObject({
-      action: "coding.openThread",
-      signal: { icon: "shield", key: "work.line.waitingApproval" },
-    });
-    expect(codingEntry({ ...task, state: "completed" }, true, false, 3)).toMatchObject({
-      action: "coding.openThread",
-      replies: 3,
-    });
-    expect(codingEntry(undefined, true, false, 3)).toMatchObject({
-      action: "coding.openThread",
-      replies: 3,
-    });
-    expect(codingEntry(undefined, true, false, 0).replies).toBeUndefined();
-    expect(codingEntry({ ...task, state: "completed", text: "Done" }, false, false)).toMatchObject({
-      action: "coding.details",
-    });
-  });
-
   test("only the open thread shows the latest working line and it disappears once a reply says it", () => {
     const task = { state: "working", title: "Fix checkout", text: "Testing **guest** checkout." } as const;
-    expect(codingEntry(task, true, false).signal).toMatchObject({ icon: "code", color: "info" });
-    expect(JSON.stringify(codingEntry(task, true, false))).not.toContain("checkout");
     expect(codingProgressText(task, [])).toBe("Testing guest checkout.");
     expect(codingProgressText(task, [{ body: "Testing guest checkout." }])).toBeNull();
     expect(codingProgressText({ ...task, text: ` ${task.title} ` }, [])).toBeNull();
     expect(codingProgressText({ ...task, state: "waiting" }, [])).toBeNull();
     expect(codingProgressText({ ...task, text: null }, [])).toBeNull();
     expect(codingProgressText({ ...task, text: "a".repeat(130) }, [])).toHaveLength(110);
-  });
-
-  test("failures stand out, and release checks take precedence over an open PR", () => {
-    expect(codingEntry({ state: "failed" }, true, false)).toMatchObject({
-      action: "coding.openThread",
-      signal: { color: "danger", kind: "failed" },
-    });
-    const pr = { state: "completed", prState: "open" } as const;
-    expect(codingEntry(pr, true, false).signal?.icon).toBe("gitPull");
-    expect(codingEntry({ ...pr, ci: "failed" }, true, true)).toMatchObject({
-      signal: { color: "danger", key: "coding.ci.failed" },
-      action: "coding.openThread",
-    });
-    expect(codingEntry({ ...pr, ci: "pending" }, true, false).signal?.kind).toBe("ciPending");
   });
 
   test("open threads retain ordinary conversations and use neutral coding statuses for shared summaries", async () => {
@@ -211,16 +145,6 @@ describe("coding details in a conversation", () => {
     ]);
   });
 
-  test("no provider data stays absent, and a measured zero remains visible", () => {
-    expect(codingContext({ provider: "t3" }, "en")).toEqual({ branch: null, changes: null, target: null });
-    expect(
-      codingContext(
-        { provider: "orca", branch: " ", targetLabel: null, changes: { additions: 0, deletions: 0 } },
-        "en",
-      ),
-    ).toEqual({ branch: null, target: null, changes: { added: "+0", removed: "−0" } });
-  });
-
   test("returning from a connection keeps the reviewed project only on the same destination", () => {
     const blank = { provider: "t3", connectionId: null, projectId: null } as const;
     const draft = { ...blank, connectionId: "one", projectId: "cart" };
@@ -250,7 +174,15 @@ describe("coding details in a conversation", () => {
     // A computer capable of running commands does not tell us whether the CLI is installed.
     expect(codingExampleApp(pc, null)).toBeNull();
     expect(codingExampleApp(pc, "t3")).toBeNull();
+    expect(codingExampleApp(pc, "maestri")).toBeNull();
+    const paired = { ...pc, pairings: [{ provider: "maestri" as const, id: "wire", label: "Laptop" }] };
+    expect(codingExampleApp(paired, null)).toBe("maestri");
+    const blank = { ...automatic, provider: "maestri" as const };
+    expect(codingResume(paired, blank)).toEqual({ ...blank, connectionId: "wire" });
+    expect(codingResume(paired, { ...blank, connectionId: "old-wire", projectId: "cart" })).toEqual(blank);
+    expect(codingResume(paired, { ...blank, connectionId: "laptop", projectId: "cart" })).toEqual(blank);
     const team = { ...pc, connections: [{ id: "team", label: "Work" }] };
+    expect(codingExampleApp({ ...team, pairings: paired.pairings }, null)).toBeNull();
     expect(codingResume(team, automatic)).toEqual(automatic);
     expect(codingExampleApp(team, null)).toBe("t3");
     expect(codingExampleApp(team, "orca")).toBe("orca");
@@ -271,29 +203,6 @@ describe("coding details in a conversation", () => {
     expect(codingAddress("orca", "", true)).toBeNull();
     expect(codingAddress("other", "", true)).toBeNull();
   });
-
-  test("keep the full branch for copying, localize the counts and distinguish the computer from the connection", () => {
-    const branch = "agentes/dev/recalculate-total-after-coupon";
-    expect(
-      codingContext(
-        { provider: "orca", targetLabel: "Desk", branch, changes: { additions: 43_519, deletions: 2_274 } },
-        "pt-BR",
-      ),
-    ).toEqual({
-      branch,
-      changes: { added: "+43.519", removed: "−2.274" },
-      target: { icon: "laptop", label: "coding.computer", name: "Desk" },
-    });
-    expect(codingContext({ provider: "t3", targetLabel: "Engineering" }, "en").target).toEqual({
-      icon: "cloud",
-      label: "devices.facts.connection",
-      name: "Engineering",
-    });
-    // A newer server may return an app this version of the phone has not seen yet.
-    expect(codingContext({ provider: "new-editor" as CodingProvider, targetLabel: "Remote" }, "en").target?.name).toBe(
-      "Remote",
-    );
-  });
 });
 
 const session = (over: Partial<CodeSession> = {}): CodeSession => ({
@@ -304,6 +213,7 @@ const session = (over: Partial<CodeSession> = {}): CodeSession => ({
   repo: "acme/shop",
   branch: "agent/free-shipping",
   baseBranch: "main",
+  baseFrom: null,
   agentId: "a1",
   machineId: "m1",
   worktree: { state: "ready", error: null, errorCode: null },
@@ -360,16 +270,6 @@ describe("Code's list", () => {
     expect(isLocalRepo("acme/shop")).toBe(false);
     expect(isLocalRepo("")).toBe(false);
   });
-
-  test("what waits on me leads the list, then the rest by project; working rows tell this session's work only", () => {
-    const screen = src("features/coding/CodingScreen.tsx");
-    expect(screen).toContain('.filter((s) => s.work === "waiting")');
-    expect(screen).toContain('sessionsByRepo(list.filter((s) => s.work !== "waiting"))');
-    expect(screen).toContain("shown?.work?.channelId === session.channelId");
-    // Loading is the rows' shape, a list that failed says so.
-    expect(screen).toContain("<SkeletonList");
-    expect(screen).toContain("<LoadFailed");
-  });
 });
 
 describe("a session's screens", () => {
@@ -416,63 +316,5 @@ describe("a session's screens", () => {
       folders: [{ name: "lib", path: "src/lib", count: 2 }],
       files: ["src/A.ts", "src/b.ts"],
     });
-  });
-
-  test("every screen of a session lands back on Code when its address is wrong, never on a blank screen", () => {
-    for (const file of ["index.tsx", "files.tsx", "file.tsx", "diff.tsx", "people.tsx", "terminal.tsx"])
-      expect(route(`coding/[sessionId]/${file}`)).toContain('<LandOn href="/coding" />');
-    // A commit's diff needs a commit's hash.
-    expect(route("coding/[sessionId]/diff.tsx")).toContain("/^[0-9a-f]{7,40}$/i");
-  });
-
-  test("Code's grouped screens are pushed on the grouped gray, as the steps of creating an agent", () => {
-    const layout = mainLayout();
-    for (const name of ["coding/index", "coding/[sessionId]/index"]) expect(layout).toContain(`"${name}"`);
-    expect(layout).toContain("...Object.fromEntries(CODING_GROUPED_ROUTES.map((name) => [name, connectAi]))");
-  });
-
-  test("Eu offers Code only where it has anything for me, as the web's sidebar (ADR 0215 §12)", () => {
-    expect(src("features/me/MeScreen.tsx")).toContain("code: overview?.code ? (");
-  });
-});
-
-describe("a session suggested in the chat (ADR 0215 §11)", () => {
-  test("the agent's reply carries the card; a session opened from it leads back to where it came from", () => {
-    expect(src("features/chat/MessageRow.tsx")).toContain(
-      "{suggestion ? <CodeSuggestionCard message={m} suggestion={suggestion} /> : null}",
-    );
-    expect(src("features/chat/screen/useChatRows.ts")).toContain(
-      '? [{ kind: "codeOrigin", key: "code-origin", sessionId: code.sessionId }]',
-    );
-    expect(src("features/chat/screen/ChatList.tsx")).toContain("return <CodeOrigin sessionId={item.sessionId} />;");
-    // Only the person who asked decides: anyone else reads who it waits for.
-    const card = src("features/coding/SuggestionCard.tsx");
-    expect(card).toContain("suggestion.askerId === meId");
-    expect(card).toContain('waitsFor={t("ask.waitingFor", { name: asker })}');
-  });
-});
-
-describe("the session's conversation", () => {
-  test("its root is never shown; its pill opens its code; its computer and menu on the bar or in iOS's '…'", () => {
-    expect(src("features/chat/screen/useChatRows.ts")).toContain(
-      "root && !taskConversationOf(root.meta) && !codeSessionOf(root.meta)",
-    );
-    const header = src("features/chat/screen/ChatHeader.tsx");
-    expect(header).toContain("onPress={codeId ? pressCode : pressOptions}");
-    expect(header).toContain('icon={codeId ? "code" : "reply"}');
-    // On Android and in a pane: one button besides "…" at most (its agent's computer); with two, a 393-point phone
-    // left the pill a few letters.
-    expect(header).toContain("const threadExtra = channelExtra + (codeComputer ? 1 : 0);");
-    expect(header).toContain("codeMore ?? {");
-    // On iOS's own bar, "…" alone: its agent's computer leads the session's own menu, in a section of its own.
-    expect(header).toContain("computer: Boolean((dmAgentId && !isThread && computerWords) || codeComputer),");
-    expect(header).toContain("session={codeMore?.menu}");
-    expect(header).toContain('session.map((m) => ({ ...m, section: "session" }))');
-    // Its agent's live run says "working" at once (the session is read every 15 s).
-    expect(header).toContain('codeBusy ? { ...codeSession, work: "working" } : codeSession');
-  });
-
-  test("the phone hears a session's changes (its worktree, name, pull request), as the web does", () => {
-    expect(src("features/shared/userEvents.ts")).toContain("applyCodeSessionEvent(qc, orgId, event);");
   });
 });

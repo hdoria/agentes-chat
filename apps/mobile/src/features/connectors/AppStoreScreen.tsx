@@ -69,8 +69,10 @@ function Store({ personal: asked, fromApps }: { personal: boolean | undefined; f
     installs,
     plugins,
     coding,
-    computerApp,
+    computerApps,
     devices,
+    maestri,
+    pair,
   } = useGallery(side);
   const pull = usePullRefresh(async () => {
     await Promise.all([
@@ -78,6 +80,7 @@ function Store({ personal: asked, fromApps }: { personal: boolean | undefined; f
       connections.refetch(),
       servers.refetch(),
       devices.refetch(),
+      ...(pair ? [maestri.refetch()] : []),
       mailAccounts.refetch(),
       // A refetch asks even where the query is off: plugins only for who manages apps.
       ...(manages ? [pluginCatalog.refetch(), installs.refetch()] : []),
@@ -137,7 +140,7 @@ function Store({ personal: asked, fromApps }: { personal: boolean | undefined; f
   const openAddress = () => openAddressScreen({ url: address, personal });
   const shelfTitle = (shelf: Shelf<StoreDef>) => t(`connectors.category.${shelf.key}`);
   const catalogFailed = catalog.isError && !catalog.data;
-  const connected = items.length + mailboxes.length + (computerApp?.targets.length ?? 0);
+  const connected = items.length + mailboxes.length + computerApps.reduce((sum, app) => sum + app.targets.length, 0);
   // A server the store doesn't list connects by its address, in the bar as every list's "+".
   const bar: HeaderAction[] = mayAdd
     ? [{ icon: "plus", sf: "plus", label: t("connectors.otherConnect"), onPress: openAddress }]
@@ -190,7 +193,7 @@ function Store({ personal: asked, fromApps }: { personal: boolean | undefined; f
           {results.length === 0 ? (
             address ? null : (
               <NoResults
-                title={t("mobile.connectors.noResults")}
+                title={t("common.noMatch", { q: q.trim() })}
                 label={mayAdd ? t("connectors.otherConnect") : t("filters.clearSearch")}
                 onPress={mayAdd ? openAddress : () => setQ("")}
               />

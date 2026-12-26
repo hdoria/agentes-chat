@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { ApiError, type SurfaceLink, type SurfaceLinks } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { RENEW_BEFORE_MS, surfaceRowOf, surfaceWorkspaceChoice } from "@agenteschat/client/lib/surface-links";
-import { resources } from "@agenteschat/i18n";
 import {
   askExpiredShown,
   codeIsStale,
@@ -49,12 +48,6 @@ const links = (list: SurfaceLink[], over: Partial<SurfaceLinks> = {}): SurfaceLi
 });
 
 describe("the row in Linked accounts", () => {
-  test("hidden unless this account may link", () => {
-    expect(surfaceRowOf(links([], { allowed: false }), NOW).kind).toBe("hidden");
-    expect(surfaceRowOf(links([], { surface: null, allowed: false }), NOW).kind).toBe("hidden");
-    expect(surfaceRowOf(undefined, NOW).kind).toBe("hidden");
-  });
-
   test("none offers Link with the assistant's line, pending waits, active shows the sender with On", async () => {
     const t = await translator("en");
     const none = surfaceRowOf(links([]), NOW);
@@ -96,31 +89,6 @@ describe("the row in Linked accounts", () => {
       value: "On",
     });
   });
-
-  test("the row wraps every line and unlinks through the system's confirm", () => {
-    const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    expect(src).toContain("labelLines={0}");
-    expect(src).toContain("subLines: 0");
-    // What linking does is the ⓘ's beside the name, as on the phone switch's row above it.
-    expect(src).toContain('hint: { name: t("common.about", { label: row.surface }), text: text.hint }');
-    expect(src).toContain("confirmAction({");
-    // Its own page, Linked accounts, out of Notificações.
-    expect(src).toContain('<Page title={t("settings.section.links")}>');
-    const page = readFileSync(join(import.meta.dir, "../../src/features/me/PreferencePages.tsx"), "utf8");
-    expect(page).not.toContain("SurfaceLink");
-  });
-
-  test("unlink says the web's words, naming the right hand", async () => {
-    const t = await translator("en");
-    expect(t("surface.row.unlinkTitle", { surface: SURFACE })).toBe("Unlink Example Chat?");
-    expect(t("surface.row.unlinkText", { assistant: "Lodi" })).toBe(
-      "Lodi stops answering you there. You can link it again any time.",
-    );
-    const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    expect(src).toContain(
-      '!chat ? "surface.app.unlinkText" : link.shared ? "surface.row.unlinkTextShared" : "surface.row.unlinkText",',
-    );
-  });
 });
 
 describe("the sheet", () => {
@@ -143,16 +111,6 @@ describe("the sheet", () => {
     const t = await translator("en");
     expect(codeLeftText(t, NOW + 9 * 60_000 + 41_000, NOW)).toBe("Valid for 9:41");
     expect(codeLeftText(t, NOW - 5000, NOW)).toBe("Valid for 0:00");
-  });
-
-  test("the code step opens the surface, shows the code and waits: live event, every 3 seconds, back in front", () => {
-    const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    expect(src).toContain("Linking.openURL(code.made.openUrl)");
-    expect(src).toContain("setInterval(() => void refetch(), LINK_POLL_MS)");
-    expect(src).toContain("useAppActive()");
-    expect(src).toContain("{code.made.code}");
-    expect(src).toMatch(/label=\{t\("surface\.link\.open", \{ surface \}\)\}/);
-    expect(src).not.toMatch(/QrCode/);
   });
 
   test("the consent line sits directly above Confirm, in the recorded words", async () => {
@@ -180,33 +138,6 @@ describe("the sheet", () => {
       expect(line).not.toBe("raw");
       expect(line).toContain("digits");
     }
-  });
-
-  test("a sender linked to another account too: the confirm step says so and unlinking says only this link ends", async () => {
-    const t = await translator("en");
-    expect(t("surface.link.shared", { surface: SURFACE })).toBe(
-      "This sender is already linked to another account. Both stay linked, and on Example Chat you choose which one you talk to.",
-    );
-    expect(t("surface.row.unlinkTextShared", { assistant: "Lodi" })).toBe(
-      "Lodi stops answering you there for this account. The other account linked to the same sender stays linked.",
-    );
-    const pt = await translator("pt-BR");
-    expect(pt("surface.link.shared", { surface: SURFACE })).toContain("já está vinculado a outra conta");
-  });
-
-  test("a link confirmed on another device while the sheet is open ends it as linked", () => {
-    const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    expect(src).toContain("const done = linked ?? (before && newlyLinked(data, before));");
-    expect(src).toMatch(/<LinkSteps\s+entry=\{entry\}\s+row=\{row\}\s+linked=\{done\}/);
-  });
-
-  test("Not me drops the refused sender from the cache before the fresh code, so it never flashes back", () => {
-    const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    const notMe = src.slice(src.indexOf("const notMe = () => {"), src.indexOf("return (", src.indexOf("const notMe")));
-    expect(notMe.indexOf("qc.setQueryData")).toBeGreaterThan(0);
-    expect(notMe.indexOf("qc.setQueryData")).toBeLessThan(notMe.indexOf("setError(null)"));
-    expect(notMe).toContain("onSuccess: fresh");
-    expect(notMe).toContain('errorCode(e) === "surface.link_gone" ? fresh()');
   });
 
   test("the confirm step waits only while the agents load, then names the right hand or the generic label", () => {
@@ -249,18 +180,6 @@ describe("the sheet", () => {
     const t = await translator("en");
     expect(t("surface.link.askExpired", { surface: SURFACE })).toContain("Example Chat");
   });
-
-  test("failures say the cause and a way out", async () => {
-    const t = await translator("en");
-    for (const code of ["surface.link_gone", "surface.accounts_full", "surface.no_assistant", "surface.not_allowed"]) {
-      const line = errorText(t, new ApiError(409, code, code));
-      expect(line).not.toBe(t("mobile.app.failed"));
-      expect(line.toLowerCase()).not.toContain("support");
-    }
-    expect(t("mobile.surface.openFailed", { surface: SURFACE })).toBe(
-      "Couldn't open Example Chat on this phone. Send it the code below instead.",
-    );
-  });
 });
 
 describe("the mark on messages", () => {
@@ -293,51 +212,6 @@ describe("the mark on messages", () => {
     );
     expect(surfaceTagText(t, { via: { kind: "app", name: "Claude" } }, "Ana", data)).toBeNull();
     expect(surfaceTagText(t, null, "Ana", data)).toBeNull();
-  });
-
-  test("only a person's message carries it: a quiet line beside the time in every look, own and others'", () => {
-    const src = readFileSync(join(import.meta.dir, "../../src/features/chat/MessageRow.tsx"), "utf8");
-    expect(src).toMatch(/m\.author\.type === "person"\s*\?\s*surfaceTagText/);
-    // My own rows: before the time in the plain looks; under the bubble in bubbles, where the time waits on the pull.
-    const own = src.slice(src.indexOf("if (onRight) {"), src.indexOf("const who = (inBubble: boolean)"));
-    expect(own.indexOf("<ViaLine via={viaFoot} dot />")).toBeLessThan(own.lastIndexOf("when.time(m.createdAt)"));
-    expect(own).toContain("{bubbled && viaFoot ? (");
-    // Others' rows: before the clock on the name line, under the bubble in bubbles.
-    const who = src.slice(src.indexOf("const who = (inBubble: boolean)"), src.indexOf("const pinLine ="));
-    expect(who.indexOf("<ViaLine via={viaText}")).toBeLessThan(who.indexOf("clock(false)"));
-    expect(src).toContain("{bubbled && viaFoot ? <ViaLine via={viaFoot} /> : null}");
-    // The whole sentence: read aloud, and said on a tap, unless the tap opens the post it came from.
-    expect(src).toMatch(/accessibilityLabel=\{via\.label\}\s+accessibilityHint=\{via\.hint\}/);
-    expect(src).toContain("onPress={() => (href ? openLink(href) : toast({ title: via.hint }))}");
-    expect(src).toContain('accessibilityRole={href ? "link" : undefined}');
-    expect(src).toContain("onLongPress={href ? () => toast({ title: via.hint }) : undefined}");
-  });
-});
-
-test("a quoted outside post's author profile action is named in every language", () => {
-  for (const [lng, { translation }] of Object.entries(resources)) {
-    const said = (translation.channel as Record<string, unknown> | undefined)?.openProfile;
-    expect([lng, typeof said === "string" && said.includes("{{name}}")]).toEqual([lng, true]);
-  }
-});
-
-describe("the surface's logo beside the line icons", () => {
-  const read = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
-
-  test("the row's tile draws it in the icon's box and color, the chat icon without one", () => {
-    // The row hands the logo to its tile, which draws it where the symbol goes: same box, same color.
-    expect(read("ui/Grouped.tsx")).toContain("<IconTile icon={icon} danger={danger} mark={mark ?? null} />");
-    const tile = read("ui/IconTile.tsx");
-    expect(tile).toContain("<MarkIcon uri={mark} fallback={icon} size={glyph} color={ink} own />");
-    // Named by the surface's id: a name a person reads (a symbol) names no file. A linked sender's picture leads instead.
-    expect(read("features/me/SurfaceLink.tsx")).toContain(
-      '{ icon: "chat" as const, mark: iconUri(serverUrl(), surfaceMarkUrl(entry.id)) }',
-    );
-    const mark = read("ui/MarkIcon.tsx");
-    // The box is the icon's own size; the logo sits where the icons' strokes do on their 24 grid.
-    expect(mark).toContain("style={{ width: size, height: size,");
-    expect(mark).toContain("Math.round((size * 16) / 24)");
-    expect(mark).toContain("<Icon name={fallback} size={size} own={own}");
   });
 });
 

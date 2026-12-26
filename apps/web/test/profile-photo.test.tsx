@@ -4,8 +4,10 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { LOGO_PLATES } from "@agenteschat/ui/org-logo";
+import { applyStyles, styleOf } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { clampCrop, cropRect, encode, OrgMark, VIEW_PX } from "@/components/ProfilePhoto";
+import { appCss } from "./app-css";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -95,18 +97,7 @@ describe("profile photo", () => {
 
 describe("workspace logo", () => {
   test("a logo shows whole, on a plate only where the surface would hide its ink (a wordmark arrives uncropped)", async () => {
-    const css = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
-    const rule = (selector: string) => {
-      const start = css.indexOf(`\n${selector} {`);
-      return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
-    };
-    expect(rule(".org-mark")).toContain("object-fit: contain;");
-    expect(rule(".org-mark")).not.toContain("background");
-    expect(rule('.org-mark[data-ink="light"]')).toContain(`background: ${LOGO_PLATES.lightInk};`);
-    expect(rule('[data-theme="dark"] .org-mark')).toContain(`background: ${LOGO_PLATES.darkInk};`);
-    expect(rule('[data-theme="dark"] .org-mark[data-ink="light"]')).toContain("background: none;");
-    expect(css).not.toMatch(/\.org-mark[^{]*\{[^}]*object-fit: cover/);
-
+    const unstyle = applyStyles(await appCss());
     const logo = "/api/app/org-logos/o1/0123456789abcdef.png";
     const marks = render(
       <>
@@ -114,7 +105,18 @@ describe("workspace logo", () => {
         <OrgMark logo={`${logo}#ink=light`} />
       </>,
     ).container.querySelectorAll("img.org-mark");
-    expect([...marks].map((m) => m.getAttribute("data-ink"))).toEqual([null, "light"]);
+    const [dark, light] = marks as unknown as [HTMLElement, HTMLElement];
+    for (const mark of [dark, light]) expect(styleOf(mark, "object-fit")).toBe("contain");
+    /** The plate a mark stands on, or none. */
+    const plate = (mark: Element) => {
+      const ground = styleOf(mark, "background-color").toLowerCase();
+      return /^(|none|initial|transparent)$/.test(ground) ? null : ground;
+    };
+    expect([plate(dark), plate(light)]).toEqual([null, LOGO_PLATES.lightInk.toLowerCase()]);
+    document.documentElement.dataset.theme = "dark";
+    expect([plate(dark), plate(light)]).toEqual([LOGO_PLATES.darkInk.toLowerCase(), null]);
+    delete document.documentElement.dataset.theme;
+    unstyle();
   });
 
   test("Configurações → Geral → Enviar logo: crop, save; the sidebar shows the logo", async () => {

@@ -105,9 +105,12 @@
     "search": "Ara",
     "withCount": "{{label}}, {{count}}"
   },
-  "dock": {
-    "goTo": "Git",
-    "goToWaiting": "{{label}}, {{waiting}}"
+  "menu": {
+    "title": "Menü",
+    "close": "Menüyü kapat",
+    "more": "Daha fazla",
+    "allWorkspaces": "Tümünü gör",
+    "unreadElsewhere": "Diğer çalışma alanlarında okunmamış mesaj var"
   },
   "home": {
     "greeting": {
@@ -180,15 +183,6 @@
     "onlyOwnerRole": "Yalnızca {{role}} rolüne sahip olanlar veya bir yönetici karar verebilir.",
     "onlyAdmins": "Yalnızca bir yönetici karar verebilir.",
     "notFound": "Bu istek artık yok ya da görme izniniz yok.",
-    "trait": {
-      "production": "Herkes için, canlı ortamda",
-      "irreversible": "Geri alınamaz",
-      "reversible": "Geri alınabilir",
-      "external": "Şirket dışına çıkar",
-      "externalPersonal": "Çalışma alanınızın dışına çıkar",
-      "unsent": "Hiçbir şey gönderilmez",
-      "deletable": "Silinebilir"
-    },
     "status": {
       "approved": "Zaten onaylandı.",
       "refused": "Zaten reddedildi.",
@@ -206,6 +200,7 @@
       "kept": "Uygulamada zaten olanlar gösteriliyor."
     },
     "favorites": "Favoriler",
+    "firstWidget": "İlk widget'ınızı ekleyin",
     "recent": "Son sohbetler",
     "view": {
       "title": "Sohbetleri göster",
@@ -216,6 +211,7 @@
     },
     "seeAll": "Tüm sohbetleri gör",
     "splitEmpty": "Sohbetlerin burada açılır.",
+    "draft": "Taslak:",
     "wait": {
       "verb": {
         "approval": "onayınızı bekliyor",
@@ -259,7 +255,20 @@
     "waitIn": "yer: {{where}}",
     "swipe": {
       "mute": "Sessize al",
-      "unmute": "Sesi aç"
+      "unmute": "Sesi aç",
+      "favorite": "Favori",
+      "read": "Okundu",
+      "unread": "Okunmadı",
+      "restore": "Geri al"
+    },
+    "mutedMark": "sessize alındı",
+    "filter": {
+      "label": "Gösterilecek sohbetler",
+      "all": "Tümü",
+      "unread": "Okunmamış",
+      "waiting": "Bekleyen",
+      "noUnread": "Hepsini okudunuz",
+      "noWaiting": "Sizi bekleyen bir şey yok"
     },
     "first": {
       "title": "İlk ajanınızla başlayın",
@@ -373,16 +382,12 @@
     "headerAgent": "{{who}}. Profili aç",
     "headerChannel": "{{who}}. Seçenekler",
     "headerMembers": "{{who}}. Kimlerin burada olduğunu gör",
-    "inPortrait": "Grup resmindekiler",
-    "otherParticipants": "Diğer katılımcılar ({{count}})",
-    "seeParticipants": "Tüm katılımcıları gör ({{count}})",
     "switchHint": "Sohbet değiştirmek için basılı tutun",
     "switchTitle": "Sohbet değiştir",
     "switchSearch": "Sohbetlerde ara",
     "switchAgents": "Ajanlar",
     "switchChannels": "Kanallar",
     "switchPeople": "Kişiler",
-    "switchNone": "Bu adla bir sohbet yok.",
     "switchWorking": "çalışıyor",
     "join": "Kanala katıl",
     "sending": "Gönderiliyor…",
@@ -402,8 +407,6 @@
     "stopped": {
       "by": "{{name}} burada durdurdu",
       "plain": "Burada durdu",
-      "limit": "Adım sınırına ulaştı",
-      "stuck": "Takıldığı için durdu",
       "continue": "Devam et",
       "failed": "Devam edilemedi. Tekrar deneyin."
     },
@@ -1002,6 +1005,9 @@
       "plan_serves_other": "{{plan}} artık tüm workspace'e hizmet ediyor",
       "plan_model_dropped_one": "{{model}}, {{plan}} listesinden çıktı. {{names}} şimdilik {{runs}} kullanıyor",
       "plan_model_dropped_other": "{{model}}, {{plan}} listesinden çıktı. {{names}} şimdilik {{runs}} kullanıyor",
+      "plan_near_limit": "{{plan}} limitinin %{{percent}} kadarını kullandı",
+      "audience_narrowed_one": "Artık {{names}} ile yalnızca sen konuşabilirsin: başka birinin planı ayrıldı",
+      "audience_narrowed_other": "Artık {{names}} ile yalnızca sen konuşabilirsin: başka birinin planı ayrıldı",
       "computer_disk_full_one": "Bir bilgisayarın diski neredeyse dolu",
       "computer_disk_full_other": "Bir bilgisayarın diski neredeyse dolu",
       "computer_no_chrome_one": "Bir bilgisayarın Google Chrome'a ihtiyacı var. google.com/chrome adresinden indirin",
@@ -1011,7 +1017,8 @@
       "computer_back_one": "Bir bilgisayar geri geldi",
       "computer_back_other": "Bir bilgisayar geri geldi",
       "app_created_one": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu",
-      "app_created_other": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu"
+      "app_created_other": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu",
+      "unknown": "Bu bildirimi görmek için uygulamayı güncelle"
     },
     "markRead": "Okundu olarak işaretle",
     "markUnread": "Okunmadı olarak işaretle",
@@ -1036,7 +1043,6 @@
     "filter": {
       "all": "Tümü"
     },
-    "nothing": "“{{q}}” için bir şey yok.",
     "filters": "Filtreler",
     "filterWord": {
       "from": "Kimden",
@@ -1073,6 +1079,7 @@
     "placeholder": "Ayarlarda ara",
     "workspace": "Workspace ayarları",
     "words": {
+      "email": "adres, alan adı, gelen kutusu, posta, mail",
       "status": "uzakta, meşgul, durum, çevrimiçi",
       "account": "ad, fotoğraf, e-posta, saat dilimi, şifre, kullanıcı adı",
       "deleteAccount": "sil, kaldır, hesabı kapat",
@@ -1116,6 +1123,7 @@
     "top": "En üstte",
     "field": "{{name}} alanı",
     "fieldHint": "Başlığın altından {{name}} ile konuşmak için",
+    "favoritesHint": "Listenin başında değil, bir yüz şeridinde",
     "parts": "Görünenler",
     "reset": "Varsayılana dön",
     "move": "{{name}} öğesini taşı",
@@ -1243,8 +1251,7 @@
       "search": "Şehir veya saat dilimi arayın",
       "useOrg": "Çalışma alanının saat dilimini kullan",
       "suggested": "Önerilenler",
-      "all": "Tümü",
-      "none": "Bu adla bir saat dilimi yok"
+      "all": "Tümü"
     }
   },
   "delete": {
@@ -1333,7 +1340,6 @@
     "viewList": "Liste",
     "viewBoard": "Pano",
     "search": "Görevlerde ara",
-    "noMatch": "Bu adla bir görev yok.",
     "list": {
       "mine": "Sizin için",
       "in_progress": "Devam ediyor",
@@ -1341,6 +1347,7 @@
       "todo": "Yapılacak",
       "doneToday": "Bugün tamamlananlar"
     },
+    "unreadElsewhere": "Okunmamış, aşağıda görünmeyenler",
     "filters": "Görevleri filtrele",
     "section": {
       "todo": "Yapılacak",
@@ -1454,7 +1461,6 @@
     "all": "Tümü",
     "recent": "Yeni öğrenilenler",
     "mostUsed": "En çok kullanılanlar",
-    "noMatch": "Bununla ilgili bellek kaydı yok.",
     "gone": "Bu bellek kaydı artık yok.",
     "of": "{{name}} adlı ajanın bellek kaydı",
     "uses_one": "{{count}} kez kullanıldı",
@@ -1523,30 +1529,32 @@
   },
   "calendar": {
     "proposalBy": "{{name}} adlı ajanın önerisi",
+    "withNames": "Katılanlar: {{names}}",
     "confirm": "Onayla",
-    "due": "son tarih",
+    "tomorrow": "Yarın",
+    "earlier": "Bugün daha önce",
+    "line": "{{what}}, {{more}}",
+    "event": "Etkinlik",
+    "call": "Arama",
+    "callIn": "{{place}} kanalında arama",
+    "callWith": "Arama: {{name}}",
+    "taskDue": "Görevin son günü",
     "allDay": "tüm gün",
-    "until": "{{time}} saatine kadar",
+    "areIn_one": "{{names}} aramada",
+    "areIn_other": "{{names}} aramada",
+    "lodiJoins": "{{name}} katılır",
+    "callInChannel": "Bir kanalda arama",
     "nothingThatDay": "Planlanan bir şey yok.",
-    "after": "Sonra",
-    "showWeek": "Yalnızca haftayı göster",
-    "showMonth": "Ayı göster",
-    "day": "Gün",
-    "time": "Saat",
     "repeats": "Tekrarlanır",
     "going": "Katılıyor musun?",
-    "participantsCount": "Katılımcılar · {{count}}",
     "timeRange": "{{from}} - {{to}}",
     "dayRange": "{{from}} - {{to}}",
     "noAnswer": "Henüz yanıt yok",
-    "agentPrepares": "Başlamadan önce bir özet hazırlar",
     "task": "Görev",
     "conversation": "Sohbet",
-    "deleteEvent": "Etkinliği sil",
     "deleteAsk": "Bu etkinlik silinsin mi?",
     "starts": "Başlar",
     "ends": "Biter",
-    "noRepeat": "Tekrarlanmaz",
     "addPeople": "Kişi veya ajan ekle"
   },
   "coding": {
@@ -1608,6 +1616,16 @@
       "approval": "sizi bekliyor",
       "question": "yanıtınızı bekliyor",
       "mission": "incelemenizi bekliyor"
+    },
+    "waitLead": {
+      "approval": "Onayınızı bekliyor:",
+      "question": "Soruyor:",
+      "mission": "İncelemenizi bekliyor:"
+    },
+    "waitLeadBy": {
+      "approval": "{{name}} onayınızı bekliyor:",
+      "question": "{{name}} soruyor:",
+      "mission": "{{name}} incelemenizi bekliyor:"
     },
     "doingLabel": "çalışıyor: {{what}}",
     "first": {
@@ -2162,8 +2180,6 @@
     "search": "Arayın veya bir adres yapıştırın",
     "connected": "Bağlı",
     "seeAll": "Tümünü gör",
-    "noResults": "Bu adla bir uygulama yok. Adresini deneyin.",
-    "soon": "Yakında",
     "adminsOnly": "Uygulamaları yalnızca {{org}} yöneticileri bağlayabilir. Birinden isteyin.",
     "adminsOnlyPersonal": "Uygulamaları yalnızca bu çalışma alanını yöneten kişi bağlayabilir. Ondan isteyin.",
     "asks": "{{text}} · onayınızı ister",
@@ -2205,7 +2221,6 @@
       "canTitle": "Ajanlar bununla ne yapar",
       "address": "Adres"
     },
-    "fromAgent": "Bir uygulama bağla",
     "githubApp": {
       "createInBrowser": "Tarayıcıda oluştur"
     },
@@ -2312,7 +2327,6 @@
     "dontRunTitle": "Bu istek çalıştırılmasın mı?",
     "dontRunText": "İptal edilir ve sınır geri geldiğinde çalışmaz.",
     "change": "Değiştir",
-    "how": "Nasıl bağlanır",
     "whose": "Anahtar kimin",
     "meanwhile": "Bu arada ajanlar bir API anahtarıyla düşünebilir.",
     "failed": "Bu anahtar kaydedilemedi. Doğru olduğunu kontrol edip tekrar deneyin.",
@@ -2322,18 +2336,12 @@
     "rowKeys_one": "{{count}} anahtar",
     "rowKeys_other": "{{count}} anahtar",
     "taskNoAi": "{{name}} henüz bir yapay zekaya sahip değil: görev, bir tane bağlanana kadar bekler.",
-    "connect": "Bir yapay zeka bağla",
+    "connect": "Bir yapay zeka bağlayın",
     "moveHere": "Buraya taşı",
     "audience": "Kime yanıt verir",
     "audience_female": "Kime yanıt verir",
     "another": "Başka bir yapay zeka",
-    "question": "{{name}} nasıl düşünecek?",
-    "questionAny": "Ajanlar nasıl düşünecek?",
-    "planRow": "Yapay zeka planım",
-    "planRowSub": "Ajanın bilgisayarında oturum açar, anahtar gerekmez",
-    "keyRow": "Bir anahtar",
-    "keyRowSub": "Kullandıkça doğrudan sağlayıcıya ödersiniz",
-    "stepOf": "{{step}} / {{total}}",
+    "whoUses": "Bu yapay zekayı kullanan ajanlar",
     "useOn": "{{name}} için kullan",
     "useOn_female": "{{name}} için kullan"
   },
@@ -2379,7 +2387,7 @@
       "toolsHowOwner": "Açmak ya da kapatmak için bir araca dokunun.",
       "agents": "Ajanlar",
       "seeScreen": "Ekranı gör",
-      "specs": "{{cpus}} CPU · {{memoryGb}} GB · {{diskGb}} GB disk",
+      "specs": "{{cpus}} CPU · {{memoryGb}} GB · {{storage}} depolama",
       "folders": "Klasörler",
       "toolsOn_one": "{{count}} açık",
       "toolsOn_other": "{{count}} açık",
@@ -2423,7 +2431,6 @@
     "down": "{{name}} aşağı taşı",
     "orderChanged": "Siz taşırken rol listesi değişti. Yeniden yükleyip tekrar deneyin.",
     "none": "Henüz rol yok. Bazı kişilere daha fazlasını vermek için bir rol oluşturun.",
-    "noMatch": "“{{q}}” ile eşleşen rol yok.",
     "tooMany": "Bu çalışma alanında zaten 100 rol var. Yenisini oluşturmak için birini silin.",
     "loadFailed": "Roller yüklenemedi. {{cause}}",
     "nobody": "Kimse",
@@ -2469,7 +2476,6 @@
     "everyoneCan": "Herkes yapabilir",
     "only": "Yalnızca {{names}}",
     "notHeld": "Bu izne sahip değilsiniz.",
-    "noPermissionMatch": "“{{q}}” ile eşleşen izin yok.",
     "advanced": "Gelişmiş",
     "peopleOnly": "Roller kişiler içindir. Her ajanın kendi izinleri kendi sayfasındadır.",
     "nowAbove": "Bu rol artık sizinkinin üstünde. Yalnızca daha üstteki biri değiştirebilir.",
@@ -2526,7 +2532,6 @@
       "openAllText": "Tüm geçmiş çalışma alanına açılır.",
       "admin": "Yönetici ile {{name}} rolüne sahip olanlar tüm kanalları görür.",
       "onlyGeneral": "Şimdilik yalnızca #general var.",
-      "noMatch": "“{{q}}” ile eşleşen kanal yok.",
       "ungrouped": "Kanallar",
       "whoSees": "Kim görür",
       "invited": "Yalnızca eklenenler",
@@ -2565,7 +2570,6 @@
   "vault": {
     "newItem": "Yeni öğe",
     "search": "Vault'ta ara",
-    "noResults": "“{{q}}” ile eşleşen bir şey yok.",
     "missing": "Kayıp",
     "usedAt": "{{when}} kullanıldı",
     "neverUsed": "henüz kullanılmadı",
@@ -2833,7 +2837,10 @@
       "share1": "Ekip",
       "share2": "Kişisel",
       "share3": "Şirket",
-      "share4": "Ücretsiz"
+      "share4": "Ücretsiz",
+      "customUnit": "gün",
+      "customCaption": "Rekor: {record} gün",
+      "customButton": "Sıfırla"
     },
     "formatAuto": "En iyisini {{name}} seçer",
     "newWidget": {
@@ -2846,7 +2853,6 @@
     },
     "agentPick": {
       "search": "Ajan ara",
-      "noMatch": "Bu ad veya rolde ajan yok.",
       "note": "Her ajan yalnızca erişim verilen uygulamaları okur.",
       "reads": "{{apps}} okur",
       "noApps": "Bağlı uygulama yok"
@@ -2992,7 +2998,7 @@
       "text": "Bir uygulama bağlayın ve her ajanın erişimini burada ayarlayın.",
       "viewerTitle": "Her ajanın erişimi burada görünür",
       "viewerText": "Uygulamaları yöneten kişi ilk uygulamayı bağlar.",
-      "action": "Uygulama bağla"
+      "action": "Uygulama ekle"
     },
     "board": {
       "title": "Önemli olanı tek panoda görün",
@@ -3234,13 +3240,11 @@
     }
   },
   "aiHub": {
-    "accounts": "Hesaplar",
-    "accountsHint": "Bu çalışma alanındaki tüm planlar ve API anahtarları, kim bağlamış olursa olsun. Sınırlarını ve kimin kullanabileceğini görmek için bir hesaba dokunun.",
     "order": "Kullanım sırası",
     "orderSub": "Sınıra gelince ajanlar sıradaki hesapla devam eder.",
     "skipped": "atlandı",
     "orderGroup": "{{plan}} · {{computer}}",
-    "noOrder": "Bir bilgisayarda aynı yapay zekanın iki hesabı olduğunda sıraları burada görünür.",
+    "noOrder": "Bir bilgisayarda iki hesap olduğunda sıraları burada görünür.",
     "keyFallback": "Tüm planlar sınırdayken API anahtarıyla devam et",
     "keyFallbackHint": "Son hesaptan sonra ajanlar, kullanım başına ücretlendirilen çalışma alanı API anahtarıyla devam eder. Görevler hiçbir zaman anahtara geçmez.",
     "keyFallbackLocked": "Bunu yalnızca bir yönetici değiştirir.",
@@ -3357,13 +3361,19 @@
     "returnToCallIn": "{{place}} aramasına dön",
     "liveHere_one": "Burada {{count}} kişiyle bir arama sürüyor",
     "liveHere_other": "Burada {{count}} kişiyle bir arama sürüyor",
+    "liveIn_one": "{{count}} kişiyle bir arama sürüyor",
+    "liveIn_other": "{{count}} kişiyle bir arama sürüyor",
+    "inElsewhere": "Bu aramaya başka bir cihazdan katılıyorsunuz",
+    "inElsewhereHome": "Başka bir cihazdan bir aramadasınız",
     "minimize": "Aramayı küçült",
     "openChat": "Sohbeti aç",
     "mute": "Sessize al",
     "unmute": "Sesi aç",
-    "cameraOn": "Kamera",
-    "cameraOff": "Kamerayı kapat",
+    "microphone": "Mikrofon",
+    "camera": "Kamera",
     "speaker": "Hoparlör",
+    "earpiece": "Telefon",
+    "headphones": "Kulaklık",
     "more": "Diğer",
     "leave": "Ayrıl",
     "captionsOn": "Altyazıları göster",
@@ -3372,17 +3382,19 @@
     "inviteTitle": "Aramaya davet et",
     "you": "Sen",
     "speaking": "{{name}} konuşuyor",
+    "thinking": "{{name}} düşünüyor",
+    "otherCall": "Başka bir aramadasın",
     "chip": {
       "thinking": "Düşünüyor",
       "working": "Çalışıyor",
       "ringing": "Çalıyor",
-      "joining": "{{name}} birazdan katılacak",
       "sharing": "Ekranını paylaşıyor"
     },
     "watchScreen": "{{name}} adlı ajanın ekranını izle",
     "connecting": "Bağlanıyor",
     "reconnecting": "Yeniden bağlanıyor",
     "micBlocked": "Mikrofonun engelli, bu yüzden kimse seni duymuyor. Ayarlar'dan izin ver.",
+    "micTroubleBody": "Üzerini kapatan bir şey olmadığını ve kulaklıkta sessize alınmadığını kontrol et, sonra tekrar dene.",
     "openSettings": "Ayarlar'ı aç",
     "cameraBlocked": "Kameran engelli. Açmak için Ayarlar'dan izin ver.",
     "stillHereTitle": "Hâlâ orada mısın?",
@@ -3400,7 +3412,6 @@
     "endedIdle": "Arama bir süre sessiz kaldıktan sonra bitti.",
     "endedLength": "{{time}} sürdü.",
     "endedOther": "Herkes aramadan ayrıldı.",
-    "movedTitle": "Başka bir cihazda",
     "movedText": "Bu aramaya başka bir cihazdan katıldınız.",
     "joinHere": "Buradan katıl",
     "failedTitle": "Arama bağlanamadı",
@@ -3410,8 +3421,11 @@
     "voiceNoteWaits": "Sesli mesajlar arama bitene kadar bekler",
     "channel": "Aramalar",
     "channelDescription": "Biri seni arıyor",
+    "fullScreen": "Tam ekran aramalar",
+    "fullScreenHint": "Telefonunuz aramaları banner olarak gösteriyor. Kilit ekranında görmek için tam ekrana izin verin.",
     "recap": {
       "title": "Arama özeti",
+      "outside": "Dış toplantı",
       "meta_one": "{{count}} dakika · aramada {{people}} kişi",
       "meta_other": "{{count}} dakika · aramada {{people}} kişi",
       "minutes_one": "{{count}} dakika",
@@ -3467,6 +3481,46 @@
         "upload": "Video Drive’a kaydedilemedi.",
         "disk": "Kayıt sunucusunda yer kalmadı, bu yüzden bu aramanın videosu yok.",
         "storage": "Çalışma alanının dosya depolaması videoyu reddetti. Bir yönetici bunu Ayarlar › Depolama bölümünden kontrol edebilir."
+      }
+    },
+    "meeting": {
+      "starting": "Lodi yolda",
+      "waiting": "Lodi katılmak istiyor. Toplantı sahibinin izin vermesi gerekiyor.",
+      "admit": {
+        "meet": "Meet'te kişi listesini aç. Olası riskler bölümünde Lodi AI'ın yanındaki ⋮ simgesine dokun, sonra girişe izin ver.",
+        "teams": "Teams'de kişi listesini açıp Lodi AI'ı içeri al. Olası tehditler bölümüne de bak."
+      },
+      "in": "Lodi toplantıda",
+      "sees": {
+        "file": "Toplantı “{{title}}” dosyasını görüyor",
+        "someFile": "Toplantı bir dosya görüyor",
+        "screen": "Toplantı şu ekranı görüyor: {{name}}",
+        "someScreen": "Toplantı bir ajanın ekranını görüyor"
+      },
+      "stopShowing": "Göstermeyi bırak",
+      "again": "Yeniden iste",
+      "otherLink": "Başka bir bağlantı gönder",
+      "sameLink": "Bağlantıyı yeniden gönder",
+      "copySetting": "Ayarın adını kopyala",
+      "otherWorks": "{{place}} bağlantısı çalışıyor.",
+      "ended": {
+        "not_admitted": "Kimse Lodi'yi içeri almadı",
+        "refused_by_host": "Toplantı sahibi reddetti",
+        "refused_by_platform": "{{place}}, toplantı sahibi bir şey görmeden Lodi'yi geri çevirdi",
+        "sign_in_needed": "Bu toplantı yalnızca oturum açmış kişileri alıyor, bu yüzden Lodi katılamıyor",
+        "check_needed": "Bu toplantı yalnızca bir insanın yapabileceği bir doğrulama istedi, bu yüzden Lodi ayrıldı",
+        "bots_blocked": "Bu şirket yapay zekâ konukları kabul etmiyor. Teams yöneticileri bunu değiştirebilir.",
+        "removed": "Lodi toplantıdan çıkarıldı",
+        "meeting_ended": "Toplantı bitti",
+        "asked_to_leave": "Lodi'den ayrılması istendi",
+        "alone": "Herkes ayrıldı, Lodi de ayrıldı",
+        "quiet": "15 dakika boyunca kimse konuşmadı, bu yüzden Lodi ayrıldı",
+        "time_limit": "Lodi 3 saat sonra ayrıldı",
+        "lost": "Lodi'nin bağlantısı koptu",
+        "page_changed": "Lodi {{place}} toplantısına giremedi. Üzerinde çalışıyoruz.",
+        "left": "Lodi toplantıdan ayrıldı",
+        "canceled": "Lodi katılma isteğini bıraktı",
+        "other": "Lodi artık toplantıda değil"
       }
     },
     "voice": {

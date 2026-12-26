@@ -10,8 +10,9 @@ import {
   codingTargets,
   codingTaskId,
   codingTaskView,
-  codingThreadLink,
   codingUpdateLabel,
+  defaultCodingConnection,
+  readyCodingApps,
 } from "../src/code/coding";
 
 test("only a confirmed root from the agent replaces the old task card with an ordinary message", () => {
@@ -68,21 +69,6 @@ const task: CodingTask = {
   ci: null,
   updatedAt: new Date().toISOString(),
 };
-
-test("the compact link names one next step and never requests an answer from a reader", () => {
-  const question = { ...task, state: "waiting", text: "Guest checkout?" } as const;
-  expect(codingThreadLink(question, false)).toBe("threads.view.composer");
-  expect(codingThreadLink(question, true)).toBe("coding.openThread");
-  expect(codingThreadLink({ ...question, canControl: false }, false)).toBe("coding.openThread");
-  expect(codingThreadLink({ ...question, text: null, waitingFor: "approval" }, false)).toBe(
-    "work.line.waitingApproval",
-  );
-  expect(codingThreadLink({ ...question, text: null, waitingFor: "app" }, false)).toBe("coding.openThread");
-  expect(codingThreadLink(task, false)).toBe("coding.followThread");
-  expect(codingThreadLink({ ...task, state: "completed" }, false)).toBe("coding.viewResult");
-  expect(codingThreadLink({ ...task, state: "completed", ci: "failed" }, false)).toBe("coding.ci.failed");
-  expect(codingThreadLink(undefined, false)).toBe("coding.openThread");
-});
 
 test("the message carries a reference only, and only a link for this app can open it", () => {
   expect(codingTaskId({ codingTask: { id: task.id, canControl: true } })).toBe(task.id);
@@ -188,6 +174,27 @@ test("task reads, replies and setup use the current workspace, agent and connect
   ]);
 });
 
+test("Maestri pairs once in the workspace, keeps the code in the body and forgets the link by its own id", async () => {
+  const devices = { computers: [{ id: "studio", label: "Studio" }], links: [] };
+  const input = { machineId: "studio", code: "023456", port: 7434, host: "100.65.0.42", securityKey: "ab".repeat(32) };
+  const seen: unknown[] = [];
+  const api = createHttpApi({
+    fetch: async (url: string, init: RequestInit) => {
+      seen.push([init.method, url, init.body ? JSON.parse(String(init.body)) : null]);
+      return init.method === "GET" ? Response.json(devices) : new Response(null, { status: 204 });
+    },
+  });
+  expect(await api.code.maestri("w/1")).toEqual(devices);
+  await api.code.pairMaestri("w/1", input);
+  await api.code.forgetMaestri("w/1", "link/1");
+  const path = "/api/app/organizations/w%2F1/maestri";
+  expect(seen).toEqual([
+    ["GET", path, null],
+    ["POST", path, input],
+    ["DELETE", `${path}/link%2F1`, null],
+  ]);
+});
+
 test("the editor offers only matching connections, keeps older T3 settings and separates computers", () => {
   const saved: AgentCoding = {
     provider: null,
@@ -204,5 +211,25 @@ test("the editor offers only matching connections, keeps older T3 settings and s
   };
   expect(codingTargets(saved, "t3").map((target) => target.id)).toEqual(["t3", "old"]);
   expect(codingTargets(saved, "orca")).toEqual(saved.computers);
+  expect(codingTargets(saved, "maestri")).toEqual([]);
+  expect(defaultCodingConnection(saved, "t3")).toBeNull();
+  expect(defaultCodingConnection(saved, "orca")).toBe("laptop");
+  expect(defaultCodingConnection(saved, "maestri")).toBeNull();
+  expect(readyCodingApps(saved)).toEqual(["t3"]);
+  const link = { provider: "maestri", id: "link", label: "Laptop" } as const;
+  const paired: AgentCoding = {
+    ...saved,
+    pairings: [link, { provider: "orca", id: "other", label: "Another app" }],
+  };
+  expect(codingTargets(paired, "maestri")).toEqual([link]);
+  expect(defaultCodingConnection(paired, "maestri")).toBe("link");
+  expect(readyCodingApps(paired)).toEqual(["t3", "maestri"]);
+  expect(codingTargets(paired, "orca")).toEqual(saved.computers);
+  expect(defaultCodingConnection({ ...paired, pairings: [link, { ...link, id: "second" }] }, "maestri")).toBeNull();
+  expect(defaultCodingConnection({ ...paired, computers: [] }, "orca")).toBeNull();
   expect(codingTargets(saved, null)).toEqual([]);
+  // A newer server can return a provider that this version of the app does not know yet.
+  const unknown = "new-editor" as AgentCoding["provider"];
+  expect(codingTargets(paired, unknown)).toEqual([]);
+  expect(defaultCodingConnection(paired, unknown)).toBeNull();
 });

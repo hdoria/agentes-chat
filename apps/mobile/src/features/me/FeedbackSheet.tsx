@@ -9,6 +9,7 @@ import { useOrgMaybe } from "@/providers/org";
 import { Button, SheetScreen, Text, useTheme, useToast } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { SheetHeader } from "../new/parts";
+import { useKeptText } from "../shared/kept-text";
 import { goBack } from "../shared/parts";
 import { TextArea, type TextLimit } from "../shared/TextArea";
 import { FEEDBACK_MAX, feedbackReady, phoneFeedbackFacts } from "./logic";
@@ -29,7 +30,7 @@ export function FeedbackSheet() {
   const { scheme } = useTheme();
   const config = useAuthConfig().data;
   const team = config?.cloud === true || config?.feedbackRelay === true;
-  const [text, setText] = useState("");
+  const { text, write, forget } = useKeptText("feedback");
   const [sent, setSent] = useState(false);
   // One id per feedback: sent again after a failure, the server sends it once.
   const id = useRef(newClientId());
@@ -53,6 +54,7 @@ export function FeedbackSheet() {
     onError: (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
     onSuccess: () => {
       id.current = newClientId();
+      forget();
       setSent(true);
     },
   });
@@ -75,7 +77,7 @@ export function FeedbackSheet() {
             wide
             label={t("feedback.another")}
             onPress={() => {
-              setText("");
+              write("");
               setSent(false);
             }}
           />
@@ -89,7 +91,7 @@ export function FeedbackSheet() {
       <View>
         <TextArea
           value={text}
-          onChangeText={setText}
+          onChangeText={write}
           placeholder={t("feedback.ask")}
           accessibilityLabel={t("feedback.ask")}
           editable={!send.isPending}

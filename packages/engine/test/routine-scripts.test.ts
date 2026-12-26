@@ -98,8 +98,8 @@ interface Plan {
   answerHandsOff?: string;
   /** Its own report; none: it finds nothing new. */
   news?: string;
-  /** It hands its report off with `wake_me`: a note to itself, to act in the conversation. */
-  wake?: boolean;
+  /** What its report does besides posting: `wake_me`, a choice card, the end of the routine. */
+  more?: Record<string, unknown>;
   /** It hands its report off first, then proposes its scripts. */
   reportFirst?: boolean;
 }
@@ -186,9 +186,9 @@ async function scripted(input: Partial<RoutineInput> = {}, allowed = true, issue
       }
       const handOff = (message: string) => ({
         chunks: [],
-        toolUses: [{ name: "hand_off", input: { message, ...(plan.wake ? { wake_me: true } : {}) } }],
+        toolUses: [{ name: "hand_off", input: { message, ...plan.more } }],
       });
-      const posted = /Posted\.|Handed off:/.test(JSON.stringify(req.messages));
+      const posted = /Posted[. ]|Handed off:/.test(JSON.stringify(req.messages));
       if (plan.reportFirst && plan.news && !posted) return handOff(plan.news);
       if (posted && !plan.reportFirst) return { chunks: ["Feito."] };
       const code = plan.propose?.[proposalsIn(req)];
@@ -208,8 +208,11 @@ async function scripted(input: Partial<RoutineInput> = {}, allowed = true, issue
     await f.db.update(schema.routines).set({ scriptsAllowed: true }).where(eq(schema.routines.id, routine.id));
   let slot = 0;
   /** One scheduled firing (each a minute after the last, all in the past hour), run to its end. */
-  const fire = async (at = new Date(Date.now() - 3_600_000 + ++slot * 60_000)) => {
-    const queued = await queueRoutineRun({ db: f.db }, await routineRow(f, routine.id), at, "schedule");
+  const fire = async (
+    at = new Date(Date.now() - 3_600_000 + ++slot * 60_000),
+    trigger: "schedule" | "manual" = "schedule",
+  ) => {
+    const queued = await queueRoutineRun({ db: f.db }, await routineRow(f, routine.id), at, trigger);
     if (!queued) throw new Error("slot taken");
     await drainOutbox(f.db, f.handlers);
     return routineRunRow(f, queued.id);
@@ -349,6 +352,27 @@ test("once a firing's work is done its agent is asked, in a turn of its own, whe
   expect(lastRead()).toContain("Trial: It would have posted:");
   expect(await s.script()).toMatchObject({ status: "shadow", sourceRunId: wrote.agentRunId });
   expect(await messagesIn(f, f.general.id)).toEqual([]);
+});
+
+test("a run by hand that must speak where the routine needn't is never asked for a script, nor spends the question", async () => {
+  const s = await scripted();
+  plan = { news: "Nada mudou." };
+  await s.fire(new Date(), "manual");
+  expect(lastRead()).not.toContain(ASKED);
+  expect(lastTools()).not.toContain(PROPOSE_SCRIPT_TOOL);
+  expect((await routineRow(f, s.routine.id)).scriptAskedAt).toBeNull();
+  // The schedule's next firing, quiet as the routine wants, is the one asked.
+  plan = { answer: [SCRIPT] };
+  await s.fire();
+  expect(lastRead()).toContain(ASKED);
+  expect(await s.script()).toMatchObject({ status: "shadow" });
+});
+
+test("a run by hand of a routine that reports every time is asked for a script, as its scheduled ones", async () => {
+  const s = await scripted({ report: "always" });
+  plan = { news: "O plano Pro custa R$ 100,00." };
+  await s.fire(new Date(), "manual");
+  expect(lastRead()).toContain(ASKED);
 });
 
 test("a routine that fires less than five times a week is never offered a script", async () => {
@@ -785,7 +809,7 @@ test("an agent whose words were delivered for it proves nothing; one that woke i
 
   // It woke itself to act where its script would only have posted.
   s.page.body = priced("130,00");
-  plan = { news: "O preço do Pro mudou: revise as propostas abertas com o time.", wake: true };
+  plan = { news: "O preço do Pro mudou: revise as propostas abertas com o time.", more: { wake_me: true } };
   judged = 1;
   const woke = await s.fire();
   expect(woke.status).toBe("reported");
@@ -793,6 +817,23 @@ test("an agent whose words were delivered for it proves nothing; one that woke i
   expect(await s.script()).toMatchObject({ status: "retired", retiredReason: "disagreed" });
   expect(reportJudgments()).toHaveLength(0);
 });
+
+const CARD = {
+  title: "Preço",
+  questions: [{ question: "Aviso os clientes?", options: [{ label: "Sim" }, { label: "Não" }] }],
+};
+for (const more of [{ choices: CARD }, { end_routine: true }]) {
+  test(`a firing whose report did what no script can (${Object.keys(more)}) sends the routine back to its agent`, async () => {
+    const s = await scripted();
+    await s.write();
+    s.page.body = priced("120,00");
+    judged = 1;
+    plan = { news: "O plano Pro agora custa R$ 120,00.", more };
+    const run = await s.fire();
+    expect(run.script).toMatchObject({ mode: "shadow", outcome: "report", verdict: "disagreed" });
+    expect(await s.script()).toMatchObject({ status: "retired", retiredReason: "disagreed" });
+  });
+}
 
 test("a trial's report must say what its agent posted on that firing, its empty memory aside", async () => {
   const s = await scripted();
@@ -1481,4 +1522,111 @@ test("adding an own action retires a habit and keeps every slot with the agent",
   expect(routineCalls().length).toBeGreaterThan(turns);
   expect(lastTools()).not.toContain(PROPOSE_SCRIPT_TOOL);
   expect(lastRead()).not.toContain(ASKED);
+}, 30_000);
+
+/** While the page is read, the firing's run keeps a call of its agent's computer, as the executor writes it. */
+const usesComputer =
+  (step: Record<string, unknown> = {}) =>
+  async () => {
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.status, "running"));
+    if (!run) throw new Error("no run at work");
+    await addRunStep(f.db, run, "context", { cliTool: { name: "Bash", verb: "run", target: "date" }, ...step });
+  };
+
+test("a computer's call that left nothing behind doesn't hold a script back; one that may have proves nothing", async () => {
+  const s = await scripted();
+  await s.write();
+  s.page.during = usesComputer({ scriptCompatible: true });
+  const plain = await s.fire();
+  expect(plain.script).toMatchObject({ mode: "shadow", outcome: "silent", verdict: "agreed" });
+  expect(await s.script()).toMatchObject({ status: "shadow", agreements: 1 });
+
+  s.page.during = usesComputer();
+  const unclear = await s.fire();
+  expect(unclear.script).toMatchObject({ mode: "shadow", outcome: "silent" });
+  expect(unclear.script).not.toHaveProperty("verdict");
+  expect(unclear.script).not.toHaveProperty("mismatch");
+  expect(await s.script()).toMatchObject({ status: "shadow", agreements: 1, failuresInRow: 1 });
+
+  // What they came to is compared all the same: the script kept quiet about news its agent had.
+  plan = { news: "Lembrete: o plano Pro segue em R$ 100,00." };
+  expect((await s.fire()).script).toMatchObject({ verdict: "disagreed", mismatch: "delivery" });
+  expect(await s.script()).toMatchObject({ status: "retired", retiredReason: "disagreed" });
+}, 30_000);
+
+test("handing a firing over is right where the agent acted or had news, and a firing it did itself promotes it", async () => {
+  const s = await scripted({}, true, true);
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:write" }]);
+  await s.write();
+  const gone = "<p>Página em manutenção</p>";
+  s.page.body = gone;
+  plan = { issue: "Página fora do ar" };
+  const acted = await s.fire();
+  expect(acted.script).toMatchObject({ mode: "shadow", outcome: "escalate", verdict: "agreed" });
+  expect(await s.script()).toMatchObject({ status: "shadow", agreements: 1 });
+  for (let i = 0; i < PROMOTE_AFTER; i++) {
+    plan = { news: `A página do plano Pro saiu do ar (${i}).` };
+    expect((await s.fire()).script).toMatchObject({ outcome: "escalate", verdict: "agreed" });
+  }
+  // However many it hands over, it isn't in its agent's place yet.
+  expect(await s.script()).toMatchObject({ status: "shadow", agreements: PROMOTE_AFTER - 1, failuresInRow: 0 });
+  s.page.body = priced("100,00");
+  plan = {};
+  expect((await s.fire()).script).toMatchObject({ outcome: "silent", verdict: "agreed" });
+  expect(await s.script()).toMatchObject({ status: "active", agreements: PROMOTE_AFTER });
+
+  // In the agent's place, a firing it hands over is still a firing it got right, whatever the agent does with it.
+  s.page.body = gone;
+  plan = { issue: "Página fora do ar de novo" };
+  expect((await s.fire()).script).toMatchObject({ mode: "active", outcome: "escalate" });
+  expect(lastRead()).toContain("start from what it passed on");
+  expect(await s.script()).toMatchObject({ status: "active", escalated: 1 });
+}, 60_000);
+
+test("handing over is no proof on a routine that always reports, nor forever for a script that does nothing else", async () => {
+  const s = await scripted({ report: "always" });
+  await s.write();
+  s.page.body = "<p>Página em manutenção</p>";
+  plan = { news: "A página está fora do ar." };
+  const always = await s.fire();
+  expect(always.script).toMatchObject({ mode: "shadow", outcome: "escalate" });
+  expect(always.script).not.toHaveProperty("verdict");
+  expect(await s.script()).toMatchObject({ status: "shadow", agreements: 0, failuresInRow: 1 });
+
+  await f.db.update(schema.routines).set({ report: "when_new" });
+  await f.db.update(schema.routineScripts).set({ createdAt: new Date(Date.now() - SCRIPT_ASK_AGAIN) });
+  const [row] = await f.db.select().from(schema.routines);
+  expect(row?.report).toBe("when_new");
+  await s.fire();
+  expect(await s.script()).toMatchObject({ status: "retired", retiredReason: "failing" });
+}, 30_000);
+
+test("a conversation's script that failed its proof gets one early chance too, told what went wrong", async () => {
+  const s = await scripted();
+  // Invited, as a routine's first script is: the early chance is the invitation's.
+  plan = { answer: [SCRIPT] };
+  await s.fire();
+  plan = { news: "Lembrete: o plano Pro segue em R$ 100,00." };
+  expect((await s.fire()).script).toMatchObject({ outcome: "silent", mismatch: "delivery" });
+  plan = {};
+  await s.fire();
+  expect(lastRead()).not.toContain(ASKED);
+  const ago = 25 * 3_600_000;
+  const earlier = (at: Date | null) => at && new Date(at.getTime() - ago);
+  const [routine] = await f.db.select().from(schema.routines);
+  const script = await s.script();
+  if (!routine || !script) throw new Error("nothing to move");
+  await f.db.update(schema.routines).set({ scriptAskedAt: earlier(routine.scriptAskedAt) });
+  await f.db
+    .update(schema.routineScripts)
+    .set({ createdAt: earlier(script.createdAt) ?? undefined, retiredAt: earlier(script.retiredAt) });
+  for (const run of await f.db.select().from(schema.routineRuns))
+    await f.db
+      .update(schema.routineRuns)
+      .set({ createdAt: earlier(run.createdAt) ?? undefined })
+      .where(eq(schema.routineRuns.id, run.id));
+  await s.fire();
+  expect(lastRead()).toContain(ASKED);
+  expect(lastRead()).toContain("it stayed silent where you reported, or reported where you stayed silent");
+  expect(lastRead()).toContain("Use this fresh firing");
 }, 30_000);

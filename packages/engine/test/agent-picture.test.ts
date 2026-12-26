@@ -253,9 +253,9 @@ describe("the image model a picture is made with", () => {
   const with_ = (ids: string[]) => ({ availableImageModels: async () => ids });
   test("per provider its low, fixed-price model, before the catalog's first; else the workspace's own; else none", async () => {
     expect(AGENT_PICTURE_MODELS[0]).toBe("gemini-nano-banana-2.1");
-    expect(await agentPictureModel(with_(["gpt-image-2", "gpt-image-1-mini", "gpt-image-2.5-flare"]), "o")).toEqual({
-      id: "gpt-image-1-mini",
-      label: "GPT Image 1 Mini",
+    expect(await agentPictureModel(with_(["gpt-image-2", "gpt-image-2.5-flare"]), "o")).toEqual({
+      id: "gpt-image-2.5-flare",
+      label: "GPT Image 2.5 Flare",
     });
     expect(
       (
@@ -266,7 +266,7 @@ describe("the image model a picture is made with", () => {
       )?.id,
     ).toBe("openrouter:google/gemini-2.5-flash-image");
     // Gemini first when a workspace has several keys.
-    expect((await agentPictureModel(with_(["gpt-image-1-mini", "gemini-nano-banana-2.1"]), "o"))?.id).toBe(
+    expect((await agentPictureModel(with_(["gpt-image-2.5-flare", "gemini-nano-banana-2.1"]), "o"))?.id).toBe(
       "gemini-nano-banana-2.1",
     );
     const own = "custom:00000000-0000-4000-8000-000000000123:flux-schnell";

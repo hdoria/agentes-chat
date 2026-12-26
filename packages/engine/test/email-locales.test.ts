@@ -30,6 +30,16 @@ describe("every email in every language (ADR 0122)", () => {
     });
   }
 
+  test("a full disk names its computer and its workspace in one sentence", () => {
+    const sample = EMAIL_SAMPLES["disk_full-warning.en"];
+    for (const locale of LOCALE_CODES) {
+      const line = renderEmail({ ...sample, locale } as EmailTemplate)
+        .text.split("\n")
+        .find((l) => l.includes("Build box"));
+      expect({ locale, named: line?.includes("Souza Bakery") }).toEqual({ locale, named: true });
+    }
+  });
+
   test("counts read right at 0, 1, 2, 5 and 21 in every language", () => {
     for (const locale of LOCALE_CODES) {
       const w = wordsFor(locale);
@@ -78,6 +88,22 @@ describe("every email in every language (ADR 0122)", () => {
       expect({ locale, same }).toEqual({ locale, same: [] });
       // No semicolon or em dash in our words.
       expect({ locale, mark: said(locale).join("\n").match(/—|;/)?.[0] ?? null }).toEqual({ locale, mark: null });
+    }
+  });
+
+  test("the receipt of a partner program application: every language has these words of its own", () => {
+    const all = Object.entries(en.partnerWaitlist);
+    for (const locale of LOCALE_CODES) {
+      const own: Partial<typeof en.partnerWaitlist> = WORDS[locale].partnerWaitlist ?? {};
+      if (locale !== "en")
+        expect({
+          locale,
+          english: all.filter(([key, text]) => (own[key as keyof typeof own] ?? text) === text),
+        }).toEqual({
+          locale,
+          english: [],
+        });
+      expect({ locale, mark: Object.values(own).join("\n").match(/—|;/)?.[0] ?? null }).toEqual({ locale, mark: null });
     }
   });
 

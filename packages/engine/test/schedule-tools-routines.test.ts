@@ -7,12 +7,15 @@ import {
   createWebhookEndpoint,
   getRoutineView,
   insertMessage,
+  openAgentDm,
   type ToolContext,
   type ToolDefinition,
+  type ToolOutput,
   type ToolSideEffects,
   undoAgentAction,
 } from "../src";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 /** A webhook of `provider` in the fixture's workspace, made in the app and not called yet. */
 const hook = (f: Fixture, provider: "github" | "sentry") =>
@@ -95,6 +98,7 @@ const HOOKS = { publicUrl: "https://agentes.test", secret: SECRET };
 type RoutineRow = typeof schema.routines.$inferSelect;
 const routineOf = async (id: string) =>
   (await f.db.select().from(schema.routines).where(eq(schema.routines.id, id)))[0] as RoutineRow;
+const idOf = (out: ToolOutput) => (out.data?.routine as { id: string } | undefined)?.id ?? "";
 const receipts = (runId: string) => f.db.select().from(schema.agentActions).where(eq(schema.agentActions.runId, runId));
 
 describe("schedule tools: routines", () => {
@@ -156,6 +160,38 @@ describe("schedule tools: routines", () => {
     for (const text of [out.content, listed.content, JSON.stringify(out.data), JSON.stringify(receipt)]) {
       expect(text).not.toContain("/api/hooks/");
     }
+  });
+
+  test("list_routines: a run whose agent's AI can't run on its computer says that, not that it waits for the computer", async () => {
+    f = await setup();
+    const ctx = await runContext(f);
+    const call = await tools(f, ctx);
+    const id = idOf(await call("create_routine", { prompt: "Resumo do dia.", schedule: "todo dia às 9h" }));
+    const [machine] = await f.db.insert(schema.machines).values({ orgId: f.org.id, name: "Studio Mac" }).returning();
+    const parked = await runContext(f);
+    const park = (code: string) =>
+      f.db
+        .update(schema.agentRuns)
+        .set({
+          status: "waiting_input",
+          waitingMachineId: machine?.id,
+          transcript: { messages: [], waitingForBrain: { code, waitId: "w1" } },
+        })
+        .where(eq(schema.agentRuns.id, parked.runId));
+    await f.db.insert(schema.routineRuns).values({
+      orgId: f.org.id,
+      routineId: id,
+      agentRunId: parked.runId,
+      at: new Date(),
+      status: "started",
+      trigger: "schedule",
+    });
+    await park("machine_offline");
+    expect((await call("list_routines", {})).content).toContain("waiting for the computer Studio Mac");
+    await park("not_logged_in");
+    const listed = (await call("list_routines", {})).content;
+    expect(listed).toContain("its agent's AI can't run on the computer Studio Mac");
+    expect(listed).not.toContain("waiting for the computer");
   });
 
   test("asked for a routine another agent should do, it is that agent's own, not a relay; who can't manage it is told", async () => {
@@ -244,6 +280,30 @@ describe("schedule tools: routines", () => {
     const refused = await asked("update_routine", { id, title: "Outro nome" });
     expect(refused.isError).toBe(true);
     expect((await routineOf(id)).name).toBe("Avisar no general");
+  });
+
+  test("a routine is made for, or moved to, the person's direct message; never one that is someone else's", async () => {
+    f = await setup();
+    const call = await tools(f, await runContext(f));
+    const made = idOf(await call("create_routine", { prompt: "Resuma o dia.", schedule: "todo dia às 18h" }));
+    expect((await routineOf(made)).target).toMatchObject({ type: "conversation", channelId: f.general.id });
+    const moved = await call("update_routine", { id: made, channel: "DM" });
+    expect(moved.isError).toBeFalsy();
+    expect(moved.content).toContain("a direct message");
+    expect((await routineOf(made)).target).toEqual({ type: "dm" });
+    const direct = await call("create_routine", {
+      prompt: "Veja o Sentry.",
+      schedule: "todo dia às 9h",
+      channel: "dm",
+    });
+    expect((await routineOf(idOf(direct))).target).toEqual({ type: "dm" });
+
+    // Another admin: the routine's direct message is its creator's, not theirs.
+    await call("update_routine", { id: made, channel: "general" });
+    const rui = await addMember(f.db, f.org.id, "admin", "rui");
+    const theirs = await tools(f, await runContext(f, "person", rui.id));
+    expect((await theirs("update_routine", { id: made, channel: "dm" })).isError).toBe(true);
+    expect((await routineOf(made)).target).toEqual({ type: "channel", channelId: f.general.id });
   });
 
   test("asked twice for another agent's routine that reports by DM, the first one is found, not a second made", async () => {
@@ -436,6 +496,7 @@ describe("schedule tools: routines", () => {
     const ran = await call("run_routine_now", { id });
     expect(ran.isError).toBeFalsy();
     expect(ran.content).toContain("works in the background");
+    expect(ran.content).toContain("even when nothing is new");
     const queued = await f.db.select().from(schema.routineRuns).where(eq(schema.routineRuns.routineId, id));
     expect(queued).toMatchObject([{ trigger: "manual", status: "queued" }]);
     // The run it queued rides on the reply (`meta.routineRuns`): its card there follows it while it works elsewhere.
@@ -456,6 +517,89 @@ describe("schedule tools: routines", () => {
     expect(back.active).toBe(true);
     // Gone again: nothing to change.
     expect((await call("delete_routine", { id: crypto.randomUUID() })).isError).toBe(true);
+  });
+
+  test("update_routine moves a routine to another time zone at the same clock times, with Undo", async () => {
+    f = await setup();
+    const ctx = await runContext(f);
+    const call = await tools(f, ctx);
+    const make = async (schedule: string) => {
+      const created = await call("create_routine", { prompt: `Veja os PRs abertos ${crypto.randomUUID()}.`, schedule });
+      return (created.data?.routine as { id: string } | undefined)?.id ?? "";
+    };
+    const clock = (at: Date | null, timeZone: string) =>
+      at?.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+    for (const schedule of ["todo dia às 9h", "0 9 1-7 * 1"]) {
+      const id = await make(schedule);
+      const before = await routineOf(id);
+      const moved = await call("update_routine", { id, timezone: "Asia/Tokyo" });
+      expect(moved.isError).toBeFalsy();
+      const after = await routineOf(id);
+      expect(after).toMatchObject({ timezone: "Asia/Tokyo", cron: before.cron });
+      expect(clock(after.nextRunAt, "Asia/Tokyo")).toBe("09:00");
+      const receipt = (await receipts(ctx.runId)).find((r) => r.kind === "routine.updated" && r.targetId === id);
+      await undoAgentAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, receipt?.id ?? "");
+      expect(await routineOf(id)).toMatchObject({ timezone: before.timezone, nextRunAt: before.nextRunAt });
+    }
+
+    const once = await make("todo dia às 9h");
+    await f.db
+      .update(schema.routines)
+      .set({
+        triggerType: "once",
+        cron: null,
+        rule: null,
+        timezone: "UTC",
+        nextRunAt: new Date("2100-01-05T15:30:00Z"),
+      })
+      .where(eq(schema.routines.id, once));
+    await call("update_routine", { id: once, timezone: "Asia/Tokyo" });
+    expect(await routineOf(once)).toMatchObject({
+      timezone: "Asia/Tokyo",
+      nextRunAt: new Date("2100-01-05T06:30:00Z"),
+    });
+    // Undone, it fires at the moment it had; so does one the agent paused or deleted.
+    const undo = async (kind: string, fields?: string[]) => {
+      const receipt = (await receipts(ctx.runId)).find(
+        (r) => r.kind === kind && r.targetId === once && (!fields || Bun.deepEquals(r.params.fields, fields)),
+      );
+      await undoAgentAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, receipt?.id ?? "");
+    };
+    await undo("routine.updated", ["schedule"]);
+    const asBefore = { timezone: "UTC", active: true, nextRunAt: new Date("2100-01-05T15:30:00Z") };
+    expect(await routineOf(once)).toMatchObject(asBefore);
+    await call("update_routine", { id: once, active: false });
+    expect((await routineOf(once)).nextRunAt).toBeNull();
+    await undo("routine.updated", ["active"]);
+    expect(await routineOf(once)).toMatchObject(asBefore);
+    await call("delete_routine", { id: once });
+    await undo("routine.deleted");
+    expect(await routineOf(once)).toMatchObject(asBefore);
+    expect((await call("update_routine", { id: once, timezone: "Lisbon" })).content).toContain("Unknown time zone");
+  });
+
+  test("a routine paused with a reason the app never writes (set in the database by hand) resumes and deletes", async () => {
+    f = await setup();
+    const ctx = await runContext(f);
+    const call = await tools(f, ctx);
+    const created = await call("create_routine", { prompt: "Veja os PRs abertos.", schedule: "todo dia às 9h" });
+    const id = (created.data?.routine as { id: string } | undefined)?.id ?? "";
+    const quarantine = () =>
+      f.db
+        .update(schema.routines)
+        .set({ active: false, nextRunAt: null, pausedReason: "migration_quarantine" })
+        .where(eq(schema.routines.id, id));
+
+    await quarantine();
+    expect((await call("update_routine", { id, active: true })).isError).toBeFalsy();
+    const resumed = await routineOf(id);
+    expect(resumed).toMatchObject({ active: true, pausedReason: null });
+    expect(resumed.nextRunAt).not.toBeNull();
+
+    await quarantine();
+    expect((await call("delete_routine", { id })).isError).toBeFalsy();
+    expect(await routineOf(id)).toMatchObject({ active: false, nextRunAt: null });
+    expect((await routineOf(id)).deletedAt).not.toBeNull();
   });
 
   test("list_routines shows state, next run and the last runs with their coded reasons", async () => {
@@ -488,6 +632,92 @@ describe("schedule tools: routines", () => {
     expect(listed.content).toContain("Olhe o Sentry.");
   });
 
+  test("a run its computer's AI program failed says which program and what it said, to who reads its records", async () => {
+    f = await setup();
+    const ctx = await runContext(f);
+    const call = await tools(f, ctx);
+    const id = idOf(await call("create_routine", { prompt: "Olhe o Sentry.", schedule: "toda segunda às 9h" }));
+    for (const [hoursAgo, error] of [
+      [2, "cli_failed: Codex: cannot fork"],
+      [1, "cli_closed: Claude Code: exit 1"],
+    ] as const) {
+      const [agentRun] = await f.db
+        .insert(schema.agentRuns)
+        .values({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          channelId: f.general.id,
+          threadRootId: ctx.threadRootId,
+          triggerMessageId: crypto.randomUUID(),
+          trigger: "mention",
+          hop: 0,
+          status: "failed",
+          error,
+        })
+        .returning();
+      const at = new Date(Date.now() - hoursAgo * 3600_000);
+      await f.db.insert(schema.routineRuns).values({
+        orgId: f.org.id,
+        routineId: id,
+        at,
+        createdAt: at,
+        trigger: "schedule",
+        status: "failed",
+        code: "cli_failed",
+        agentRunId: agentRun?.id,
+      });
+    }
+    const view = await getRoutineView(f.db, f.owner.id, f.org.id, id);
+    expect(view.recentRuns.map((r) => [r.code, r.codeParams])).toEqual([
+      ["cli_failed", { error: "cli_closed", brain: "Claude Code" }],
+      ["cli_failed", { error: "cli_failed", brain: "Codex", detail: "cannot fork" }],
+    ]);
+    expect((await call("list_routines", {})).content).toContain("failed (cli_failed: Codex: cannot fork)");
+  });
+
+  test("list_routines with an id shows another agent's routine in full, and one the person can't reach as missing", async () => {
+    f = await setup();
+    const call = await tools(f, await runContext(f));
+    const iris = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Iris", handle: "iris", role: "Ops" },
+      { model: "claude-sonnet-5-5" },
+    );
+    const prompt = `Confira o painel. ${"Veja cada número com calma. ".repeat(20)}Fim.`;
+    const id = idOf(await call("create_routine", { agent: "@iris", prompt, schedule: "toda segunda às 9h" }));
+    const shown = await call("list_routines", { id });
+    expect(shown.isError).toBeFalsy();
+    expect(shown.content).toContain("@iris");
+    expect(shown.content).toContain(prompt.trim());
+
+    // Someone who can't talk to @iris hears the same as for an id that doesn't exist.
+    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, iris.id));
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const asBia = await tools(f, await runContext(f, "person", bia.id));
+    const missing = crypto.randomUUID();
+    const hidden = await asBia("list_routines", { id });
+    expect(hidden.isError).toBe(true);
+    expect(hidden.content).toContain('agent "all"');
+    expect(hidden.content.replace(id, missing)).toBe((await asBia("list_routines", { id: missing })).content);
+  });
+
+  test("instructions that tell a routine to end itself are flagged as it is made", async () => {
+    f = await setup();
+    const call = await tools(f, await runContext(f));
+    const out = await call("create_routine", {
+      prompt: "Veja se o envio terminou. Quando terminar, avise e use delete_routine nesta rotina.",
+      schedule: "todo dia às 9h",
+    });
+    expect(out.content).toContain("name delete_routine, which a routine's own run never has");
+    const fixed = await call("update_routine", {
+      id: idOf(out),
+      prompt: "Veja se o envio terminou. Quando terminar, avise e peça para apagarem esta rotina.",
+    });
+    expect(fixed.content).not.toContain("never has");
+  });
+
   test("nobody behind the run (an agent's own message): nothing is scheduled", async () => {
     f = await setup();
     const call = await tools(f, await runContext(f, "agent"));
@@ -495,5 +725,99 @@ describe("schedule tools: routines", () => {
     expect(out).toMatchObject({ isError: true });
     expect(out.content).toContain("no person is behind this run");
     expect(await f.db.select().from(schema.routines)).toEqual([]);
+  });
+
+  /** `@dev` on Claude Code with Opus, on a computer of the workspace. */
+  async function onOpus() {
+    f = await setup();
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { exec: true });
+    await f.db
+      .update(schema.agents)
+      .set({ machineId, brain: "claude_code", brainModel: "opus" })
+      .where(eq(schema.agents.id, f.agent.id));
+    const ctx = await runContext(f);
+    return { ctx, call: await tools(f, ctx) };
+  }
+  const daily = { prompt: "Veja os PRs abertos.", schedule: "todo dia às 9h" };
+
+  test("a routine made without a model keeps its agent's, and the agent hears the lighter ones to suggest", async () => {
+    const { call } = await onOpus();
+    const made = await call("create_routine", daily);
+    expect((await routineOf(idOf(made))).model).toBeNull();
+    expect(made.content).toMatch(/its agent's model, Opus/);
+    expect(made.content).toMatch(/Sonnet [\d.]+, about 50% of the price \(a summary or a judgment too\)/);
+    expect(made.content).toMatch(/Haiku [\d.]+, about 3% of the price \(only to watch one thing/);
+    expect(made.content).toContain("only when they pick one");
+    // A model as dear as its agent's, or dearer, is no suggestion.
+    expect(made.content).not.toContain("Fable");
+
+    // Its agent on Automático already gets a model per run.
+    await f.db.update(schema.agents).set({ brainModel: "auto" }).where(eq(schema.agents.id, f.agent.id));
+    const other = await call("create_routine", { ...daily, prompt: "Veja o Sentry." });
+    expect(other.content).not.toContain("Lighter ones");
+  });
+
+  test("between two agents, where nobody picks on a card, no model is suggested", async () => {
+    const { ctx } = await onOpus();
+    const ops = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops", role: "Ops", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    const dm = await openAgentDm(f.db, f.org.id, f.agent.id, ops.id);
+    await f.db.update(schema.agentRuns).set({ channelId: dm.id }).where(eq(schema.agentRuns.id, ctx.runId));
+    const made = await (await tools(f, { ...ctx, channelId: dm.id }))("create_routine", {
+      ...daily,
+      channel: "general",
+    });
+    expect(made.isError).toBeFalsy();
+    expect(made.content).not.toContain("Lighter ones");
+  });
+
+  test("the model the person picks is set as the routine is made; one its agent's AI lacks makes none", async () => {
+    const { call } = await onOpus();
+    const wrong = await call("create_routine", { ...daily, model: "gpt-6.2-sol" });
+    expect(wrong).toMatchObject({ isError: true });
+    expect(wrong.content).toContain("Sonnet");
+    expect(await f.db.select().from(schema.routines)).toEqual([]);
+
+    const made = await call("create_routine", { ...daily, model: "Claude Sonnet" });
+    expect((await routineOf(idOf(made))).model).toEqual({ brain: "claude_code", model: "sonnet" });
+    expect(made.content).toMatch(/thinks with Sonnet/);
+    expect(made.content).not.toContain("Lighter ones");
+  });
+
+  test("update_routine changes the model by name, with Undo; `agent` goes back to its agent's", async () => {
+    const { ctx, call } = await onOpus();
+    const id = idOf(await call("create_routine", daily));
+    const changed = await call("update_routine", { id, model: "haiku" });
+    expect(changed.content).toMatch(/thinks with Haiku/);
+    expect((await routineOf(id)).model).toEqual({ brain: "claude_code", model: "haiku" });
+    const listed = await call("list_routines", { id });
+    expect(listed.content).toMatch(/thinks with Haiku [\s\S]*models it may use[\s\S]*Sonnet/);
+
+    const receipt = (await receipts(ctx.runId)).find((r) => r.kind === "routine.updated");
+    expect(receipt?.params.fields).toEqual(["model"]);
+    await undoAgentAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, receipt?.id ?? "");
+    expect((await routineOf(id)).model).toBeNull();
+
+    await call("update_routine", { id, model: "auto" });
+    expect((await routineOf(id)).model).toEqual({ brain: "claude_code", model: "auto" });
+    expect((await call("update_routine", { id, model: "agent" })).content).toContain("agent's own model");
+    expect((await routineOf(id)).model).toBeNull();
+  });
+
+  test("on an API key the models are the key's, and a name of several is asked back", async () => {
+    f = await setup();
+    const call = await tools(f, await runContext(f));
+    const id = idOf(await call("create_routine", daily));
+    const several = await call("update_routine", { id, model: "Sonnet" });
+    expect(several).toMatchObject({ isError: true });
+    expect(several.content).toContain("Sonnet 5.6, Sonnet 5.5");
+    expect((await call("update_routine", { id, model: "gpt-6.2-sol" })).isError).toBe(true);
+    expect((await call("update_routine", { id, model: "Haiku 5.5" })).isError).toBeFalsy();
+    expect((await routineOf(id)).model).toEqual({ brain: "model", model: "claude-haiku-5-5" });
   });
 });

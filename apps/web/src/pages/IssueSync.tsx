@@ -40,11 +40,12 @@ import {
   Switch,
 } from "@agenteschat/ui";
 import { type MouseEvent, type ReactNode, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AppStoreLink } from "@/components/app-store-context";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
 
 /*

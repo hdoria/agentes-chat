@@ -6,22 +6,24 @@ import {
   useChannelThreads,
   useConversationCoding,
   usePins,
+  useThreadInfo,
 } from "@agenteschat/client";
 import { threadWorkWord } from "@agenteschat/client/lib/agent-work";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { pinPreview } from "@agenteschat/client/lib/pins";
 import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
-import { Avatar, Button, Icon, ProviderLogo } from "@agenteschat/ui";
+import { Button, Icon, ProviderLogo } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar } from "@/components/AgentAvatar";
+import { AuthorFace } from "@/components/AgentAvatar";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 import { SideSection } from "@/components/SideColumn";
-import { useThreadWork } from "@/components/threads/ThreadBits";
+import { useThreadControls, useThreadWork } from "@/components/threads/ThreadBits";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
+import { contextMenuHandler } from "@/lib/context-menu";
 
 /** Threads listed before "See all". */
 const THREADS = 3;
@@ -95,6 +97,7 @@ export function ChannelThreadsSection({
   const navigate = useNavigate();
   const actions = useChannelActions();
   const now = useNow(60_000);
+  const controls = useThreadControls();
   const { threads, openOnly } = read;
   if (threads.length === 0 && !read.moreThreads) return null;
   const go = (threadId: string) => {
@@ -127,13 +130,13 @@ export function ChannelThreadsSection({
             const title =
               thread?.title?.trim() ||
               task?.title?.trim() ||
-              (thread && threadTitle(thread)) ||
+              (thread && threadTitle(thread, undefined, t("channel.deleted"))) ||
               t("sideColumn.threadBy", { name: authorName });
-            if (task?.provider && task.state) {
-              const status = codingIndicator({ ...task, state: task.state }, true);
-              return (
-                <li key={id}>
-                  <Button variant="ghost" className="side-row side-row--press" title={title} onClick={() => go(id)}>
+            const status = task?.provider && task.state ? codingIndicator({ ...task, state: task.state }, true) : null;
+            return (
+              <SideThread key={id} id={id} thread={thread} title={title} onOpen={() => go(id)} controls={controls}>
+                {status && task?.provider ? (
+                  <>
                     <ProviderLogo id={task.provider} size="md" />
                     <span className="side-row__text">
                       <span className="side-row__title ac-captop">{title}</span>
@@ -143,29 +146,88 @@ export function ChannelThreadsSection({
                         <span data-tone={status.tone}>{t(status.key)}</span>
                       </span>
                     </span>
-                  </Button>
-                </li>
-              );
-            }
-            return (
-              thread && (
-                <SideLine
-                  key={id}
-                  thread={thread}
-                  author={thread.rootAuthor}
-                  authorName={authorName}
-                  title={title}
-                  at={thread.lastActivityAt}
-                  when={relativeTime(t, i18n.language, thread.lastActivityAt, new Date(now))}
-                  sub={t("threads.messages", { count: threadMessageCount(thread) })}
-                  onOpen={() => go(id)}
-                />
-              )
+                  </>
+                ) : (
+                  thread && (
+                    <SideLine
+                      thread={thread}
+                      author={thread.rootAuthor}
+                      authorName={authorName}
+                      title={title}
+                      at={thread.lastActivityAt}
+                      when={relativeTime(t, i18n.language, thread.lastActivityAt, new Date(now))}
+                      sub={[
+                        t("threads.messages", { count: threadMessageCount(thread) }),
+                        thread.state === "closed" && t("threads.status.closed"),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    />
+                  )
+                )}
+              </SideThread>
             );
           })}
         </ul>
       )}
+      {controls.dialog}
     </SideSection>
+  );
+}
+
+function SideThread({
+  id,
+  thread,
+  title,
+  onOpen,
+  controls,
+  children,
+}: {
+  id: string;
+  thread: ThreadInfo | undefined;
+  title: string;
+  onOpen: () => void;
+  controls: ReturnType<typeof useThreadControls>;
+  children: ReactNode;
+}) {
+  const { org } = useOrg();
+  const { t } = useTranslation();
+  // A coding summary can point beyond the first page. Only those rows lack permissions and work state.
+  const detail = useThreadInfo(org.id, thread ? null : id);
+  const info = thread ?? detail.data;
+  const action = info?.state === "closed" ? "reopen" : "close";
+  const icon = action === "close" ? "check" : "refresh";
+  const label = t(`threads.actions.${action}`);
+  const run = info?.canManage && info.state !== "archived" ? () => controls.request([info], action) : null;
+  return (
+    <li
+      className="side-thread"
+      onContextMenu={contextMenuHandler(() =>
+        run
+          ? [
+              { kind: "header", label: title },
+              { kind: "item", id: action, icon, label, run, disabled: controls.pending },
+            ]
+          : [],
+      )}
+    >
+      <Button variant="ghost" className="side-row side-row--press" title={title} onClick={onOpen}>
+        {children}
+      </Button>
+      {run && (
+        <Button
+          className="side-thread__action"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={icon}
+          aria-label={label}
+          title={label}
+          disabled={controls.pending}
+          onClick={run}
+        />
+      )}
+    </li>
   );
 }
 
@@ -190,16 +252,18 @@ export function ChannelPinsSection({ read }: { read: ChannelSideRead }) {
     <SideSection id="pins" title={t("channel.pins.title")} count={pins.length}>
       <ul className="side-rows">
         {pins.map((p) => (
-          <SideLine
-            key={p.messageId}
-            author={p.message.author}
-            authorName={dir.authorName(p.message.author, p.message.meta)}
-            title={pinPreview(t, p)}
-            at={p.message.createdAt}
-            when={relativeTime(t, i18n.language, p.message.createdAt, new Date(now))}
-            sub={dir.authorName(p.message.author, p.message.meta)}
-            onOpen={() => go(p)}
-          />
+          <li key={p.messageId}>
+            <Button variant="ghost" className="side-row side-row--press" title={pinPreview(t, p)} onClick={() => go(p)}>
+              <SideLine
+                author={p.message.author}
+                authorName={dir.authorName(p.message.author, p.message.meta)}
+                title={pinPreview(t, p)}
+                at={p.message.createdAt}
+                when={relativeTime(t, i18n.language, p.message.createdAt, new Date(now))}
+                sub={dir.authorName(p.message.author, p.message.meta)}
+              />
+            </Button>
+          </li>
         ))}
       </ul>
     </SideSection>
@@ -217,7 +281,6 @@ function SideLine({
   at,
   when,
   sub,
-  onOpen,
 }: {
   thread?: ThreadInfo;
   author: { type: string; id: string | null };
@@ -226,7 +289,6 @@ function SideLine({
   at: string;
   when: string;
   sub: ReactNode;
-  onOpen: () => void;
 }) {
   const work = useThreadWork(thread);
   const { t, i18n } = useTranslation();
@@ -237,38 +299,24 @@ function SideLine({
     </time>
   );
   return (
-    <li>
-      <Button variant="ghost" className="side-row side-row--press" title={title} onClick={onOpen}>
-        {thread?.channelKind === "dm" ? (
-          <span className="ac-brand ac-brand--md ac-brand--mono" aria-hidden="true">
-            <Icon name="thread" />
-          </span>
-        ) : (author.type === "person" || author.type === "agent") && author.id ? (
-          <ActorAvatar
-            actor={{ type: author.type, id: author.id }}
-            name={authorName}
-            {...face}
-            running={work?.agentId === author.id}
-          />
-        ) : (
-          <Avatar {...face} name={authorName} />
-        )}
-        <span className="side-row__text">
-          <span className="side-row__line ac-captop">
-            <span className="side-row__title">{title}</span>
-            {!thread && time}
-          </span>
-          <span className="side-row__sub">
-            {work ? threadWorkWord(t, work.state, { at: work.laterAt, locale: i18n.language }) : sub}
-            {thread && !work && (
-              <>
-                {" · "}
-                {time}
-              </>
-            )}
-          </span>
+    <>
+      {thread?.channelKind === "dm" ? (
+        <span className="ac-brand ac-brand--md ac-brand--mono" aria-hidden="true">
+          <Icon name="thread" />
         </span>
-      </Button>
-    </li>
+      ) : (
+        <AuthorFace author={author} name={authorName} {...face} running={work?.agentId === author.id} />
+      )}
+      <span className="side-row__text">
+        <span className="side-row__line ac-captop">
+          <span className="side-row__title">{title}</span>
+          {!thread && time}
+        </span>
+        <span className="side-row__sub">
+          {work ? threadWorkWord(t, work.state, { at: work.laterAt, locale: i18n.language }) : sub}
+          {thread && !work && time}
+        </span>
+      </span>
+    </>
   );
 }

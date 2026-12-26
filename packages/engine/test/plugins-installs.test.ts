@@ -11,6 +11,7 @@ import {
 import { and, eq, schema } from "@agenteschat/db";
 import {
   createAgent,
+  createApiKeyConnection,
   createRole,
   deleteAgent,
   drivePlugin,
@@ -874,6 +875,50 @@ describe("what installing refuses", () => {
       .set({ builtin: null, archivedAt: new Date() })
       .where(eq(schema.agents.id, f.agent.id));
     await expect(p.install("whatsapp")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("Telegram: the bot is never given to another agent, also when it takes the place of one every agent had", async () => {
+    const p = await pluginsSetup();
+    const http = (async () =>
+      Response.json({ ok: true, result: { id: 9001, is_bot: true, username: "acme_bot" } })) as unknown as typeof fetch;
+    const connectors = {
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      publicUrl: PUBLIC_URL,
+      http,
+      resolveHost: async () => ["93.184.216.34"],
+    };
+    p.deps.connectors = connectors;
+    await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops", role: "Ops", instructions: "", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    const token = `1234567890:${"x".repeat(35)}`;
+    const holders = async (connectionId: string | null) =>
+      (await f.db.select().from(schema.agentScopes))
+        .filter((g) => g.connectionId === connectionId)
+        .map((g) => g.agentId);
+    /** Each agent the bot was ever given to, as the audit log has it. */
+    const given = async (connectionId: string | null) =>
+      (await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "agent.access_changed")))
+        .filter((a) => (a.details as { connectionId?: string }).connectionId === connectionId)
+        .map((a) => a.targetId);
+    const first = await p.rowOf((await p.install("telegram", { token })).id);
+    expect(first).toMatchObject({ status: "ready" });
+    expect(await holders(first?.connectionId ?? null)).toEqual([f.agent.id]);
+    expect(await given(first?.connectionId ?? null)).toEqual([f.agent.id]);
+
+    await removePlugin(p.deps, f.owner.id, f.org.id, first?.id ?? "");
+    const teams = await createApiKeyConnection(connectors, f.owner.id, f.org.id, {
+      connector: "telegram",
+      apiKey: token,
+    });
+    expect(await holders(teams.id)).toHaveLength(2);
+    const second = await p.rowOf((await p.install("telegram", { token })).id);
+    expect(await holders(second?.connectionId ?? null)).toEqual([f.agent.id]);
   });
 
   test("Telegram with no connectors on this server: refused, and its key and the install go with it", async () => {

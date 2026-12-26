@@ -54,7 +54,7 @@ export interface RouterCase {
   replyTo?: number;
   /** The message, and the lines of `before` after its first, go in the thread of that first line. */
   thread?: boolean;
-  /** What Ana writes, with no @mention. */
+  /** What Ana writes, with no agent @mentioned ("@walter" mentions Walter). */
   message: string;
   /** Exactly these answer ([]: nobody). */
   answers: string[];
@@ -135,6 +135,28 @@ export const ROUTER_CASES: RouterCase[] = [
     kind: "about",
     message: "Alguém avisa o Theo que a reunião com o cliente mudou para as 15h",
     answers: ["theo"],
+  },
+  {
+    id: "en-go-ahead",
+    lang: "en",
+    kind: "follow-up",
+    before: [
+      { from: "Ana", text: "theo, write the note for the client" },
+      { from: "@theo", text: "The note is ready in the Drive. I can send it to the client now." },
+    ],
+    message: "ok",
+    answers: ["theo"],
+  },
+  {
+    id: "en-ok-after-done",
+    lang: "en",
+    kind: "follow-up",
+    before: [
+      { from: "Ana", text: "theo, send the note to the client" },
+      { from: "@theo", text: "Done, the note was sent to the client." },
+    ],
+    message: "ok, thanks",
+    answers: [],
   },
   {
     id: "pt-asks-tell",
@@ -411,6 +433,39 @@ export const ROUTER_CASES: RouterCase[] = [
     message: "yeah, Theo did a great job with it",
     answers: [],
   },
+  // A message that @mentions Walter may still hand work to the agent it names; one it only talks about stays quiet.
+  {
+    id: "pt-direct-and-person",
+    lang: "pt",
+    kind: "direct",
+    message: "Ada, corrige o teste de login hoje. @walter, revisa o PR depois",
+    answers: ["ada"],
+  },
+  {
+    id: "en-direct-and-person",
+    lang: "en",
+    kind: "direct",
+    message: "Atlas, start watching the error rate now. @walter, check his numbers after the deploy",
+    answers: ["atlas"],
+  },
+  {
+    id: "pt-person-mention-about-agent",
+    lang: "pt",
+    kind: "person",
+    before: [
+      { from: "Ana", text: "Ada, corrige o teste de login?" },
+      { from: "@ada", text: "Corrigido, o PR está aberto." },
+    ],
+    message: "a Ada corrigiu isso ontem, @walter o que você acha?",
+    answers: [],
+  },
+  {
+    id: "pt-person-mention-question",
+    lang: "pt",
+    kind: "person",
+    message: "@walter você consegue revisar o contrato hoje?",
+    answers: [],
+  },
   {
     id: "pt-everyone",
     lang: "pt",
@@ -554,6 +609,18 @@ export const ROUTER_CASES: RouterCase[] = [
     answers: [],
   },
   {
+    id: "pt-default-people-talking-after-agent",
+    lang: "pt",
+    kind: "default",
+    before: [
+      { from: "Ana", text: "Ada, corrige o teste de login" },
+      { from: "@ada", text: "Corrigi, o build está verde." },
+      { from: "Walter", text: "@ana o convite do evento ficou pronto, posso imprimir?" },
+    ],
+    message: "pode imprimir",
+    answers: [],
+  },
+  {
     id: "en-default-to-room",
     lang: "en",
     kind: "default",
@@ -588,6 +655,10 @@ export async function routerEval() {
   const f = await setup();
   await f.db.update(schema.users).set({ name: "Ana" }).where(eq(schema.users.id, f.owner.id));
   const walter = await addMember(f.db, f.org.id, "member", "Walter");
+  await f.db
+    .update(schema.organizationMembers)
+    .set({ handle: "walter" })
+    .where(eq(schema.organizationMembers.userId, walter.id));
   const ids = new Map<string, string>();
   for (const a of TEAM) {
     const agent = await createAgent(

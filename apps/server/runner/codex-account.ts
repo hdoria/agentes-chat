@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { CURSOR_MODEL_LIMITS, type CursorModelInfo } from "@agenteschat/adapters/machine-protocol";
 import { CodexAppClient, codexAtLeast } from "./brain-codex-app";
+import { CODEX_NO_PLUGINS } from "./codex-plugins";
 import { type CodexSignIn, codexAccountOf } from "./codex-sign-in";
 import { codexLaunch } from "./codex-windows";
 import { envValue } from "./executors";
@@ -28,7 +29,7 @@ export async function readCodexAccount(opts: {
   if (!codexAtLeast(opts.version)) return null;
   const env = { ...process.env, ...opts.env };
   const platform = opts.platform ?? process.platform;
-  const launch = codexLaunch(["app-server"], {
+  const launch = codexLaunch(["app-server", ...CODEX_NO_PLUGINS], {
     bin: opts.bin,
     platform,
     pathList: envValue(env, "PATH", platform) ?? "",
@@ -66,15 +67,34 @@ export async function readCodexAccount(opts: {
   }
 }
 
-/** Codex's `model/list` answer (`data[]`: `model`, `displayName`, `hidden`): the models it offers, hidden ones left out. */
+/**
+ * Codex's `model/list` answer (`data[]`: `model`, `displayName`, `hidden`, `supportedReasoningEfforts` as
+ * `{ reasoningEffort }`): the models it offers with the levels each takes, hidden ones left out.
+ */
 export function parseCodexModels(result: unknown): CursorModelInfo[] {
   const data = (result as { data?: unknown } | null)?.data;
   if (!Array.isArray(data)) return [];
   const out: CursorModelInfo[] = [];
-  for (const m of data as { model?: unknown; id?: unknown; displayName?: unknown; hidden?: unknown }[]) {
+  for (const m of data as {
+    model?: unknown;
+    id?: unknown;
+    displayName?: unknown;
+    hidden?: unknown;
+    supportedReasoningEfforts?: unknown;
+  }[]) {
     const id = m?.model ?? m?.id;
     if (typeof id !== "string" || m.hidden === true) continue;
-    out.push({ id, ...(typeof m.displayName === "string" ? { label: m.displayName } : {}) });
+    const efforts = Array.isArray(m.supportedReasoningEfforts)
+      ? m.supportedReasoningEfforts.flatMap((e: unknown) => {
+          const level = typeof e === "string" ? e : (e as { reasoningEffort?: unknown } | null)?.reasoningEffort;
+          return typeof level === "string" ? [level] : [];
+        })
+      : [];
+    out.push({
+      id,
+      ...(typeof m.displayName === "string" ? { label: m.displayName } : {}),
+      ...(efforts.length ? { efforts } : {}),
+    });
     if (out.length >= CURSOR_MODEL_LIMITS.models) break;
   }
   return out;

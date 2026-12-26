@@ -1,7 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
 import type { PlanUsage } from "@agenteschat/adapters";
-import { eq, inArray, schema } from "@agenteschat/db";
-import { budgetPeriodOf, createAgent, forecastOf, orgUsageOverview, overviewSpan, recordPlanUsage } from "../src";
+import { and, eq, inArray, schema } from "@agenteschat/db";
+import { customModelId } from "@agenteschat/providers";
+import {
+  agentPlanUsage,
+  budgetPeriodOf,
+  createAgent,
+  forecastOf,
+  orgPlanUsage,
+  orgUsageOverview,
+  overviewSpan,
+  RIGHT_HAND,
+  recordPlanUsage,
+  setAgentAudience,
+} from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -24,8 +36,8 @@ const hours = (n: number) => new Date(Date.now() + n * HOUR).toISOString();
 const usage = (windows: PlanUsage["windows"]): PlanUsage => ({ windows, source: "turn", at: new Date().toISOString() });
 
 /** A MacBook with a "Pessoal" Claude account Dev thinks with; Atlas thinks with the computer's own sign-in. */
-async function scene(week = 30) {
-  f = await setup();
+async function scene(week = 30, options: Parameters<typeof setup>[0] = {}) {
+  f = await setup(options);
   const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
     name: "MacBook",
     exec: true,
@@ -147,7 +159,7 @@ test("a window goes on at the pace it had since it started: when it reaches its 
   expect(forecastOf(5, start, end, 30 * 60_000)).toMatchObject({ full: null, ends: 5 });
 });
 
-test("the month by model, agent, day and kind; what the API charged and the plans' use at its price for who sees money", async () => {
+test("the month by model, agent, day and kind; what the API keys charged for who sees money, never a price for the plans' use", async () => {
   const { atlas, spend } = await scene();
   await spend(f.agent.id, PESSOAL, "claude-opus-5-5", 20_000, 2_000);
   await spend(atlas.id, null, "claude-sonnet-5-5", 10_000);
@@ -166,10 +178,13 @@ test("the month by model, agent, day and kind; what the API charged and the plan
     ["claude-opus-5-5", "Claude Opus 5.5", "anthropic", 22_000],
     ["claude-sonnet-5-5", "Claude Sonnet 5.5", "anthropic", 11_000],
   ]);
-  // Opus ran on a plan alone: its price is an estimate. Sonnet's includes the API's $2 it cost.
-  expect(view.models[0]).toMatchObject({ estimate: true });
-  expect(view.models[1]?.usd).toBeGreaterThan(2);
-  expect(view.usd).toBeGreaterThan(2);
+  // Opus ran on a plan alone, so it has no amount. Sonnet ran on both, and has the $2 the key was charged.
+  expect(view.models.map((m) => [m.usd, m.estimate])).toEqual([
+    [null, false],
+    [2, false],
+  ]);
+  expect(view.agents.map((a) => a.usd)).toEqual([2, null]);
+  expect([view.usd, view.savedUsd]).toEqual([2, 0]);
   expect(view.agents.map((a) => [a.name, a.tokens])).toEqual([
     ["Dev", 23_000],
     ["Atlas", 10_000],
@@ -195,6 +210,52 @@ test("a model only a plan lists has that plan's name and maker; one a brain didn
     ["minimax-m3", "MiniMax M3", "minimax"],
     ["opencode", null, "claude_code"],
   ]);
+});
+
+test("known custom deployments share the CLI and API model bucket while unknowns keep their own connection", async () => {
+  const { atlas, spend } = await scene();
+  const model = "claude-sonnet-5-5";
+  await spend(atlas.id, null, `${model}[1m]`, 4_000);
+  const [firstCall] = await f.db
+    .select({ runId: schema.usageRecords.runId })
+    .from(schema.usageRecords)
+    .where(eq(schema.usageRecords.agentId, atlas.id));
+  await spend(atlas.id, null, "claude-sonnet-5", 1_500);
+  await apiCall(atlas.id, 2_000, 0.01);
+  const keys = [crypto.randomUUID(), crypto.randomUUID()];
+  const unknowns = keys.map((id) => customModelId(id, "claude-sonnet-999"));
+  await f.db.insert(schema.usageRecords).values(
+    [...keys.map((id) => customModelId(id, model)), ...unknowns].map((id) => ({
+      orgId: f.org.id,
+      agentId: atlas.id,
+      runId: firstCall?.runId,
+      kind: "agent" as const,
+      provider: "custom",
+      model: id,
+      requestedModel: id,
+      inputTokens: 1_000,
+      outputTokens: 0,
+      costNanoUsd: 0,
+    })),
+  );
+  const view = await orgUsageOverview(f.db, f.owner.id, f.org.id);
+  expect(view.models).toHaveLength(4);
+  expect(view.models[0]).toMatchObject({
+    key: model,
+    label: "Claude Sonnet 5.5",
+    provider: "anthropic",
+    tokens: 8_000,
+    responses: 1,
+  });
+  expect(view.models[0]?.usd).toBe(0.01);
+  expect(view.models.find((m) => m.key === "claude-sonnet-5")?.tokens).toBe(1_500);
+  expect(view.models.filter((m) => unknowns.includes(m.key))).toMatchObject([
+    { tokens: 1_000, responses: 1 },
+    { tokens: 1_000, responses: 1 },
+  ]);
+  expect(view.days.at(-1)?.tokens[model]).toBe(8_000);
+  expect(view.models.reduce((sum, m) => sum + m.tokens, 0)).toBe(view.tokens);
+  expect(view.billedUsd).toBe(0.01);
 });
 
 test("the answer: the plan the agents think with, lasting until it renews or not, and the other accounts in use", async () => {
@@ -317,6 +378,70 @@ test("an account no agent thinks with now still shows its limits under the other
   ]);
 });
 
+test("the right hand on a person's own AI is among who uses their account, and never makes it the answer", async () => {
+  const { machineId, atlas } = await scene(30, { rightHand: true });
+  const [hand] = await f.db
+    .select()
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+  if (!hand) throw new Error("no right hand");
+  const bia = await addMember(f.db, f.org.id, "member", "Bia");
+  const BIAS = "0193eeee-0000-4000-8000-000000000004";
+  await f.db.insert(schema.machineAccounts).values({
+    id: BIAS,
+    orgId: f.org.id,
+    machineId,
+    kind: "claude_code",
+    label: "Da Bia",
+    status: "active",
+    createdBy: bia.id,
+    // Fuller than Pessoal: it would be the answer if an agent thought with it.
+    usage: usage([{ kind: "seven_day", usedPercent: 90, resetsAt: hours(72) }]),
+  });
+  // Ana's right hand thinks with the account Dev is on, Bia's with an account no agent uses, Caio's with the
+  // computer's own sign-in, where Atlas is.
+  const caio = await addMember(f.db, f.org.id, "member", "Caio");
+  const own = { orgId: f.org.id, brain: "claude_code" };
+  await f.db.insert(schema.rightHandBrains).values([
+    { ...own, userId: f.owner.id, brainAccountId: PESSOAL },
+    { ...own, userId: bia.id, brainAccountId: BIAS },
+    { ...own, userId: caio.id, machineId },
+  ]);
+
+  const view = await orgUsageOverview(f.db, f.owner.id, f.org.id);
+  const who = new Map(view.sources.map((s) => [s.key, s.agents.map((a) => a.agentId)]));
+  expect(who.get(`${machineId}:claude_code:${PESSOAL}`)).toEqual([f.agent.id, hand.id]);
+  expect(who.get(`${machineId}:claude_code:${BIAS}`)).toEqual([hand.id]);
+  expect(who.get(`${machineId}:claude_code:computer`)).toEqual([atlas.id, hand.id]);
+  // The answer stays the team's: the account its agents think with, not one person's own.
+  expect(view.outlook?.account).toMatchObject({ label: "Pessoal" });
+  expect(view.outlook?.agents.map((a) => a.agentId)).toEqual([f.agent.id, hand.id]);
+  // An older app's list says the same.
+  expect(view.accounts.find((a) => a.account.label === "Da Bia")?.agents.map((a) => a.agentId)).toEqual([hand.id]);
+});
+
+test("with no key to call it, the API isn't among the places the tokens go, nor the answer", async () => {
+  const { atlas } = await scene(30);
+  await f.db
+    .update(schema.agents)
+    .set({ brain: "model", machineId: null, brainAccountId: null })
+    .where(eq(schema.agents.orgId, f.org.id));
+  const read = (keyed: boolean) =>
+    orgUsageOverview(f.db, f.owner.id, f.org.id, "month", new Date(), null, { hasModelCredential: async () => keyed });
+  const waiting = await read(false);
+  expect(waiting.sources.map((s) => s.type)).toEqual(["plan"]);
+  expect(waiting).toMatchObject({ outlook: null, api: null });
+
+  const ready = await read(true);
+  const onApi = ready.sources.find((s) => s.type === "api")?.agents.map((a) => a.agentId) ?? [];
+  expect(onApi.sort()).toEqual([f.agent.id, atlas.id].sort());
+  expect(ready.outlook).toMatchObject({ kind: "api" });
+
+  // What was spent on it this month still counts, whoever paid for it.
+  await apiCall(f.agent.id, 5_000, 1);
+  expect((await read(false)).sources.find((s) => s.type === "api")).toMatchObject({ tokens: 5_000, agents: [] });
+});
+
 test("another period: its own days and the span before it; nothing used reads as no comparison", async () => {
   f = await setup();
   const now = new Date("2026-12-11T15:00:00Z");
@@ -336,7 +461,12 @@ test("another period: its own days and the span before it; nothing used reads as
     before: 500,
   });
   expect(month.days).toHaveLength(11);
-  expect(month.days[2]).toEqual({ date: "2026-12-03", tokens: { "claude-opus-5-5": 1_000 }, sources: { api: 1_000 } });
+  expect(month.days[2]).toEqual({
+    date: "2026-12-03",
+    tokens: { "claude-opus-5-5": 1_000 },
+    sources: { api: 1_000 },
+    agents: { [f.agent.id]: 1_000 },
+  });
 
   const last = await orgUsageOverview(f.db, f.owner.id, f.org.id, "lastMonth", now);
   expect(last).toMatchObject({
@@ -442,9 +572,8 @@ test("every view lists where the period's tokens went: each account and the API,
   expect(view.sources[0]).toMatchObject({ logins: 1, removed: false, kind: "claude_code", budget: null });
   // The day by source, as the chart of every account stacks it.
   expect(view.days.at(-1)?.sources).toEqual({ [pessoal]: 22_000, [computer]: 10_000, api: 1_000 });
-  // At the API's price: a plan's is an estimate, the key's what it charged.
-  expect(view.sources[0]).toMatchObject({ estimate: true });
-  expect(view.sources[2]).toMatchObject({ usd: 2, estimate: false });
+  // What the key charged; a plan has no amount.
+  expect(view.sources.map((s) => s.usd)).toEqual([null, null, 2]);
 
   const bia = await addMember(f.db, f.org.id, "member", "Bia");
   const seen = await orgUsageOverview(f.db, bia.id, f.org.id, "month", now);
@@ -469,8 +598,9 @@ test("one account's view: its tokens, models, agents and window, whether agents 
   expect(one.days.at(-1)?.tokens).toEqual({ "claude-opus-5-5": 20_000 });
   expect(one.outlook).toMatchObject({ kind: "plan", window: "seven_day", used: 30 });
   expect(one.outlook?.account?.key).toBe(pessoal);
-  // The list stays whole: it is what the view is picked from.
-  expect(one.sources).toEqual(all.sources);
+  // The list stays whole: it is what the view is picked from. Only when the others' runs started isn't said.
+  const listed = (sources: typeof all.sources) => sources.map(({ hours: _, ...s }) => s);
+  expect(listed(one.sources)).toEqual(listed(all.sources));
 
   // The API's own: what the key charged.
   const api = await orgUsageOverview(f.db, f.owner.id, f.org.id, "month", now, "api");
@@ -537,4 +667,152 @@ test("one seat's logins are one source and one view: both logins' use, its newes
     ["Dev", 30],
     ["Atlas", 10],
   ]);
+});
+
+test("each part alone: its days, its runs by the hour they started on the reader's clock, its kinds of token", async () => {
+  const { atlas, spend } = await scene();
+  const at = async (iso: string, work: () => Promise<unknown>) => {
+    const before = new Set(
+      (await f.db.select({ id: schema.usageRecords.id }).from(schema.usageRecords)).map((r) => r.id),
+    );
+    await work();
+    const made = (await f.db.select({ id: schema.usageRecords.id }).from(schema.usageRecords)).filter(
+      (r) => !before.has(r.id),
+    );
+    await f.db
+      .update(schema.usageRecords)
+      .set({ createdAt: new Date(iso) })
+      .where(
+        inArray(
+          schema.usageRecords.id,
+          made.map((r) => r.id),
+        ),
+      );
+  };
+  // Tuesday 8 Dec: 01:30 in UTC is still Monday, 22:30, in São Paulo.
+  await at("2026-12-08T01:30:00Z", () => spend(f.agent.id, PESSOAL, "claude-opus-5-5", 20_000, 2_000));
+  await at("2026-12-08T18:10:00Z", () => spend(f.agent.id, PESSOAL, "claude-opus-5-5", 5_000));
+  await at("2026-12-09T18:50:00Z", () => spend(atlas.id, null, "claude-sonnet-5-5", 10_000));
+  // One run that goes on for hours counts once, when it started; its second call is another model's.
+  const [run] = await f.db
+    .select({ id: schema.usageRecords.runId })
+    .from(schema.usageRecords)
+    .where(eq(schema.usageRecords.agentId, atlas.id));
+  await f.db.insert(schema.usageRecords).values({
+    orgId: f.org.id,
+    agentId: atlas.id,
+    runId: run?.id,
+    kind: "agent",
+    provider: "anthropic",
+    model: "claude-opus-5-5",
+    requestedModel: "claude-opus-5-5",
+    inputTokens: 0,
+    cacheReadTokens: 4_000,
+    outputTokens: 0,
+    costNanoUsd: 1,
+    createdAt: new Date("2026-12-09T21:00:00Z"),
+  });
+  const now = new Date("2026-12-10T12:00:00Z");
+  const read = (userId: string, zone?: string, account: string | null = null) =>
+    orgUsageOverview(f.db, userId, f.org.id, "month", now, account, undefined, zone);
+  /** The hours with runs, as "weekday:hour" → how many. */
+  const busy = (hours: number[]) =>
+    Object.fromEntries(hours.flatMap((n, i) => (n > 0 ? [[`${Math.floor(i / 24)}:${i % 24}`, n]] : [])));
+
+  const view = await read(f.owner.id, "America/Sao_Paulo");
+  expect(view.hours).toHaveLength(168);
+  expect(busy(view.hours)).toEqual({ "1:22": 1, "2:15": 1, "3:15": 1 });
+  expect(view.responses).toBe(3);
+  const part = (id: string) => view.agents.find((a) => a.agentId === id);
+  expect(busy(part(f.agent.id)?.hours ?? [])).toEqual({ "1:22": 1, "2:15": 1 });
+  expect(part(f.agent.id)).toMatchObject({ responses: 2, kinds: { input: 25_000, output: 2_000, cacheRead: 0 } });
+  expect(part(atlas.id)).toMatchObject({ responses: 1, kinds: { input: 10_000, cacheRead: 4_000 } });
+  // The run that used both models counts in both, and in both places its tokens went.
+  const opus = view.models.find((m) => m.key === "claude-opus-5-5");
+  expect(opus).toMatchObject({ responses: 3, agents: [f.agent.id, atlas.id] });
+  expect(view.sources.map((s) => [s.type, s.responses, Object.keys(busy(s.hours)).length])).toEqual([
+    ["plan", 2, 2],
+    ["plan", 1, 1],
+    ["api", 1, 1],
+  ]);
+  expect(view.days[7]?.agents).toEqual({ [f.agent.id]: 27_000 });
+  expect(view.days[8]?.agents).toEqual({ [atlas.id]: 14_000 });
+  // Reading 4,000 tokens from the cache costs a tenth of reading them anew, and saves only who pays by use.
+  expect(view.savedUsd).toBeGreaterThan(0);
+  expect(part(atlas.id)?.savedUsd).toBe(view.savedUsd);
+  expect(part(f.agent.id)?.savedUsd).toBeNull();
+
+  // No zone, or one nobody knows: UTC.
+  expect(busy((await read(f.owner.id)).hours)).toEqual({ "2:1": 1, "2:18": 1, "3:18": 1 });
+  expect(busy((await read(f.owner.id, "Nowhere/Land")).hours)).toEqual({ "2:1": 1, "2:18": 1, "3:18": 1 });
+
+  // One account: its own runs, and how many the others had.
+  const api = await read(f.owner.id, "America/Sao_Paulo", "api");
+  expect(busy(api.hours)).toEqual({ "3:18": 1 });
+  expect(api.sources.map((s) => s.responses)).toEqual([2, 1, 1]);
+});
+
+test("without money, an agent out of the viewer's sight is only what the others leave of each day", async () => {
+  const { atlas, spend } = await scene();
+  await spend(f.agent.id, PESSOAL, "claude-opus-5-5", 20_000);
+  await spend(atlas.id, null, "claude-opus-5-5", 10_000);
+  const now = new Date();
+  await pinUsage(now);
+  // Only its owner talks to Atlas.
+  await f.db
+    .update(schema.agents)
+    .set({ audienceMode: "people", audienceUserIds: [f.owner.id], ownerUserId: f.owner.id })
+    .where(eq(schema.agents.id, atlas.id));
+  const bia = await addMember(f.db, f.org.id, "member", "Bia");
+  const seen = await orgUsageOverview(f.db, bia.id, f.org.id, "month", now);
+  expect(seen.days.at(-1)).toMatchObject({
+    tokens: { "claude-opus-5-5": 30_000 },
+    agents: { [f.agent.id]: 20_000 },
+  });
+  expect(seen.models[0]?.agents).toEqual([f.agent.id]);
+  expect(JSON.stringify(seen.days)).not.toContain(atlas.id);
+  expect(JSON.stringify(seen.models)).not.toContain(atlas.id);
+  expect(JSON.stringify(seen)).not.toMatch(/usd/i);
+});
+
+test("a teammate's private agent is named by no part of the usage views, on an account of someone else's or on the API", async () => {
+  const { atlas, spend } = await scene();
+  await spend(f.agent.id, PESSOAL, "claude-opus-5-5", 20_000);
+  await spend(atlas.id, PESSOAL, "claude-opus-5-5", 10_000);
+  await f.db.update(schema.agents).set({ brainAccountId: PESSOAL }).where(eq(schema.agents.id, atlas.id));
+  const now = new Date();
+  const bia = await addMember(f.db, f.org.id, "member", "Bia");
+  const views = async (userId: string) =>
+    JSON.stringify([
+      await orgUsageOverview(f.db, userId, f.org.id, "month", now),
+      await orgPlanUsage(f.db, userId, f.org.id, now),
+      await agentPlanUsage(f.db, userId, f.org.id, f.agent.id, now),
+    ]);
+  const named = async (userId: string) => {
+    const said = await views(userId);
+    return said.includes(atlas.id) || said.includes("Atlas");
+  };
+  const usersOf = async (userId: string) =>
+    (await orgPlanUsage(f.db, userId, f.org.id, now)).accounts.find((a) => a.accountId === PESSOAL);
+  expect(await named(f.owner.id)).toBe(true);
+  expect(await named(bia.id)).toBe(false);
+  // What it used still counts, unnamed.
+  expect(await usersOf(bia.id)).toMatchObject({ monthTokens: 30_000, agents: [{ agentId: f.agent.id }] });
+  // Whose account it is sees everyone who uses it.
+  await f.db.update(schema.machineAccounts).set({ createdBy: bia.id }).where(eq(schema.machineAccounts.id, PESSOAL));
+  expect((await usersOf(bia.id))?.agents.map((a) => a.agentId).sort()).toEqual([f.agent.id, atlas.id].sort());
+
+  // On the API too, until it is shared.
+  await f.db
+    .update(schema.machineAccounts)
+    .set({ createdBy: f.owner.id })
+    .where(eq(schema.machineAccounts.id, PESSOAL));
+  await f.db
+    .update(schema.agents)
+    .set({ brain: "model", brainAccountId: null, monthlyBudgetNanoUsd: 10_000_000_000 })
+    .where(inArray(schema.agents.id, [f.agent.id, atlas.id]));
+  await apiCall(atlas.id, 5_000, 1, now);
+  expect(await named(bia.id)).toBe(false);
+  await setAgentAudience(f.db, f.owner.id, f.org.id, atlas.id, { mode: "everyone", userIds: [] });
+  expect(await named(bia.id)).toBe(true);
 });

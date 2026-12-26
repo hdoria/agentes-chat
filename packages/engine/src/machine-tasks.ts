@@ -11,6 +11,7 @@ import {
   TASK_LIMITS,
   TASKS_PROTOCOL,
   type TaskExecutor,
+  taskSummaryLine,
 } from "@agenteschat/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
@@ -19,6 +20,7 @@ import { isAutoModel } from "@agenteschat/providers";
 import { autoPlanModel, claudeCodeModel, planOf } from "@agenteschat/providers/plans";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
+import { UUID } from "./authority";
 import { WRITE_HOLDING_STATUSES } from "./code-session-write";
 import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
 import { publishChannelEvent, publishMessageCreated } from "./events";
@@ -246,6 +248,11 @@ export interface StartTaskInput {
   command?: string;
   prompt?: string;
   sessionId?: string | null;
+  /**
+   * Claude Code or Codex in a new session of its own, named by the task's id (and kept by the tasks that resume it):
+   * an agent's `start_task` never shares a transcript with its conversation or another task. Instead of `sessionId`.
+   */
+  ownSession?: boolean;
   branch?: string | null;
   maxSeconds?: number;
   resumedFromId?: string | null;
@@ -458,9 +465,11 @@ async function insertTask(
   options: { createdAt?: Date } = {},
 ) {
   const now = new Date();
+  const own = input.ownSession ? Bun.randomUUIDv7() : null;
   const [row] = await db
     .insert(machineTasks)
     .values({
+      ...(own ? { id: own } : {}),
       orgId: input.orgId,
       agentId: input.agent.id,
       scopeId: input.scopeId ?? null,
@@ -474,7 +483,7 @@ async function insertTask(
       executor: input.executor,
       command: (input.command ?? "").slice(0, TASK_TEXT_LIMITS.command),
       prompt: input.prompt ? input.prompt.slice(0, TASK_TEXT_LIMITS.prompt) : null,
-      sessionId: input.sessionId ?? null,
+      sessionId: own ?? input.sessionId ?? null,
       branch: input.branch ?? input.worktreeBranch ?? null,
       cwd: input.cwd ?? null,
       mode: input.mode ?? null,
@@ -521,15 +530,18 @@ export async function launchTask(
   try {
     // Its CLI signs in with the agent's own account, as its turns (refused here when there's nothing to sign in with).
     const signIn = await taskSignIn(deps.db, input);
-    // The mission tools' token (ADR 0032): the runner sends it with each of the executor's calls.
-    const mcpToken = input.mission
-      ? await issueRunToolToken(deps.db, {
-          orgId: input.orgId,
-          agentId: input.agent.id,
-          machineId: input.machineId,
-          taskId: row.id,
-        })
-      : null;
+    // The bridge's token (ADR 0032): the runner sends it with each of the executor's calls. A mission task's tools are
+    // the mission's; any other CLI task's are the agent's own (addendum 2026-12-21). A shell command has no MCP client.
+    const mcpToken =
+      input.mission || input.executor === "claude" || input.executor === "codex"
+        ? await issueRunToolToken(deps.db, {
+            orgId: input.orgId,
+            agentId: input.agent.id,
+            machineId: input.machineId,
+            taskId: row.id,
+          })
+        : null;
+    const session = input.ownSession ? row.id : input.sessionId;
     const started = await deps.call<"task.start">(input.machineId, {
       agent: input.scopeId ? { ...input.agent, id: input.scopeId } : input.agent,
       op: "task.start",
@@ -537,12 +549,16 @@ export async function launchTask(
       executor: input.executor,
       ...(input.command ? { command: input.command } : {}),
       ...(input.prompt ? { prompt: input.prompt } : {}),
-      ...(input.sessionId ? { session: input.sessionId } : {}),
+      ...(session ? { session } : {}),
       ...(input.resume ? { resume: true } : {}),
       ...(input.branch ? { branch: input.branch } : {}),
       ...(input.maxSeconds ? { maxSeconds: input.maxSeconds } : {}),
       ...(input.cwd ? { cwd: input.cwd } : {}),
-      ...(input.mission ? { mission: { ...input.mission, ...(mcpToken ? { mcpToken } : {}) } } : {}),
+      ...(input.mission
+        ? { mission: { ...input.mission, ...(mcpToken ? { mcpToken } : {}) } }
+        : mcpToken
+          ? { mcpToken }
+          : {}),
       ...(input.commit ? { commit: input.commit } : {}),
       ...(input.baseCheck ? { baseCheck: input.baseCheck } : {}),
       ...(input.approved ? { approved: true } : {}),
@@ -879,6 +895,12 @@ export async function applyTaskDone(
 ) {
   const now = new Date();
   const pr = findPullRequestUrl(frame.result) ?? findPullRequestUrl(frame.lastLine);
+  // Only a clean exit has a report to stand for it: a failed task's result may be the output tail,
+  // where the CLI's own error line is the cause and must stay the summary.
+  const lastLine =
+    frame.lastLine !== undefined && frame.exitCode === 0
+      ? taskSummaryLine(frame.lastLine, frame.result)
+      : frame.lastLine;
   const row = await deps.db.transaction(async (tx) => {
     const [ended] = await tx
       .update(machineTasks)
@@ -887,8 +909,8 @@ export async function applyTaskDone(
         exitCode: frame.exitCode,
         signal: frame.signal ?? null,
         seconds: frame.seconds,
-        ...(frame.lastLine !== undefined ? { lastLine: frame.lastLine } : {}),
-        ...(frame.lastLine ? { recentLines: pushRecentLine(frame.lastLine) } : {}),
+        ...(lastLine !== undefined ? { lastLine } : {}),
+        ...(lastLine ? { recentLines: pushRecentLine(lastLine) } : {}),
         ...(pr ? { prUrl: keepPrUrl(pr) } : {}),
         ...(frame.files ? { files: frame.files.slice(0, TASK_LIMITS.files) } : {}),
         result: frame.result ? frame.result.slice(0, TASK_LIMITS.result) : null,
@@ -931,12 +953,27 @@ export const enqueueWake = (tx: Executor, row: Pick<MachineTaskRow, "id" | "orgI
 
 /**
  * A task the agent started itself with `start_task` (a shell command, or
- * Claude Code in the conversation's session), not one of a mission
- * executor's sessions (those have their own session id, in the mission's
- * thread). Started from the main timeline, it reports to no thread.
+ * Claude Code or Codex in a session of its own, named by the task that
+ * started it, `ownSession`; tasks from before that were in the conversation's
+ * session, the thread's id), not one of a mission executor's sessions (those
+ * have the mission's session ids, in the mission's thread). Started from the
+ * main timeline, it reports to no thread.
  */
-export const isAgentTask = (row: Pick<MachineTaskRow, "sessionId" | "threadRootId">) =>
-  !row.sessionId || row.threadRootId === null || row.sessionId === row.threadRootId;
+export async function isAgentTask(
+  db: Executor,
+  row: Pick<MachineTaskRow, "id" | "sessionId" | "threadRootId" | "resumedFromId">,
+) {
+  const { sessionId } = row;
+  if (!sessionId || row.threadRootId === null || sessionId === row.threadRootId || sessionId === row.id) return true;
+  // A resumed task keeps the session of the first task of its chain: an agent's names that task.
+  if (!row.resumedFromId || !UUID.test(sessionId)) return false;
+  const [first] = await db
+    .select({ id: machineTasks.id })
+    .from(machineTasks)
+    .where(and(eq(machineTasks.id, sessionId), eq(machineTasks.sessionId, sessionId)))
+    .limit(1);
+  return Boolean(first);
+}
 
 /** Starts a task on the machine whose socket is here (resume after an interruption). */
 export type LocalTaskStarter = (input: StartTaskInput) => Promise<MachineTaskRow>;
@@ -1040,7 +1077,7 @@ export async function settleInterruptedTask(
               ? { commit: { message: `agentes: ${claimed.title}` }, worktreeBranch: mission.branch }
               : {}),
             // The main session's own task: only tagged; an item session gets the mission's tools again.
-            ...(mission && isAgentTask(claimed)
+            ...(mission && (await isAgentTask(deps.db, claimed))
               ? { missionId: mission.id }
               : {
                   mission: mission
@@ -1563,7 +1600,7 @@ async function claimMissionTaskEnd(deps: TaskDeps, row: MachineTaskRow) {
   const machine = await getMachineById(deps.db, row.machineId);
   const computer = machine?.name ?? "the computer";
   // The main session's own task (its run's start_task): the mission posts the end itself, as the notice that wakes it.
-  const agentLike = isAgentTask(row);
+  const agentLike = await isAgentTask(deps.db, row);
   // Commands it was refused: the people see them and can allow them ("Liberar e repetir").
   const blocked = row.missionId && !agentLike ? await blockedOfTask(deps.db, row.missionId, row.id) : [];
   // A setup task's end is the mission's own card (ADR 0044): no task notice.

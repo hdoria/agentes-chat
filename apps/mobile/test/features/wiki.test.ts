@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { WikiPageSummary } from "@agenteschat/client";
+import { toggleTask } from "@agenteschat/client/lib/wiki";
 import {
   continueReading,
   docBlocks,
@@ -96,19 +97,86 @@ describe("wiki search", () => {
 });
 
 describe("wiki text", () => {
+  const words = (text: string, kind: "text" | "bold" | "italic" = "text") => ({
+    kind: "text" as const,
+    inline: [{ kind, text }],
+  });
+
   test("links apart from the words, with their labels; embeds as their names", () => {
     expect(docRuns("Veja [[Deploy]] e [[Processos/Vendas|vendas]].")).toEqual([
-      { kind: "text", text: "Veja " },
-      { kind: "link", title: "Deploy", label: "Deploy" },
-      { kind: "text", text: " e " },
-      { kind: "link", title: "Processos/Vendas", label: "vendas" },
-      { kind: "text", text: "." },
+      words("Veja "),
+      { kind: "link", title: "Deploy", label: { kind: "text", text: "Deploy" } },
+      words(" e "),
+      { kind: "link", title: "Processos/Vendas", label: { kind: "text", text: "vendas" } },
+      words("."),
     ]);
     expect(docRuns("Em [[Deploy#Passos]]")).toEqual([
-      { kind: "text", text: "Em " },
-      { kind: "link", title: "Deploy#Passos", label: "Deploy" },
+      words("Em "),
+      { kind: "link", title: "Deploy#Passos", label: { kind: "text", text: "Deploy" } },
     ]);
-    expect(docRuns("![[diagrama.png]]")).toEqual([{ kind: "text", text: "_diagrama.png_" }]);
+    expect(docRuns("![[diagrama.png]]")).toEqual([words("diagrama.png", "italic")]);
+  });
+
+  test("a [[link]] inside bold or italic keeps the emphasis whole and takes it; in code it stays as typed", () => {
+    for (const [mark, kind] of [
+      ["**", "bold"],
+      ["*", "italic"],
+      ["_", "italic"],
+    ] as const)
+      expect(docRuns(`${mark}Read [[Deploy]] and [[my_page|this *one*]] first${mark} today`)).toEqual([
+        words("Read ", kind),
+        { kind: "link", title: "Deploy", label: { kind, text: "Deploy" } },
+        words(" and ", kind),
+        { kind: "link", title: "my_page", label: { kind, text: "this *one*" } },
+        {
+          kind: "text",
+          inline: [
+            { kind, text: " first" },
+            { kind: "text", text: " today" },
+          ],
+        },
+      ]);
+    // Right after the mark that opens, and right before the one that closes.
+    for (const [mark, kind] of [
+      ["**", "bold"],
+      ["*", "italic"],
+      ["_", "italic"],
+    ] as const) {
+      const link = { kind: "link" as const, title: "Deploy", label: { kind, text: "Deploy" } };
+      expect(docRuns(`${mark}[[Deploy]]${mark}`)).toEqual([link]);
+      expect(docRuns(`${mark}[[Deploy]] is out${mark}`)).toEqual([link, words(" is out", kind)]);
+    }
+    // In a web link's own words it stays as typed, marked or not.
+    expect(docRuns("[see **[[A]]** now](https://example.com)")).toEqual([
+      {
+        kind: "text",
+        inline: [
+          {
+            kind: "link",
+            text: "see [[A]] now",
+            href: "https://example.com",
+            words: [
+              { kind: "text", text: "see " },
+              { kind: "bold", text: "[[A]]" },
+              { kind: "text", text: " now" },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(docRuns("https://example.com/[[A]] `[[B]]` [[C]]")).toEqual([
+      { kind: "text", inline: [{ kind: "link", text: "https://example.com/", href: "https://example.com/" }] },
+      { kind: "link", title: "A", label: { kind: "text", text: "A" } },
+      {
+        kind: "text",
+        inline: [
+          { kind: "text", text: " " },
+          { kind: "code", text: "[[B]]" },
+          { kind: "text", text: " " },
+        ],
+      },
+      { kind: "link", title: "C", label: { kind: "text", text: "C" } },
+    ]);
   });
 
   test("tables and rules are blocks of their own, also right under a sentence", () => {
@@ -123,6 +191,21 @@ describe("wiki text", () => {
     expect(blocks[2]).toMatchObject({ kind: "task", done: true, line: 3 });
     expect(blocks[3]).toMatchObject({ kind: "task", done: false, line: 4 });
     expect(blocks[5]).toEqual({ kind: "code", text: "code" });
+  });
+
+  test("nested items and checklists sit under the item above them, and a tap ticks the box's own line", () => {
+    const text = "1. Design\n   - [ ] sketch\n     - [x] colors\n2. Copy\n\nNotes";
+    const blocks = docBlocks(text);
+    expect(blocks.map((b) => (b.kind === "task" || b.kind === "bullet" ? [b.kind, b.level] : [b.kind]))).toEqual([
+      ["bullet", 0],
+      ["task", 1],
+      ["task", 2],
+      ["bullet", 0],
+      ["paragraph"],
+    ]);
+    expect(toggleTask(text, 2)).toBe("1. Design\n   - [ ] sketch\n     - [ ] colors\n2. Copy\n\nNotes");
+    expect(toggleTask("1. [ ] numbered", 0)).toBe("1. [x] numbered");
+    expect(toggleTask(text, 0)).toBe(text);
   });
 
   test("slugs from the route", () => {

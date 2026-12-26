@@ -268,7 +268,7 @@ describe("an invitation link asks to join", () => {
   test("an admin's answer while the page waits: turned down with their note, or a request that ended", async () => {
     await openLink(LINK, { claims: [{ status: "denied", reason: "Só a <i>equipe</i> do estúdio" }] });
     await askThrough();
-    expect(heading()).toBe("Seu pedido não foi aprovado");
+    expect(heading()).toBe("Seu pedido não foi aprovado.");
     // As in the email: the label in bold, their words in quotes, as typed.
     const note = document.querySelector(".invite__reason");
     expect(note?.textContent).toBe("Recado: “Só a <i>equipe</i> do estúdio”");
@@ -479,8 +479,8 @@ describe("an invitation link asks to join", () => {
       { name: "Ana Souza", email: "ana@gmail.com", note: "Designer nova da Paula" },
     ]);
     expect(state.calls.some((c) => c.method === "invites.sendCode")).toBe(false);
-    expect(heading()).toBe("Pedido enviado");
-    expect(lead()).toBe("Avisamos em ana@gmail.com quando um admin responder.");
+    expect(heading()).toBe("Pedido enviado.");
+    expect(lead()).toBe("Aviso em ana@gmail.com quando um admin responder.");
   });
 
   test("signed in with an email not confirmed: Continue sends a code to the account's own address, and the ask carries it", async () => {
@@ -498,7 +498,7 @@ describe("an invitation link asks to join", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "invites.checkCode")?.args).toEqual(["lnk", { code: "123456" }]);
     expect(state.calls.find((c) => c.method === "invites.ask")?.args).toEqual(["lnk", { code: "123456" }]);
-    expect(heading()).toBe("Pedido enviado");
+    expect(heading()).toBe("Pedido enviado.");
   });
 
   test("signed in: one tap as the account; the page follows the answer", async () => {
@@ -510,7 +510,7 @@ describe("an invitation link asks to join", () => {
     await click(button("Pedir para entrar"));
     await settle(4);
     expect(state.calls.find((c) => c.method === "invites.ask")?.args).toEqual(["lnk", {}]);
-    expect(heading()).toBe("Pedido enviado");
+    expect(heading()).toBe("Pedido enviado.");
     expect(lead()).toBe("Você entra assim que um admin aprovar.");
     // Said once: no card under it saying the request waits.
     expect(text()).not.toContain("Esperando um admin da Acme");
@@ -524,7 +524,7 @@ describe("an invitation link asks to join", () => {
     };
     await act(() => services.queryClient.invalidateQueries());
     await settle(4);
-    expect(heading()).toBe("Você entrou na Acme");
+    expect(heading()).toBe("Você entrou na Acme.");
     expect(button("Abrir Acme")).toBeTruthy();
   });
 
@@ -543,7 +543,7 @@ describe("an invitation link asks to join", () => {
       { ...LINK, you: you({ request: { status: "denied", reason: "Só a <i>equipe</i> do estúdio" } }) },
       { signedIn: true },
     );
-    expect(heading()).toBe("Seu pedido não foi aprovado");
+    expect(heading()).toBe("Seu pedido não foi aprovado.");
     // As in the email: the label in bold, their words in quotes, as typed.
     const note = document.querySelector(".invite__reason");
     expect(note?.textContent).toBe("Recado: “Só a <i>equipe</i> do estúdio”");
@@ -553,8 +553,8 @@ describe("an invitation link asks to join", () => {
     cleanup();
 
     await openLink({ ...LINK, you: you({ request: { status: "approved", reason: null } }) }, { signedIn: true });
-    expect(heading()).toBe("Aprovado");
-    expect(lead()).toBe("Para terminar, abra o convite que mandamos para walter@acme.com.br.");
+    expect(heading()).toBe("Aprovado.");
+    expect(lead()).toBe("Para terminar, abra o convite que mandei para walter@acme.com.br.");
     cleanup();
 
     // A server that sends no email: the admin hands them the link.
@@ -562,16 +562,16 @@ describe("an invitation link asks to join", () => {
       { ...LINK, you: you({ request: { status: "approved", reason: null } }) },
       { signedIn: true, emails: false },
     );
-    expect(heading()).toBe("Aprovado");
+    expect(heading()).toBe("Aprovado.");
     expect(lead()).toBe("Um admin vai mandar um link para você terminar.");
     cleanup();
 
     await openLink({ ...LINK, you: you({ member: true, orgId: ORG_ID }) }, { signedIn: true });
-    expect(heading()).toBe("Você já está na Acme");
+    expect(heading()).toBe("Você já está na Acme.");
     cleanup();
 
     await openLink({ ...LINK, invitedBy: null, agents: [], closed: true });
-    expect(heading()).toBe("Este link não funciona mais");
+    expect(heading()).toBe("Este link não funciona mais.");
     expect(lead()).toBe("Peça um novo a quem mandou.");
     expect(screen().queryByRole("button", { name: "Pedir um novo convite" })).toBeNull();
     expect(screen().queryByLabelText("Seu e-mail")).toBeNull();
@@ -582,7 +582,7 @@ describe("an invitation link asks to join", () => {
       { ...LINK, invitedBy: null, agents: [], closed: true, you: you({ member: true, orgId: ORG_ID }) },
       { signedIn: true },
     );
-    expect(heading()).toBe("Você já está na Acme");
+    expect(heading()).toBe("Você já está na Acme.");
     expect(button("Abrir Acme")).toBeTruthy();
   });
 
@@ -799,7 +799,7 @@ describe("People › Convites › Esperando você", () => {
     expect(text()).toContain("Alguém já respondeu este pedido.");
   });
 
-  test("deny: the reason is off while it goes, Cancelar stays, and a refusal gives it back with its words", async () => {
+  test("deny: the reason and Cancelar are off while it goes, and a refusal gives it back with its words", async () => {
     setSystemTime(MIDDAY);
     const api = createFakeApi(seedState({ joinRequests: requests() }));
     let refuse = (_: unknown) => {};
@@ -817,7 +817,7 @@ describe("People › Convites › Esperando você", () => {
     await settle(2);
     expect(reason.closest("fieldset[disabled]")).not.toBeNull();
     expect(reason.value).toBe("Só a equipe");
-    expect((within(dialog).getByRole("button", { name: "Cancelar" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(dialog).getByRole("button", { name: "Cancelar" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => refuse(new ApiError(500, "internal", "boom")));
     await settle(4);
     expect(reason.isConnected).toBe(true);
@@ -825,7 +825,7 @@ describe("People › Convites › Esperando você", () => {
     expect(reason.value).toBe("Só a equipe");
   });
 
-  test("the email's links, to Members' old address: Convites opens, Deny's dialog, Approve focused, a gone request said", async () => {
+  test("the email's links, to Members' old address: Convites opens, Refuse's dialog, Approve focused, a gone request said", async () => {
     const { router } = await members("?request=r2&do=deny", {}, "members");
     expect(settingsPath(router)).toBe(`/org/${ORG_ID}/settings/invites`);
     expect(screen().getByRole("dialog", { name: "Recusar o pedido de Bruno Lima?" })).toBeTruthy();
@@ -1084,7 +1084,7 @@ describe("Members › Convidar pessoas", () => {
     const { invite, line } = await note("owner");
     expect(line).toBeTruthy();
     expect(hintOf("Seus agentes só atendem você.", invite).text).toBe(
-      "Num plano, você pode deixar cada um atender outras pessoas na página dele.",
+      "Você pode deixar cada um atender outras pessoas na página dele.",
     );
     // Before the addresses it's about.
     const to = within(invite).getByLabelText("Para");
@@ -1168,18 +1168,23 @@ describe("People › Convites › the workspace's link", () => {
     expect(state.calls.some((c) => c.method === "invites.createLink")).toBe(false);
 
     const links = screen().getByRole("region", { name: "Links" });
-    const plain = within(links).getByRole("group", { name: "Link Membro" });
+    const [plain, older] = within(links).getAllByRole("group", { name: "Link de Membro" }) as [
+      HTMLElement,
+      HTMLElement,
+    ];
     expect(plain.querySelector(".members-row__sub")?.textContent).toBe("#general");
     expect(plain.querySelector(".members-row__state")?.textContent).toMatch(
       /^Ninguém entrou ainda · expira em \d+ dias$/,
     );
-    const older = within(links).getByRole("group", { name: "Membro" });
     expect(older.textContent).toMatch(/Link anterior, criado por João .+\. Vale até /);
 
-    const more = within(links).getByRole("button", { name: "Mais ações para o link Membro" });
-    more.focus();
-    await act(async () => fireEvent.keyDown(more, { key: "Enter" }));
-    await click(screen().getByRole("menuitem", { name: "Desativar link" }));
+    const pickTurnOff = async (row: HTMLElement) => {
+      const more = within(row).getByRole("button", { name: "Mais ações para o link Membro" });
+      more.focus();
+      await act(async () => fireEvent.keyDown(more, { key: "Enter" }));
+      await click(screen().getByRole("menuitem", { name: "Desativar link" }));
+    };
+    await pickTurnOff(plain);
     const dialog = screen().getByRole("dialog", { name: "Desativar o link?" });
     expect(dialog.textContent).toContain(
       "Ninguém mais consegue pedir com ele, e os 2 pedidos feitos por ele fecham também.",
@@ -1187,7 +1192,7 @@ describe("People › Convites › the workspace's link", () => {
     await click(within(dialog).getByRole("button", { name: "Desativar link" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "invites.turnOff")?.args).toEqual([ORG_ID, "link-1"]);
-    await click(within(screen().getByRole("region", { name: "Links" })).getByRole("button", { name: "Desativar" }));
+    await pickTurnOff(screen().getByRole("group", { name: "Link de Membro" }));
     await click(
       within(screen().getByRole("dialog", { name: "Desativar o link?" })).getByRole("button", {
         name: "Desativar link",

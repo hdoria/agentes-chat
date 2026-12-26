@@ -7,6 +7,7 @@ import { formatTime, formatUsd, joinNames, upperFirst } from "./format";
 import { agentGrammar } from "./grammar";
 import { isAuto } from "./providers";
 import { scopeText } from "./scopes";
+import { partsOf, toolName } from "./tool-review";
 import { modeKey } from "./workspace-mode";
 
 /**
@@ -111,15 +112,21 @@ export function proposalSections(rows: Proposal[]): ProposalSection[] {
   ];
 }
 
-/**
- * An app on an access row in the person's language: a built-in scope translated, a connection by its name and, turned
- * on at a level, that level ("Stripe · Ler").
- */
 const AREA_LINE = "area:";
 
+/** An access row's lines as the card shows them: a connection's tools turned on or off one by one, a line each. */
+export const accessLines = (access: readonly ProposalAccessLine[] | null | undefined): ProposalAccessLine[] =>
+  (access ?? []).flatMap((l) =>
+    l.tools?.length ? l.tools.map((tool) => ({ ...l, id: `${l.id}:${tool.name}`, on: tool.on, tools: [tool] })) : [l],
+  );
+
+/**
+ * An app on an access line (`accessLines`) in the person's language: a built-in scope translated, a connection by its
+ * name with the tool ("Stripe · Create refund") or, turned on at a level, that level ("Stripe · Ler").
+ */
 export const appLabel = (t: TFunction, line: ProposalAccessLine) => {
   const level = line.tools?.length
-    ? ` · ${t("access.level.custom")}`
+    ? ` · ${line.tools.map((tool) => toolName(t, partsOf(tool.name), tool.name)).join(", ")}`
     : line.on && line.level
       ? ` · ${t(`access.level.${levelWord(line.id.slice(AREA_LINE.length), line.level)}`)}`
       : "";
@@ -228,6 +235,7 @@ export const namesInternals = (text: string) => INTERNAL.some((re) => re.test(te
  * (packages/engine/src/context/proposal-review.ts, `reviewLine` now): said in the reader's language instead.
  */
 const OLD_SERVER_LINES: Record<string, string> = {
+  "It couldn't be reviewed now, so it wasn't applied.": "proposals.reviewLine.noReviewLegacy",
   "The review gave no answer.": "proposals.reviewLine.noAnswer",
   "Left out after review.": "proposals.reviewLine.leftOut",
   "The rule it made was refused by the content checks.": "proposals.reviewLine.ruleRefused",

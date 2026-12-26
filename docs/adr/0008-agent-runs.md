@@ -74,10 +74,10 @@ doesn't say and the text names the person behind the run, or the last person to 
 nobody else in the conversation, it is theirs (`impliedAddressee`), on every path through `postPauseCards`. A name alone
 is no proof, so a question naming anyone else stays with the room.
 
-Someone else's message answers nothing and doesn't wait behind the question: it leaves the run for a run of its own
-(`holdsMessages` with the writer). If the person leaves the conversation or the workspace, or deletes their account, the
-question goes back to the room and to the person behind the run (`releaseQuestionsOf`), since nobody could answer it
-otherwise.
+Someone else's message, another agent's mention included, answers nothing and doesn't wait behind the question: it
+leaves the run for a run of its own (`holdsMessages` with the writer), sent before the question or after it. In a DM between agents only, it waits its turn as
+before. If the person leaves the conversation or the workspace, or deletes their account, the question goes back to the
+room and to the person behind the run (`releaseQuestionsOf`), since nobody could answer it otherwise.
 
 ## Addendum (2026-11-10): how long the work it is doing now has taken
 
@@ -101,3 +101,14 @@ on the way jumped to minutes, as if it had been thinking all along.
   listens to a conversation only while it is open). A row made from the read counts from `workingMs`; a server from
   before it gives only the first start, as before.
 - `startedAt` on a live row still places it in the timeline, and a read of the server still corrects it.
+
+## Addendum 2026-12-25: an agent outside the channel, asked once
+
+§1 resolves an @mention to agents of the channel only. A person's message may now also ask agents that aren't in it ("Ask once", `askOnce` on the post): each gets a run for that message, even while another of its runs works there, answers in the channel and never becomes a member. The next message needs a new ask.
+
+- **Who:** only a person who could add that agent to that channel (`requirePlacesAgent`), and only in a channel: not in a DM, nor in a task's, a file's or a code session's conversation, where a mention admits an agent by its own rules. A reply under a message of one file goes to that file's conversation, so an ask on it counts for nothing. The agent's own audience still holds.
+- **What it reads:** the message and its thread. Nothing else of the channel: not its earlier or later messages, topic, members, files, summaries, memory kept there, the agents' work there (its own other runs and what they wait for included), or the range a thread was made from. No later message of the main timeline reaches its run, but a reply under the message does while it works, in a run of its own if it waits on an approval then. It thinks in a session of its own.
+- **Told by membership, not by the message** (`askedFromOutside`, `outsider.ts`): a retry, Continue or an answer it waited for reads as little as the first turn, and so does the run of an agent taken out of the channel while it was in line. Whatever reads a run's conversation asks `readThreadOf`, not `replyThreadOf`, which only says where it answers. The small judgments made around a run (what kind of ask it is, which tools it needs, whether a GIF fits) read no more than it does.
+- **Nothing that comes back later:** the end of a computer task, a follow-up, another agent's answer, a poll's result or a pick on a card reaches an agent in a run of its own, which would read the news without the question it was for. So the tools that start such work or put up such a card aren't offered here (`comesBackLater`), and what still comes of a run after it ended is written in the channel and wakes nobody (`deliverNoticeToRun`). An approval, a question or a secret it waits for goes on in the same run, as anywhere.
+
+The right hand is in no channel by nature and hears its name in any (ADR 0137): none of this is for it.

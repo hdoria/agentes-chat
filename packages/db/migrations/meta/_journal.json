@@ -3284,6 +3284,300 @@
       "when": 1797852644164,
       "tag": "0491_mcp_calls_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 492,
+      "version": "7",
+      "when": 1797864458644,
+      "tag": "0492_machine_connector_pairings",
+      "breakpoints": true
+    },
+    {
+      "idx": 493,
+      "version": "7",
+      "when": 1797910179136,
+      "tag": "0493_widget_looks",
+      "breakpoints": true
+    },
+    {
+      "idx": 494,
+      "version": "7",
+      "when": 1797922111994,
+      "tag": "0494_surface_call_routed",
+      "breakpoints": true
+    },
+    {
+      "idx": 495,
+      "version": "7",
+      "when": 1797926371031,
+      "tag": "0495_cli_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 496,
+      "version": "7",
+      "when": 1797933517043,
+      "tag": "0496_learned_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 497,
+      "version": "7",
+      "when": 1797951230361,
+      "tag": "0497_cli_tool_steps_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 498,
+      "version": "7",
+      "when": 1797957476704,
+      "tag": "0498_file_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 502,
+      "version": "7",
+      "when": 1797961369539,
+      "tag": "0502_browser_desktop_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 503,
+      "version": "7",
+      "when": 1797975838969,
+      "tag": "0503_call_screen_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 506,
+      "version": "7",
+      "when": 1797982992073,
+      "tag": "0506_agent_run_browser_machine",
+      "breakpoints": true
+    },
+    {
+      "idx": 512,
+      "version": "7",
+      "when": 1797985103716,
+      "tag": "0512_browser_device_machine",
+      "breakpoints": true
+    },
+    {
+      "idx": 513,
+      "version": "7",
+      "when": 1797994090461,
+      "tag": "0513_handoff_call",
+      "breakpoints": true
+    },
+    {
+      "idx": 514,
+      "version": "7",
+      "when": 1798003928010,
+      "tag": "0514_call_meetings",
+      "breakpoints": true
+    },
+    {
+      "idx": 515,
+      "version": "7",
+      "when": 1798008064134,
+      "tag": "0515_meeting_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 516,
+      "version": "7",
+      "when": 1798014405786,
+      "tag": "0516_machine_account_missing_since",
+      "breakpoints": true
+    },
+    {
+      "idx": 517,
+      "version": "7",
+      "when": 1798034764390,
+      "tag": "0517_run_foreign_key_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 518,
+      "version": "7",
+      "when": 1798036254471,
+      "tag": "0518_call_participant_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 522,
+      "version": "7",
+      "when": 1798038843089,
+      "tag": "0522_routine_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 523,
+      "version": "7",
+      "when": 1798041974040,
+      "tag": "0523_search_and_usage_upkeep",
+      "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "7",
+      "when": 1798047394144,
+      "tag": "0525_push_devices_elsewhere",
+      "breakpoints": true
+    },
+    {
+      "idx": 526,
+      "version": "7",
+      "when": 1798055407501,
+      "tag": "0526_agent_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 527,
+      "version": "7",
+      "when": 1798055841045,
+      "tag": "0527_calendar_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 528,
+      "version": "7",
+      "when": 1798063756303,
+      "tag": "0528_call_guests_and_pace",
+      "breakpoints": true
+    },
+    {
+      "idx": 529,
+      "version": "7",
+      "when": 1798097712116,
+      "tag": "0529_new_workspaces_never_ask",
+      "breakpoints": true
+    },
+    {
+      "idx": 530,
+      "version": "7",
+      "when": 1798100890944,
+      "tag": "0530_agent_mail_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 531,
+      "version": "7",
+      "when": 1798101230520,
+      "tag": "0531_device_description",
+      "breakpoints": true
+    },
+    {
+      "idx": 532,
+      "version": "7",
+      "when": 1798104928043,
+      "tag": "0532_meeting_people",
+      "breakpoints": true
+    },
+    {
+      "idx": 533,
+      "version": "7",
+      "when": 1798108438489,
+      "tag": "0533_agent_mail_answers",
+      "breakpoints": true
+    },
+    {
+      "idx": 534,
+      "version": "7",
+      "when": 1798114036509,
+      "tag": "0534_coding_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 535,
+      "version": "7",
+      "when": 1798127232519,
+      "tag": "0535_account_named",
+      "breakpoints": true
+    },
+    {
+      "idx": 536,
+      "version": "7",
+      "when": 1798144875450,
+      "tag": "0536_agent_mail_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 537,
+      "version": "7",
+      "when": 1798154349277,
+      "tag": "0537_agent_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 538,
+      "version": "7",
+      "when": 1798167528216,
+      "tag": "0538_agent_mailbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 539,
+      "version": "7",
+      "when": 1798189336950,
+      "tag": "0539_connection_signed_in_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 540,
+      "version": "7",
+      "when": 1798194806470,
+      "tag": "0540_machine_holds_restart",
+      "breakpoints": true
+    },
+    {
+      "idx": 541,
+      "version": "7",
+      "when": 1798221369357,
+      "tag": "0541_public_link_ended",
+      "breakpoints": true
+    },
+    {
+      "idx": 542,
+      "version": "7",
+      "when": 1798231819576,
+      "tag": "0542_message_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 543,
+      "version": "7",
+      "when": 1798237075837,
+      "tag": "0543_agents_paused",
+      "breakpoints": true
+    },
+    {
+      "idx": 544,
+      "version": "7",
+      "when": 1798253690635,
+      "tag": "0544_call_seat_dropped",
+      "breakpoints": true
+    },
+    {
+      "idx": 545,
+      "version": "7",
+      "when": 1798262680617,
+      "tag": "0545_connection_preset",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1798265164923,
+      "tag": "0546_approval_unasked_for",
+      "breakpoints": true
+    },
+    {
+      "idx": 547,
+      "version": "7",
+      "when": 1798273380232,
+      "tag": "0547_computer_wait_index",
+      "breakpoints": true
     }
   ]
 }

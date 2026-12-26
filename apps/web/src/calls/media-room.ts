@@ -1,4 +1,5 @@
 import type { CallJoinRoom } from "@agenteschat/client";
+import { RAW_SOUND } from "@agenteschat/client/lib/call-audio";
 import { parseCallIdentity } from "@agenteschat/client/lib/call-card";
 import {
   CAMERA_TOPIC,
@@ -15,6 +16,7 @@ import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { followLevel } from "@agenteschat/ui/agent/engine";
 import {
   DisconnectReason,
+  type LocalVideoTrack,
   type Participant,
   type RemoteParticipant,
   type RemoteTrack,
@@ -29,6 +31,7 @@ import {
   type CallMedia,
   CallMediaError,
   type CallMediaHandlers,
+  type CallMediaOptions,
   type CallMediaStatus,
   isMicBlocked,
   savedAudio,
@@ -58,6 +61,8 @@ export function memberOf(p: Participant): CallMember | null {
     voice: agent ? (p.attributes.voice === "capped" ? "capped" : "on") : null,
     hand: marks.hand,
     quiet: agent && marks.quiet,
+    reconnecting: false,
+    weak: !agent && marks.weak,
   };
 }
 
@@ -72,8 +77,13 @@ function closedBy(reason: DisconnectReason | undefined): CallMediaStatus {
 }
 
 /** Joins the call's room on the media server: everyone's audio plays, my mic publishes, faces and captions arrive. */
-export async function connectRoom(join: CallJoinRoom, options: { on: CallMediaHandlers }): Promise<CallMedia> {
-  const { on } = options;
+export async function connectRoom(
+  join: CallJoinRoom,
+  options: { on: CallMediaHandlers } & Pick<CallMediaOptions, "signal" | "mic" | "rawSound">,
+): Promise<CallMedia> {
+  const { on, signal } = options;
+  // The room opens the microphone itself, on the first `setMic`: one opened early for it closes.
+  void options.mic?.track.then((track) => track.stop()).catch(() => {});
   // The room's own page-leave also listens to `beforeunload`, which a download's click fires while the page stays:
   // only the page really going (`pagehide`, below) lets go of the room.
   const { input, output } = savedAudio();
@@ -82,7 +92,10 @@ export async function connectRoom(join: CallJoinRoom, options: { on: CallMediaHa
     dynacast: true,
     disconnectOnPageLeave: false,
     // Voice isolation as on the sfu path, pinned: livekit-client asks for it by default today, and a call needs it.
-    audioCaptureDefaults: { voiceIsolation: true, ...(input ? { deviceId: input } : {}) },
+    audioCaptureDefaults: {
+      ...(options.rawSound ? RAW_SOUND : { voiceIsolation: true }),
+      ...(input ? { deviceId: input } : {}),
+    },
     ...(output ? { audioOutput: { deviceId: output } } : {}),
     videoCaptureDefaults: { deviceId: savedCamera() ?? undefined },
   });
@@ -146,7 +159,11 @@ export async function connectRoom(join: CallJoinRoom, options: { on: CallMediaHa
     })
     .on(RoomEvent.TrackUnmuted, publish)
     .on(RoomEvent.LocalTrackPublished, publish)
-    .on(RoomEvent.LocalTrackUnpublished, publish)
+    .on(RoomEvent.LocalTrackUnpublished, (pub) => {
+      // Also the browser's own Stop sharing.
+      if (pub.source === Track.Source.ScreenShare) on.videoEnded("screen");
+      publish();
+    })
     .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
       if (speakers.some((s) => s.identity === room.localParticipant.identity)) on.speaking();
       publish();
@@ -208,12 +225,20 @@ export async function connectRoom(join: CallJoinRoom, options: { on: CallMediaHa
     void ctx?.close().catch(() => {});
   };
 
+  const abandon = () => void room.disconnect();
+  signal?.addEventListener("abort", abandon, { once: true });
   try {
+    if (signal?.aborted) throw new CallMediaError("connect");
     await room.connect(join.url, join.token);
+    if (signal?.aborted) throw new CallMediaError("connect");
   } catch {
+    signal?.removeEventListener("abort", abandon);
+    leaving = true;
+    void room.disconnect();
     cleanup();
     throw new CallMediaError("connect");
   }
+  signal?.removeEventListener("abort", abandon);
   await room.startAudio().catch(() => {});
   publish();
 
@@ -280,14 +305,20 @@ export async function connectRoom(join: CallJoinRoom, options: { on: CallMediaHa
         if (track) return;
         const p =
           identity === room.localParticipant.identity ? room.localParticipant : room.remoteParticipants.get(identity);
-        track = p?.getTrackPublication(source === "camera" ? Track.Source.Camera : Track.Source.ScreenShare)?.track;
-        track?.attach(el);
+        track = p?.getTrackPublication(source === "screen" ? Track.Source.ScreenShare : Track.Source.Camera)?.track;
+        if (track && source === "plain") {
+          // The camera's own picture: `mediaStreamTrack` is the cut-out's while one runs.
+          // biome-ignore lint/complexity/useLiteralKeys: protected, open only by its key
+          el.srcObject = new MediaStream([(track as LocalVideoTrack)["_mediaStreamTrack"]]);
+        } else if (track) track.attach(el);
+        else if (source === "plain" && preview) el.srcObject = new MediaStream([preview.plain()]);
       };
       tryAttach();
       room.on(RoomEvent.TrackSubscribed, tryAttach).on(RoomEvent.LocalTrackPublished, tryAttach);
       return () => {
         room.off(RoomEvent.TrackSubscribed, tryAttach).off(RoomEvent.LocalTrackPublished, tryAttach);
-        track?.detach(el);
+        if (source === "plain") el.srcObject = null;
+        else track?.detach(el);
       };
     },
     async setAgentCamera(agentId, on) {

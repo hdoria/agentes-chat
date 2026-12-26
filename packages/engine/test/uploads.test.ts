@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { FILE_PULL_PROTOCOL, MAX_INLINE_FILE_BYTES } from "@agenteschat/adapters";
+import { FILE_PULL_PROTOCOL, MAX_INLINE_FILE_BYTES, PUSH_PARTS_PROTOCOL } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
+import { UPLOAD_PART_BYTES } from "@agenteschat/tokens/files";
 import {
   ARTIFACT_LIMITS,
   type ArtifactActor,
@@ -13,11 +14,13 @@ import {
   completeUpload,
   createArtifact,
   createFileArtifact,
+  createMachineSandboxProvider,
   createUpload,
   deleteArtifact,
   drainOutbox,
   ForbiddenError,
   fileContentType,
+  fileLink,
   getArtifact,
   grantScopes,
   listArtifacts,
@@ -99,6 +102,9 @@ describe("file names and types", () => {
     const long = cleanFileName(`${"x".repeat(300)}.pdf`);
     expect(long).toHaveLength(ARTIFACT_LIMITS.fileNameChars);
     expect(long.endsWith(".pdf")).toBe(true);
+    // Cut on an emoji, it never keeps half of one, which no header can carry.
+    for (const name of [`${"😀".repeat(130)}.pdf`, `x${"😀".repeat(130)}`])
+      expect(() => encodeURIComponent(cleanFileName(name))).not.toThrow();
     expect(() => cleanFileName("  ")).toThrow(ValidationError);
     expect(() => cleanFileName("dir/")).toThrow(ValidationError);
   });
@@ -397,7 +403,7 @@ describe("upload_file", () => {
     const [a] = await f.db.select().from(schema.artifacts);
     expect(a).toMatchObject({ kind: "file", title: "Gráfico", channelId: f.general.id, untrusted: true });
     expect(out.content).toBe(
-      `Uploaded out/chart.png as "Gráfico" (file, ${PNG.byteLength} bytes), artifact ${a?.id}, version 1. It is in the shared Drive, from #general: everyone in the workspace sees it.`,
+      `Uploaded out/chart.png as "Gráfico" (file, ${PNG.byteLength} bytes), artifact ${a?.id}, version 1. It is in the shared Drive, from #general: everyone in the workspace sees it. Its link: <${fileLink(f.org.id, a?.id ?? "")}>.`,
     );
     expect(out.data).toEqual({ artifact: { id: a?.id, version: 1, title: "Gráfico" } });
     const [up] = await f.db.select().from(schema.artifactUploads);
@@ -434,6 +440,44 @@ describe("upload_file", () => {
     expect((await call(ctx, "create_artifact", { title: "X", kind: "file" })).isError).toBe(true);
   });
 
+  test("export_file keeps a .txt byte for byte, and its next version too", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    await grantScopes(f.db, f.org.id, f.agent.id, DRIVE);
+    const { runner } = await connectedComputer(f);
+    const ctx = await runCtx();
+    const kept = async (id: string) => {
+      const { content } = await getArtifact(f.artifactDeps, person(), f.org.id, id);
+      return content.kind === "file" ? content.text : content.kind;
+    };
+    const text = "first\n  second, indented\n# not a heading\n";
+    runner.files.set("out/notes.txt", bytesOf(text));
+    const out = await call(ctx, "export_file", { path: "out/notes.txt" });
+    expect(out.isError).toBeFalsy();
+    const { artifact } = out.data as { artifact: { id: string; title: string } };
+    expect(artifact.title).toBe("notes.txt");
+    expect(await kept(artifact.id)).toBe(text);
+    expect(out.content).toContain(fileLink(f.org.id, artifact.id));
+    runner.files.set("out/notes.txt", bytesOf(`${text}third\n`));
+    const next = await call(ctx, "export_file", { path: "out/notes.txt", artifact_id: artifact.id });
+    expect(next.content).toContain("version 2");
+    expect(await kept(artifact.id)).toBe(`${text}third\n`);
+  });
+
+  test("a .txt over a document says which tools change one", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    await grantScopes(f.db, f.org.id, f.agent.id, DRIVE);
+    const { runner } = await connectedComputer(f);
+    const ctx = await runCtx();
+    const { id } = await createArtifact(f.artifactDeps, person(), f.org.id, {
+      title: "Notes",
+      content: { kind: "document", markdown: "first" },
+    });
+    runner.files.set("out/notes.txt", bytesOf("second"));
+    const out = await call(ctx, "export_file", { path: "out/notes.txt", artifact_id: id });
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain("edit_document");
+  });
+
   test("a channel that pushes: the bytes go to the upload URL, never through the tool result", async () => {
     f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
     const { runner } = await pushingComputer();
@@ -463,6 +507,27 @@ describe("upload_file", () => {
     expect(missing).toMatchObject({ isError: true });
     const failed = (await f.db.select().from(schema.artifactUploads)).find((u) => u.path === "docs/nope.pdf");
     expect(failed).toMatchObject({ status: "failed" });
+  });
+
+  test("a computer whose runner knows no parts gets the old limit and one request; an updated one the server's", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    const hub = f.machineHub;
+    if (!hub) throw new Error("no hub");
+    const push = async (protocol?: number) => {
+      const { paired, runner } = await connectedComputer(f, { push: async () => {}, protocol });
+      runner.files.set("a.bin", PNG);
+      const agent = { id: f.agent.id, handle: f.agent.handle, name: f.agent.name };
+      await createMachineSandboxProvider(hub, agent).pushFile?.(paired.machineId, "a.bin", {
+        url: "http://localhost:3000/api/machines/uploads/1",
+        uploadId: crypto.randomUUID(),
+        maxBytes: 10 * 1024 ** 3,
+      });
+      return runner.sent.find((s) => s.type === "request" && s.op === "push") as Record<string, unknown>;
+    };
+    const old = await push(PUSH_PARTS_PROTOCOL - 1);
+    expect(old.maxBytes).toBe(ARTIFACT_LIMITS.fileBytes);
+    expect(old).not.toHaveProperty("partSize");
+    expect(await push()).toMatchObject({ maxBytes: 10 * 1024 ** 3, partSize: UPLOAD_PART_BYTES });
   });
 
   test("an upload that landed before the link dropped (its answer lost) returns the file, never failed", async () => {

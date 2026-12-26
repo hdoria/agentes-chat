@@ -49,6 +49,7 @@ import {
   SHARED_OPENCODE_PROTOCOL,
   sharedLoginRefused,
   sharedLoginStarting,
+  signInRefusal,
   TOKEN_RECHECK_MS,
   USAGE_PROBE_KINDS,
 } from "@agenteschat/adapters";
@@ -61,6 +62,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lte,
   ne,
   notInArray,
   or,
@@ -92,25 +94,24 @@ import {
 
 export * from "./ai-accounts/name";
 
-import { accountDisplayName, defaultAccountLabel, isDefaultAccountLabel } from "./ai-accounts/name";
+import { accountDisplayName, defaultAccountLabel, isNamedAccount } from "./ai-accounts/name";
 import { accountPersonOf, accountServesSql, loginPermissions, managesAccount } from "./ai-accounts/serves";
+import { type AudienceFields, audienceOf } from "./audience";
 import { recordAudit } from "./audit";
 import { liveModelLimits } from "./brains/select";
-import { BRAIN_NAMES, brainRunsOn } from "./brains/types";
+import { BRAIN_NAMES, brainRunsOn, planName } from "./brains/types";
 import { caches } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
-import { awakeForPerson, type MachineCaller, MachineRequestError } from "./machine-hub";
-import {
-  getMachine,
-  MACHINE_CONTROL_TOPIC,
-  MachineOfflineError,
-  type MachineRow,
-  publishMachineUpdated,
-} from "./machines";
+import { type MachineCaller, MachineRequestError, requireAwakeForPerson } from "./machine-hub";
+import { getMachine, MACHINE_CONTROL_TOPIC, type MachineRow, publishMachineUpdated } from "./machines";
+import { resolveNotifications } from "./notifications";
 import { recordAccountFailure } from "./operator-events";
 import { can, requirePermission } from "./organizations";
+import { enqueue } from "./outbox";
+import { mayBeNear, noticePlanNearLimit, ownPlanKey, toldReset } from "./plan-near-limit";
 import { firstIn, productEvent } from "./product-events";
+import { resumeRunsWaitingForMachine } from "./run-resume";
 import { runState } from "./run-state";
 import { runnerUpdateWay } from "./runner-update";
 import { queueTeamWatch } from "./team-watch";
@@ -137,9 +138,10 @@ const { machineAccounts, agents, machines, rightHandBrains, users } = schema;
  * has signed the account out and deleted its folder, now or when it is back.
  *
  * Usage (protocol 19): what the runner says about each plan's limits, during
- * turns or when someone looks (`refreshAiAccounts`), is stored with the row
- * (the computer's own sign-ins' in `machines.executors.ownUsage`); pages hear
- * of it only when they would show something else (`usageMoved`).
+ * turns, as a sign-in ends or when someone looks (`refreshAiAccounts`), is
+ * stored with the row (the computer's own sign-ins' in
+ * `machines.executors.ownUsage`); pages hear of it only when they would show
+ * something else (`usageMoved`).
  *
  * Key accounts (protocol 20): a coding plan on Claude Code (`provider`, a plan
  * of `@agenteschat/providers/plans`). The key goes sealed from the browser to
@@ -163,7 +165,7 @@ export interface MachineAccountView {
   id: string;
   kind: AccountKind;
   label: string;
-  /** Its owner gave it its name (`isDefaultAccountLabel`): else the apps show it by its email. */
+  /** Its owner gave it its name (`isNamedAccount`): else the apps show it by its email. */
   named: boolean;
   /** Its owner's eyes only. */
   email: string | null;
@@ -260,6 +262,11 @@ export interface MachineAccountRef {
 export const MACHINE_ACCOUNT_LIMITS = { labelChars: 40 };
 /** A sign-in started from the app stays one this long without the runner listing it (its TTL, plus a reply on its way). */
 const SIGNING_IN_KEEP_MS = ACCOUNT_LOGIN_TTL_MS + 60_000;
+/**
+ * An account the computer's list leaves out stays, with its agents, this long (`missingSince`): a runner that is still
+ * starting, or a computer paired again, says it again in its next list (`accounts.changed`). Released and gone after.
+ */
+export const ACCOUNT_MISSING_GRACE_MS = 15 * 60_000;
 
 export interface MachineAccountDeps {
   db: Database;
@@ -274,6 +281,17 @@ export interface MachineAccountHubDeps extends MachineAccountDeps {
     warn(message: string, data?: Record<string, unknown>): void;
   };
 }
+
+/** What the apps are told when a computer refuses to start a sign-in, by why (`signInRefusal`). */
+const SIGN_IN_REFUSED: Readonly<Record<NonNullable<ReturnType<typeof signInRefusal>>, string>> = {
+  missing: "account.cli_missing",
+  no_link: "account.cli_no_link",
+  offline: "account.cli_offline",
+  hash_mismatch: "account.cli_hash_mismatch",
+  no_build: "account.cli_no_build",
+  disk_full: "account.cli_disk_full",
+  failed: "account.cli_not_fetched",
+};
 
 const kindOf = (row: Pick<MachineAccountRow, "kind">): AccountKind =>
   isAccountKind(row.kind) ? row.kind : "claude_code";
@@ -333,7 +351,7 @@ function accountView(
     id: row.id,
     kind: kindOf(row),
     label: row.label,
-    named: !isDefaultAccountLabel(kindOf(row), row.label, row.provider),
+    named: isNamedAccount(row),
     email: mine ? row.email : null,
     plan: row.plan,
     status: statusOf(row.status),
@@ -362,7 +380,7 @@ function accountView(
 const runMayMoveTo = (
   row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status" | "providerHold">,
 ) =>
-  (NEXT_ACCOUNT_KINDS as readonly string[]).includes(row.kind) &&
+  NEXT_ACCOUNT_KINDS.includes(row.kind) &&
   row.provider === null &&
   row.authMethod !== "api_key" &&
   row.shared &&
@@ -448,7 +466,7 @@ export async function listMachineAccounts(
   });
 }
 
-/** One computer's accounts of one kind in their order of use (ADR 0041 §6). */
+/** One computer's accounts in their order of use, whatever their kind (ADR 0041 §6). `kind`: the first one's. */
 export interface AccountOrderGroup {
   machineId: string;
   computer: string;
@@ -474,9 +492,10 @@ const orderOfUse = [
 ] as const;
 
 /**
- * `GET …/ai-accounts/order` (any member): every computer's Claude and ChatGPT accounts in the workspace's order of use,
- * by computer and kind. Owner-only ones are listed too: they keep their place for their owner's agents. Those a run
- * never moves to (a login for one agent, one signed out) come last, with no place.
+ * `GET …/ai-accounts/order` (any member): every computer's Claude, ChatGPT and Gemini accounts in the workspace's order
+ * of use, one order per computer. Owner-only ones are listed too: they keep their place for their owner's agents. Those
+ * a run never moves to (a login for one agent, one signed out) come last, with no place. A computer with Gemini accounts
+ * alone has no order: a run never goes from one to another.
  */
 export async function listAccountOrder(
   deps: Pick<MachineAccountDeps, "db">,
@@ -490,7 +509,7 @@ export async function listAccountOrder(
     .from(machineAccounts)
     .innerJoin(machines, and(eq(machines.id, machineAccounts.machineId), isNull(machines.deletedAt)))
     .where(inOrder(orgId))
-    .orderBy(machines.createdAt, machines.id, machineAccounts.kind, sql`${movableRow} desc`, ...orderOfUse);
+    .orderBy(machines.createdAt, machines.id, sql`${movableRow} desc`, ...orderOfUse);
   const views = new Map<string, MachineAccountView>();
   for (const machineId of new Set(rows.map((r) => r.machineId))) {
     for (const v of await listMachineAccounts(deps, orgId, machineId, userId)) views.set(v.id, v);
@@ -499,18 +518,18 @@ export async function listAccountOrder(
   for (const r of rows) {
     const view = views.get(r.id);
     if (!view) continue;
-    let group = groups.find((g) => g.machineId === r.machineId && g.kind === view.kind);
+    let group = groups.find((g) => g.machineId === r.machineId);
     if (!group) {
       group = { machineId: r.machineId, computer: r.computer, kind: view.kind, accounts: [] };
       groups.push(group);
     }
     group.accounts.push({ ...view, canMove: view.mine || admin });
   }
-  return groups;
+  return groups.filter((g) => g.accounts.some((a) => a.kind !== "antigravity"));
 }
 
 /**
- * `PUT …/ai-accounts/{id}/order`: the account takes place `index` (0 first) among its computer's accounts of its kind
+ * `PUT …/ai-accounts/{id}/order`: the account takes place `index` (0 first) among its computer's accounts
  * that have a place (`movableRow`), the others keeping theirs in order. An account signed in once per agent is one
  * place: its logins with a place (`sameAccountWhere`) move together, and `index` counts accounts, not logins. Its owner
  * or an admin (`account.order_forbidden`). Audited as `account.order`.
@@ -541,14 +560,7 @@ export async function moveAccountInOrder(
     const group = await tx
       .select()
       .from(machineAccounts)
-      .where(
-        and(
-          inOrder(orgId),
-          movableRow,
-          eq(machineAccounts.machineId, row.machineId),
-          eq(machineAccounts.kind, row.kind),
-        ),
-      )
+      .where(and(inOrder(orgId), movableRow, eq(machineAccounts.machineId, row.machineId)))
       .orderBy(...orderOfUse)
       .for("update");
     const accounts: MachineAccountRow[][] = [];
@@ -574,7 +586,7 @@ export async function moveAccountInOrder(
   });
   await publishAccountsChanged(deps.pubsub, orgId, row.machineId);
   const groups = await listAccountOrder(deps, userId, orgId);
-  const found = groups.find((g) => g.machineId === row.machineId && g.kind === row.kind);
+  const found = groups.find((g) => g.machineId === row.machineId);
   if (!found) throw new NotFoundError("Account not found", "account.not_found");
   return found;
 }
@@ -621,6 +633,24 @@ export async function releaseAgents(
       sql`, `,
     )}))`;
   const lent = sql`"agents"."brain_account_lent_by" is not null`;
+  const on = and(
+    eq(agents.orgId, orgId),
+    inArray(agents.brainAccountId, accountIds),
+    only ? inArray(agents.id, [...only]) : undefined,
+  );
+  const narrowed = await db
+    .select({
+      id: agents.id,
+      ownerUserId: agents.ownerUserId,
+      ownerRoleId: agents.ownerRoleId,
+      brain: agents.brain,
+      audienceMode: agents.audienceMode,
+      audienceUserIds: agents.audienceUserIds,
+      audienceRoleIds: agents.audienceRoleIds,
+      consultable: agents.consultable,
+    })
+    .from(agents)
+    .where(and(on, sql`${lent} and ${ownSignIn}`, ne(agents.audienceMode, "owner")));
   const rows = await db
     .update(agents)
     .set({
@@ -631,15 +661,41 @@ export async function releaseAgents(
       audienceMode: sql`case when ${lent} and ${ownSignIn} then 'owner' else "agents"."audience_mode" end`,
       updatedAt: now,
     })
-    .where(
-      and(
-        eq(agents.orgId, orgId),
-        inArray(agents.brainAccountId, accountIds),
-        only ? inArray(agents.id, [...only]) : undefined,
-      ),
-    )
+    .where(on)
     .returning({ id: agents.id });
+  await audienceNarrowed(db, orgId, narrowed, now);
   return [...moved, ...rows.map((r) => r.id)];
+}
+
+/** The outbox job telling an agent's owner that only they talk to it now (`notifyAudienceNarrowed`). */
+export const AUDIENCE_NARROWED_JOB = "agent.audience_narrowed";
+
+/**
+ * Agents `releaseAgents` narrowed to their owner, off someone else's plan: each change is audited as a save of it
+ * would be (`via: "plan_left"`) and told to the agent's owner, never silent.
+ */
+async function audienceNarrowed(db: Executor, orgId: string, narrowed: (AudienceFields & { id: string })[], now: Date) {
+  for (const a of narrowed) {
+    const from = audienceOf(a);
+    await recordAudit(db, {
+      orgId,
+      actor: { type: "system", id: null },
+      action: "agent.audience_changed",
+      target: { type: "agent", id: a.id },
+      details: {
+        from,
+        to: { ...from, mode: "owner" },
+        ...(a.ownerUserId ? { planOwner: a.ownerUserId } : {}),
+        via: "plan_left",
+      },
+    });
+    await enqueue(db, {
+      orgId,
+      kind: AUDIENCE_NARROWED_JOB,
+      payload: { agentId: a.id },
+      dedupeKey: `audience-narrowed:${a.id}:${now.getTime()}`,
+    });
+  }
 }
 
 /** `releaseAgents`' first step: the agents that another account of their account's owner takes. */
@@ -795,6 +851,145 @@ export const sameLogins = (db: Executor, row: MachineAccountRow) =>
     .from(machineAccounts)
     .where(sameAccountWhere(row, row) ?? and(eq(machineAccounts.orgId, row.orgId), eq(machineAccounts.id, row.id)))
     .orderBy(machineAccounts.createdAt, machineAccounts.id);
+
+/**
+ * What names an account in the keys of its near-limit rows, the same for all its logins, whatever their computer: its
+ * CLI, plan and email, or a key's last 4, else the login itself (as `sameAccountWhere` tells accounts apart).
+ */
+const nearLimitName = sql<string>`concat_ws(':', ${machineAccounts.kind}, ${machineAccounts.provider}, coalesce(case when ${machineAccounts.provider} is null then lower(${machineAccounts.email}) else ${machineAccounts.keyHint} end, ${machineAccounts.id}::text))`;
+/** With Claude's organization where it is known: one email may be in several, each a plan of its own. */
+const nearLimitKey = sql<string>`concat_ws(':', ${nearLimitName}, ${machineAccounts.providerOrgId})`;
+
+/**
+ * An account's reading changed from `was` to what `row` holds: its owner hears when it is almost at its limit
+ * (`noticePlanNearLimit`), once for all its logins, whatever their computer: they share its limits. Never inside a
+ * transaction, which it would tell people of before it is committed. Best effort.
+ */
+const accountNearLimit = (deps: MachineAccountDeps, row: MachineAccountRow, was: MachineAccountRow["usage"]) =>
+  noticePlanNearLimit(
+    deps,
+    {
+      orgId: row.orgId,
+      userId: row.createdBy,
+      name: accountDisplayName({ ...row, ownerId: row.createdBy }, row.createdBy),
+      provider: row.provider ?? row.kind,
+      machineId: row.machineId,
+      accountId: row.id,
+      keys: async () => {
+        const rows = await deps.db
+          .select({ key: nearLimitKey, name: nearLimitName })
+          .from(machineAccounts)
+          .where(and(eq(machineAccounts.orgId, row.orgId), eq(machineAccounts.id, row.id)));
+        // `name`: told before its organization was known.
+        return rows.flatMap((r) => (row.provider ? [r.key] : [r.key, r.name, ownPlanKey(row.kind)]));
+      },
+    },
+    was,
+    row.usage,
+  ).catch(() => undefined);
+
+/**
+ * `accountNearLimit` for a computer's own sign-ins: whoever connected the computer hears it, once where the same plan
+ * is signed in on several of their computers, or as an account too.
+ */
+export async function ownNearLimit(
+  deps: MachineAccountDeps,
+  machine: Pick<MachineRow, "id" | "orgId" | "pairedByUserId">,
+  was: OwnPlanUsage,
+  next: OwnPlanUsage,
+) {
+  const { orgId, pairedByUserId: userId } = machine;
+  if (!userId) return;
+  for (const kind of ACCOUNT_KINDS)
+    await noticePlanNearLimit(
+      deps,
+      {
+        orgId,
+        userId,
+        name: planName(kind),
+        provider: kind,
+        machineId: machine.id,
+        keys: async () => {
+          const accounts = await deps.db
+            .selectDistinct({ key: nearLimitKey, name: nearLimitName })
+            .from(machineAccounts)
+            .where(
+              and(
+                eq(machineAccounts.orgId, orgId),
+                eq(machineAccounts.createdBy, userId),
+                eq(machineAccounts.kind, kind),
+                isNull(machineAccounts.provider),
+                inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES),
+              ),
+            );
+          return [ownPlanKey(kind), ...new Set(accounts.flatMap((a) => [a.key, a.name]))];
+        },
+      },
+      was[kind],
+      next[kind],
+    ).catch(() => undefined);
+}
+
+/**
+ * Closes near-limit rows with nothing left to say: the limit's reset passed with no reading since, or no login its
+ * person has on a computer may still be near it (`mayBeNear`). Asked by reading, not by name: a computer's own sign-in
+ * never says whose account it is, and either may go while the other stays. The number closed.
+ */
+export async function settlePlanNearLimits(deps: MachineAccountDeps, now = new Date()) {
+  const { notifications: n } = schema;
+  const rows = await deps.db
+    .select({ id: n.id, orgId: n.orgId, userId: n.userId, latest: n.latest })
+    .from(n)
+    .where(and(isNull(n.doneAt), eq(n.kind, "plan_near_limit")));
+  if (rows.length === 0) return 0;
+  const orgs = [...new Set(rows.map((r) => r.orgId))];
+  const people = [...new Set(rows.map((r) => r.userId))];
+  const accounts = await deps.db
+    .select({
+      orgId: machineAccounts.orgId,
+      userId: machineAccounts.createdBy,
+      plan: sql<string>`coalesce(${machineAccounts.provider}, ${machineAccounts.kind})`,
+      usage: machineAccounts.usage,
+    })
+    .from(machineAccounts)
+    .innerJoin(machines, eq(machines.id, machineAccounts.machineId))
+    .where(
+      and(
+        inArray(machineAccounts.orgId, orgs),
+        inArray(machineAccounts.createdBy, people),
+        inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES),
+        isNull(machines.deletedAt),
+      ),
+    );
+  const own = await deps.db
+    .select({
+      orgId: machines.orgId,
+      userId: machines.pairedByUserId,
+      usage: sql<OwnPlanUsage | null>`${machines.executors}->'ownUsage'`,
+    })
+    .from(machines)
+    .where(and(inArray(machines.orgId, orgs), inArray(machines.pairedByUserId, people), isNull(machines.deletedAt)));
+  const over = rows.filter((row) => {
+    const { provider, window, resetsAt } = row.latest;
+    const resets = toldReset(resetsAt, now.getTime());
+    const near = (usage: PlanUsage | null | undefined) => mayBeNear(usage, { window, resets }, now.getTime());
+    const theirs = (login: { orgId: string; userId: string | null }) =>
+      login.orgId === row.orgId && login.userId === row.userId;
+    return (
+      !resets ||
+      !(
+        accounts.some((a) => theirs(a) && a.plan === provider && near(a.usage)) ||
+        own.some((m) => {
+          const usage = theirs(m) ? m.usage?.[provider as AccountKind] : null;
+          return usage && near(usage);
+        })
+      )
+    );
+  });
+  for (const orgId of new Set(over.map((r) => r.orgId)))
+    await resolveNotifications(deps, orgId, { ids: over.filter((r) => r.orgId === orgId).map((r) => r.id) });
+  return over.length;
+}
 
 /** Another login of the same account (`sameAccountWhere`), the oldest; `forAll`: only one made for all agents. */
 async function sameAccount(
@@ -966,6 +1161,7 @@ async function settleAccount(
         keyHint,
         ...state,
         label,
+        named: sibling?.named ?? false,
         ...(sibling ? loginPermissions(sibling) : {}),
         shared,
         ...usage,
@@ -1026,9 +1222,8 @@ async function settleAccount(
     })
     .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, row.id)))
     .returning();
-  // Its people hear it at once, not at the sweep's next look.
-  if (row.status === "active" && status === "signed_out")
-    await queueTeamWatch(db, orgId, `signed_out:${row.id}:${now.getTime()}`);
+  // Its people hear it at once, not at the sweep's next look, and signed in again what told them leaves as fast.
+  if (status !== row.status) await queueTeamWatch(db, orgId, `${status}:${row.id}:${now.getTime()}`);
   const released = await unshare(db, orgId, row, shared, now);
   const moved = usageMoved(row.usage, usage.usage);
   // No reading is room: what paused on the old plan's reading goes on.
@@ -1078,6 +1273,12 @@ export async function syncMachineAccounts(
   orgId: string,
   machineId: string,
   accounts: RunnerAccountInfo[],
+  /**
+   * `hello`: the list a runner sends as it connects, which may still miss an account it finds a moment later: one
+   * it leaves out waits `ACCOUNT_MISSING_GRACE_MS` instead of going (a later list, `accounts.changed`, is the runner's
+   * own word that it is gone).
+   */
+  options: { hello?: boolean } = {},
 ): Promise<MachineAccountRef[]> {
   const reported = new Map<string, RunnerAccountInfo>();
   for (const a of accounts) if (isAccountId(a.id) && isAccountKind(a.kind)) reported.set(a.id, a);
@@ -1095,26 +1296,38 @@ export async function syncMachineAccounts(
     let changed = false;
     const released: string[] = [];
     const remove: MachineAccountRef[] = [];
+    const read: { row: MachineAccountRow; was: MachineAccountRow["usage"] }[] = [];
+    const signedIn: MachineAccountRow[] = [];
     if (accounts.length < MAX_MACHINE_ACCOUNTS) {
-      const gone = existing.filter(
+      const left = existing.filter(
         (r) =>
           !reported.has(r.id) &&
           !(r.status === "signing_in" && now.getTime() - r.createdAt.getTime() < SIGNING_IN_KEEP_MS),
       );
-      if (gone.length > 0) {
-        const ids = gone.map((r) => r.id);
-        released.push(...(await releaseAgents(tx, orgId, ids, now)), ...(await agentsWaitingOn(tx, orgId, ids)));
+      // A listed account a hello leaves out keeps its agents for a while (`ACCOUNT_MISSING_GRACE_MS`): releasing
+      // them would hand them to another plan or the API and, off someone else's plan, narrow who talks to them.
+      const waits = options.hello
+        ? left.filter((r) => LISTED_ACCOUNT_STATUSES.includes(r.status) && !missingLongEnough(r, now))
+        : [];
+      const newlyMissing = waits.filter((r) => !r.missingSince).map((r) => r.id);
+      if (newlyMissing.length > 0) {
         await tx
-          .delete(machineAccounts)
-          .where(
-            and(
-              eq(machineAccounts.orgId, orgId),
-              eq(machineAccounts.machineId, machineId),
-              inArray(machineAccounts.id, ids),
-            ),
-          );
+          .update(machineAccounts)
+          .set({ missingSince: now })
+          .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, newlyMissing)));
+      }
+      const gone = left.filter((r) => !waits.includes(r));
+      if (gone.length > 0) {
+        released.push(...(await dropAccounts(tx, orgId, machineId, gone, now)));
         changed ||= gone.some((r) => LISTED_ACCOUNT_STATUSES.includes(r.status));
       }
+    }
+    const back = existing.filter((r) => r.missingSince && reported.has(r.id)).map((r) => r.id);
+    if (back.length > 0) {
+      await tx
+        .update(machineAccounts)
+        .set({ missingSince: null })
+        .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, back)));
     }
     for (const a of reported.values()) {
       const row = existing.find((r) => r.id === a.id);
@@ -1125,6 +1338,8 @@ export async function syncMachineAccounts(
       if (row) {
         const settled = await settleAccount(tx, orgId, machine, a, false, now);
         if (settled.changed) changed = true;
+        if (settled.row) read.push({ row: settled.row, was: row.usage });
+        if (settled.row && signedInAgain(row, settled.row)) signedIn.push(settled.row);
         released.push(...settled.released);
         continue;
       }
@@ -1152,6 +1367,7 @@ export async function syncMachineAccounts(
           .values({
             ...candidate,
             label: same?.label ?? defaultAccountLabel(a.kind, await takenLabels(tx, orgId, owner, a.id), provider),
+            named: same?.named ?? false,
             ...(same ? loginPermissions(same) : {}),
             email: a.email ?? null,
             plan: a.plan ?? null,
@@ -1161,7 +1377,8 @@ export async function syncMachineAccounts(
             shared: a.shared === true,
           })
           .onConflictDoNothing()
-          .returning({ id: machineAccounts.id });
+          .returning();
+        read.push(...inserted.map((r) => ({ row: r, was: null })));
         changed ||= inserted.length > 0;
         continue;
       }
@@ -1179,6 +1396,7 @@ export async function syncMachineAccounts(
                 ...reportedState(a, elsewhere),
                 shared: a.shared === true,
                 ...(a.usage ? { usage: a.usage } : {}),
+                missingSince: null,
                 updatedAt: now,
               },
         )
@@ -1196,17 +1414,99 @@ export async function syncMachineAccounts(
             ),
           ),
         )
-        .returning({ status: machineAccounts.status });
+        .returning();
+      // Its near-limit row closed with the computer it left: null, so a limit still almost full brings it back.
+      if (moved) read.push({ row: moved, was: null });
       if (moved?.status === "removing") remove.push({ kind: a.kind, id: a.id });
       else if (moved) changed = true;
     }
-    return { changed, released, remove };
+    return { changed, released, remove, read, signedIn };
   });
   if (!out) return [];
   forgetAgents(orgId, out.released);
   await wakeAgentsBrainWaits(deps, orgId, out.released);
+  for (const row of out.signedIn) await resumeSignedInWaits(deps, row);
   if (out.changed) await publishAccountsChanged(deps.pubsub, orgId, machineId);
+  for (const { row, was } of out.read) await accountNearLimit(deps, row, was);
   return out.remove;
+}
+
+const signedInAgain = (was: MachineAccountRow, now: MachineAccountRow) =>
+  was.status !== "active" && now.status === "active";
+
+/** The account signed in: the runs that waited for it on its computer go on, a turn cut after it ran tools included. */
+const resumeSignedInWaits = (deps: MachineAccountDeps, row: MachineAccountRow) =>
+  resumeRunsWaitingForMachine(deps.db, row.machineId, {
+    pubsub: deps.pubsub,
+    ai: { kind: kindOf(row), accountId: row.id },
+  }).catch(() => []);
+
+const missingLongEnough = (r: Pick<MachineAccountRow, "missingSince">, now: Date) =>
+  r.missingSince !== null && now.getTime() - r.missingSince.getTime() >= ACCOUNT_MISSING_GRACE_MS;
+
+/** Accounts the computer no longer has: their agents are released (and what waited on them goes on), the rows go. */
+async function dropAccounts(
+  tx: Executor,
+  orgId: string,
+  machineId: string,
+  rows: Pick<MachineAccountRow, "id">[],
+  now: Date,
+) {
+  const ids = rows.map((r) => r.id);
+  const released = [...(await releaseAgents(tx, orgId, ids, now)), ...(await agentsWaitingOn(tx, orgId, ids))];
+  await tx
+    .delete(machineAccounts)
+    .where(
+      and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.machineId, machineId), inArray(machineAccounts.id, ids)),
+    );
+  return released;
+}
+
+/**
+ * Accounts the computer's lists left out for `ACCOUNT_MISSING_GRACE_MS` with no list since that had them (a runner
+ * that sent none after its hello): they go now, as a list would have taken them (`syncMachineAccounts`). The number
+ * gone.
+ */
+export async function dropMissingAccounts(deps: MachineAccountDeps, now = new Date()) {
+  const due = await deps.db
+    .select({ id: machineAccounts.id, orgId: machineAccounts.orgId, machineId: machineAccounts.machineId })
+    .from(machineAccounts)
+    .where(
+      and(
+        isNotNull(machineAccounts.missingSince),
+        lte(machineAccounts.missingSince, new Date(now.getTime() - ACCOUNT_MISSING_GRACE_MS)),
+        inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES),
+      ),
+    )
+    .limit(200);
+  const byMachine = new Map<string, typeof due>();
+  for (const r of due)
+    byMachine.set(`${r.orgId}:${r.machineId}`, [...(byMachine.get(`${r.orgId}:${r.machineId}`) ?? []), r]);
+  for (const rows of byMachine.values()) {
+    const [{ orgId, machineId }] = rows as [(typeof rows)[number]];
+    const released = await deps.db.transaction(async (tx) => {
+      // Listed again since it was read: it stays.
+      const still = await tx
+        .select({ id: machineAccounts.id, missingSince: machineAccounts.missingSince })
+        .from(machineAccounts)
+        .where(
+          and(
+            eq(machineAccounts.orgId, orgId),
+            inArray(
+              machineAccounts.id,
+              rows.map((r) => r.id),
+            ),
+          ),
+        )
+        .for("update");
+      const gone = still.filter((r) => missingLongEnough(r, now));
+      return gone.length > 0 ? dropAccounts(tx, orgId, machineId, gone, now) : [];
+    });
+    forgetAgents(orgId, released);
+    await wakeAgentsBrainWaits(deps, orgId, released);
+    await publishAccountsChanged(deps.pubsub, orgId, machineId);
+  }
+  return due.length;
 }
 
 /**
@@ -1217,7 +1517,11 @@ export async function storeOwnUsage(deps: MachineAccountDeps, orgId: string, mac
   if (!ACCOUNT_KINDS.some((k) => own[k])) return;
   const where = and(eq(machines.orgId, orgId), eq(machines.id, machineId));
   const [row] = await deps.db
-    .select({ executors: machines.executors, ownCreditsOn: machines.ownCreditsOn })
+    .select({
+      executors: machines.executors,
+      ownCreditsOn: machines.ownCreditsOn,
+      pairedByUserId: machines.pairedByUserId,
+    })
     .from(machines)
     .where(where);
   if (!row) return;
@@ -1235,6 +1539,7 @@ export async function storeOwnUsage(deps: MachineAccountDeps, orgId: string, mac
     if (usage) await wakeOnRoom(deps.db, orgId, machineId, k, undefined, usage, Date.now(), prev[k]).catch(() => []);
   }
   if (moved.length) await publishAccountsChanged(deps.pubsub, orgId, machineId);
+  await ownNearLimit(deps, { id: machineId, orgId, pairedByUserId: row.pairedByUserId }, prev, next);
 }
 
 /** A computer's own sign-ins' readings with its ChatGPT sign-in's switch (`machines.own_credits_on`). */
@@ -1365,13 +1670,17 @@ export async function refreshAiAccounts(deps: MachineAccountHubDeps, userId: str
   // A computer's own Gemini sign-in isn't read: the runner reads Gemini's only in an account's folder.
   const own = [OWN_USAGE_ID.claude_code, OWN_USAGE_ID.codex];
   for (const m of paired) fresh.set(m.id, [...(fresh.get(m.id) ?? []), ...own]);
-  await Promise.all(
-    [...fresh].map(async ([machineId, ids]) => {
-      const status = await deps.hub.status(machineId);
-      if (!status?.online || status.protocol < PLAN_USAGE_PROTOCOL) return;
-      await deps.hub.call(machineId, { op: "account", action: "list", fresh: ids }).catch(() => undefined);
-    }),
-  );
+  await Promise.all([...fresh].map(([machineId, ids]) => askUsage(deps, machineId, ids)));
+}
+
+/**
+ * Asks a computer to read these accounts' limits now, in the background there (`list.fresh`); each comes back as
+ * `machine.updated`. Nothing goes to an offline computer nor to a runner that doesn't know usage.
+ */
+async function askUsage(deps: Pick<MachineAccountHubDeps, "hub">, machineId: string, ids: string[]) {
+  const status = await deps.hub.status(machineId);
+  if (!status?.online || status.protocol < PLAN_USAGE_PROTOCOL) return;
+  await deps.hub.call(machineId, { op: "account", action: "list", fresh: ids }).catch(() => undefined);
 }
 
 /**
@@ -1612,8 +1921,9 @@ export function accountFailureCause(code: string, cause?: ProviderFailureCause):
 
 /**
  * A Claude Code turn on the account failed for `cause`: kept on its row, and told the operator (`account.failure`).
- * Shut off by Claude (`account_disabled`: on hold, restricted, suspended), every login of that account is held
- * (`holdAccount`). Returns the computer of an account held just now, for its people to see it at once.
+ * Shut off by Claude (`account_disabled`: on hold, restricted, suspended), or refused by Google for the Antigravity CLI
+ * (no license, not eligible), every login of that account is held (`holdAccount`), with the provider's link. Returns
+ * the computer of an account held just now, for its people to see it at once.
  */
 export async function noteAccountFailure(
   db: Executor,
@@ -1640,7 +1950,11 @@ export async function noteAccountFailure(
     kind: row.kind,
     authMethod: row.authMethod,
   });
-  if (failure.cause === "account_disabled" && row.kind === "claude_code" && (await holdAccount(db, row, said)))
+  if (
+    failure.cause === "account_disabled" &&
+    (row.kind === "claude_code" || row.kind === "antigravity") &&
+    (await holdAccount(db, row, said))
+  )
     return { heldOn: row.machineId };
   // A refusal while its status can't be read may be a sign-in that ended: looked at now, once in 10 minutes.
   if (failure.cause === "auth_rejected")
@@ -1756,8 +2070,7 @@ const runnerOld = (machine: Pick<MachineRow, "name" | "kind" | "executors">) =>
  */
 async function requireLive(deps: MachineAccountHubDeps, machine: MachineRow, protocol = ACCOUNTS_PROTOCOL) {
   if (machine.protocol < protocol) throw runnerOld(machine);
-  const status = await deps.hub.status(machine.id);
-  if (!status || !(await awakeForPerson(deps.hub, status))) throw new MachineOfflineError(machine.name, machine.kind);
+  const status = await requireAwakeForPerson(deps.hub, machine);
   if (status.protocol < protocol) throw runnerOld(machine);
   return status.protocol;
 }
@@ -2062,6 +2375,15 @@ export async function beginAccountLogin(
       const code = off ? "account.claude_login_off" : "account.claude_login_starting";
       throw new ConflictError(error.message, code, { computer: machine.name });
     }
+    // Its CLI is missing there, couldn't be fetched or gave no link: the person reads which, and the server's log too.
+    const why = error instanceof MachineRequestError ? signInRefusal(error.code, error.message) : null;
+    if (why) {
+      deps.log?.warn("account sign-in didn't start on the computer", { orgId, machineId: machine.id, kind, why });
+      throw new ConflictError((error as Error).message, SIGN_IN_REFUSED[why], {
+        program: BRAIN_NAMES[kind],
+        computer: machine.name,
+      });
+    }
     throw error;
   }
   if (toToken) {
@@ -2207,6 +2529,7 @@ export async function accountLoginStatus(
   const settled = await deps.db.transaction((tx) => settleAccount(tx, orgId, machine, info, true));
   forgetAgents(orgId, settled.released);
   await wakeAgentsBrainWaits(deps, orgId, settled.released);
+  if (settled.row && signedInAgain(row, settled.row)) await resumeSignedInWaits(deps, settled.row);
   if (settled.other) {
     if (settled.changed) await publishAccountsChanged(deps.pubsub, orgId, machine.id);
     const { email, duplicate } = settled.other;
@@ -2248,6 +2571,9 @@ export async function accountLoginStatus(
       .where(and(eq(schema.machineAccounts.orgId, orgId), eq(schema.machineAccounts.id, settled.row.id)));
   }
   if (settled.changed || settled.row.usage?.models) await publishAccountsChanged(deps.pubsub, orgId, machine.id);
+  await accountNearLimit(deps, settled.row, row.usage);
+  // Whoever signed in looks at the account next: its limits are read now, not at its first turn.
+  if (USAGE_PROBE_KINDS.includes(info.kind)) void askUsage(deps, machine.id, [info.id]).catch(() => undefined);
   return { state, account: await accountViewOf(deps.db, orgId, settled.row, userId) };
 }
 
@@ -2320,6 +2646,7 @@ export async function keepSignedInAccount(
   });
   forgetAgents(orgId, agentIds);
   await wakeAgentsBrainWaits(deps, orgId, agentIds);
+  await resumeSignedInWaits(deps, kept);
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: userId },
@@ -2383,11 +2710,11 @@ export async function renameMachineAccount(
     throw new ForbiddenError("Only whoever manages this account can rename it", "account.not_owner");
   }
   const logins = await sameLogins(deps.db, account);
-  const renamed = logins.filter((r) => r.label !== label);
+  const renamed = logins.filter((r) => r.label !== label || !r.named);
   if (renamed.length === 0) return accountViewOf(deps.db, orgId, account, userId);
   await deps.db
     .update(machineAccounts)
-    .set({ label, updatedAt: new Date() })
+    .set({ label, named: true, updatedAt: new Date() })
     .where(
       and(
         eq(machineAccounts.orgId, orgId),
@@ -2407,7 +2734,7 @@ export async function renameMachineAccount(
     });
   }
   await publishAccountsChanged(deps.pubsub, orgId, machine.id);
-  return accountViewOf(deps.db, orgId, { ...account, label }, userId);
+  return accountViewOf(deps.db, orgId, { ...account, label, named: true }, userId);
 }
 
 /**

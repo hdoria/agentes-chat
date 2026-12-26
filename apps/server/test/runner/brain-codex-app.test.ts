@@ -4,6 +4,7 @@ import path from "node:path";
 import { ASK_IN_CHAT, approvalMessage, PLAN_MESSAGE } from "@agenteschat/adapters/command-policy";
 import { type MachineRequest, parseBrainEvent } from "@agenteschat/adapters/machine-protocol";
 import { sealSecret, secretAad } from "@agenteschat/adapters/secret-box";
+import { brainKey } from "../../runner/brain";
 import {
   CODEX_LIVE_SEARCH,
   type CodexBrainEvent,
@@ -26,6 +27,7 @@ import {
   DECLINED_PREFIX,
   decideApproval,
 } from "../../runner/brain-codex-app";
+import { idleCliCandidate, reclaimIdleCli } from "../../runner/brain-route";
 import { handleRequest } from "../../runner/handlers";
 import { CODEX_MCP_SERVER, type IpcReply, type McpTaskInfo } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
@@ -39,7 +41,7 @@ import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const servers: CodexAppServers[] = [];
-const ENV = ["FAKE_CODEX_LOG", "FAKE_CODEX_NO_APP", "FAKE_CODEX_EXEC_MS"];
+const ENV = ["FAKE_CODEX_LOG", "FAKE_CODEX_NO_APP", "FAKE_CODEX_EXEC_MS", "FAKE_CODEX_PLUGINS"];
 const CODEX_HOME = process.env.CODEX_HOME;
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
@@ -65,6 +67,9 @@ async function setup(
     ask?: CodexAppServersOptions["ask"];
     onRateLimits?: CodexAppServersOptions["onRateLimits"];
     maxProcesses?: number;
+    idleMs?: number;
+    plugins?: CodexAppServersOptions["plugins"];
+    log?: (line: string) => void;
   } = {},
 ) {
   const root = tempDir("brain-codex-app-");
@@ -86,6 +91,9 @@ async function setup(
     runs,
     deltaMs: 5,
     ...(opts.maxProcesses ? { maxProcesses: opts.maxProcesses } : {}),
+    ...(opts.idleMs ? { idleMs: opts.idleMs } : {}),
+    ...(opts.plugins ? { plugins: opts.plugins } : {}),
+    ...(opts.log ? { log: opts.log } : {}),
     ...(opts.ask ? { ask: opts.ask } : {}),
     ...(opts.onRateLimits ? { onRateLimits: opts.onRateLimits } : {}),
   });
@@ -236,10 +244,10 @@ test.skipIf(!posix)(
     expect(order.indexOf("tool_output")).toBeLessThan(order.indexOf("call:c-1"));
     // Live text: the message that came whole, then the streamed one.
     expect(deltas(second.events)).toBe("I’ll check the folder now.\n\nDone: tests pass.");
-    // One process, one thread; model and effort per turn (xhigh and max are high).
+    // One process, one thread; model and effort per turn, as sent.
     expect(t.starts()).toHaveLength(1);
     expect(t.rpcs("thread/start")).toHaveLength(1);
-    expect(t.rpcs("turn/start")[1]).toMatchObject({ model: "gpt-5.5", effort: "high" });
+    expect(t.rpcs("turn/start")[1]).toMatchObject({ model: "gpt-5.5", effort: "max" });
     expect(t.app.size).toBe(1);
     // The computer's own sign-in has a process open: a plan's route there waits (`brain-route.ts`).
     expect(t.app.holds(null)).toBe(true);
@@ -291,16 +299,35 @@ test.skipIf(!posix)(
 
 test.skipIf(!posix)("a turn says whether an app-server already open ran it, for its timings", async () => {
   const t = await setup();
-  const warm: boolean[] = [];
-  const turn = (n: number) =>
-    handleCodexBrainTurn(t.ctx, request(n, "Say pong"), {
+  const said: unknown[] = [];
+  let threadsAtInit: number | undefined;
+  const turn = (n: number, ctx: Parameters<typeof handleCodexBrainTurn>[0] = t.ctx) =>
+    handleCodexBrainTurn(ctx, request(n, "Say pong"), {
       signal: new AbortController().signal,
       emit: () => {},
-      warm: (w) => warm.push(w),
+      warm: (warm, cold) => said.push(cold ?? warm),
+      // Once each, as the handler keeps them.
+      mark: (mark) => {
+        if (mark === "initMs") threadsAtInit ??= t.rpcs("thread/start").length;
+        if (said.at(-1) !== mark) said.push(mark);
+      },
     });
   await turn(1);
   await turn(2);
-  expect(warm).toEqual([false, true]);
+  // The turn's own input is an item too, and never the model's first.
+  expect(said).toEqual([false, "initMs", "sentMs", "firstTokenMs", true, "sentMs", "firstTokenMs"]);
+  // Ready is with its thread open: Codex starts our MCP bridge there, never at the handshake.
+  expect(threadsAtInit).toBe(1);
+
+  // An app-server that can't start it: the attempt before leaves nothing, exec's own marks count.
+  said.length = 0;
+  process.env.FAKE_CODEX_NO_APP = "1";
+  try {
+    await turn(3, { ...t.ctx, app: new CodexAppServers({ runs: new Map() }) });
+  } finally {
+    delete process.env.FAKE_CODEX_NO_APP;
+  }
+  expect(said).toEqual([false, "exec", "initMs", "firstTokenMs"]);
 });
 
 test.skipIf(!posix)(
@@ -490,12 +517,16 @@ test.skipIf(!posix)(
     await waitFor(() => deltas(busy.events).includes("Working"), 10_000);
     expect(t.app.size).toBe(3);
 
-    expect(t.app.idleCandidate()).not.toBeNull();
-    expect(await t.app.reclaimIdle()).toBe(true);
-    expect(t.app.process(AGENT.id, SESSION)).toBeUndefined();
-    expect(t.app.process(AGENT.id, S2)).toBeDefined();
-    expect(await t.app.reclaimIdle()).toBe(true);
+    // The waiting turn's own session goes last, though it is the least recently used.
+    const own = brainKey(AGENT.id, SESSION);
+    const claude = { idleCandidate: () => null, reclaimIdle: async () => false };
+    expect(idleCliCandidate(claude, t.app, own)).toMatchObject({ spare: false, codex: true });
+    expect(await reclaimIdleCli(claude, t.app, own)).toBe(true);
     expect(t.app.process(AGENT.id, S2)).toBeUndefined();
+    expect(t.app.process(AGENT.id, SESSION)).toBeDefined();
+    expect(idleCliCandidate(claude, t.app, own)).toMatchObject({ spare: true, codex: true });
+    expect(await reclaimIdleCli(claude, t.app, own)).toBe(true);
+    expect(t.app.process(AGENT.id, SESSION)).toBeUndefined();
     // Only the busy one is left: nothing closes.
     expect(t.app.idleCandidate()).toBeNull();
     expect(await t.app.reclaimIdle()).toBe(false);
@@ -647,6 +678,30 @@ test.skipIf(!posix)("a usage limit is limit + plan_limit, as exec's", async () =
     { type: "error", code: "plan_limit", message: "You've hit your usage limit. Try again later.", worked: false },
   ]);
 });
+
+test.skipIf(!posix)(
+  "a sign-in ChatGPT refuses is not_logged_in, and its process goes: the next turn starts one with the new sign-in",
+  async () => {
+    const t = await setup();
+    const refused = start(t.ctx, request(1, "ROUTING_401"));
+    await refused.done;
+    expect(notDeltas(refused.events)).toEqual([
+      {
+        type: "error",
+        code: "not_logged_in",
+        message: "workspace routing discovery unauthorized (401)",
+        retryable: true,
+      },
+    ]);
+    expect(t.app.size).toBe(0);
+    const again = start(t.ctx, request(2, "hi"));
+    await again.done;
+    expect(again.events.at(-1)).toMatchObject({ type: "done", text: "pong" });
+    expect(t.starts()).toHaveLength(2);
+    expect(t.rpcs("thread/resume")).toHaveLength(1);
+  },
+  20_000,
+);
 
 test.skipIf(!posix)(
   "a thread Codex lost starts again with the instructions; an account runs in its own Codex home",
@@ -910,6 +965,101 @@ test.skipIf(!posix)(
   },
 );
 
+const PLUGINS_ACCOUNT = "0193ffff-0000-7000-8000-000000000004";
+
+/** An account's Codex home whose list has these plugins, and where Codex would put one of them. */
+function accountPlugins(...names: string[]) {
+  const home = tempDir("codex-account-");
+  dirs.push(home);
+  process.env.FAKE_CODEX_PLUGINS = JSON.stringify(
+    names.map((name) => ({
+      name,
+      version: "1.0.0",
+      localVersion: null,
+      remotePluginId: `plugin_${name}`,
+      installed: true,
+      enabled: true,
+    })),
+  );
+  const dir = (name: string) => path.join(home, "plugins", "cache", "openai-curated-remote", name, "1.0.0");
+  return {
+    accounts: { accountDir: (kind: string, id: string) => (kind === "codex" && id === PLUGINS_ACCOUNT ? home : null) },
+    account: { account: PLUGINS_ACCOUNT },
+    install: (name: string) => {
+      mkdirSync(dir(name), { recursive: true });
+      writeFileSync(path.join(dir(name), "SKILL.md"), name);
+    },
+    dir,
+  };
+}
+
+test.skipIf(!posix)(
+  "a background turn's app-server closes once the account's plugins are down, not in the middle of one",
+  async () => {
+    const p = accountPlugins("mail", "docs");
+    p.install("mail");
+    const t = await setup({ accounts: p.accounts, plugins: { checkMs: 20, startMs: 60_000 } });
+    await start(t.ctx, request(1, "Say pong", { ...p.account, keepAlive: false })).done;
+    await waitFor(() => t.rpcs("plugin/installed").length === 1);
+    await Bun.sleep(150);
+    expect(t.app.size).toBe(1);
+    // A turn that comes meanwhile uses it, and its process stays as any other's.
+    await start(t.ctx, request(2, "Say pong", p.account)).done;
+    expect(t.starts()).toHaveLength(1);
+    p.install("docs");
+    await Bun.sleep(150);
+    expect(t.app.size).toBe(1);
+    // The next background turn finds everything there: closed with it.
+    await start(t.ctx, request(3, "Say pong", { ...p.account, keepAlive: false })).done;
+    expect(t.app.size).toBe(0);
+  },
+);
+
+test.skipIf(!posix)("an idle app-server waits for its plugins; one that never comes gets its next try", async () => {
+  const p = accountPlugins("mail", "secret-plan");
+  p.install("mail");
+  const said: string[] = [];
+  const t = await setup({
+    accounts: p.accounts,
+    idleMs: 30,
+    plugins: { checkMs: 20, startMs: 300, eachMs: 300 },
+    log: (line) => said.push(line),
+  });
+  await start(t.ctx, request(1, "Say pong", p.account)).done;
+  await Bun.sleep(200);
+  expect(t.app.size).toBe(1);
+  await waitFor(() => t.app.size === 0);
+  await waitFor(() => existsSync(p.dir("secret-plan")));
+  await waitFor(() => said.some((l) => l.startsWith("codex plugins:")));
+  // Numbers alone: which plugins a person has isn't the log's.
+  expect(said.filter((l) => l.startsWith("codex plugins:"))).toEqual([
+    "codex plugins: 2 in the account, 0 installed now, 1 failed; next try in 15 min",
+  ]);
+  expect(said.join("\n")).not.toContain("secret-plan");
+  // The next one has nothing to wait for until then.
+  await start(t.ctx, request(2, "Say pong", { ...p.account, keepAlive: false })).done;
+  await waitFor(() => t.app.size === 0, 250);
+  // Its time come: the receipt no longer names the plugin, so the Codex that starts tries it again.
+  const receipt = path.join(p.dir("secret-plan"), "..", ".codex-remote-plugin-install.json");
+  expect(readFileSync(receipt, "utf8")).toContain("plugin_secret-plan");
+  const mark = path.join(p.dir("secret-plan"), ".agentes-retry.json");
+  writeFileSync(mark, JSON.stringify({ ...JSON.parse(readFileSync(mark, "utf8")), retryAt: Date.now() - 1 }));
+  await start(t.ctx, request(3, "Say pong", p.account)).done;
+  expect(readFileSync(receipt, "utf8")).not.toContain("plugin_secret-plan");
+});
+
+test.skipIf(!posix)("the cap takes an app-server that only waits for its plugins before an idle one", async () => {
+  const p = accountPlugins("mail");
+  const t = await setup({ accounts: p.accounts, maxProcesses: 2, plugins: { checkMs: 20, startMs: 60_000 } });
+  const session = (n: number) => ({ id: `0193cccc-0000-7000-8000-00000000000${n}`, resume: false });
+  await start(t.ctx, request(1, "Say pong", { ...p.account, session: session(1) })).done;
+  await start(t.ctx, request(2, "Say pong", { ...p.account, session: session(2), keepAlive: false })).done;
+  expect(t.app.size).toBe(2);
+  await start(t.ctx, request(3, "Say pong", { ...p.account, session: session(3) })).done;
+  expect(t.app.process(AGENT.id, session(1).id, PLUGINS_ACCOUNT)).toBeDefined();
+  expect(t.app.process(AGENT.id, session(2).id, PLUGINS_ACCOUNT)).toBeUndefined();
+});
+
 test.skipIf(!posix)(
   "a work turn's approvals get the command policy's answer: merges declined, reads accepted, the rest asks the server",
   async () => {
@@ -1022,6 +1172,23 @@ test("the app-server searches the web live, and each search is a WebSearch call 
   const args = codexAppServerArgs({ processId: "proc-0001" });
   expect(args[args.indexOf(CODEX_LIVE_SEARCH) - 1]).toBe("-c");
   const m = new CodexAppMapper({ cwd: "" });
+  // The same item for a page it opened: people see which site, and the run counts it as read from outside.
+  expect(
+    m.completed({
+      id: "w2",
+      type: "webSearch",
+      query: "",
+      action: { type: "openPage", url: "https://voos.example.com/lis" },
+    }).events,
+  ).toEqual([
+    {
+      type: "tool_call",
+      id: "w2",
+      name: "WebFetch",
+      input: { url: "https://voos.example.com/lis" },
+      executed: { content: "" },
+    },
+  ]);
   expect(m.completed({ id: "w1", type: "webSearch", query: "preço do voo" }).events).toEqual([
     { type: "tool_call", id: "w1", name: "WebSearch", input: { query: "preço do voo" }, executed: { content: "" } },
   ]);

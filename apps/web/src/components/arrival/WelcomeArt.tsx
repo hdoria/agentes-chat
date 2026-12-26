@@ -86,7 +86,7 @@ export function WelcomeArt({ step, s }: { step: WelcomeStep; s: Scene }) {
 
 /** The team's sky, by day (a computer's wallpaper too). */
 function Sky({ day = 1 }: { day?: number }) {
-  const options = useMemo(() => teamSky(day, 0), [day]);
+  const options = useMemo(() => teamSky(day), [day]);
   return (
     <div className="team-scene wiz-sky">
       <PixelSky options={options} />
@@ -333,7 +333,7 @@ function ArtRoutines({ s }: { s: Scene }) {
             <span>{t("arrival.welcome.routines.asks", { name: s.star.name })}</span>
           </span>
           <span className="wiz-card__acts">
-            <Button size="sm">{t("arrival.welcome.routines.refuse")}</Button>
+            <Button size="sm">{t("approval.refuse")}</Button>
             <Button size="sm" variant="primary" className="wiz-pulse">
               {t("arrival.welcome.routines.approve")}
             </Button>

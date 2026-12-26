@@ -9,9 +9,12 @@ The logos of the apps agents are imported from (the onboarding's "Bring your age
 - `hermes.png`, `hermes-dark.png`: `hermes.svg` and `hermes-dark.svg`
 - `openclaw.png`: `openclaw.svg`
 - `paperclip.png`, `paperclip-dark.png`: `paperclip.svg` and `paperclip-dark.svg`
+- `googlemeet.png`, `microsoftteams.png`: `googlemeet.svg` and `microsoftteams.svg`, on the calendar's meetings
 
 `soniox.png` is Soniox's mark for `ProviderLogo`, the web's file as is.
 
 `gemini.png` and `vscode.png` are Gemini's and Visual Studio Code's marks for `ProviderLogo`, the web's files byte for byte (their sources and terms are in that README).
 
 Each logo is a trademark of its owner, used only to name the project.
+
+`maestri.png` is the Maestri app icon from the web brand folder, unchanged. Its source is listed in the web README.

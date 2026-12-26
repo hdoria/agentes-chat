@@ -1,5 +1,6 @@
 import { type Message, type PackageCard, useDecidePackage, usePackageReview } from "@agenteschat/client";
 import { packageFan, packageWords } from "@agenteschat/client/lib/action-cards";
+import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { MCP_ICON } from "@agenteschat/client/lib/connector-use";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { takenHandles } from "@agenteschat/client/lib/new-agent";
@@ -7,9 +8,10 @@ import { ALL_IN, chosenPackage, type PackageChoice, packageChoices } from "@agen
 import { type PackageMcpRow, usePackageMcps } from "@agenteschat/client/lib/package-mcps";
 import { type PackagePluginRow, usePackagePlugins } from "@agenteschat/client/lib/package-plugins";
 import { can } from "@agenteschat/client/lib/permissions";
-import { Button, Dialog, DialogBody, DialogFooter, PixelSky } from "@agenteschat/ui";
+import { Button, Dialog, DialogBody, DialogFooter, InfoHint, MenuItem, MoreMenu, PixelSky } from "@agenteschat/ui";
 import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { NewAudience } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
@@ -180,10 +182,10 @@ function PackageApps({ card }: { card: PackageCard }) {
                 )}
               </div>
               {installed && row.action && (
-                <div className="agent-package__app-action ac-mediarow__end ac-mediarow__end--wrap">
+                <div className="ac-mediarow__end">
                   <Button
                     size="sm"
-                    variant={row.ready ? "ghost" : "default"}
+                    variant={row.ready ? "ghost" : "well"}
                     icon={row.ready ? "check" : undefined}
                     aria-label={`${row.action} · ${row.label}`}
                     onClick={() => select(row)}
@@ -257,10 +259,10 @@ function PackagePlugins({ card, message }: { card: PackageCard; message: Message
                 {row.note && <span className="agent-package__note">{row.note}</span>}
               </div>
               {row.action && (
-                <div className="agent-package__app-action ac-mediarow__end ac-mediarow__end--wrap">
+                <div className="ac-mediarow__end">
                   <Button
                     size="sm"
-                    variant={row.ready ? "ghost" : "default"}
+                    variant={row.ready ? "ghost" : "well"}
                     icon={row.ready ? "check" : undefined}
                     aria-label={`${row.action} · ${row.label} · ${row.handle}`}
                     onClick={() => select(row)}
@@ -300,15 +302,20 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
   // The package as its sender left it in the review: its agents renamed, and the requests of those that come.
   const chosen = useMemo(() => (choosing ? chosenPackage(card, choice, taken) : card), [choosing, card, choice, taken]);
   const out = card.agents.map((agent) => choosing && choice.skip.includes(agent.handle));
-  const { notes, end } = packageWords(t, card);
+  const { notes, end, detail } = packageWords(t, card);
+  const who = (idPrefix: string) => (
+    <NewAudience
+      value={choice.audience ?? PRIVATE_AUDIENCE}
+      onChange={(audience) => setChoice({ ...choice, audience })}
+      ownerUserId={me.user.id}
+      idPrefix={idPrefix}
+      disabled={decide.isPending}
+    />
+  );
+  const installed = card.state === "installed";
   const installing = decide.isPending && decide.variables?.decision === "install";
   const installNow = (onSuccess?: () => void) =>
     decide.mutate({ decision: "install", choices: packageChoices(card, choice, taken) }, { onSuccess });
-  const install = (
-    <Button block wrap variant="primary" loading={installing} disabled={decide.isPending} onClick={() => installNow()}>
-      {t("agentPackage.install")}
-    </Button>
-  );
   return (
     <>
       <RequestCard
@@ -319,9 +326,14 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
         what={card.name}
         mine={mine}
         waitingFor={t("agentPackage.onlySender")}
-        lead={<strong>{card.state === "invalid" ? t("agentPackage.invalid") : card.name}</strong>}
+        // Installed or refused, how it ended is the card's title and what is left to do stays under it.
+        heading={
+          installed ? { title: end } : card.state === "invalid" ? { title: t("agentPackage.invalid") } : undefined
+        }
+        ended={installed || card.state === "invalid"}
+        lead={installed ? undefined : card.state === "invalid" ? end : <strong>{card.name}</strong>}
         locked={decide.isPending}
-        answer={end ? { done: card.state === "installed", text: end } : undefined}
+        answer={card.state === "declined" ? { done: false, text: end } : undefined}
         body={
           <div className="agent-package">
             {card.description && <p>{card.description}</p>}
@@ -330,8 +342,14 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
             {!!chosen.plugins?.length && (open || (mine && card.state === "installed")) && (
               <PackagePlugins card={chosen} message={message} />
             )}
+            {choosing && who(message.id)}
             {open && mine && notes.length > 0 && <p className="agent-package__note">{notes.join(" ")}</p>}
-            {mine && card.state === "invalid" && <HelpLink slug="agent-packages">{t("agentPackage.how")}</HelpLink>}
+            {mine && card.state === "invalid" && (
+              <span className="ac-hintline">
+                <HelpLink slug="agent-packages">{t("agentPackage.how")}</HelpLink>
+                {detail && <InfoHint name={t("common.about", { label: t("agentPackage.how") })}>{detail}</InfoHint>}
+              </span>
+            )}
             {open && decide.isError && (
               <p role="alert" className="rq__error">
                 {errorText(t, decide.error, i18n.language)}
@@ -342,22 +360,23 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
         actions={
           open &&
           mine && (
-            <div className="agent-package__actions">
-              {install}
-              <Button size="sm" wrap onClick={() => setReview(true)}>
-                {t("agentPackage.review")}
-              </Button>
+            <>
               <Button
                 size="sm"
-                wrap
-                variant="ghost"
-                loading={decide.isPending && decide.variables?.decision === "decline"}
+                variant="primary"
+                loading={installing}
                 disabled={decide.isPending}
-                onClick={() => decide.mutate({ decision: "decline" })}
+                onClick={() => installNow()}
               >
-                {t("agentPackage.decline")}
+                {t("agentPackage.install")}
               </Button>
-            </div>
+              <Button size="sm" onClick={() => setReview(true)}>
+                {t("agentPackage.review")}
+              </Button>
+              <MoreMenu loading={decide.isPending && !installing} disabled={decide.isPending}>
+                <MenuItem onSelect={() => decide.mutate({ decision: "decline" })}>{t("agentPackage.decline")}</MenuItem>
+              </MoreMenu>
+            </>
           )
         }
       />
@@ -377,6 +396,7 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
             ) : (
               <div className="agent-package__sections">
                 <PackageReview card={card} details={details.data} choice={choice} onChoice={setChoice} taken={taken} />
+                {who(`${message.id}-review`)}
                 {!!chosen.mcps?.length && <PackageApps card={chosen} />}
                 {!!chosen.plugins?.length && <PackagePlugins card={chosen} message={message} />}
                 {notes.length > 0 && <p className="agent-package__note">{notes.join(" ")}</p>}
@@ -390,6 +410,7 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
           </DialogBody>
           {details.data && (
             <DialogFooter>
+              <Button onClick={() => setReview(false)}>{t("common.cancel")}</Button>
               <Button
                 variant="primary"
                 loading={installing}

@@ -21,18 +21,17 @@ export const BUDGET = {
   startJs: 796,
   /**
    * The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135; 120: the dark
-   * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer).
+   * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer;
+   * 123: the themes, the settings' dialog and the settings' grouped rows, together).
    */
-  startCss: 120,
+  startCss: 123,
   /**
-   * Any one script of the app, a page's or a library's (not the diagram frame's own files; 230: the legal pages' text in
-   * every language, loaded by `/terms` and `/privacy` alone, with the Privacy Policy's product analytics, ADR 0274; 233:
-   * and its websites' icons, ADR 0278 §9; 237: and a consumer's right to withdraw, with what the refund page uses;
-   * 247: and the Privacy Policy's WhatsApp lines, what the WhatsApp number receives and keeps, ADR 0187; 248: and
-   * their contents folded on a phone, each number in a column of its own, and a server's missing page with its way back;
-   * 250: and the Privacy Policy's processors working outside the US, in the regions they operate in).
+   * Any one script of the app, a page's or a library's (not the diagram frame's own files). The biggest is what the
+   * app's pages share (238: the notifications of agents' own email, and its addresses shown with no unseen character,
+   * ADR 0333; its pages load on their own; 239: a routine that waits for its agent's AI and not for the computer, a few
+   * lines on code that already filled 238).
    */
-  chunk: 250,
+  chunk: 239,
   /**
    * One language's words (loaded with the app, the person's language only; 365: the widgets' six kinds, ADR 0135; 366:
    * an AI account its provider put on hold, a state of its own, and product analytics' note and switch, ADR 0274; 367:
@@ -46,11 +45,28 @@ export const BUDGET = {
    * webhook or an app's message started, and that refusal's reason; 383: an agent with no internet, its line, receipt,
    * inbox item and the computer's way back to its usual connection, ADR 0237; 385: voice calls, their ring, small
    * window, recap and settings card, ADR 0298; 389: 32 more one-click MCP servers with their asks, and the sign-in
-   * through the computer, ADR 0299; 391: this fork's own words, 134 strings and 2.8 KiB on upstream's 388: Azure
-   * DevOps' connector, its accounts and an issue project in step with it, an agent's picture, themes, and who may write
-   * to an agent directly. Taking upstream's number at a merge, add these again).
+   * through the computer, ADR 0299). The 52 strings for widget looks and actions (ADR 0324) add 678 bytes to the
+   * largest compressed dictionary, Russian, bringing it to 390 KiB; 391: a model that reads images on an endpoint,
+   * and the tools left for search when an AI caps them, ADR 0146 and 0087, and five strings for allowing a switched-off
+   * capability or browser from the chat in one click and an OS permission allowed on the computer, ADR 0303, and a
+   * browser named for the computer it runs on, the list's "Other browsers" and each browser's count of agents; 392:
+   * the line under a reply that went ahead without asking, its Undo and the way back to cards, ADR 0173 (391.5); 395:
+   * an outside meeting's card with every way it can end, the page its guest films and the refusals to join one, ADR
+   * 0298; 396: a GIF that is gone, stickers with no agents yet, an account sign-in's refusal that says why, and what an
+   * agent does in that meeting and who was there, ADR 0298; 398: people brought into a direct call as its guests, what
+   * marks them and what they are refused, and how fast an agent speaks in calls, ADR 0298, and a computer where agents
+   * can't run anything, its line, its page's notice and what to do, ADR 0096; 400: the agents' own email, its page,
+   * settings, notices and a domain's records with each way they can fail, ADR 0333; 401: what an app's connection, a
+   * long read and a file say when they stop, four sentences on words that already filled 400; 402: a coding session in
+   * the chat, its card, steps, files, review and merge, and naming one with #, ADR 0320; 403: the folders of an agent's
+   * email, why one is in Spam and the way out, and where a domain's records go, ADR 0333; 410: the questions before a
+   * run stops, who sees a new dashboard, and the choices the message box and the Vault gained, on words that already
+   * filled 403.
+   * This fork adds its own words, 134 strings and 2.8 KiB on upstream's number: Azure DevOps' connector, its accounts
+   * and an issue project in step with it, an agent's picture, themes, and who may write to an agent directly. Taking
+   * upstream's number at a merge, add these again.
    */
-  locale: 391,
+  locale: 413,
 } as const;
 
 const kib = (bytes: number) => Math.round(bytes / 1024);
@@ -76,8 +92,30 @@ export function weigh(dist: string) {
   };
 }
 
+/**
+ * The scripts that import each other in a ring: the first to run finds the others' values missing, and the page breaks.
+ * Grouping modules by hand can make one (apps/web/vite-workspace-chunks.ts).
+ */
+export function rings(dist: string): string[] {
+  const js = new Bun.Transpiler({ loader: "js" });
+  const imports = new Map(
+    readdirSync(join(dist, "assets"))
+      .filter((f) => f.endsWith(".js"))
+      .map((f) => {
+        const found = js.scanImports(readFileSync(join(dist, "assets", f), "utf8"));
+        return [f, found.filter((i) => i.kind === "import-statement").map((i) => i.path.replace("./", ""))];
+      }),
+  );
+  return [...imports.keys()].filter((file) => {
+    const reached = new Set(imports.get(file));
+    for (const f of reached) for (const dep of imports.get(f) ?? []) reached.add(dep);
+    return reached.has(file);
+  });
+}
+
 if (import.meta.main) {
-  const w = weigh(process.argv[2] ?? "apps/web/dist");
+  const dist = process.argv[2] ?? "apps/web/dist";
+  const w = weigh(dist);
   const rows: [string, number, number, string][] = [
     ["start JS", w.startJs, BUDGET.startJs, ""],
     ["start CSS", w.startCss, BUDGET.startCss, ""],
@@ -92,6 +130,11 @@ if (import.meta.main) {
   }
   if (over) {
     console.error("The web app's first load is over its budget (scripts/bundle-budget.ts).");
+    process.exit(1);
+  }
+  const ring = rings(dist);
+  if (ring.length > 0) {
+    console.error(`Scripts that import each other in a ring: ${ring.join(", ")}`);
     process.exit(1);
   }
 }

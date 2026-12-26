@@ -62,7 +62,7 @@ export interface Route {
 }
 
 /** How the follow-through (or continuation) judgment reads a turn's end, in the controller's words. */
-export type Verdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked";
+export type Verdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked" | "unposted";
 
 export interface JudgeTable {
   /**
@@ -70,6 +70,8 @@ export interface JudgeTable {
    * `{ main, controller }` when the two questions read the same turn differently (main counts an offer as done).
    */
   followThrough?: (state: Record<string, unknown>) => Verdict | { main: Verdict; controller: Verdict };
+  /** Beside the end-of-turn judgment, for a run that may ring a person: probability it owes a call (default 0). */
+  owesCall?: (state: Record<string, unknown>) => number;
   /**
    * An agent's @mention of `handle`: main asks "is it a hand-off?" (`handoff`), wake-by-default asks "does it need
    * nothing?" (`needsNothing`). Default: a plain hand-off (0.9 / 0.05). `"fail"`: the judge errors.
@@ -89,7 +91,7 @@ export interface JudgeTable {
    */
   handedBack?: number;
   /** `ask_check`: what an `ask_user` question asks for (default: something only a person can give); "fail" errors. */
-  ask?: (state: Record<string, unknown>) => "findable" | "secret" | "person" | "none" | "fail";
+  ask?: (state: Record<string, unknown>) => "findable" | "secret" | "person" | "none" | "unposted" | "fail";
   /** `alert_triage` (ADR 0131 §5): whether an unrequested item is work now or noise for the digest (default work). */
   triage?: (state: Record<string, unknown>) => "work" | "noise";
   /** `held_reply`: what goes out after a reply held back as untried (default: the new words alone). */
@@ -194,6 +196,7 @@ export async function world(options: WorldOptions) {
     const handleOf = () => (q.instructions as { agent?: { handle?: string } } | undefined)?.agent?.handle?.slice(1);
     switch (kind) {
       case "follow_through": {
+        if (id === "call") return table.owesCall?.(state) ?? 0;
         const choices = Object.keys((q as { criteria?: Record<string, string> }).criteria ?? {});
         const v = table.followThrough?.(state) ?? "done";
         const mainQuestion = choices.includes("unkept");
@@ -258,7 +261,14 @@ export async function world(options: WorldOptions) {
       f.db,
       f.owner.id,
       f.org.id,
-      { name: capitalized(handle), handle, role: "", instructions: "", credentialId: f.credential.id },
+      {
+        name: capitalized(handle),
+        handle,
+        role: "",
+        instructions: "",
+        credentialId: f.credential.id,
+        audienceMode: "everyone",
+      },
       { model: "claude-sonnet-5-5" },
     );
     agents[handle] = agent;

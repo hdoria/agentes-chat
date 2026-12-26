@@ -12,7 +12,6 @@ import {
 import {
   ActivityIndicator,
   type LayoutChangeEvent,
-  Pressable,
   type StyleProp,
   StyleSheet,
   View,
@@ -24,6 +23,7 @@ import { Button } from "./Button";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { LineIcon } from "./LineIcon";
+import { Pressable } from "./Pressable";
 import { PRESS_DELAY } from "./PressScale";
 import { RADIUS } from "./radius";
 import { SPACE, TOUCH } from "./rhythm";
@@ -226,6 +226,10 @@ export interface EventPillActionProps {
   expanded?: boolean;
   /** What a request waiting for the viewer asks for ("Connect", "Try again"): the kit's small button, as on the web. */
   primary?: boolean;
+  /** Quieter than the action beside it (one that lasts, "Don't call me for this"): the muted color. */
+  muted?: boolean;
+  /** Drawn as this glyph alone (the ⋯ that opens the rest), `label` its name for screen readers. */
+  icon?: IconName;
   accessibilityHint?: string;
 }
 
@@ -238,6 +242,8 @@ export function EventPillAction({
   loading = false,
   expanded,
   primary = false,
+  muted = false,
+  icon,
   accessibilityHint,
 }: EventPillActionProps) {
   const { colors: c } = useTheme();
@@ -272,11 +278,13 @@ export function EventPillAction({
       accessibilityState={{ disabled: disabled || loading, busy: loading, expanded: opens ? expanded : undefined }}
       // 30 tall beside the sentence (28 under it): the slop gives a finger its 44, and a word under the sentence
       // reaches into half the room between it and the next.
-      hitSlop={under ? UNDER_SLOP : BESIDE_SLOP}
+      hitSlop={icon ? ICON_SLOP : under ? UNDER_SLOP : BESIDE_SLOP}
       style={({ pressed }) => [
         styles.action,
         // Under the sentence a word on its column.
         under ? styles.actionUnder : null,
+        // A glyph alone: a square plate, a finger's 44 by its slop.
+        icon ? styles.actionIcon : null,
         pressed ? { backgroundColor: c.plate } : null,
         disabled || loading ? styles.dim : null,
       ]}
@@ -291,9 +299,20 @@ export function EventPillAction({
           <Icon name={lead} size={12} color={c.ink2} />
         </View>
       ) : null}
-      <Text variant="label" tone="ink2" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-        {label}
-      </Text>
+      {icon ? (
+        <View style={styles.onLine}>
+          <Icon name={icon} size={16} color={c.ink2} />
+        </View>
+      ) : (
+        <Text
+          variant="label"
+          tone={muted ? "muted" : "ink2"}
+          numberOfLines={1}
+          maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        >
+          {label}
+        </Text>
+      )}
       {opens ? (
         <View style={[styles.onLine, expanded ? styles.turned : undefined]}>
           <Icon name="right" size={12} color={c.faint} />
@@ -304,6 +323,7 @@ export function EventPillAction({
 }
 
 const BESIDE_SLOP = { top: (TOUCH - ACTION_H) / 2, bottom: (TOUCH - ACTION_H) / 2 };
+const ICON_SLOP = (TOUCH - ACTION_H) / 2;
 const UNDER_SLOP = {
   top: (TOUCH - ACTION_UNDER_H) / 2,
   bottom: (TOUCH - ACTION_UNDER_H) / 2,
@@ -372,9 +392,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: Math.round(ACTION_H * 0.3),
   },
+  actionIcon: { width: ACTION_H, paddingHorizontal: 0, justifyContent: "center" },
   // A word under the sentence: no plate of its own but the press, 16 between two.
   actionUnder: { paddingHorizontal: 0, minHeight: ACTION_UNDER_H, borderRadius: 6 },
-  slotUnder: { flexDirection: "row", marginHorizontal: UNDER_SLOP_X },
+  slotUnder: { flexDirection: "row", flexShrink: 1, marginHorizontal: UNDER_SLOP_X },
   // The button beside the sentence keeps the line's middle, and under it stands a step off the sentence.
   primary: { justifyContent: "center", paddingLeft: 4 },
   primaryUnder: { justifyContent: "center", paddingTop: 4, paddingBottom: 8 },

@@ -16,6 +16,7 @@ import { SheetLists } from "./Grouped";
 import { hintBack } from "./hints";
 import { sheetColors } from "./palette";
 import { SHEET_GAP, SHEET_X } from "./rhythm";
+import { closeWaitingRows } from "./swipe-open";
 import { ThemeColorsOverride, useTheme } from "./theme";
 
 /** A sheet's own height: its content's, up to the screen's. */
@@ -169,6 +170,23 @@ export function useRouteSheetOptions() {
 }
 
 /**
+ * What every route sheet hears (`screenListeners` in `app/(app)/_layout.tsx`): one put away by hand is closing for the
+ * router from that moment, as one the app closes is. TrueSheet tells the router only once the sheet is gone, which then
+ * removes what was pushed meanwhile with it: a ring or a call's link that came as a sheet went down never showed.
+ */
+export const routeSheetListeners = ({ navigation, route }: { navigation: unknown; route: { key: string } }) => ({
+  sheetWillDismiss: () => {
+    const sheets = navigation as Sheets;
+    const top = sheets.getState().routes.at(-1);
+    if (top?.key === route.key && !top.closing) sheets.goBack();
+  },
+});
+interface Sheets {
+  getState: () => { routes: readonly { key: string; closing?: boolean }[] };
+  goBack: () => void;
+}
+
+/**
  * A route sheet's content: its scroll view is the sheet's own (dragging at its top moves the sheet, the keyboard
  * insets it).
  */
@@ -234,6 +252,8 @@ export function useSheetProps({
   useEffect(() => {
     // A sheet that presents as it mounts starts shown: `open` turning false still takes it away.
     if (open) {
+      // A row waiting open on its swipe under the sheet closes, or the first tap in here would be taken for it.
+      closeWaitingRows();
       if (shown.current) return;
       shown.current = true;
       // The screen's own field (the composer) lets go of the keyboard first. Kept, iOS gave the keyboard back when

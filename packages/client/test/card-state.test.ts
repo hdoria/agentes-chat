@@ -3,7 +3,7 @@ import { resources } from "@agenteschat/i18n";
 import i18next, { type TFunction } from "i18next";
 import type { Issue, IssueWork } from "../src/api/types";
 import { dueLabel, dueTone, toYmd } from "../src/lib/format";
-import { cardKeeps, cardState, cardStateText, cardWaits } from "../src/lib/issues";
+import { cardKeeps, cardState, cardStateText, cardWaits, idleDays, stoppedAgentId } from "../src/lib/issues";
 
 const t = (() => {
   const instance = i18next.createInstance();
@@ -36,6 +36,16 @@ describe("a task's one state", () => {
     expect(words(task({ work: work("waiting_input") }))).toBe("Pergunta algo");
     expect(words(task({ work: work("running") }))).toBe("Trabalhando");
     expect(words(task({ work: work("stalled") }))).toBe("Parado há 2 dias");
+  });
+
+  test("stopped work names its agent when the task is someone else's", () => {
+    const has = (...assignees: Issue["assignees"]) => stoppedAgentId({ assignees, work: work("stalled") });
+    expect(has({ type: "person", id: "u-joao" })).toBe("agent-ada");
+    expect(has()).toBe("agent-ada");
+    expect(has({ type: "agent", id: "agent-ada" })).toBeNull();
+    expect(stoppedAgentId({ assignees: [], work: work("running") })).toBeNull();
+    const state = cardState(task({ work: work("stalled") }));
+    expect(state && cardStateText(t, state, now, "Atlas")).toBe("O Atlas parou há 2 dias");
   });
 
   test("the work wins over a turn live in its conversation: one state, never two", () => {
@@ -110,4 +120,12 @@ describe("a due date", () => {
     expect(dueTone(day(2), now)).toBeNull();
     expect(dueTone(day(-1), now)).toBe("late");
   });
+});
+
+test("an idle task's days, whole ones; none while it isn't idle or the server says nothing", () => {
+  const at = Date.parse("2026-11-09T15:00:00Z");
+  expect(idleDays({ idleSince: "2026-09-23T14:00:00Z" }, at)).toBe(47);
+  expect(idleDays({ idleSince: "2026-09-23T16:00:00Z" }, at)).toBe(46);
+  expect(idleDays({ idleSince: null }, at)).toBeNull();
+  expect(idleDays({}, at)).toBeNull();
 });

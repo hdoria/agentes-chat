@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -16,24 +16,32 @@ import { ESSENTIALS_NOTIFIED_PREF } from "../src/control/essentials";
 import { raisePick } from "../src/control/notify";
 import { MAC_ASKED_PREF } from "../src/control/permissions";
 import { DesktopStore, pairedHomes } from "../src/control/store";
-import { AUTO_UPDATE_PREF } from "../src/control/version";
+import {
+  AUTO_UPDATE_PREF,
+  DROPPED_WAIT_MS,
+  installRefused,
+  TRY_EVERY_MS,
+  UPDATE_TRY_PREF,
+  type UpdateMoment,
+  type UpdateTry,
+} from "../src/control/version";
 import { FAKE_SERVER } from "../src/dev/fake-runner";
 import { readPref, writePref } from "../src/hooks";
 import { createFakeHost, type FakeHost } from "../src/host/fake";
 import { createDesktopI18n } from "../src/i18n";
 import { ToastProvider } from "../src/ui/Toast";
 import { Popover } from "../src/windows/Popover";
+import { noRelease } from "./release";
 import { until } from "./until";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The menu checks agentes.chat for a desktop update: tests stay off the network, so no release yet. And
-// intersections come by hand (happy-dom reports none), to the observer watching inside a given root.
-const realFetch = globalThis.fetch;
+noRelease();
+
+// Intersections come by hand (happy-dom reports none), to the observer watching inside a given root.
 const realObserver = globalThis.IntersectionObserver;
 const observers: { root: unknown; callback: IntersectionObserverCallback }[] = [];
 beforeAll(() => {
-  globalThis.fetch = (async () => new Response(null, { status: 404 })) as unknown as typeof fetch;
   globalThis.IntersectionObserver = class {
     constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
       observers.push({ root: options?.root, callback });
@@ -44,7 +52,6 @@ beforeAll(() => {
   } as unknown as typeof IntersectionObserver;
 });
 afterAll(() => {
-  globalThis.fetch = realFetch;
   globalThis.IntersectionObserver = realObserver;
 });
 
@@ -200,6 +207,125 @@ describe("the menu's banners say only what matters there", () => {
   }
   const update = { title: "Version 9.9.9 is available", line: null, actions: ["See what's new"] };
 
+  describe("the app updates itself while nobody uses the computer", () => {
+    const away: UpdateMoment = { idleSecs: 3600, cuts: false, unopened: false, busy: false, serverHere: false };
+    const noAgents = () => createFakeHost("popover", "cloud");
+    /**
+     * The menu with an update out: what it did with it, given how each look at the moment finds things. `last`: what it
+     * ends on, if it does anything.
+     */
+    async function tries(
+      last: string | undefined,
+      looks: Partial<UpdateMoment>[],
+      prepare: () => unknown = () => {},
+      host = noAgents(),
+    ) {
+      const did: string[] = [];
+      let look = 0;
+      host.updateMoment = async () => {
+        did.push("look");
+        return { ...away, ...looks[Math.min(look++, looks.length - 1)] };
+      };
+      host.fetchUpdate = async () => did.push("fetch") > 0;
+      host.finishUpdate = async (install) => void did.push(install ? "install" : "drop");
+      writePref(UPDATE_TRY_PREF, null);
+      prepare();
+      // Not in the night's window, which asks less.
+      setSystemTime(new Date(2026, 10, 12, 12, 0));
+      try {
+        await withUpdate(() =>
+          withMenu(
+            async () => {
+              await until(() => did.at(-1) === last);
+              // Whatever would follow, had it gone on.
+              await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+            },
+            host,
+            (el) => banners(el).length > 0,
+          ),
+        );
+        const tried = readPref<UpdateTry | null>(UPDATE_TRY_PREF, null);
+        return { did, wait: tried ? tried.next - Date.now() : null, version: tried?.version, tried };
+      } finally {
+        setSystemTime();
+        writePref(UPDATE_TRY_PREF, null);
+        writePref(AUTO_UPDATE_PREF, null);
+      }
+    }
+
+    test("downloaded, looked at again and installed; the same version not again for six hours", async () => {
+      const { did, wait, version, tried } = await tries("install", [{}]);
+      expect(did).toEqual(["look", "fetch", "look", "install"]);
+      expect(version).toBe("9.9.9");
+      expect(wait).toBeGreaterThan(TRY_EVERY_MS - 60_000);
+      // Still the old version when this is read: the install was refused, and the menu says how to do it by hand.
+      expect(installRefused(tried, "9.9.9")).toBe(true);
+      await withUpdate(() => {
+        writePref(UPDATE_TRY_PREF, tried);
+        return withMenu(
+          (el) =>
+            expect(banners(el)).toContainEqual({
+              ...update,
+              line: "Couldn't update on its own. Download and install it by hand.",
+            }),
+          noAgents(),
+          (el) => banners(el).length > 0,
+        );
+      });
+      writePref(UPDATE_TRY_PREF, null);
+    });
+    test("someone back when it is downloaded: dropped, and tried again an hour later", async () => {
+      const { did, wait, tried } = await tries("drop", [{}, { idleSecs: 2 }]);
+      expect(installRefused(tried, "9.9.9")).toBe(false);
+      expect(did).toEqual(["look", "fetch", "look", "drop"]);
+      expect(wait).toBeLessThanOrEqual(DROPPED_WAIT_MS);
+      expect(wait).toBeGreaterThan(DROPPED_WAIT_MS - 60_000);
+    });
+    test("someone there: nothing is downloaded, and nothing counts as a try", async () => {
+      expect(await tries("look", [{ idleSecs: 2 }])).toMatchObject({ did: ["look"], wait: null, tried: null });
+    });
+    test("switched off, or tried a moment ago: not even a look", async () => {
+      expect((await tries(undefined, [{}], () => writePref(AUTO_UPDATE_PREF, false))).did).toEqual([]);
+      const next = new Date(2026, 10, 12, 13, 0).getTime();
+      expect((await tries(undefined, [{}], () => writePref(UPDATE_TRY_PREF, { version: "9.9.9", next }))).did).toEqual(
+        [],
+      );
+    });
+    test("an agent's job, or whatever else its runner says closing would cut: nothing is downloaded until it ends", async () => {
+      const agents = () => createFakeHost("popover", "here", { macReady: true });
+      expect((await tries("look", [{}], undefined, agents())).did).toEqual(["look"]);
+      for (const [live, did] of [
+        [true, ["look"]],
+        [false, ["look", "fetch", "look", "install"]],
+      ] as const) {
+        const host = agents();
+        const end = () => {
+          for (const runner of host.runners.values()) runner.endJobs(live);
+        };
+        expect((await tries(did.at(-1), [{}], end, host)).did).toEqual([...did]);
+      }
+    });
+    test("a runner that stopped while something went on there: nothing is left to cut", async () => {
+      const host = createFakeHost("popover", "here", { macReady: true });
+      const tell: Parameters<FakeHost["onRunnerState"]>[0][] = [];
+      const listen = host.onRunnerState;
+      host.onRunnerState = (cb) => {
+        tell.push(cb);
+        return listen(cb);
+      };
+      const stops = () => {
+        for (const runner of host.runners.values()) runner.endJobs(true);
+        const look = host.updateMoment;
+        host.updateMoment = async () => {
+          for (const homeId of host.runners.keys())
+            for (const cb of tell) cb({ homeId, running: false, removed: false });
+          return look();
+        };
+      };
+      expect((await tries("install", [{}], stops, host)).did).toEqual(["look", "fetch", "look", "install"]);
+    });
+  });
+
   test("a new version: its title and See what's new, with or without agents working here", () =>
     withUpdate(async () => {
       await withMenu(
@@ -221,7 +347,11 @@ describe("the menu's banners say only what matters there", () => {
     await withMenu(
       (el) =>
         expect(banners(el)).toEqual([
-          { title: "Needs a newer version of this app.", line: "agentes.chat", actions: ["Check for updates"] },
+          {
+            title: "Update this app to use agentes.chat",
+            line: "The server needs a newer version of the app.",
+            actions: ["Check for updates"],
+          },
         ]),
       tooNew,
       (el) => banners(el).length > 0,
@@ -232,14 +362,18 @@ describe("the menu's banners say only what matters there", () => {
     await withMenu(
       (el) =>
         expect(banners(el)).toEqual([
-          { title: "Needs an update to work with this app.", line: "agentes.chat", actions: ["Use another server"] },
+          {
+            title: "agentes.chat needs an update",
+            line: "Ask whoever runs the server to update it.",
+            actions: ["Use another server"],
+          },
         ]),
       tooOld,
       (el) => banners(el).length > 0,
     );
   });
 
-  test("agentes.chat not starting here: its row says so with Try again at its end; the logs, details and help in its ···", () =>
+  test("agentes.chat not starting here: its row says so with Start it at its end; the logs, details and help in its ···", () =>
     withMenu(
       async (el) => {
         const state = el.querySelector(".dk-trayhere__text small");
@@ -251,8 +385,7 @@ describe("the menu's banners say only what matters there", () => {
         expect(banners(el).some((b) => b.title === "agentes.chat isn't starting on this Mac")).toBe(false);
         expect(el.querySelector(".dk-trayhere p")).toBeNull();
         const row = () => [...el.querySelectorAll(".dk-trayhere__row button")].map((b) => b.textContent);
-        expect(row()).toContain("Try again");
-        expect(row()).not.toContain("Start it");
+        expect(row()).toContain("Start it");
         await act(async () => (el.querySelector(".dk-trayhere__morebtn") as HTMLElement).click());
         expect([...el.querySelectorAll(".dk-trayhere__more > button")].map((b) => b.textContent)).toEqual([
           "Show the logs",
@@ -265,19 +398,32 @@ describe("the menu's banners say only what matters there", () => {
       (el) => el.querySelector(".dk-req") && el.querySelector(".dk-trayhere__text small"),
     ));
 
+  test("a processor too old for the server here: why in its row, and no Start it", () =>
+    withMenu(
+      async (el) => {
+        expect(el.querySelector(".dk-trayhere__text small")?.textContent).toStartWith(
+          "This Mac's processor is too old",
+        );
+        const row = [...el.querySelectorAll(".dk-trayhere__row button")].map((b) => b.textContent);
+        expect(row).not.toContain("Start it");
+      },
+      createFakeHost("popover", "here", { macReady: true, here: { phase: "failing", oldProcessor: true } }),
+      (el) => el.querySelector(".dk-trayhere__text small"),
+    ));
+
   test("one filled button: the first thing that needs the person; every other button is bordered", () =>
     withMenu(
       async (el) => {
         const filled = () => [...el.querySelectorAll(".dk-pop .ac-btn--primary")];
-        // A folder request first: its Allow, while Try again on the server here's row stays bordered.
+        // A folder request first: its Allow, while Start it on the server here's row stays bordered.
         expect(filled().map((b) => b.textContent)).toEqual(["Allow"]);
         expect(filled()[0]?.closest(".dk-req")).toBeTruthy();
         const deny = [...el.querySelectorAll(".dk-req button")].find((b) => b.textContent === "Not now");
         await act(async () => (deny as HTMLElement).click());
         await until(() => !el.querySelector(".dk-req"));
-        // Answered: the server here's Try again is the one left.
+        // Answered: the server here's Start it is the one left.
         await until(() => filled().length > 0);
-        expect(filled().map((b) => b.textContent)).toEqual(["Try again"]);
+        expect(filled().map((b) => b.textContent)).toEqual(["Start it"]);
         expect(filled()[0]?.closest(".dk-trayhere__row")).toBeTruthy();
       },
       // This Mac's permissions allowed: nothing else in line before the server here.
@@ -417,7 +563,7 @@ describe("the server here's Stop (ADR 0158)", () => {
       expect([...el.querySelectorAll(".dk-trayhere__row button")].some((b) => b.textContent === "Stop")).toBe(false);
       await act(async () => (el.querySelector(".dk-trayhere__row .dk-trayhere__morebtn") as HTMLElement).click());
       const menu = () => [...el.querySelectorAll(".dk-trayhere__more > button")].map((b) => b.textContent);
-      expect(menu()).toEqual(["Restart", "Stop", "Settings"]);
+      expect(menu()).toEqual(["Restart agentes.chat", "Stop", "Settings"]);
       const stop = [...el.querySelectorAll(".dk-trayhere__more > button")].find((b) => b.textContent === "Stop");
       await act(async () => (stop as HTMLElement).click());
       const rows = [...el.querySelectorAll(".dk-trayhere__stop button")].map((b) => b.textContent);
@@ -650,11 +796,11 @@ describe("the head, the essentials' banner and the menu (ADR 0265 §7)", () => {
         expect(banners(el)[0]).toEqual({
           title: "Screen Recording is off",
           line: "Without it, agents can't see the screen.",
-          actions: ["Turn on again"],
+          actions: ["Turn on"],
         });
         // Screen Recording and the folder request.
         await until(() => head(el)?.textContent === "2 things need you");
-        await press(el, ".dk-banner__acts button", "Turn on again");
+        await press(el, ".dk-banner__acts button", "Turn on");
         expect(host.mac.panes).toEqual(["screen"]);
         // Allowed there: read again as the app comes back to the front, and the banner goes.
         host.mac.screen = true;
@@ -765,7 +911,7 @@ describe("the head, the essentials' banner and the menu (ADR 0265 §7)", () => {
     );
   });
 
-  test("installing updates at night turned off: Turn on writes the switch and the banner goes", async () => {
+  test("installing updates by itself turned off: Turn on writes the switch and the banner goes", async () => {
     writePref(ESSENTIALS_NOTIFIED_PREF, null);
     writePref(AUTO_UPDATE_PREF, false);
     const host = createFakeHost("popover", "here", { macReady: true });

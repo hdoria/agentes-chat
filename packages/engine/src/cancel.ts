@@ -1,13 +1,15 @@
-import { type AgentScope, DESKTOP_PROTOCOL, type PubSub } from "@agenteschat/adapters";
+import { type AgentScope, DESKTOP_PROTOCOL, machineRpcTopic, type PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, gte, inArray, schema, sql } from "@agenteschat/db";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { managesAgent, ownsAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { personOfMessage } from "./authority";
+import { requireChannelAccess } from "./channels";
 import { codeSessionQueueToKick } from "./code-session-write";
 import { lineMachineOf, publishQueueChanged } from "./computer-queue";
 import { INBOX_JOB } from "./dispatch";
+import { inAgentOnlyDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { queueLiveActivityRun } from "./live-activity-queue";
@@ -16,7 +18,7 @@ import { cancelOrgTasks, type TaskCall } from "./machine-tasks";
 import { insertMessage, type Message, messageView } from "./messages";
 import { resolveQuestionNotifications } from "./notification-producers";
 import { can, type Membership, requireActiveMembership } from "./organizations";
-import { enqueue, jobsOfRun } from "./outbox";
+import { enqueue, jobsOfRun, type OutboxPump, releaseJobs } from "./outbox";
 import { type AgentQuestionRow, publishQuestion, syncQuestionMessage } from "./questions";
 import { lineLocale } from "./requester";
 import { isRightHandId } from "./right-hand";
@@ -24,6 +26,7 @@ import { seatScopes } from "./right-hand-seats";
 import { closeRoutineRun } from "./routine-ledger";
 import { ACTIVE_RUN_STATUSES, releaseInbox } from "./run-inbox";
 import { tellAgentStopped } from "./run-stopped";
+import { revokeRunToolTokens } from "./run-tool-tokens";
 import {
   addRunStep,
   isTerminal,
@@ -38,32 +41,83 @@ import { cancelSecretRequests, publishSecret, type SecretRequestRow, syncSecretM
 import { standingErrorDetail } from "./standing";
 import { endWork } from "./works";
 
-const { agentRuns, agents, approvals, agentQuestions, outbox, messages, channels, machines, users } = schema;
+const { agentRuns, agents, approvals, agentQuestions, outbox, messages, channels, machineRpc, machines, users } =
+  schema;
 
 /** Cross-instance: the worker running the run aborts it (LISTEN/NOTIFY with the Postgres pub/sub). */
 export const RUN_CANCEL_TOPIC = "system:run-cancel";
 
-/** Runs executing in this process, by id: canceling aborts the model stream, tools and code. */
-const active = new Map<string, AbortController>();
+/**
+ * Cross-instance: the worker running the run pauses it (`pauseLocalRun`). A topic of its own: a process of a version
+ * without the pause would read it as a stop.
+ */
+export const RUN_PAUSE_TOPIC = "system:run-pause";
+
+/**
+ * Runs executing in this process, by id: canceling aborts the model stream, tools and code. One controller a job: a
+ * second job of the same run (two decisions on one card) looks and leaves, and the first must still hear a stop.
+ */
+const active = new Map<string, Set<AbortController>>();
 
 export function registerRunAbort(runId: string) {
   const controller = new AbortController();
-  active.set(runId, controller);
+  active.set(runId, (active.get(runId) ?? new Set()).add(controller));
   return controller;
 }
 
 export function unregisterRunAbort(runId: string, controller: AbortController) {
-  if (active.get(runId) !== controller) return;
+  const mine = active.get(runId);
+  if (!mine?.delete(controller) || mine.size > 0) return;
   active.delete(runId);
+  turns.delete(runId);
   missedInterrupts.delete(runId);
 }
 
-/** Aborts the run if it executes here. */
+/** Tool calls served here for a run's computer brain (Claude Code, Codex), by run: canceling the run stops them too. */
+const calls = new Map<string, Set<AbortController>>();
+
+/**
+ * One such call, with the signal it stops by when a person cancels its run, wherever that run executes. A shutdown never
+ * aborts it: the command it waits for goes on, and the next process reads its end (`leftCommand` in machine-hub.ts).
+ */
+export async function withCallSignal<T>(runId: string, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const mine = calls.get(runId) ?? new Set();
+  calls.set(runId, mine.add(controller));
+  try {
+    return await call(controller.signal);
+  } finally {
+    mine.delete(controller);
+    if (mine.size === 0 && calls.get(runId) === mine) calls.delete(runId);
+  }
+}
+
+/** Aborts the run if it executes here, and its computer brain's tool calls served here. */
 export function abortLocalRun(runId: string) {
-  const controller = active.get(runId);
-  if (!controller) return false;
-  controller.abort(new Error("run canceled"));
-  return true;
+  for (const call of calls.get(runId) ?? []) call.abort(new Error("run canceled"));
+  for (const controller of active.get(runId) ?? []) controller.abort(new Error("run canceled"));
+  return active.has(runId);
+}
+
+/**
+ * Ends the run's turn on its computer through the process holding the socket, which still waits for it: with its worker
+ * gone (a restart) and no other on it yet, nobody would hear `RUN_CANCEL_TOPIC`, and the turn would work on.
+ */
+export async function cancelTurnThere(deps: { db: Database; pubsub: PubSub }, orgId: string, runId: string) {
+  const asked = await deps.db
+    .select({ rpcId: machineRpc.id, replica: machines.connectedReplica })
+    .from(machineRpc)
+    .innerJoin(machines, eq(machines.id, machineRpc.machineId))
+    .where(
+      and(
+        eq(machineRpc.orgId, orgId),
+        eq(machineRpc.status, "running"),
+        sql`${machineRpc.request}->>'op' = 'brain.turn'`,
+        sql`${machineRpc.request}->>'runId' = ${runId}`,
+      ),
+    );
+  for (const { rpcId, replica } of asked)
+    if (replica) await deps.pubsub.publish(machineRpcTopic(replica), { type: "machine.rpc.cancel", rpcId });
 }
 
 /** Abort reason when the server shuts down: the run is checkpointed and resumed elsewhere, not canceled. */
@@ -71,13 +125,30 @@ export const SHUTDOWN_REASON = "server_shutdown";
 export const isShutdown = (reason: unknown) => reason === SHUTDOWN_REASON;
 
 /**
- * Thrown inside a run interrupted by shutdown: the outbox hands its job back (`handback`), due at once and without
- * spending an attempt, and the next instance continues from the saved transcript.
+ * Abort reason when an admin pauses every agent (`agents-pause.ts`): the run is checkpointed as at a shutdown, and its
+ * job, handed back, parks it at the start of its next claim. Unlike at a shutdown, its turn on a computer ends.
+ */
+export const PAUSE_REASON = "agents_paused";
+export const isPause = (reason: unknown) => reason === PAUSE_REASON;
+
+/**
+ * Pauses the run if it executes here. Its computer brain's tool calls served here go on to their end, so each one is on
+ * record as done, and what the run did is never repeated when it goes on.
+ */
+export function pauseLocalRun(runId: string) {
+  const working = [...(active.get(runId) ?? [])].filter((controller) => !controller.signal.aborted);
+  for (const controller of working) controller.abort(PAUSE_REASON);
+  return working.length > 0;
+}
+
+/**
+ * Thrown inside a run interrupted by a shutdown or an admin's pause: the outbox hands its job back (`handback`), due at
+ * once and without spending an attempt, and the next claim continues from the saved transcript.
  */
 export class RunInterruptedError extends Error {
   readonly handback = true;
   constructor() {
-    super("run interrupted by a server shutdown; it resumes from its last checkpoint");
+    super("run interrupted by a server shutdown or a pause; it resumes from its last checkpoint");
     this.name = "RunInterruptedError";
   }
 }
@@ -93,11 +164,29 @@ export async function drainLocalRuns(ms: number, options: { graceMs?: number } =
   const deadline = Date.now() + ms;
   while (active.size > 0 && Date.now() < deadline) await Bun.sleep(100);
   const interrupted = [...active.keys()];
-  for (const controller of active.values()) controller.abort(SHUTDOWN_REASON);
+  for (const jobs of active.values()) for (const controller of jobs) controller.abort(SHUTDOWN_REASON);
   // Give them a moment to checkpoint and hand the job back.
   const grace = Date.now() + (options.graceMs ?? 5_000);
   while (active.size > 0 && Date.now() < grace) await Bun.sleep(50);
   return interrupted;
+}
+
+/** How long a stopping worker waits, after its runs let go, for their jobs to be written back to the queue. */
+export const HAND_BACK_MS = 2_000;
+
+/**
+ * A stopping worker's jobs: waits for them to finish, until `until` settles, then hands the rest back to the queue, due
+ * at once for the next instance (`releaseJobs`). Returns how many went back.
+ *
+ * A run stops executing here (`drainLocalRuns`) a few statements before its job is back in the queue. The database
+ * closes after this, so those jobs get up to `HAND_BACK_MS` more: one cut there stays claimed, and its run waits for
+ * the stale-run sweep. A run still executing isn't waited for: the sweep decides on it.
+ */
+export async function drainJobs(db: Database, pump: OutboxPump, workerId: string, until: Promise<unknown>) {
+  await Promise.race([pump.idle(), until]);
+  const deadline = Date.now() + HAND_BACK_MS;
+  while (pump.runs().some((runId) => !executesHere(runId)) && Date.now() < deadline) await Bun.sleep(10);
+  return releaseJobs(db, workerId);
 }
 
 /** Cross-instance: "stop and send" (`steer: "now"`) cuts the run's current model call short; the run goes on. */
@@ -163,10 +252,13 @@ export async function interruptRun(pubsub: PubSub | undefined, runId: string, me
   if (pubsub) await pubsub.publish(RUN_INTERRUPT_TOPIC, { type: "run.interrupt", runId, messageId }).catch(() => {});
 }
 
-/** Each worker process listens, so a cancel (or an interrupt) reaches the instance that runs it. */
+/** Each worker process listens, so a cancel, a pause or an interrupt reaches the instance that runs it. */
 export function listenForRunCancels(pubsub: PubSub) {
   const offCancel = pubsub.subscribe(RUN_CANCEL_TOPIC, (event) => {
     if (typeof event.runId === "string") abortLocalRun(event.runId);
+  });
+  const offPause = pubsub.subscribe(RUN_PAUSE_TOPIC, (event) => {
+    if (typeof event.runId === "string") pauseLocalRun(event.runId);
   });
   const offInterrupt = pubsub.subscribe(RUN_INTERRUPT_TOPIC, (event) => {
     if (typeof event.runId === "string" && typeof event.messageId === "string")
@@ -174,6 +266,7 @@ export function listenForRunCancels(pubsub: PubSub) {
   });
   return () => {
     offCancel();
+    offPause();
     offInterrupt();
   };
 }
@@ -207,15 +300,41 @@ const ownsRunAgent = (row: Pick<StoppableRun, "ownerUserId" | "ownerRoleId">, us
   ownsAgent({ ownerUserId: row.ownerUserId, ownerRoleId: row.ownerRoleId ?? null }, userId, membership.roleIds);
 
 /**
- * Who may stop a run, continue it, or start it again ("Responder agora"): who asked for it (`runRequester`), the
+ * Who may stop a run or start it again ("Responder agora"), and continue it (`mayContinueRun`): who asked for it (`runRequester`), the
  * person behind its work (a run another agent woke works for them too, ADR 0089), the agent's owner, or who manages
  * the agent (`managesRunAgent`). A caller checking many runs passes each one's `agent`: nothing is read for it then.
  */
 export async function mayStopRun(db: Executor, userId: string, membership: Membership, row: StoppableRun) {
   if (row.requester === userId || ownsRunAgent(row, userId, membership)) return true;
   if (await managesRunAgent(db, userId, membership, row)) return true;
-  return (await personOfMessage(db, row.run.orgId, row.run.triggerMessageId)) === userId;
+  return isBehindRun(db, userId, row);
 }
+
+/** Whether the person is the one behind the run's work, whichever agent woke it. */
+const isBehindRun = async (db: Executor, userId: string, { run }: Pick<StoppableRun, "run">) =>
+  (await personOfMessage(db, run.orgId, run.triggerMessageId)) === userId;
+
+/**
+ * Who may have a run go on: who may stop it, but whoever only asked for it must still read its conversation, as it
+ * goes on there in their name. A DM between agents has no reader: there, having asked is enough.
+ */
+export async function mayContinueRun(
+  db: Database,
+  userId: string,
+  membership: Membership,
+  row: StoppableRun & { run: { channelId: string } },
+) {
+  if (ownsRunAgent(row, userId, membership) || (await managesRunAgent(db, userId, membership, row))) return true;
+  return (row.requester === userId || (await isBehindRun(db, userId, row))) && stillReads(db, userId, row.run);
+}
+
+/** Whether the person reads the conversation a run works in; true in a DM between agents, which nobody reads. */
+export const stillReads = async (db: Database, userId: string, run: { orgId: string; channelId: string }) =>
+  (await inAgentOnlyDm({ db, ...run })) ||
+  (await requireChannelAccess(db, userId, run.orgId, run.channelId).then(
+    () => true,
+    () => false,
+  ));
 
 /**
  * Whether the person decides for an agent's runs as an admin: who manages that agent (`managesAgent`, ADR 0085 addendum
@@ -480,9 +599,13 @@ export async function stopRun(
     run = fresh;
   }
 
+  // A call of its turn still on its way here never starts (`addRunStep`); one that started is aborted below.
+  if (previous === "running") await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
   // The worker running it (here or on another instance) aborts and posts what was written (`stopCanceled`).
   abortLocalRun(run.id);
   if (deps.pubsub) await deps.pubsub.publish(RUN_CANCEL_TOPIC, { type: "run.cancel", runId: run.id }).catch(() => {});
+  if (deps.pubsub && previous === "running")
+    await cancelTurnThere({ db, pubsub: deps.pubsub }, orgId, run.id).catch(() => {});
   // Waiting on its plan or budget: its note or card says it won't run when the limit is back.
   const wait = (run.transcript as { waitingForBrain?: { code?: string; waitKey?: string } } | null)?.waitingForBrain;
   let joined: string[] = [];
@@ -574,6 +697,9 @@ export async function stopRun(
       status: "canceled",
       ...passed,
     });
+    // Asked out loud in a call: it hears there that the work is over, and waits on nobody.
+    const { spokenRunEnded } = await import("./calls/bridge");
+    await spokenRunEnded(db, run, "canceled").catch(() => false);
     // It may have been answering another agent's question (ADR 0034): the asker hears it couldn't now, not when
     // the question expires. A running one is heard from its worker, once (`executor.ts`); a run its workspace
     // stopped hands nothing on.

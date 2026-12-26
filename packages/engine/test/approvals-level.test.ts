@@ -307,8 +307,14 @@ describe("what never stops asking for", () => {
     expect(covers({ ...SENSITIVE, actions: () => null })).toBe(true);
   });
 
-  test("someone's mailbox, and our own tools that act", () => {
+  test("someone's mailbox, a push to someone else's branch, and our own tools that act", () => {
     expect(covers(MAILBOX)).toBe(true);
+    for (const name of ["request_branch_push", "gitlab_request_branch_push"]) {
+      const push = shopTool(name, name.startsWith("gitlab") ? "gitlab:git.write" : "github:git.write", true);
+      expect({ name, covers: covers(push) }).toEqual({ name, covers: true });
+      // Not where text from outside the team feeds the run: that write is refused.
+      expect(covers(push, { kind: "unattended", personId: null, reason: "app" })).toBe(false);
+    }
     expect(covers({ ...RUN_CODE, sensitive: true })).toBe(true);
     expect(covers(ours("desktop_do", "desktop:use", { sensitive: true }))).toBe(true);
   });
@@ -317,7 +323,6 @@ describe("what never stops asking for", () => {
     for (const name of ["request_approval", "request_permission", "send_feedback"]) {
       expect({ name, covers: covers(ours(name, "", { sensitive: true })) }).toEqual({ name, covers: false });
     }
-    expect(covers(shopTool("request_branch_push", "github:git.write", true))).toBe(false);
     // A connected app's tool that only shares one of those names is that app's action.
     expect(covers(shopTool("request_approval", "shop:orders.write", true))).toBe(true);
   });
@@ -873,6 +878,10 @@ describe("what the agent is told", () => {
     expect(never).toContain("Vem de um sistema nosso");
     expect(never).toContain("none of your tools waits for a person's approval");
     expect(never).toContain("don't ask before acting either, in words or with ask_user");
+    // A confirmation step its instructions carry is shown, not asked: the level decides what waits.
+    expect(never).toContain("wait for the person's confirmation before an action means show them what you do");
+    for (const level of ["risky", "always"] as const)
+      expect(approvalsLine(level, false)).not.toContain("wait for the person's confirmation");
     expect(never).not.toContain("actions marked sensitive");
     // A coding CLI's own shell still refuses these in its own words: the line says where the same command runs.
     expect(never).toContain("refuses a merge, a deploy or a publish, run the same command with run_code");
@@ -889,6 +898,9 @@ describe("what the agent is told", () => {
     expect(HOW_YOU_WORK).toContain("before actions that can't be undone or leave the organization: merge, deploy");
     expect(howYouWork("risky", false)).toBe(HOW_YOU_WORK);
     expect(howYouWork("always", false)).toBe(HOW_YOU_WORK);
+    // Where a post asked for may need no card, it isn't offered as a draft to approve either.
+    expect(HOW_YOU_WORK).not.toContain("nor offer to only prepare it");
+    expect(howYouWork("risky", false, true)).toContain("with `ask_user`, nor offer to only prepare it: a yes");
     for (const personal of [false, true]) {
       const never = howYouWork("never", personal);
       expect(never).not.toContain("before actions that can't be undone");

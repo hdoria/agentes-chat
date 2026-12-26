@@ -20,28 +20,29 @@
   gap: var(--space-4);
 }
 
-/* ── Stalled tasks: a count among the page's counts ──────────────────────── */
-/* In the count line's own muted words, its words underlined as a link's, which it is (it opens the stalled ones). */
-.issues-stalledcount {
+/* ── Stalled and idle tasks: counts among the page's counts ──────────────── */
+/* In the count line's own muted words, its words underlined as a link's, which it is (it opens the ones it counts). */
+.issues-countlink {
   white-space: nowrap;
 }
-.issues-stalledcount > span {
+.issues-countlink > span {
   text-decoration: underline;
   text-decoration-color: var(--line2);
   text-underline-offset: 3px;
 }
-.issues-stalledcount:hover {
+.issues-countlink:hover,
+.issues-countlink[aria-pressed="true"] {
   color: var(--ink);
 }
-.issues-stalledcount:hover > span {
+.issues-countlink:hover > span {
   text-decoration-color: currentColor;
 }
 /* A finger's target past the line's own height, as the kit's link actions have. */
 @media (pointer: coarse) {
-  .issues-stalledcount {
+  .issues-countlink {
     position: relative;
   }
-  .issues-stalledcount::after {
+  .issues-countlink::after {
     content: "";
     position: absolute;
     inset: calc(-1 * var(--space-3)) 0;
@@ -107,7 +108,7 @@
   margin: 0;
   padding: 10px 0 2px;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   line-height: 20px;
 }
@@ -137,7 +138,7 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 20px;
   text-align: left;
@@ -158,7 +159,7 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
 }
 .issues-stalled__meta {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 /* Its pause mark leads the line (.ac-iconline), a little closer than the kit's 8. */
@@ -246,14 +247,14 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
 }
 .issues-stage__head h2 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 650;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
 }
 .issues-stage__head span {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--faint);
 }
 .issues-stage__cols {
@@ -293,7 +294,7 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   border-radius: inherit;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 650;
   color: var(--ink2);
@@ -303,7 +304,7 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 .issues-col__unfold > .tabular {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--faint);
 }
@@ -344,14 +345,14 @@ html:not([data-pointer]) .issues-col__unfold:focus-visible {
   margin: 0;
   min-width: 0;
   padding-block: calc((var(--control-h-sm) - 20px) / 2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 650;
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
 .issues-col__head > .tabular {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: var(--control-h-sm);
   color: var(--faint);
 }
@@ -378,7 +379,7 @@ html:not([data-pointer]) .issues-col__unfold:focus-visible {
   margin: 0;
   padding: 14px 8px;
   text-align: center;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   color: var(--faint);
 }
 .issues-col__drop {
@@ -467,7 +468,7 @@ html:not([data-pointer]) .issue-card:focus-visible {
 /* The title is the card: whole, never cut, a word longer than the card (a link) broken where it must. */
 .issue-card__title {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 19px;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -488,7 +489,7 @@ html:not([data-pointer]) .issue-card:focus-visible {
   --who-face: 24px;
   display: block;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   color: var(--ink2);
   overflow-wrap: anywhere;
@@ -540,7 +541,7 @@ html:not([data-pointer]) .issue-card:focus-visible {
   margin-inline-start: 0;
 }
 .issue-faces .ac-avatar-stack > .ac-avatar + .ac-avatar {
-  margin-inline-start: -6px;
+  margin-inline-start: calc(var(--stack-light, 0px) - 6px);
 }
 /* Initials and drawn portraits keep their full width. Watching for img here made WebKit recalculate styles
    across all open conversations whenever a link's icon changed, even with the board closed. */
@@ -548,7 +549,7 @@ html:not([data-pointer]) .issue-card:focus-visible {
   .ac-avatar-stack
   > .ac-avatar[data-kind="person"]:has(> :is(.ac-avatar__initials, .ac-portrait))
   + .ac-avatar {
-  margin-inline-start: 0;
+  margin-inline-start: var(--stack-light, 0px);
 }
 /* Each face is cut out of what it stands on: the card's own face, a field's. */
 .issue-card {
@@ -562,7 +563,7 @@ html:not([data-pointer]) .issue-card:focus-visible {
   z-index: var(--z-raised);
 }
 .issue-faces__more {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 500;
   color: var(--muted);
@@ -643,13 +644,13 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
 }
 .issue-list__num {
   grid-area: num;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--faint);
 }
 .issue-list__title {
   grid-area: title;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -680,7 +681,7 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
  * tasks hold; the title takes the room left over, never under its least. With less room than that, the table scrolls
  * sideways.
  */
-@media (min-width: 721px) {
+@media (min-width: 761px) {
   /* The table scrolls in this box both ways, so its column names can stay at the top (a box that scrolls sideways
      only would hold them still against itself, not against the page). Where the page scrolls instead (a short or a
      narrow window) it is shorter than the window by the page's foot room (96) and the frame around the work area, so
@@ -779,7 +780,7 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     padding-inline-start: 14px;
     border-block: 1px solid var(--line);
     background: color-mix(in srgb, var(--ink) 3%, var(--surface));
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 20px;
     font-weight: 600;
     color: var(--muted);
@@ -1031,7 +1032,7 @@ html:not([data-pointer]) .issue-table__sort:focus-visible {
 /* An empty group while a card moves: what a drop there does. */
 .issue-list__drop {
   padding: 12px 14px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--ink2);
 }
@@ -1160,7 +1161,7 @@ body.issues-dragging
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--ink2);
 }
 .issue-critprev li {
@@ -1179,7 +1180,7 @@ body.issues-dragging
 .issue-agent-note {
   gap: 6px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
@@ -1196,7 +1197,7 @@ body.issues-dragging
   border-radius: var(--control-r-md);
   background: var(--sunken);
   box-shadow: var(--sunken-edge, none);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.45;
   color: var(--ink2);
 }
@@ -1217,7 +1218,7 @@ body.issues-dragging
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--faint);
 }
@@ -1235,7 +1236,7 @@ body.issues-dragging
   box-shadow: var(--field-inset);
   color: var(--ink2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   line-height: normal;
   cursor: pointer;
@@ -1270,19 +1271,68 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   overflow-wrap: anywhere;
 }
 .issue-details__count {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--ink-muted);
 }
 .issue-description {
   margin: 0;
 }
+.issue-description--editing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* The description reads as a short page, in the wiki's prose (its editor too) a step under a page's sizes. A single line
+   break the text has stays one. */
+.issue-description.wiki-prose .md,
+.issue-description .wiki-prose .md {
+  gap: 0;
+  font-size: var(--text-base);
+  line-height: 1.6;
+}
+.issue-description.wiki-prose .md > *,
+.issue-description .wiki-prose .md > * {
+  margin: 0 0 var(--space-2);
+}
+.issue-description.wiki-prose .md > :last-child {
+  margin-bottom: 0;
+}
+.issue-description.wiki-prose .md h2,
+.issue-description .wiki-prose .md h2 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--text-h2);
+}
+.issue-description.wiki-prose .md :is(h3, h4),
+.issue-description .wiki-prose .md :is(h3, h4) {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: var(--text-lg);
+}
+.issue-description.wiki-prose .md > :is(h2, h3, h4):first-child,
+.issue-description .wiki-prose .md > :is(h2, h3, h4):first-child {
+  margin-top: 0;
+}
+.issue-description.wiki-prose .md p {
+  white-space: pre-line;
+}
+/* A list's markers and a checklist's boxes start on the words' edge, as the message look had them. */
+.issue-description.wiki-prose .md :is(ul, ol):not(.md__task > *),
+.issue-description .wiki-prose .md :is(ul, ol):not(.md__task > *) {
+  padding-left: 1.2em;
+}
+.issue-description__editor .wiki-bar {
+  justify-content: flex-start;
+  margin: 0 0 var(--space-1);
+}
+.issue-description__editor .wiki-rich {
+  min-height: 96px;
+}
 .issue-criterion {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 4px 2px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .issue-criterion label {
   flex: 1;
@@ -1301,7 +1351,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   gap: 4px;
   flex: none;
   height: 22px;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   color: var(--faint);
 }
 /*
@@ -1310,13 +1360,13 @@ html:not([data-pointer]) .issues-dest:focus-visible {
  * number. The bar's ⋯ and × follow on the title's first line, 16 after it.
  */
 .ac-details__eyebrow:has(> .issue-bartitle) {
-  font-size: 20px;
+  font-size: var(--text-h2);
 }
 .issue-bartitle {
   flex: 1;
   min-width: 0;
   padding-right: 36px;
-  font-size: 20px;
+  font-size: var(--text-h2);
   line-height: 28px;
   color: var(--ink);
 }
@@ -1361,7 +1411,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 }
 .issue-bartitle .issue-details__title,
 .issue-bartitle .issue-inplace__title.ac-inlinename {
-  font-size: 20px;
+  font-size: var(--text-h2);
   line-height: 28px;
   letter-spacing: -0.01em;
 }
@@ -1444,7 +1494,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 }
 .issue-props .issue-github__chip,
 .issue-props .issue-link {
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 /* A label's or the link's name wraps inside its chip rather than ending in "…": it says which one it is. Lines of 18
    with 2 above and below keep one line at the chip's 22. */
@@ -1544,8 +1594,10 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   overflow: hidden;
 }
 /* The face and Stop on the title's first line (`.ac-iconline`), when the title wraps too. */
+/* Stop goes under the words where it would squeeze them into a column beside the face. */
 .issue-work__head {
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 .issue-work__tail {
   flex: none;
@@ -1554,22 +1606,22 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   height: 22px;
 }
 .issue-work__text {
-  flex: 1;
+  flex: 1 1 170px;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 .issue-work__text b {
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .issue-work__text small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .issue-work__last {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .issue-work__actions {
@@ -1590,7 +1642,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 2px 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .issue-work__steps li span:nth-child(2) {
@@ -1605,7 +1657,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   font-weight: 600;
 }
 .issue-work__steps time {
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
@@ -1649,32 +1701,6 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   align-items: center;
   gap: 8px;
 }
-/* A compact control of the ruler (32px, its radius), beside the small button it follows. */
-.issue-ask__other {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--control-h-sm);
-  padding: 0 10px 0 6px;
-  border: 0;
-  border-radius: var(--control-r-sm);
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
-  color: var(--ink2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: normal;
-  cursor: pointer;
-}
-.issue-ask__other:hover {
-  box-shadow: var(--e2), var(--top);
-}
-html:not([data-pointer]) .issue-ask__other:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
 /* Activity events. */
 /* Events sit on the comments' avatar column: the icon centered under a 36px avatar, the words beside it; the icon
    stays on the first line when the words wrap (`.ac-iconline`). */
@@ -1685,14 +1711,15 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
 .issue-event__who {
   color: var(--ink);
 }
+/* Its margins keep it from making the sentence's line taller, which would leave the row's icon above the words. */
 .issue-event__auto {
-  margin-left: 6px;
+  margin: -4px 0 -4px 6px;
   height: 18px;
   font-size: 10.5px;
 }
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .issues-board {
     --cw: 78vw;
   }
@@ -1768,7 +1795,7 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 20px;
+  font-size: var(--text-h2);
   font-weight: 650;
   letter-spacing: -0.015em;
   line-height: 1.3;
@@ -1794,7 +1821,7 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 23px;
   resize: none;
   padding: 0;
@@ -1826,7 +1853,7 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--text-md);
   color: var(--ink-muted);
 }
 /* Files dragged over the dialog: the whole card takes them. */
@@ -1847,11 +1874,11 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
   align-items: center;
   gap: 4px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--ink-muted);
 }
 .issue-new__drop-in b {
-  font-size: 15px;
+  font-size: var(--text-base);
   color: var(--ink);
 }
 /* The full form: one column, its fields as the strip under the title. */
@@ -2089,12 +2116,12 @@ html:not([data-pointer]) .issue-file__main:focus-visible {
   padding: 8px 10px 9px;
 }
 .issue-file__name {
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .issue-file__meta {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2139,7 +2166,7 @@ html:not([data-pointer]) .issue-file__main:focus-visible {
   background: var(--sunken);
   color: var(--ink-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-align: center;
   cursor: pointer;
 }
@@ -2220,55 +2247,39 @@ html:not([data-pointer]) .issue-files__open:focus-visible {
   }
 }
 
-/* A task's conversation (ADR 0145): its count on the card and the row, its line and its panel in the details. */
-/* Where "Discussão" was: one line that opens the conversation. */
-.task-talk__summary {
+/* A task's conversation (ADR 0145), the first tab of its details: it fills what the head leaves, its composer at the
+   foot, and only its messages scroll. */
+.issue-details.issue-details--talk {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.task-talk {
   display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.task-talk > .thread-panel__chat {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+.task-talk__tab {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--plate-soft);
-  color: var(--muted);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.task-talk__summary:hover {
-  background: var(--plate);
-}
-html:not([data-pointer]) .task-talk__summary:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.task-talk__summary b {
-  color: var(--ink);
-  font-weight: 650;
-}
-.task-talk__open {
-  margin-left: auto;
-  color: var(--ink);
-  font-weight: 600;
-}
-.task-talk__chev {
-  flex: none;
-}
-.task-talk__summary > span:only-of-type {
-  flex: 1;
+  gap: var(--space-1);
 }
 .task-talk__toggle .ac-countchip {
   margin-left: 2px;
 }
 /* A reply I haven't read in it: the label in ink and heavier, as an unread channel's name. A ghost button is already
    600 in the muted color, so weight alone would change nothing. */
-.task-talk__toggle[data-unread] {
+.task-talk__toggle[data-unread],
+.task-talk__tab[data-unread] {
   color: var(--ink);
   font-weight: 700;
 }
-/* Mentions of me not read there: the sidebar's red count (`.sidebar__unread`), on the button, a card and a row. */
+/* Mentions of me not read there: the sidebar's red count (`.sidebar__unread`), on the tab, a card and a row. */
 .task-talk__mentions {
   flex: none;
   min-width: 18px;
@@ -2276,32 +2287,37 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   padding: 0 5px;
   background: var(--danger);
   color: var(--raised);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   font-weight: 700;
   font-variant-numeric: normal;
 }
-/* The task's own page with its conversation: the details and the thread panel side by side. */
 .issue-page__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
+.issue-page__bar > .issue-page__back {
+  align-self: center;
+}
 .issue-page__tools {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-/* "Tasks" and "Conversation" sit a step above the details, never on the fields card. */
+/* "Tasks" sits a step above the details, never on the fields card. */
 .issue-page__main {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
 }
-.ac-details__side > .thread-panel__chat {
-  flex: 1 1 auto;
+/* On its conversation the page is as tall as the screen, as a channel is: its messages scroll, not the page. */
+.page:has(.issue-details--talk) {
   height: 100%;
+}
+.page:has(.issue-details--talk) > .issue-page__main {
+  flex: 1 1 auto;
   min-height: 0;
 }
 .issue-subl {
@@ -2318,7 +2334,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   gap: 10px;
   padding: 7px 6px;
   border-radius: 10px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   color: inherit;
   text-decoration: none;
 }
@@ -2327,7 +2343,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
 }
 .issue-subl__num {
   width: 38px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -2340,7 +2356,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
@@ -2353,7 +2369,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
 }
 .issue-list__title > .issue-list__from {
   margin-inline-start: var(--space-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 400;
   color: var(--muted);
 }
@@ -2362,7 +2378,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   display: flex;
   align-items: flex-start;
   gap: var(--space-1);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   color: var(--ink2);
   overflow-wrap: anywhere;
@@ -2375,7 +2391,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
 .issue-work__result,
 .issue-work__ask {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -2400,4 +2416,14 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
 }
 .issue-mirror > p {
   margin: 0;
+}
+.issue-handoffs .issue-subl li a > :first-child {
+  align-self: flex-start;
+}
+.issue-handoffs .issue-work__text small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }

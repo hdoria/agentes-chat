@@ -2,8 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { appLinkFromUrl, ownLinkHref } from "../src/features/links/app-links";
-import { isStill, landsOnRoot, STILL_PARAM, stillHref, withConversationUnder } from "../src/features/links/landing";
-import { MAIN, mainLayout, ownOptionsOf, pushedByDefault } from "./main-stack";
+import {
+  isStill,
+  landsOnRoot,
+  overTabs,
+  STILL_PARAM,
+  stillHref,
+  withConversationUnder,
+  withScreenUnder,
+} from "../src/features/links/landing";
+import { MAIN, mainLayout, ownOptionsOf } from "./main-stack";
 
 const ROOT = join(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -13,12 +21,6 @@ const files = (dir: string): string[] =>
   );
 
 describe("the app's stack: every screen pushed with its bar and a way back, unless it is listed", () => {
-  test("a screen nobody listed comes in with the bar, the back button and the push", () => {
-    // It opened with no bar, no back and no slide while every screen had to be declared.
-    expect(pushedByDefault("key-for-all/[id]")).toBe(true);
-    expect(mainLayout()).toContain("const options = own[route.name] ?? page;");
-  });
-
   test("what the layout lists is a screen that exists, with options of its own", () => {
     const layout = mainLayout();
     const own = layout.slice(layout.indexOf("const own:"), layout.indexOf("return ({ route }"));
@@ -67,16 +69,16 @@ describe("leaving for a tab never stacks a second copy of the tabs", () => {
 
   test("the screens that leave for a tab go through it", () => {
     for (const file of [
-      "app/(app)/(main,sheet)/link.tsx",
-      "app/(app)/(main,sheet)/handoff/[id].tsx",
+      "app/(app)/(main)/link.tsx",
+      "app/(app)/(main)/handoff/[id].tsx",
       "app/+not-found.tsx",
       "app/connect.tsx",
     ])
       expect({ file, lands: read(file).includes("landOn(") }).toEqual({ file, lands: true });
     for (const file of [
-      "app/(app)/(main,sheet)/conversations/[kind].tsx",
-      "app/(app)/(main,sheet)/channel-sector.tsx",
-      "app/(app)/(main,sheet)/folder/[id].tsx",
+      "app/(app)/(main)/conversations/[kind].tsx",
+      "app/(app)/(main)/channel-sector.tsx",
+      "app/(app)/(main)/folder/[id].tsx",
       "app/(app)/file-share.tsx",
       "app/signup.tsx",
     ])
@@ -101,7 +103,7 @@ describe("the start screen at launch", () => {
     expect(isStill(undefined)).toBe(false);
     expect(mainLayout()).toContain('if (isStill(route.params)) return { ...options, animation: "none" };');
     expect(read("src/features/me/useStart.ts")).toContain("router.push(stillHref(href) as never)");
-    expect(read("app/(app)/(main,sheet)/chat/[channelId].tsx")).toContain("useSettleStill(params);");
+    expect(read("app/(app)/(main)/chat/[channelId].tsx")).toContain("useSettleStill(params);");
     expect(read("src/ui/navigation.tsx")).toContain("router.setParams({ [STILL_PARAM]: undefined })");
   });
 });
@@ -123,13 +125,6 @@ describe("a web link", () => {
     expect(ownLinkHref(channel, server, "org-1")).toBe("/chat/c-1");
     expect(read("app/+native-intent.tsx")).toContain("appLinkFromUrl(path, workspaceOnScreen())");
     expect(read("app/(app)/_layout.tsx")).toContain("noteWorkspaceOnScreen(orgId);");
-  });
-
-  test("one that waits has the bar's back, and gives up after a while as one that failed", () => {
-    const link = read("app/(app)/(main,sheet)/link.tsx");
-    expect(link).toContain("const LINK_WAIT_MS = 10_000;");
-    expect(link).toContain("failedRef.current(new NetworkError(");
-    expect(ownOptionsOf("link")).toBe('{ ...solid, animation: "none" },');
   });
 });
 
@@ -160,11 +155,33 @@ describe("a thread opened from anywhere else has its conversation under it", () 
     expect(withConversationUnder([tabs, thread], "gone", "c1", "r1")).toBeNull();
   });
 
-  test("the conversation screen puts it there for a channel's or a DM's thread only", () => {
-    const route = read("app/(app)/(main,sheet)/chat/[channelId].tsx");
-    expect(route).toContain("useConversationUnder(channelId, listed ? threadId : null);");
-    expect(read("src/ui/navigation.tsx")).toContain(
-      'navigation.dispatch({ type: "RESET", payload: { index: state.index + 1, routes } });',
-    );
+  test("an email conversation opened by a link has its agent's email under it, in the folder it belongs to", () => {
+    const LIST = "agent-email/[id]";
+    const mail = { key: "m", name: "agent-email-thread/[id]", params: { id: "a1", thread: "th1" } };
+    const list = { name: LIST, params: { id: "a1", folder: "spam" } };
+    const same = (below?: Record<string, unknown>) => below?.id === "a1";
+    expect(withScreenUnder([tabs, mail], "m", list, same)).toEqual([tabs, list, mail]);
+    expect(withScreenUnder([tabs, { key: "l", ...list, params: { id: "a1" } }, mail], "m", list, same)).toBeNull();
+    const others = { key: "o", name: LIST, params: { id: "a2" } };
+    expect(withScreenUnder([tabs, others, mail], "m", list, same)).toEqual([tabs, others, list, mail]);
+  });
+
+  test("only a conversation right over the tabs goes back to a list", () => {
+    const channel = { key: "c", name: CHAT, params: { channelId: "c1" } };
+    expect(overTabs({ routes: [tabs, channel] }, "c")).toBe(true);
+    // Its thread goes back to it, and one opened from a profile goes back there.
+    expect(overTabs({ routes: [tabs, channel, thread] }, "t")).toBe(false);
+    expect(overTabs({ routes: [tabs, { key: "p", name: "agent/[id]" }, channel] }, "c")).toBe(false);
+    // Nothing under it (a link opened cold).
+    expect(overTabs({ routes: [channel] }, "c")).toBe(false);
+  });
+
+  test("a conversation being pushed isn't in the stack its first draw reads: what is on top will be under it", () => {
+    const channel = { key: "c", name: CHAT, params: { channelId: "c1" } };
+    expect(overTabs({ routes: [tabs] }, "new")).toBe(true);
+    expect(overTabs({ routes: [tabs, channel] }, "new")).toBe(false);
+    expect(overTabs(undefined, "new")).toBe(false);
+    // One made ready for an iPhone's preview waits after the tabs, on no screen: they are still what is on top.
+    expect(overTabs({ index: 0, routes: [tabs, channel] }, "new")).toBe(true);
   });
 });

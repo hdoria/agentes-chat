@@ -1,4 +1,5 @@
 import { type ClientHttp2Session, connect, constants } from "node:http2";
+import { pemToDer } from "./google-token";
 import {
   type ApnsTarget,
   type LiveActivityChannelResult,
@@ -7,8 +8,8 @@ import {
   type PushResult,
   type PushSender,
   pushFromOf,
+  pushWorkspaceOf,
 } from "./push";
-import { pemToDer } from "./push-fcm";
 import { base64url, mapLimit } from "./push-util";
 
 /**
@@ -92,27 +93,29 @@ export const APNS_GROUP_ID = /^[A-Za-z0-9:._-]{1,64}$/;
  * which may be minutes later. A quiet message (ADR 0071, addendum of 2026-12-07) is the exception: no sound, no
  * banner, the screen left dark, and priority 5, since nobody waits on it. `thread-id` groups a conversation's
  * notifications; `apns-collapse-id` makes a later push of the same notification replace this one. A day's
- * expiration, so a phone that was away still gets it.
+ * expiration, so a phone that was away still gets it, unless the message says its own (`ttlSeconds`).
  *
  * A push from someone (`from`, ADR 0071, addendum of 2026-12-10) carries them beside `body`, with `mutable-content`:
- * the app's notification service extension draws their face and presents the push as their message.
+ * the app's notification service extension draws their face and presents the push as their message. The workspace's
+ * name (`workspace`, its addendum of 2026-12-23) is the alert's subtitle, under the title.
  */
 export function apnsRequest(m: PushMessage, topic: string, now = Date.now()) {
   const collapse = m.collapseId && APNS_GROUP_ID.test(m.collapseId) ? m.collapseId : null;
   const thread = m.thread && APNS_GROUP_ID.test(m.thread) ? m.thread : null;
   const from = m.from ? pushFromOf(m.from) : null;
+  const workspace = pushWorkspaceOf(m.workspace);
   return {
     headers: {
       "apns-topic": topic,
       "apns-push-type": "alert",
       "apns-priority": m.quiet ? "5" : "10",
-      "apns-expiration": String(Math.floor(now / 1000) + APNS_TTL_SECONDS),
+      "apns-expiration": String(Math.floor(now / 1000) + (m.ttlSeconds ?? APNS_TTL_SECONDS)),
       ...(collapse ? { "apns-collapse-id": collapse } : {}),
       "content-type": "application/json",
     } as Record<string, string>,
     body: {
       aps: {
-        alert: { title: m.title, body: m.body },
+        alert: { title: m.title, ...(workspace ? { subtitle: workspace } : {}), body: m.body },
         ...(m.quiet ? { "interruption-level": "passive" } : { sound: "default" }),
         ...(thread ? { "thread-id": thread } : {}),
         ...(m.category ? { category: m.category } : {}),

@@ -2,8 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildConversations, type ConversationRow } from "../../src/features/chats/logic";
-import { createRowReader, type RowContext, reuseByKey, rowFacts, samePlain } from "../../src/features/chats/rowFacts";
-import { swipeOffsets } from "../../src/ui/swipe";
+import type { RowState } from "../../src/features/chats/now";
+import {
+  createRowReader,
+  lastUnsent,
+  lineWords,
+  type RowContext,
+  reuseByKey,
+  rowFacts,
+  samePlain,
+  withOwnWords,
+} from "../../src/features/chats/rowFacts";
 import { agent, at, thread, translator } from "./fixtures";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
@@ -122,9 +131,9 @@ describe("a conversation's row says it from plain values, worked out once per sc
     expect(read(dm, hold)).toBe(waiting);
     expect(read(dm)).toEqual(original);
     const old = channel();
-    const next = channel({ unreadCount: 7 });
+    const next = channel({ mentionCount: 7 });
     expect(old.key).toBe(next.key);
-    expect(read(old).badge).toBe(2);
+    expect(read(old).badge).toBe(0);
     expect(read(next).badge).toBe(7);
   });
 
@@ -133,11 +142,12 @@ describe("a conversation's row says it from plain values, worked out once per sc
     const facts = rowFacts(channel(), undefined, ctx);
     expect(facts.line).toEqual({ kind: "last", lead: "Theo", text: "Bom dia" });
     expect(facts.label).toBe("Theo: Bom dia");
-    expect(facts.badge).toBe(2);
+    // Unread but nothing for me: bold, no number, as on the web.
+    expect(facts.badge).toBe(0);
     expect(facts.mention).toBe(false);
     expect(facts.time).toBe(`at ${at(5).slice(11, 16)}`);
     expect(facts.place).toBeNull();
-    // A mention of me is the row's number, as on the web.
+    // What is for me (a mention, a reply in a thread I follow) is the row's red number, as on the web.
     expect(rowFacts(channel({ mentionCount: 1 }), undefined, ctx)).toMatchObject({ badge: 1, mention: true });
   });
 
@@ -174,18 +184,6 @@ describe("a conversation's row says it from plain values, worked out once per sc
     expect(rowFacts(channel(), undefined, await context()).line.kind).toBe("last");
   });
 
-  test("the call strip over the field is a card of the field's width, round, never a flat white slab", () => {
-    const strip = src("calls/entry.tsx");
-    expect(strip).toContain("borderRadius: STRIP_RADIUS");
-    expect(strip).toContain("<ComposerBackdrop radius={STRIP_RADIUS} />");
-    expect(strip).not.toContain("borderTopWidth");
-  });
-
-  test("a recording toast that names someone leads with their face", () => {
-    expect(src("calls/RecordingMark.tsx")).toContain("face: <Face who={{ type: by.kind, id: by.id }}");
-    expect(readFileSync(join(import.meta.dir, "../../src/ui/Toast.tsx"), "utf8")).toContain("item.face ? (");
-  });
-
   test("a channel's agents at work wear their aura in its face, each its own", async () => {
     const working = await context({ workingIn: (id) => (id === "c-vendas" ? [ada.id] : []) });
     expect(rowFacts(channel(), undefined, working).working).toEqual([ada.id]);
@@ -199,11 +197,75 @@ describe("a conversation's row says it from plain values, worked out once per sc
     expect(facts.line).toEqual({ kind: "away", text: ctx.t("mobile.outage.rowWaiting", { computer: "MacBook" }) });
   });
 
-  test("what waits on you is amber, with what it is", async () => {
+  const waits = (over: Partial<Extract<RowState, { kind: "waiting" }>> = {}): RowState => ({
+    kind: "waiting",
+    wait: "approval",
+    title: "merge PR #128",
+    agentId: ada.id,
+    ...over,
+  });
+
+  test("what waits on you says so and what it is, in one line, in the words it came with", async () => {
     const ctx = await context();
-    const facts = rowFacts(agentDm(), { kind: "waiting", wait: "approval", title: "PR #128" }, ctx);
-    expect(facts.line).toMatchObject({ kind: "state", mark: null, amber: true, rest: " · PR #128" });
+    const facts = rowFacts(agentDm(), waits(), ctx);
+    expect(facts.line).toEqual({ kind: "wait", lead: "Needs your OK:", text: "merge PR #128" });
+    expect(facts.label).toBe("Needs your OK: merge PR #128");
     expect(facts.face).toBe("idle");
+    expect(rowFacts(agentDm(), waits({ wait: "question", title: "Which day?" }), ctx).line).toEqual({
+      kind: "wait",
+      lead: "Asks:",
+      text: "Which day?",
+    });
+  });
+
+  test("in a channel the line says who asks, in place of its last message", async () => {
+    const ctx = await context();
+    expect(rowFacts(channel(), waits(), ctx).line).toEqual({
+      kind: "wait",
+      lead: "Ada needs your OK:",
+      text: "merge PR #128",
+    });
+    // Nobody to name: the request alone.
+    expect(rowFacts(channel(), waits({ agentId: null }), ctx).line).toMatchObject({ lead: "Needs your OK:" });
+  });
+
+  test("asked with no words of its own, the row says that it waits", async () => {
+    const ctx = await context();
+    expect(rowFacts(agentDm(), waits({ title: "" }), ctx).line).toEqual({
+      kind: "state",
+      clock: false,
+      word: ctx.t("mobile.homeNow.rowWait.approval"),
+      tone: "you",
+      rest: "",
+    });
+  });
+
+  test("what its work waits on me for in a channel of mine is said there, not on its DM too", async () => {
+    const dm = { ...agentDm(), last: { author: { type: "agent", id: ada.id } as const, text: "Done." } };
+    const since = new Date(NOW - 60_000).toISOString();
+    const work = {
+      state: "you",
+      at: null,
+      since,
+      ask: null,
+      runId: "run",
+      channelId: "c-vendas",
+      threadId: null,
+      channelKind: "channel",
+      channelName: "vendas",
+      messageId: null,
+      forAgentId: null,
+      routine: false,
+      count: 1,
+    };
+    const presence = {
+      person: () => null,
+      agent: () => ({ presence: "online", status: undefined, line: null, noAi: false, work }),
+    } as unknown as RowContext["presence"];
+    const read = async (joined: boolean) =>
+      rowFacts(dm, undefined, await context({ presence, joined: () => joined })).line;
+    expect(await read(true)).toMatchObject({ kind: "last", text: "Done." });
+    expect(await read(false)).toMatchObject({ kind: "state", tone: "you" });
   });
 
   test("a DM keeps its last message when the agent scheduled a return in a channel or a thread", async () => {
@@ -240,7 +302,7 @@ describe("a conversation's row says it from plain values, worked out once per sc
     };
     expect(await preview("c-vendas", null)).toMatchObject({ label: "Report sent.", face: "idle" });
     expect(await preview(dm.channelId, "t")).toMatchObject({ label: "Report sent.", face: "idle" });
-    expect((await preview(dm.channelId, null)).line).toMatchObject({ kind: "state", status: "neutral" });
+    expect((await preview(dm.channelId, null)).line).toMatchObject({ kind: "state", tone: "quiet" });
   });
 
   test("a queued or closed thread shows no agent working", async () => {
@@ -275,11 +337,12 @@ describe("a conversation's row says it from plain values, worked out once per sc
     });
     const facts = rowFacts(row as ConversationRow, undefined, ctx);
     expect(facts.working).toEqual([ada.id]);
-    expect(facts.line).toMatchObject({
+    expect(facts.line).toEqual({
       kind: "state",
-      mark: null,
-      strong: true,
+      clock: false,
       word: ctx.t("threads.status.working"),
+      tone: "on",
+      rest: " · 22 min",
     });
     expect(facts.place).toBe(`${ctx.t("mobile.chats.thread")} · #vendas`);
   });
@@ -308,6 +371,57 @@ describe("a conversation's row says it from plain values, worked out once per sc
     expect(rowFacts(agentDm(), undefined, await ctxOf({ ...theirs, canTalk: true })).role).toBe("Writer");
   });
 
+  test("words left in its field show over the last message, on one line, and what waits on me stays over them", async () => {
+    const ctx = await context();
+    const quiet = rowFacts(channel(), undefined, ctx);
+    const none = { unsent: null, draft: "" };
+    expect(withOwnWords(quiet, none, ctx.t)).toBe(quiet);
+    const left = withOwnWords(quiet, { ...none, draft: " About the prices:\n\nthe new list " }, ctx.t);
+    expect(left.line).toEqual({ kind: "draft", lead: "Draft:", text: "About the prices: the new list" });
+    expect(left.label).toBe("Draft: About the prices: the new list");
+    // The count and the time stay the conversation's.
+    expect([left.badge, left.time]).toEqual([quiet.badge, quiet.time]);
+    const asked = rowFacts(
+      channel(),
+      { kind: "waiting", wait: "approval", agentId: ada.id, title: "Merge PR #131" } as RowState,
+      ctx,
+    );
+    expect(asked.line.kind).toBe("wait");
+    expect(withOwnWords(asked, { ...none, draft: "ok" }, ctx.t)).toBe(asked);
+  });
+
+  test("my message that waits for the connection shows on its own conversation's row, the last one sent there", async () => {
+    const ctx = await context();
+    const waiting = [
+      { channelId: "c-vendas", threadId: null, body: "one" },
+      { channelId: "c-vendas", threadId: "t1", body: "in the thread" },
+      { channelId: "c-vendas", threadId: null, body: "two" },
+      { channelId: "c-ada", threadId: null, body: "to Ada" },
+    ];
+    expect(lastUnsent(waiting, { channelId: "c-vendas", threadId: null })?.body).toBe("two");
+    expect(lastUnsent(waiting, { channelId: "c-vendas", threadId: "t1" })?.body).toBe("in the thread");
+    expect(lastUnsent(waiting, { channelId: "c-ops", threadId: null })).toBeNull();
+    const quiet = rowFacts(channel(), undefined, ctx);
+    // Over a draft too, and over what waits on me: it is what I just did there.
+    const held = withOwnWords(quiet, { unsent: "two", draft: "and three" }, ctx.t);
+    expect(held.line).toEqual({ kind: "unsent", text: "two" });
+    expect(held.label).toBe("two. Goes out when the connection is back");
+    // A file alone has no words of its own.
+    expect(withOwnWords(quiet, { unsent: "", draft: "" }, ctx.t).line).toEqual({
+      kind: "unsent",
+      text: "Goes out when the connection is back",
+    });
+  });
+
+  test("a line's words are new when what it says changes, not when its time ticks", () => {
+    const state = (word: string, rest: string) => lineWords({ kind: "state", clock: false, word, tone: "on", rest });
+    expect(state("Working", " · 21 min")).toBe(state("Working", " · 22 min"));
+    expect(state("Working", " · 22 min")).not.toBe(state("Waiting for you", " · 22 min"));
+    expect(lineWords({ kind: "last", lead: "Theo", text: "Hi" })).not.toBe(
+      lineWords({ kind: "last", lead: "Ada", text: "Hi" }),
+    );
+  });
+
   test("a row kept while nothing in it changes: the same object, so its memoized drawing stays", async () => {
     const ctx = await context();
     const one = channel();
@@ -322,158 +436,4 @@ describe("a conversation's row says it from plain values, worked out once per sc
     expect(third.list[0]).not.toBe(one);
     expect(samePlain(rowFacts(one, undefined, ctx), rowFacts(again, undefined, ctx))).toBe(true);
   });
-});
-
-describe("a screen of rows", () => {
-  test("Conversas and its Ver todos draw the same rows: a swipe to pin or silence, the long press's menu", () => {
-    const home = src("chats/ChatsScreen.tsx");
-    const all = src("chats/ConversationListScreen.tsx");
-    for (const screen of [home, all]) {
-      expect(screen).toContain("<HomeRow");
-      expect(screen).toContain("facts={factsOf(r, agentStateOf(r))}");
-      expect(screen).toContain("onMute={muteRow}");
-      expect(screen).toContain("useConversationRows()");
-    }
-    expect(home).toContain("onHold={menus.openRowMenu}");
-    expect(home).toContain("holdActions={menus.rowActionsOf}");
-    expect(all).toContain("const { openRowMenu, rowActionsOf, pinLabelOf } = useRowMenus();");
-    expect(all).toContain("onHold={openRowMenu}");
-    expect(all).toContain("holdActions={rowActionsOf}");
-    // Ver todos: the home's large title, rows of its shape while it loads (never "Loading…"), the sheet its menu needs.
-    expect(all).toContain('<PushedHeader title={t("mobile.chats.recent")} solid={false} largeTitle />');
-    expect(all).not.toContain("mobile.common.loading");
-    expect(all).toContain("<SheetHostProvider>");
-    const row = src("chats/HomeRow.tsx");
-    expect(row).toContain("export const HomeRow = memo(");
-    expect(row).toContain("<SwipeRow right={panes}>");
-  });
-
-  test("the long press offers Duplicar canal to who manages the channel, as the web's menu, and opens the copy", () => {
-    const menus = src("channel-sectors/menus.tsx");
-    expect(menus).toContain("...(channel && managesChannel(channel, meId, org)");
-    expect(menus).toContain('label: t("channel.duplicate")');
-    expect(menus).toContain("router.push(chatHref(copy.id))");
-    expect(menus).toContain('onError: (e) => toast({ title: errorText(t, e), icon: "x" })');
-  });
-
-  test("Ver todos draws only the rows near the screen: a list, not every row in a scroll view", () => {
-    const all = src("chats/ConversationListScreen.tsx");
-    // Each row is a swipe with its own face: hundreds of conversations never mount at once on the push.
-    expect(all).toContain("<FlatList");
-    expect(all).not.toContain("rows.map(");
-    expect(all).toContain("windowSize={ROW_WINDOW}");
-    // The screen's first scroll view, so the system's large title folds over it, the rows in the readable column.
-    expect(all).toContain('contentInsetAdjustmentBehavior="automatic"');
-    expect(all).toContain("paddingHorizontal: side");
-    // The stand-ins, the failure and the first step are what the empty list shows.
-    expect(all).toContain("ListEmptyComponent={");
-  });
-
-  test("See all chats on Android, as the other pushed lists with a large title: the bars' tone once rows pass under the bar, a band behind the navigation buttons", () => {
-    const all = src("chats/ConversationListScreen.tsx");
-    // The bar takes the bars' tone as the rows scroll under it; in a pane the bar is the pane's, with nothing to tone.
-    expect(all).toContain("const onScroll = useScrolledBar(usePane() === null);");
-    expect(all).toContain("{...(onScroll ? { onScroll, scrollEventThrottle: 16 } : {})}");
-    // Three-button navigation keeps a band in the list's color over the rows: the screen's last piece, over the list.
-    expect(all).toMatch(/<\/FocusLive>\s*<NavBarScrim color=\{c\.bg\} \/>\s*<\/>/);
-  });
-
-  test("a row reads nothing itself: no directory, presence or clock per row, one minute's clock for the list", () => {
-    const row = src("chats/ConversationRowView.tsx");
-    const item = row.slice(
-      row.indexOf("export const ConversationItem"),
-      row.indexOf("export const ConversationRowView"),
-    );
-    for (const hook of ["useDirectory(", "usePresenceOf(", "useNow(", "useAgentWorkLine(", "useWhen("])
-      expect({ hook, read: item.includes(hook) }).toEqual({ hook, read: false });
-    expect(src("chats/useRows.ts")).toContain("const now = useNow(WORK_TICK_MS);");
-  });
-
-  test("work on a row is the face of who works, in its aura, never an orbit beside it (ADR 0084 §26)", () => {
-    const row = src("chats/ConversationRowView.tsx");
-    const strip = src("chats/PinnedStrip.tsx");
-    for (const file of [row, strip]) expect(file).not.toContain("PixelOrbit");
-    // A thread's worker in its last reply's place; a channel's agents at work, each in its group's face.
-    expect(row).toContain("working={facts.working}");
-    // The rows' one list of who works now tells which channel each works in.
-    expect(src("chats/useRows.ts")).toContain("workingIn: (id) => atWork.get(id) ?? NOBODY,");
-  });
-
-  test("a scroll that drifts sideways stays a scroll: a row slides only once the drag is clearly sideways", () => {
-    const both = { dragOffsetFromLeft: 24, dragOffsetFromRight: -24 };
-    expect(swipeOffsets(true, true, 0)).toEqual(both);
-    // The opposite direction must still close the open pane on iOS.
-    expect(swipeOffsets(false, true, -1)).toEqual(both);
-    expect(swipeOffsets(true, false, 1)).toEqual(both);
-  });
-
-  test("a closed row on either system leaves a drag toward an empty side to the screen, including a fast swipe to You", () => {
-    const row = swipeOffsets(false, true, 0);
-    expect(row.dragOffsetFromLeft).toBeGreaterThan(4096);
-    expect(row.dragOffsetFromRight).toBe(-24);
-    const reverse = swipeOffsets(true, false, 0);
-    expect(reverse.dragOffsetFromLeft).toBe(24);
-    expect(reverse.dragOffsetFromRight).toBeLessThan(-4096);
-    expect(swipeOffsets(false, false, 0)).toEqual({
-      dragOffsetFromLeft: row.dragOffsetFromLeft,
-      dragOffsetFromRight: reverse.dragOffsetFromRight,
-    });
-  });
-
-  test("the home never sways: lists glide to a new place in a set time, rows fade in where they stand, no hop", () => {
-    const section = src("chats/HomeSection.tsx");
-    expect(section).toContain(
-      "export const LIST_MOVE = LinearTransition.duration(motion.panel).easing(motion.easeInOut);",
-    );
-    expect(section).not.toContain("springify");
-    expect(section).toContain("const look = useAnimatedStyle(() => ({ opacity: shown.get() }));");
-    expect(section).not.toContain("translateY");
-    const entrance = src("chats/HomeEntrance.tsx");
-    expect(entrance).not.toContain("withSpring");
-    expect(entrance).toContain('return { mode: awake ? ("idle" as const) : ("sleep" as const) };');
-  });
-
-  test("a finger only starting a scroll lights no row; the finger landing already asks for the conversation", () => {
-    const section = src("chats/HomeSection.tsx");
-    const seeAll = section.slice(section.indexOf("export function SeeAllRow"));
-    // A list row: `RowPressable` holds its light back by the row press delay.
-    expect(seeAll).toContain("<RowPressable onPress={onPress} hold");
-    expect(section.slice(0, section.indexOf("export function SeeAllRow"))).toContain(
-      "unstable_pressDelay={ROW_PRESS_DELAY}",
-    );
-    // The prefetch starts on touch-down, not after the press delay (it started only a few ms before the push): the
-    // messages and what the rows wait for (`prefetchConversation`), a thread's replies too; fresh ones aren't read
-    // again.
-    const row = src("chats/ConversationRowView.tsx");
-    expect(row).toContain("onTouchStart={warm}");
-    expect(row).toContain("const prefetch = usePrefetchConversation(orgId);");
-    expect(row).toContain(
-      'if (r.channelId) prefetch(r.channelId, r.kind === "thread" || r.kind === "mission" ? r.threadId : null);',
-    );
-    const ui = (file: string) => readFileSync(join(import.meta.dir, "../../src/ui", file), "utf8");
-    // Android's row ripples under the finger instead of holding a light.
-    expect(ui("ListRow.tsx")).toMatch(
-      /<RowPressable\s+android_ripple=\{rippleOf\(c\.ripple\)\}\s+\{\.\.\.press\}\s+hold=\{opens && !ANDROID\}/,
-    );
-    expect(ui("RowPressable.tsx")).toContain("unstable_pressDelay = ROW_PRESS_DELAY,");
-    expect(ui("RowPressable.tsx")).toContain("onPressIn?.(e);");
-  });
-
-  test("the home's sky is already there under the splash: the splash's ring opens on it, nothing fades in", () => {
-    const home = src("chats/ChatsScreen.tsx");
-    expect(home).toContain("<GreetingSky />");
-    expect(home).not.toContain("SKY_ARRIVE_MS");
-  });
-});
-
-test("a row's, a pinned face's and a sector's long press is felt as it takes, before its menu opens", () => {
-  // iOS's preview menu gives its own; elsewhere (Android, beside the open conversation) the hold opens our sheet.
-  const row = src("chats/ConversationRowView.tsx");
-  expect(row).toMatch(/onLongPress: \(\) => \{\s*haptics\.medium\(\);\s*onHold\(r\);\s*\}/);
-  const section = src("chats/HomeSection.tsx");
-  expect(section).toMatch(/onLongPress: \(\) => \{\s*haptics\.medium\(\);\s*held\.onPress\(\);\s*\}/);
-  // A part of Conversas held: on iOS the system's menu over the lifted header, as a message's; elsewhere our sheet.
-  expect(section).toContain("const system = hold && !menu && HAS_SYSTEM_MENU ? hold : null;");
-  expect(section).toContain("onPress: () => void showActionSheet(title, hold.actions)");
-  expect(section).toMatch(/\bsystem \? \([\s\S]*?<SystemMenu\b[\s\S]*?\{head\}\s*<\/SystemMenu>/);
 });

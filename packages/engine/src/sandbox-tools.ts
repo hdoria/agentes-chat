@@ -5,12 +5,15 @@ import {
   approvalMessage,
   badActorCode,
   badActorRefusal,
+  CERTIFICATE_PROTOCOL,
   ELEVATION_HELD,
+  type ExecAnswers,
   type ExecRequest,
   type ExecResult,
   elevationOnly,
   isReservedSecretName,
   KEEP_RUNNING_PROTOCOL,
+  MAX_CERTIFICATE_BOX_BYTES,
   MAX_INLINE_FILE_BYTES,
   type MachineRequest,
   PASSWORD_CLASSES,
@@ -35,26 +38,43 @@ import {
   ARTIFACT_LIMITS,
   type ArtifactActor,
   type ArtifactDeps,
+  type ArtifactKind,
+  addFileVersion,
   choicesText,
   cleanFileName,
   createArtifact,
+  createFileArtifact,
   diffToPatch,
   getArtifact,
+  sameFileHere,
   storedFileOfArtifact,
   tableToCsv,
 } from "./artifacts";
 import { recordAudit } from "./audit";
 import { fedByRoutine, runAuthorityById } from "./authority";
 import { sniffModelImage } from "./avatars";
+import { browsersForRun } from "./browser/device-link";
+import { agentBrowserStatus, browserUnavailableText } from "./browser/status";
 import { codeSessionWriter, READ_ONLY, whoWrites } from "./code-session-write";
 import { codeSessionOfChannel } from "./code-sessions";
-import { autoComputer, deviceRoster, devicesForRequester, rosterFacts, secretsMayGo } from "./device-resolve";
+import { getChannelCached } from "./context";
+import { agentPersonAppsStatus } from "./desktop/person-apps";
+import {
+  autoComputer,
+  deviceOwner,
+  deviceRoster,
+  devicesForRequester,
+  pickDevice,
+  rosterFacts,
+  secretsMayGo,
+  workspaceDevices,
+} from "./device-resolve";
 import { ToolOffError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { copyToComputer } from "./file-pulls";
 import { openForModel } from "./file-reader";
 import { syntaxError } from "./file-syntax";
-import { clockOf, cutText, formatBytes, textOfBytes } from "./format";
+import { clockOf, cutMarked, cutText, formatBytes, textOfBytes } from "./format";
 import { mergeReposOfCall } from "./git/repos";
 import { saveTable, saveVersion } from "./live/create";
 import type { LiveDocs } from "./live/docs";
@@ -71,6 +91,7 @@ import {
 } from "./machine-holds";
 import { callWhenBack, MachineRequestError, type MachineStatus } from "./machine-hub";
 import {
+  execResultOf,
   foldersFixedMessage,
   notAllowedMessage,
   requestMadePassword,
@@ -80,6 +101,7 @@ import {
 import {
   enqueueWake,
   formatDuration,
+  getAgentTask,
   getConversationTask,
   isCutStart,
   listConversationTasks,
@@ -157,7 +179,7 @@ import {
   VAULT_SAVE_TOOL,
   VAULT_WRITE_SCOPE,
 } from "./tools/scopes";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import type { LeftCommand, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { uploadedFile, uploadFromComputer } from "./uploads";
 import {
@@ -402,7 +424,8 @@ const REFUSED_BEFORE_KEYS = new Set([
  * provider keeps the runner's error as the `cause` of the words it gives.
  */
 export function keysMayHaveRun(error: unknown): boolean {
-  if (error instanceof MachineDroppedError) return true;
+  // Also behind a `canceled` said while the computer was away: the command had started there.
+  for (let e = error; e instanceof Error; e = e.cause) if (e instanceof MachineDroppedError) return true;
   if (error instanceof MachineOfflineError || error instanceof MachinePausedError) return false;
   const runner =
     error instanceof MachineRequestError
@@ -497,7 +520,7 @@ export function claudeCodeSentence(sessionId: string, tasks = false, managed = f
   }
   const run = `If Claude Code (\`claude\`) is installed there and the work suits it, run it non-interactively from your workspace with one session per conversation, so it remembers earlier turns: the first time \`claude -p --session-id ${sessionId} "<task>"\`, afterwards \`claude -p --resume ${sessionId} "<follow-up>"\` (if it says there's no such conversation, start it with --session-id). Add \`--permission-mode acceptEdits\` so it can edit files; never add --dangerously-skip-permissions unless the person asks.`;
   return tasks
-    ? `${run} For anything that takes more than a couple of minutes (building a feature, a refactor, a long test run), use start_task with executor "claude" instead: it runs in the background in the same session, survives the connection dropping, and you are woken here when it finishes. Keep run_code for short commands and quick questions.`
+    ? `${run} For anything that takes more than a couple of minutes (building a feature, a refactor, a long test run), use start_task with executor "claude" instead: it runs in the background in a session of its own, survives the connection dropping, and you are woken here when it finishes. Keep run_code for short commands and quick questions.`
     : `${run} Give it a long timeout_seconds (real tasks take minutes) and pass on what it reports.`;
 }
 
@@ -511,7 +534,7 @@ const keepsRunning = (info: ComputerInfo): info is Extract<ComputerInfo, { kind:
 /** A `keep_running` call that takes or changes a hold: not a listing (no arguments) and not an `end`. */
 const keepChanges = (input: Record<string, unknown>) =>
   !str(input.end).trim() &&
-  (["hold", "what", "why", "until"].some((k) => str(input[k]).trim() !== "") ||
+  (["hold", "what", "why", "until", "restart"].some((k) => str(input[k]).trim() !== "") ||
     typeof input.pid === "number" ||
     input.browser === true);
 
@@ -580,6 +603,10 @@ export function computerSentence(info: ComputerInfo) {
     .filter(Boolean)
     .join(" ");
 }
+
+/** The same computer with what its people named left out (`ToolDefinition.unnamed`). */
+const unnamedComputer = (info: ComputerInfo): ComputerInfo =>
+  info.kind === "machine" ? { ...info, name: "your computer", folders: [], paused: null } : info;
 
 /**
  * A file tool's path: relative to the agent's folder, or absolute on a
@@ -677,14 +704,14 @@ const PAGE_FILE = /\.html?$/i;
 
 function contentFromFile(path: string, text: string): unknown {
   const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "";
-  if (ext === "md" || ext === "markdown" || ext === "txt") return { kind: "document", markdown: text };
+  if (ext === "md" || ext === "markdown") return { kind: "document", markdown: text };
   if (ext === "csv") {
     const [columns = [], ...rows] = parseCsv(text);
     return { kind: "table", columns, rows: rows.map((r) => columns.map((_, i) => r[i] ?? "")) };
   }
   if (ext === "html" || ext === "htm") return { kind: "html", html: text };
   if (ext === "mmd" || ext === "mermaid") return { kind: "diagram", mermaid: text };
-  throw new Error("only .md, .txt, .csv, .html and .mmd files can go to the Drive");
+  throw new Error("only .md, .csv, .html, .mmd and .txt files can go to the Drive");
 }
 
 const fileOfArtifact = (a: Awaited<ReturnType<typeof getArtifact>>) => {
@@ -831,6 +858,36 @@ export function createSandboxToolSource(
       ? saveTable(deps.artifacts, actor, ctx.orgId, { title, columns: table.columns, rows: table.rows })
       : createArtifact(deps.artifacts, actor, ctx.orgId, { title, content });
   };
+  /** Why a file is not saved as a new one: the agent has it here under this name. Null when it isn't, or it is filed. */
+  const alreadyHere = async (
+    ctx: ToolContext,
+    path: string,
+    input: Record<string, unknown>,
+    kinds: Parameters<typeof sameFileHere>[2]["kinds"],
+  ): Promise<ToolOutput | null> => {
+    if (str(input.artifact_id) || input.shared_drive === true || str(input.folder).trim()) return null;
+    const same = await sameFileHere(ctx.db, ctx, { path, title: str(input.title) || str(input.name), kinds });
+    if (!same) return null;
+    return {
+      content: `Nothing saved: "${same.title}" is already here, artifact ${same.id}, version ${same.version}. ${same.kind === "document" ? "Change it with edit_document" : "Call again with that artifact_id to save its new version"}, or save it with another title if it is a separate file.`,
+      isError: true,
+    };
+  };
+  /** A .txt as an uploaded file, byte for byte: a new one, or a new version of `artifactId`. */
+  const savePlainText = (
+    ctx: ToolContext,
+    path: string,
+    bytes: Uint8Array,
+    input: Record<string, unknown>,
+    artifactId: string | null,
+  ) => {
+    const name = path.split("/").at(-1) || path;
+    const title = str(input.title) || str(input.name) || undefined;
+    const file = { name, bytes, contentType: "text/plain", note: str(input.note) || null };
+    return artifactId
+      ? addFileVersion(deps.artifacts, actorOf(ctx), ctx.orgId, artifactId, { ...file, title })
+      : createFileArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, { ...file, title: title ?? name });
+  };
   /**
    * An .html file's text, to save it as a page (ADR 0025 §4): null when it can't be one (no such file, a folder, not
    * text, over a page's limit), and it then goes as an uploaded file.
@@ -849,6 +906,28 @@ export function createSandboxToolSource(
   };
 
   const pathProp = { type: "string", minLength: 1, maxLength: 300, description: "Path inside the workspace" };
+  /**
+   * `computer_status` on the agent's own computer: its browser, the person's own Chrome in this chat, and their apps
+   * (ADR 0258), each ready or why not, so the agent knows its ways to a page before it tries one.
+   */
+  const ownComputerCan = async (ctx: ToolContext, name: string) => {
+    const hub = deps.machines?.hub;
+    const [browser, apps, personal] = await Promise.all([
+      agentBrowserStatus(ctx.db, hub, ctx.orgId, ctx.agentId, null, ctx),
+      agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId, ctx),
+      browsersForRun(ctx.db, ctx).catch(() => []),
+    ]);
+    const away =
+      browser.available && browser.machineName !== name ? ` (this run's go to "${browser.machineName}")` : "";
+    return `${[
+      `Browser: ${browser.available ? `ready${away}.` : browserUnavailableText(browser)}`,
+      personal.length > 0 ? "The person's own Chrome: yours to use in this chat (personal_browser)." : "",
+      `Their apps (apps tools): ${apps.available ? "ready." : apps.text}`,
+    ]
+      .filter(Boolean)
+      .join(" ")} `;
+  };
+
   /** `computer` where the workspace has devices besides the agent's own (bring your own devices). */
   const computerProp = (devices: boolean) =>
     devices
@@ -865,9 +944,10 @@ export function createSandboxToolSource(
   /**
    * Vault keys for one command (ADR 0144): released for the person behind the run, then sealed, each bound to its
    * variable, to a one-use key the computer just made. The values are in this process only while they are sealed;
-   * the runner opens them into that one command's environment and redacts them from what it prints. A run a routine
-   * feeds gets only the keys that routine's creator listed for it (ADR 0144 §2; ADR 0053 §3: a command holding a key
-   * could send it anywhere, so no other key goes where what woke the run may come from outside).
+   * the runner opens them into that one command's environment and redacts them from what it prints. A certificate
+   * goes the same way, as a file it deletes when the command ends. A run a routine feeds gets only the keys that
+   * routine's creator listed for it (ADR 0144 §2; ADR 0053 §3: a command holding a key could send it anywhere, so no
+   * other key goes where what woke the run may come from outside).
    */
   const vaultKeysFor = async (ctx: ToolContext, computer: ComputerHandle, names: string[], code: string) => {
     const vault = deps.vault;
@@ -904,35 +984,49 @@ export function createSandboxToolSource(
     // Set only by a person's approval on the card, never by a rule or a held command run the approved way.
     const byCard = ctx.approvedBy !== undefined;
     const approvedBy = byCard && code.length <= VAULT_APPROVED_CODE_MAX ? (ctx.approvedBy ?? null) : null;
-    const released = await releaseVaultKeys(vault, run, names, { approvedBy, byCard });
+    // Looked for again now: what a name finds may have changed since the card, or be the approver's own.
+    const certificates = byCard ? (ctx.certificatesApproved ?? []) : true;
+    const released = await releaseVaultKeys(vault, run, names, { approvedBy, byCard, certificates });
+    if (released.some((k) => k.file) && status.protocol < CERTIFICATE_PROTOCOL)
+      throw new Error(vaultUpdateText(status, "use a certificate from the Vault"));
     // The computer opens a value as who it takes the agent for: the right hand's seat there (ADR 0175).
     const scope = await machineScope(hub, ctx, computer.machineId);
     const key = await requestVaultKey(hub, computer.machineId, scope, "use Vault keys", ctx.signal);
     const keys = await Promise.all(
       released.map(async (k) => ({
         name: k.name,
+        ...(k.file ? { file: k.file } : {}),
         box: await sealSecret(
           key.publicKey,
           k.value,
-          vaultAad({ keyId: key.keyId, agentId: scope.id, use: { kind: "env", name: k.name } }),
+          vaultAad({ keyId: key.keyId, agentId: scope.id, use: { kind: k.file ? "cert" : "env", name: k.name } }),
+          k.file ? MAX_CERTIFICATE_BOX_BYTES : undefined,
         ).catch(() => {
           // Never the sealing's own words: they could name the value's size.
           throw new Error(`${k.name} couldn't be prepared for your computer.`);
         }),
       })),
     );
+    const uses = [...new Map(released.map((k) => [k.itemId, k.approvedBy])).entries()].map(([itemId, approvedBy]) => ({
+      itemId,
+      ...(approvedBy ? { approvedBy } : {}),
+    }));
     return {
       vault: { keyId: key.keyId, keys },
+      uses,
       /** Each key's use, recorded once the computer took the command with them. */
-      used: () =>
-        Promise.all(
-          [...new Map(released.map((k) => [k.itemId, k.approvedBy])).entries()].map(([itemId, approvedBy]) =>
-            recordVaultUse(vault, run, itemId, { action: "key", ...(approvedBy ? { approvedBy } : {}) }).catch(
-              () => undefined,
-            ),
-          ),
-        ),
+      used: () => keysUsed(ctx, uses),
     };
+  };
+  const keysUsed = async (ctx: ToolContext, uses: { itemId: string; approvedBy?: string }[]) => {
+    const { vault } = deps;
+    if (!vault) return;
+    const run = { orgId: ctx.orgId, agentId: ctx.agentId, runId: ctx.runId };
+    await Promise.all(
+      uses.map(({ itemId, ...by }) =>
+        recordVaultUse(vault, run, itemId, { action: "key", ...by }).catch(() => undefined),
+      ),
+    );
   };
 
   /**
@@ -999,10 +1093,27 @@ export function createSandboxToolSource(
     },
   });
 
+  const auditedCommand = (command: string) => maskSecrets(cutText(command, 200));
+  /** The bridge call a command is the whole answer of (`ExecAnswers`): for another process, should this one go away. */
+  const answersOf = (ctx: ToolContext, given: Omit<ExecAnswers, "callId">): Pick<ExecRequest, "answers"> =>
+    ctx.bridge && ctx.runId && ctx.toolUseId
+      ? { answers: { callId: ctx.toolUseId, ...given, command: auditedCommand(given.command) } }
+      : {};
+  /** `finishLeft` of the tools that answer with one command. */
+  const finishLeft = async ({ machineId, answers, reply, seconds, timeoutSeconds }: LeftCommand, ctx: ToolContext) => {
+    const hub = deps.machines?.hub;
+    if (!hub) throw new Error("Connected computers are not available on this server.");
+    const r = await execResultOf(hub, machineId, reply);
+    if (answers.keys) await keysUsed(ctx, answers.keys.uses);
+    await auditMachineExec(ctx, { machineId }, answers.command, r, answers.keys?.names);
+    const output = execOutput(answers.label, r, seconds, timeoutSeconds);
+    return answers.note ? { ...output, content: `${output.content}\n${answers.note}` } : output;
+  };
+
   /** `machine.exec` in the audit log: what ran on a connected machine (command head and exit code). */
   const auditMachineExec = async (
     ctx: ToolContext,
-    computer: ComputerHandle,
+    computer: Pick<ComputerHandle, "machineId">,
     command: string,
     r: ExecResult,
     vaultKeys: string[] = [],
@@ -1013,7 +1124,7 @@ export function createSandboxToolSource(
       action: "machine.exec",
       target: { type: "machine", id: computer.machineId },
       details: {
-        command: maskSecrets(cutText(command, 200)),
+        command: auditedCommand(command),
         exitCode: r.exitCode,
         timedOut: r.timedOut,
         runId: ctx.runId ?? null,
@@ -1027,6 +1138,9 @@ export function createSandboxToolSource(
   const scriptCommand = (bin: string, file: string, args = "") =>
     `${bin} ${/^[\w./-]+$/.test(file) ? file : quote(file)}${args ? ` ${args}` : ""}`;
 
+  const runCodeSays = (info: ComputerInfo, execTimeout: number, maxTimeout: number, sessionId?: string) =>
+    `Run Python, Node.js or bash code. ${computerSentence(info)}${info.kind === "machine" && info.execAllowed && sessionId ? ` ${claudeCodeSentence(sessionId, tasksOn(info), info.managed)}` : ""}${info.kind === "machine" && info.execAllowed && !tasksOn(info) ? ` Its agentes.chat program is too old for background tasks. ${runnerUpdateWay({ kind: info.managed ? "managed" : null })}` : ""} To read code, use read_file, list_files and search_files instead of commands (cat, grep, ls): in a run a webhook started (a customer's message a support desk relays), every run_code call waits for a person's approval and they don't. Returns exit code, stdout and stderr. Start a server or anything else that keeps running in the background with its output in a log file (\`cmd > app.log 2>&1 &\`)${tasksOn(info) ? ", or with start_task" : ""}: the call returns while it runs. Default timeout ${execTimeout} s, at most ${maxTimeout} s.${deps.vault ? " With `keys`, saved Vault keys (their variable names, from vault_list) are set as environment variables of this one command only: use them as `$NAME` (bash) or `os.environ` / `process.env`, never print them (output shows them as [secret:NAME]). A certificate goes there too: $NAME is then the path of its file and $NAME_PASSWORD its password. Whatever such a command leaves running in the background is stopped when it ends. A routine's own run uses the keys its creator allowed and asks a person for any other; a run started by what a routine read gets none." : ""}`;
+
   const baseTools = (
     requireApproval: boolean,
     execTimeout: number,
@@ -1037,7 +1151,8 @@ export function createSandboxToolSource(
   ): ToolDefinition[] => [
     {
       name: "run_code",
-      description: `Run Python, Node.js or bash code. ${computerSentence(computerInfo)}${computerInfo.kind === "machine" && computerInfo.execAllowed && sessionId ? ` ${claudeCodeSentence(sessionId, tasksOn(computerInfo), computerInfo.managed)}` : ""}${computerInfo.kind === "machine" && computerInfo.execAllowed && !tasksOn(computerInfo) ? ` Its agentes.chat program is too old for background tasks. ${runnerUpdateWay({ kind: computerInfo.managed ? "managed" : null })}` : ""} To read code, use read_file, list_files and search_files instead of commands (cat, grep, ls): in a run a webhook started (a customer's message a support desk relays), every run_code call waits for a person's approval and they don't. Returns exit code, stdout and stderr. Start a server or anything else that keeps running in the background with its output in a log file (\`cmd > app.log 2>&1 &\`)${tasksOn(computerInfo) ? ", or with start_task" : ""}: the call returns while it runs. Default timeout ${execTimeout} s, at most ${maxTimeout} s.${deps.vault ? " With `keys`, saved Vault keys (their variable names, from vault_list) are set as environment variables of this one command only: use them as `$NAME` (bash) or `os.environ` / `process.env`, never print them (output shows them as [secret:NAME]). Whatever such a command leaves running in the background is stopped when it ends. A routine's own run uses the keys its creator allowed and asks a person for any other; a run started by what a routine read gets none." : ""}`,
+      description: runCodeSays(computerInfo, execTimeout, maxTimeout, sessionId),
+      unnamed: { description: runCodeSays(unnamedComputer(computerInfo), execTimeout, maxTimeout, sessionId) },
       scope: SANDBOX_SCOPE,
       readsOutside: true,
       sensitive: requireApproval,
@@ -1056,7 +1171,7 @@ export function createSandboxToolSource(
                   maxItems: MAX_RUN_KEYS,
                   items: { type: "string", maxLength: 64 },
                   description:
-                    "Vault keys this command uses, by variable name (`OPENAI_API_KEY`, as vault_list shows them): set in its environment only, never saved on the computer.",
+                    "Vault keys and certificates this command uses, by variable name (`OPENAI_API_KEY`, as vault_list shows them): set in its environment only, never saved on the computer.",
                 },
               }
             : {}),
@@ -1070,7 +1185,7 @@ export function createSandboxToolSource(
         const keyed = Array.isArray(keys) && keys.length > 0;
         const title = `Run ${str(input.language)} code${keyed ? ` with ${keys.join(", ")}` : ""}`;
         const code = str(input.code);
-        if (!keyed || code.length > VAULT_APPROVED_CODE_MAX) return { title, detail: code.slice(0, 500) };
+        if (!keyed || code.length > VAULT_APPROVED_CODE_MAX) return { title, detail: cutMarked(code, 500) };
         // Approving may lend the approver's own key (`releaseVaultKeys`): the card says so and shows the code whole.
         const lends = `Approving puts your own personal Vault key in this one command for any of ${keys.join(", ")} this run has none of.`;
         return { title, detail: `${lends}\n\n${code}` };
@@ -1122,6 +1237,11 @@ export function createSandboxToolSource(
                   timeoutSeconds: timeout,
                   ...(ctx.approved ? { approved: true } : {}),
                   ...(keys ? { vault: keys.vault } : {}),
+                  ...answersOf(ctx, {
+                    label: `run_code ${lang}`,
+                    command: `${lang}: ${str(input.code)}`,
+                    ...(keys ? { keys: { names, uses: keys.uses } } : {}),
+                  }),
                 });
               } catch (error) {
                 // The command may have run with the keys though no answer came back (the link dropped, no answer in
@@ -1147,6 +1267,7 @@ export function createSandboxToolSource(
           );
         }
       },
+      finishLeft,
     },
     ...(deps.vault ? [makeKeyTool(deps.vault)] : []),
     requestSecretTool({
@@ -1183,8 +1304,9 @@ export function createSandboxToolSource(
             const where = target.managed
               ? `You are on "${target.name}", this workspace's own computer (${os}), always on: ${target.maintenance ? `${target.online ? "answering, and " : ""}${maintenancePhrase(target.maintenance)} (tell the people so, never that it is offline)` : target.online ? "answering now" : "not answering right now (it usually comes back within minutes; tell the people)"}.`
               : `You are on the connected computer "${target.name}" (${os}), ${target.online ? "online" : "offline (ask its owner to start agentes.chat there)"}.`;
+            const can = await ownComputerCan(ctx, target.name);
             return {
-              content: `${where} Paths are relative to its workspace folder. Commands: ${target.execAllowed ? "allowed" : "turned off (files and uploads only)"}. Network: the machine's own.${more}`,
+              content: `${where} Paths are relative to its workspace folder. Commands: ${target.execAllowed ? "allowed" : "turned off (files and uploads only)"}. ${can}Network: the machine's own.${more}`,
               data: {
                 computer: {
                   kind: "machine",
@@ -1572,7 +1694,7 @@ export function createSandboxToolSource(
     {
       name: "export_file",
       description:
-        "Save a text file from your computer to the Drive as a native file people can open and edit here: .md/.txt as a document (downloadable as PDF), .csv as a live spreadsheet (changed with edit_spreadsheet), .html as a page, .mmd as a diagram (max 5 MB). With artifact_id, saves a new version of that file instead. For any other file (PDF, images, zip, Office…) use upload_file.",
+        "Save a text file from your computer to the Drive as a native file people can open and edit here: .md as a document (downloadable as PDF), .txt as plain text with its lines kept, .csv as a live spreadsheet (changed with edit_spreadsheet), .html as a page, .mmd as a diagram (max 5 MB). With artifact_id, saves a new version of that file instead. For any other file (PDF, images, zip, Office…) use upload_file.",
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",
@@ -1610,8 +1732,16 @@ export function createSandboxToolSource(
               isError: true,
             };
           }
-          const content = contentFromFile(path, text);
-          const a = await saveNative(ctx, path, content, input, str(input.artifact_id) || null);
+          const artifactId = str(input.artifact_id) || null;
+          const plain = /\.txt$/i.test(path);
+          const content = plain ? null : contentFromFile(path, text);
+          const kind = content ? (content as { kind: ArtifactKind }).kind : "file";
+          const here = await alreadyHere(ctx, path, input, kind === "table" ? [kind, "spreadsheet"] : [kind]);
+          if (here) return here;
+          // As a document its lines would join into paragraphs and its indentation go.
+          const a = plain
+            ? await savePlainText(ctx, path, data, input, artifactId)
+            : await saveNative(ctx, path, content, input, artifactId);
           return {
             content: `Saved ${path} as "${a.title}" (${a.kind}), artifact ${a.id}, version ${a.version}. ${await fileLanded(deps.artifacts, ctx, a.id, input.shared_drive, input.folder)}`,
             data: { artifact: { id: a.id, version: a.version, title: a.title } },
@@ -1623,7 +1753,7 @@ export function createSandboxToolSource(
     },
     {
       name: "upload_file",
-      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${ARTIFACT_LIMITS.fileBytes / 1024 / 1024} MB; a folder goes as a .zip. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). An .html file up to ${ARTIFACT_LIMITS.htmlBytes / 1_000_000} MB goes as a page people open here, as export_file saves it (a new version of an uploaded .html stays a file); to turn another text file into a native document, spreadsheet or diagram, use export_file. To file it in the Drive without posting it (organizing, archiving), set folder or shared_drive: filing never attaches the file to your reply unless you also set post.`,
+      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${formatBytes(deps.artifacts.maxFileBytes ?? ARTIFACT_LIMITS.fileBytes)}; a folder goes as a .zip, up to ${formatBytes(ARTIFACT_LIMITS.fileBytes)}. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). An .html file up to ${ARTIFACT_LIMITS.htmlBytes / 1_000_000} MB goes as a page people open here, as export_file saves it (a new version of an uploaded .html stays a file); to turn another text file into a native document, spreadsheet or diagram, use export_file. To file it in the Drive without posting it (organizing, archiving), set folder or shared_drive: filing never attaches the file to your reply unless you also set post.`,
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",
@@ -1669,6 +1799,8 @@ export function createSandboxToolSource(
               isError: true,
             };
           }
+          const here = await alreadyHere(ctx, path, input, page ? ["file", "html"] : ["file"]);
+          if (here) return here;
           // An .html file is a page people open here (ADR 0025 §4), unless it is a new version of an uploaded file.
           if (page && target?.kind !== "file") {
             const html = await pageText(ctx, path, input);
@@ -1690,7 +1822,7 @@ export function createSandboxToolSource(
             ctx,
             async (c) => {
               await refuseSecretPath(ctx, c, path);
-              return uploadFromComputer(deps, ctx, c, path, {
+              return uploadFromComputer({ ...deps, maxFileBytes: deps.artifacts.maxFileBytes }, ctx, c, path, {
                 title: str(input.title) || str(input.name) || null,
                 note: str(input.note) || null,
                 targetArtifactId,
@@ -1849,6 +1981,7 @@ export function createSandboxToolSource(
             // files, which stay in the agent's folder (ADR 0215 §3).
             const at = sessionFolder(ctx, computer);
             const script = `${base}/${target.path}`;
+            const ran = `${skill.name}/${target.path}`;
             let r: ExecResult;
             try {
               r = await execLive(ctx, computer, {
@@ -1856,12 +1989,17 @@ export function createSandboxToolSource(
                 ...(at ? { cwd: at } : {}),
                 timeoutSeconds: timeout,
                 ...(ctx.approved ? { approved: true } : {}),
+                ...answersOf(ctx, {
+                  label: `run_skill_script ${ran}`,
+                  command: `${ran} ${args}`.trim(),
+                  ...(left ? { note: left } : {}),
+                }),
               });
             } catch (error) {
               if (worktreeGone(error, at)) throw new Error(WORKTREE_GONE, { cause: error });
               throw error;
             }
-            await auditMachineExec(ctx, computer, `${skill.name}/${target.path} ${args}`.trim(), r);
+            await auditMachineExec(ctx, computer, `${ran} ${args}`.trim(), r);
             return r;
           });
           const seconds = Math.round((Date.now() - started) / 1000);
@@ -1872,6 +2010,7 @@ export function createSandboxToolSource(
           return heldForApproval(error, "Not run") ?? failed(error, ctx.codeSession?.place?.cwd);
         }
       },
+      finishLeft,
     },
   ];
 
@@ -1894,6 +2033,26 @@ export function createSandboxToolSource(
     const seat = await runSeatId(ctx);
     return found.filter((row) => !row.scopeId || row.scopeId === seat);
   };
+  /**
+   * Why a task id isn't one this conversation may see. The agent's own task started elsewhere names where (a DM never
+   * by its name); any other id, another agent's included, gets the plain refusal.
+   */
+  const notHere = async (ctx: ToolContext, taskId: string): Promise<ToolOutput> => {
+    const [own] = await inRunSeat(ctx, [await getAgentTask(ctx.db, ctx.orgId, ctx.agentId, taskId)]);
+    if (!own) return { content: "No such task of yours in this conversation.", isError: true };
+    const channel = own.channelId === ctx.channelId ? null : await getChannelCached(ctx.db, ctx.orgId, own.channelId);
+    const where = !channel
+      ? "another thread of this channel"
+      : `${channel.kind === "dm" ? "a DM of yours" : `#${channel.name}`}${own.threadRootId ? ", in a thread there" : ""}`;
+    return {
+      content: `Task ${own.id} ("${own.title}") is yours but belongs to another conversation: ${where}. It can only be looked at or stopped there, and you are woken there when it ends. Continue in that conversation, or start a new task here.`,
+      isError: true,
+      data: { code: "task.other_conversation" },
+    };
+  };
+
+  const startTaskSays = (name: string) =>
+    `Start a detached command or a parallel CLI job on the computer${name} (a build, a dev server, a second Claude Code or Codex on its own task) and return at once with its id. To step out of this conversation while you keep working yourself, use work_in_background instead. With a prompt and no executor, your own CLI works on it (Codex when you think with Codex, else Claude Code). With executor "claude" Claude Code works on \`prompt\` in your folder, in a new session of its own (it sees neither this conversation nor your other tasks, so put everything it needs in \`prompt\`), editing files on its own; "codex" runs Codex the same way; "shell" runs \`command\`. With \`branch\` it works in its own git worktree on that new branch; when your folder isn't a git repository, claude and codex work in their own subfolder work/<branch>/ instead (no branch; shell needs a repository). A claude or codex task can use your connections (Notion, GitHub and the rest you have) and your other tools through the agentes MCP server, with your access (on a computer whose agentes.chat is up to date); nobody can approve anything from inside it, so an action that needs a person's approval is refused there and it says so in its result: ask for it then. A shell command has none of your tools. It keeps running if the connection drops. If the computer itself restarts or moves, once it's back a "claude" task resumes where it stopped and a "shell" command starts again in its folder (unless resuming is turned off on that computer); "codex" tasks stop, and you are woken to tell the people. You are woken in this conversation when it finishes, with its result: don't poll it with task_status, don't wait; tell the people it started and end your turn. Use run_code for short commands.`;
 
   /** Background tasks on a connected computer (ADR 0029): start, list, look at, cancel. */
   const taskTools = (
@@ -1903,7 +2062,8 @@ export function createSandboxToolSource(
   ): ToolDefinition[] => [
     {
       name: "start_task",
-      description: `Start a detached command or a parallel CLI job on the computer "${info.name}" (a build, a dev server, a second Claude Code or Codex on its own task) and return at once with its id. To step out of this conversation while you keep working yourself, use work_in_background instead. With a prompt and no executor, your own CLI works on it (Codex when you think with Codex, else Claude Code). With executor "claude" Claude Code works on \`prompt\` in your folder, in this conversation's session (it remembers earlier turns), editing files on its own; "codex" runs Codex the same way; "shell" runs \`command\`. With \`branch\` it works in its own git worktree on that new branch; when your folder isn't a git repository, claude and codex work in their own subfolder work/<branch>/ instead (no branch; shell needs a repository). It keeps running if the connection drops. If the computer itself restarts or moves, once it's back a "claude" task resumes where it stopped and a "shell" command starts again in its folder (unless resuming is turned off on that computer); "codex" tasks stop, and you are woken to tell the people. You are woken in this conversation when it finishes, with its result: don't poll it with task_status, don't wait; tell the people it started and end your turn. Use run_code for short commands.`,
+      description: startTaskSays(` "${info.name}"`),
+      unnamed: { description: startTaskSays("") },
       scope: SANDBOX_SCOPE,
       sensitive: requireApproval,
       whyAsks: true,
@@ -1945,7 +2105,7 @@ export function createSandboxToolSource(
       }),
       async execute(input, ctx) {
         let where = info.name;
-        // A person's computer named with `computer`: its refusals point to that person, not to request_folder_access.
+        // A person's computer named with `computer`: its refusals point to that person.
         let device = null as MachineStatus | null;
         try {
           const prompt = str(input.prompt).trim();
@@ -1984,21 +2144,6 @@ export function createSandboxToolSource(
               where = status?.name ?? info.name;
               if (computer.machineId !== info.machineId) device = status;
               const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
-              // One session per conversation for Claude Code and Codex (the runner maps Codex's own thread id).
-              const session = executor === "claude" || executor === "codex" ? ctx.threadRootId : null;
-              const [before] = session
-                ? await ctx.db
-                    .select({ id: schema.machineTasks.id })
-                    .from(schema.machineTasks)
-                    .where(
-                      and(
-                        eq(schema.machineTasks.orgId, ctx.orgId),
-                        eq(schema.machineTasks.agentId, ctx.agentId),
-                        eq(schema.machineTasks.sessionId, session),
-                      ),
-                    )
-                    .limit(1)
-                : [];
               const folder = sessionFolder(ctx, computer);
               const start: StartTaskInput = {
                 orgId: ctx.orgId,
@@ -2013,9 +2158,9 @@ export function createSandboxToolSource(
                 requestedByUserId: await taskRequester(ctx),
                 title: str(input.title),
                 executor,
-                ...(executor === "shell" ? { command } : { prompt }),
-                sessionId: session,
-                resume: Boolean(before),
+                // Claude Code and Codex in a new session of their own: tasks started together, or while another
+                // runs, never load each other's transcript, nor this conversation's (ADR 0029, addendum 2026-12-11).
+                ...(executor === "shell" ? { command } : { prompt, ownSession: true }),
                 branch: str(input.branch).trim() || null,
                 ...(folder ? { cwd: folder } : {}),
                 ...(pushHarder ? { pushHarder: true } : {}),
@@ -2095,7 +2240,7 @@ export function createSandboxToolSource(
           }
           if (error instanceof MachineRequestError && error.code === "not_allowed") {
             return {
-              content: `Not started: ${notAllowedMessage(where, error.message, undefined, device ? device.kind === "managed" : info.managed, device ?? undefined)}`,
+              content: `Not started: ${notAllowedMessage(where, error.message, undefined, device ? device.kind === "managed" : info.managed, device ?? undefined, device !== null && (await deviceOwner(ctx, device)) === "requester")}`,
               isError: true,
               data: { code: "machine.not_allowed" },
             };
@@ -2133,7 +2278,7 @@ export function createSandboxToolSource(
       },
       async execute(input, ctx) {
         const [row] = await inRunSeat(ctx, [await getConversationTask(ctx.db, ctx, str(input.task_id))]);
-        if (!row) return { content: "No such task of yours in this conversation.", isError: true };
+        if (!row) return notHere(ctx, str(input.task_id));
         const files = Array.isArray(row.files) ? row.files : [];
         const lines = [
           taskLine(row),
@@ -2175,7 +2320,7 @@ export function createSandboxToolSource(
       async execute(input, ctx) {
         try {
           const [row] = await inRunSeat(ctx, [await getConversationTask(ctx.db, ctx, str(input.task_id))]);
-          if (!row) return { content: "No such task of yours in this conversation.", isError: true };
+          if (!row) return notHere(ctx, str(input.task_id));
           if (row.endedAt || !["queued", "running", "interrupted"].includes(row.status)) {
             return { content: `Task ${row.id} already ended (${row.status}).` };
           }
@@ -2252,40 +2397,75 @@ export function createSandboxToolSource(
    * `request_folder_access` (ADR 0036 §8, protocol 10): asks the person at the
    * computer for a folder outside the agent's own. Never blocks: granted at
    * once when already allowed, else the agent is woken here when they answer.
+   * `computer` names another one, of the person the run works for only.
    */
-  const folderAccessTool = (info: Extract<ComputerInfo, { kind: "machine" }>): ToolDefinition => ({
+  const folderAccessTool = (
+    own: Extract<ComputerInfo, { kind: "machine" }> | null,
+    devices: boolean,
+  ): ToolDefinition => ({
     name: "request_folder_access",
-    description: info.managed
-      ? `Nobody can allow folders on "${info.name}": this only says so.`
-      : `Ask the owner of the connected computer "${info.name}" to let you use a folder outside your own folder (a project, documents). They answer on that computer; only they can allow it. Give its absolute path and a short reason in the people's language. Returns at once: if it is already allowed you can use it now; otherwise you are woken in this conversation when they answer, so tell the people you asked and end your turn (don't retry or wait).`,
+    description: `${
+      !own
+        ? ""
+        : own.managed
+          ? `Nobody can allow folders on "${own.name}": there, this only says so. `
+          : `Ask the owner of the connected computer "${own.name}" to let you use a folder outside your own folder (a project, documents). `
+    }${devices ? "With `computer`, ask for a folder on another computer of the person you work for. " : ""}${
+      own?.managed && !devices
+        ? ""
+        : "They answer on that computer; only they can allow it. Give its absolute path and a short reason in the people's language. Returns at once: if it is already allowed you can use it now; otherwise you are woken in this conversation when they answer, so tell the people you asked and end your turn (don't retry or wait)."
+    }`.trim(),
     scope: SANDBOX_FILES_SCOPE,
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", minLength: 1, maxLength: 1024, description: "Absolute path of the folder there" },
         reason: { type: "string", minLength: 1, maxLength: 500, description: "Why you need it, in a sentence" },
+        ...computerProp(devices),
       },
       required: ["path", "reason"],
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Ask for the folder ${str(input.path)}`, detail: str(input.reason).slice(0, 500) }),
     async execute(input, ctx) {
-      if (info.managed) return { content: foldersFixedMessage(info.name) };
       try {
-        const result = await requestFolderAccess(
-          { db: ctx.db, pubsub: deps.pubsub, hub: hubOf() },
-          ctx,
-          info.machineId,
-          { path: str(input.path), reason: str(input.reason) },
-        );
+        let at = own && { id: own.machineId, name: own.name, managed: own.managed };
+        const asked = str(input.computer).trim();
+        if (asked) {
+          const picked = pickDevice((await workspaceDevices(ctx.db, ctx.orgId)).computers, asked, "computer");
+          if (!picked.ok) return { content: picked.message, isError: true };
+          if (picked.item.id !== own?.machineId) {
+            if (await missionOfRun(ctx)) {
+              return {
+                content: "In a mission's thread the work runs on the mission's computer: leave `computer` out.",
+                isError: true,
+              };
+            }
+            // Nobody owns the workspace's own computer: what the agent hears of it is below.
+            const managed = picked.item.kind === "managed";
+            if (!managed && (await deviceOwner(ctx, picked.item)) === "other") {
+              return {
+                content: `${picked.item.name} isn't a computer of the person you work for, so you can't ask for its folders. Only the person at it can allow them: tell the people, or work inside your own folder there.`,
+                isError: true,
+              };
+            }
+            at = { id: picked.item.id, name: picked.item.name, managed };
+          }
+        }
+        if (!at) return { content: NO_COMPUTER_MESSAGE, isError: true };
+        if (at.managed) return { content: foldersFixedMessage(at.name) };
+        const result = await requestFolderAccess({ db: ctx.db, pubsub: deps.pubsub, hub: hubOf() }, ctx, at.id, {
+          path: str(input.path),
+          reason: str(input.reason),
+        });
         if (result.status === "granted") {
           return {
-            content: `${result.path} is already allowed for you on ${info.name}: use it now with its absolute path.`,
+            content: `${result.path} is already allowed for you on ${at.name}: use it now with its absolute path.`,
             data: { requestId: result.requestId, status: "granted" },
           };
         }
         return {
-          content: `Asked the owner of ${info.name} for ${result.path}; they decide on that computer. You will be woken in this conversation when they answer: tell the people you asked (and why) and end your turn.`,
+          content: `Asked the owner of ${at.name} for ${result.path}; they decide on that computer. You will be woken in this conversation when they answer: tell the people you asked (and why) and end your turn.`,
           data: { requestId: result.requestId, status: "pending" },
         };
       } catch (error) {
@@ -2293,6 +2473,8 @@ export function createSandboxToolSource(
       }
     },
   });
+
+  const KEEP_SAYS = `Keep a program you started on your computer running while nobody uses it (a bot, a tunnel, a server called from outside, a job on its own timer), or a page in your browser that must stay live (\`browser\`), and show people what runs for them: they see it on your computer and can stop it. Give \`what\` (a few words people read) and \`why\`, with the program's \`pid\` (the hold ends when it exits), \`browser: true\` with \`until\`, or \`until\` alone (an ISO date and time, at most 7 days ahead). With a \`pid\` give \`restart\` too: if the computer restarts, you are called to start the program again. To keep a hold longer, call with \`hold\` (its id) and a new \`until\` before then; the same pid or the browser again changes that hold too. \`end\` with a hold's id ends it (the program keeps running until you stop it); no arguments lists them. At most ${MAX_HOLDS_PER_AGENT} at once.`;
 
   /**
    * `keep_running` (ADR 0176): a program the agent left running, its browser or a time, kept running on its own
@@ -2304,7 +2486,8 @@ export function createSandboxToolSource(
     holds: string,
   ): ToolDefinition => ({
     name: "keep_running",
-    description: `Keep a program you started on your computer running while nobody uses it (a bot, a tunnel, a server called from outside, a job on its own timer), or a page in your browser that must stay live (\`browser\`), and show people what runs for them: they see it on your computer and can stop it. Give \`what\` (a few words people read) and \`why\`, with the program's \`pid\` (the hold ends when it exits), \`browser: true\` with \`until\`, or \`until\` alone (an ISO date and time, at most 7 days ahead). To keep a hold longer, call with \`hold\` (its id) and a new \`until\` before then; the same pid or the browser again changes that hold too. \`end\` with a hold's id ends it (the program keeps running until you stop it); no arguments lists them. At most ${MAX_HOLDS_PER_AGENT} at once.${holds ? `\n${holds}` : ""}`,
+    description: `${KEEP_SAYS}${holds ? `\n${holds}` : ""}`,
+    unnamed: { description: KEEP_SAYS },
     scope: SANDBOX_SCOPE,
     sensitive: requireApproval,
     // Listing its holds or ending one asks nobody, as `list_tasks` and `cancel_task` never do.
@@ -2321,6 +2504,13 @@ export function createSandboxToolSource(
           description: "The program's process id on your computer",
         },
         browser: { type: "boolean", description: "Your browser, with the page it shows (with `until`)" },
+        restart: {
+          type: "string",
+          minLength: 1,
+          maxLength: 1000,
+          description:
+            "The command that starts the program again, from any folder, leaving it running. No secret in it: what looks like one is kept masked",
+        },
         until: { type: "string", maxLength: 40, description: "When it ends at the latest, ISO (2026-11-20T18:00:00Z)" },
         hold: {
           type: "string",
@@ -2372,6 +2562,7 @@ export function createSandboxToolSource(
         const why = str(input.why).trim() || kept?.why || "";
         const pid = typeof input.pid === "number" ? input.pid : (kept?.pid ?? undefined);
         const browser = input.browser === true || kept?.browser === true;
+        const restart = str(input.restart).trim();
         const untilText = str(input.until).trim();
         if (!what || !why) return { content: "Give `what` and `why`: people read both.", isError: true };
         if (pid !== undefined && browser)
@@ -2404,6 +2595,7 @@ export function createSandboxToolSource(
           why,
           ...(pid !== undefined ? { pid } : {}),
           ...(browser ? { browser } : {}),
+          ...(restart ? { restart } : {}),
           ...(until ? { until } : {}),
         });
         if ("full" in out) {
@@ -2437,15 +2629,15 @@ export function createSandboxToolSource(
     ...(computerInfo.kind === "machine" && tasksOn(computerInfo)
       ? taskTools(requireApproval, computerInfo, devices)
       : []),
-    ...(computerInfo.kind === "machine" && computerInfo.protocol >= ACCESS_PROTOCOL
-      ? [folderAccessTool(computerInfo)]
+    ...(devices || (computerInfo.kind === "machine" && computerInfo.protocol >= ACCESS_PROTOCOL)
+      ? [folderAccessTool(computerInfo.kind === "machine" ? computerInfo : null, devices)]
       : []),
     ...(keepsRunning(computerInfo) ? [keepTool(requireApproval, computerInfo, holds)] : []),
   ];
 
   return {
     name: "sandbox",
-    async tools(ctx) {
+    async tools(ctx, run) {
       // Agents without the grant: the gateway hides these anyway; skip the settings lookup.
       const keys = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       const granted =
@@ -2477,18 +2669,18 @@ export function createSandboxToolSource(
       const keep = (tools: ToolDefinition[]) =>
         secretsHere ? tools : tools.filter((t) => t.name !== REQUEST_SECRET_TOOL);
       if (!granted) return keep(build(false, 60));
-      const settings = await getSandboxSettings(ctx.db, ctx.orgId);
+      const settings = await (run?.sandbox?.() ?? getSandboxSettings(ctx.db, ctx.orgId));
       if (!settings.enabled) return [];
       // A mission's thread: its computer, and its rules (ADR 0029). A code session's (ADR 0215): its computer, where
       // each call works in the worktree (`sessionFolder`), as the agent's CLI does.
-      const mission = await missionOfRun(ctx);
+      const mission = await (run?.mission?.() ?? missionOfRun(ctx));
       const place = mission ? null : (ctx.codeSession?.place ?? null);
       const computer = await agentComputerInfo(
         deps,
         ctx.orgId,
         ctx.agentId,
         mission ? { machineId: mission.machineId } : place ? { machineId: place.machineId } : null,
-        ctx,
+        { ...ctx, computer: run?.computer },
       );
       const { others: devices } = rosterFacts(
         await deviceRoster(ctx.db, ctx.orgId),

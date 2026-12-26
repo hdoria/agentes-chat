@@ -1,8 +1,10 @@
 import type {
+  Agent,
   AgentBrain,
   AgentBrainInput,
   AiAccounts,
   BrainKind,
+  ConnectIntent,
   Credential,
   Edition,
   MachineAccount,
@@ -45,22 +47,47 @@ import {
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   aiChoiceOf,
+  type ConnectWay,
+  choiceOfIntent,
   gateRechecks,
+  PLAN_CHOICES,
   type PlanChoice,
   type PlanGate,
   planOfAccount,
   planOfKind,
 } from "@agenteschat/client/lib/no-ai";
-import { planWord, roomWord } from "@agenteschat/client/lib/plan-usage";
+import { planWord } from "@agenteschat/client/lib/plan-usage";
 import { brainPlan } from "@agenteschat/client/lib/plans";
-import { AUTO, isAuto, keyLine, keyThinks } from "@agenteschat/client/lib/providers";
-import { keyResult, type SavedKey } from "@agenteschat/client/lib/right-hand";
+import { AUTO, isAuto, keyLine, keyName, keyThinks } from "@agenteschat/client/lib/providers";
+import { isRightHand, keyResult, type SavedKey, sceneTeam } from "@agenteschat/client/lib/right-hand";
 import { planState, sortHave } from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
 
 /*
  * What only the phone's "Conectar uma IA" decides. Pure, so it is unit-tested.
  */
+
+/** An address with its query, the empty and missing values left out. */
+export function withQuery(path: string, query: Record<string, string | undefined>): string {
+  const q = Object.entries(query)
+    .filter(([, v]) => Boolean(v))
+    .map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`)
+    .join("&");
+  return q ? `${path}?${q}` : path;
+}
+
+/**
+ * Who stands on the sky over an AI's step (`ConnectScene`): the agents it is for, the team's right hand second, as many
+ * as fit beside the AI's mark on the narrowest phone (`tight`: the account's computer stands between them too, so two
+ * and no count), how many more there are, and the one drawn big: the right hand, or an agent alone.
+ */
+export function sceneCast<A extends Pick<Agent, "id" | "builtin">>(agents: readonly A[], tight: boolean) {
+  const lead = agents.find((a) => isRightHand(a));
+  const team = sceneTeam(agents, lead);
+  const shown = team.slice(0, tight ? 2 : agents.length > team.length ? 3 : 4);
+  const big = lead?.id ?? (agents.length === 1 ? agents[0]?.id : undefined);
+  return { shown, big, more: tight ? 0 : agents.length - shown.length };
+}
 
 /**
  * "Usar uma chave de API agora" under a plan that can't sign in on the agent's computer yet. On the phone the key's
@@ -73,46 +100,40 @@ export const offersKeyNow = (gate: PlanGate, held: boolean) =>
     : !held && (gate.state === "offline" || gate.state === "missing" || gate.state === "unsupported");
 
 /**
- * A page of the flow, each its own pushed screen: the first page (the two ways), every account already connected
- * ("Todas as contas"), the plans, one plan's page, the API key's, or that key's makers.
+ * A page of the flow, each its own pushed screen: which AI (the first page), every account already connected ("Todas as
+ * contas"), one plan's sign-in, or the API key.
  */
-export type FlowView =
-  | { page: "home" }
-  | { page: "have" }
-  | { page: "plans" }
-  | { page: "plan"; choice: PlanChoice }
-  | { page: "key" }
-  | { page: "makers" };
-
-/** The flow's steps, counted in its bar's subtitle ("1 de 3"): the way, the sign-in or the key, done. */
-export const FLOW_STEPS = 3;
-
-/** The step a page stands for: the two ways and what the person has first, any page after them second, done last. */
-export const flowStep = (view: FlowView, done: boolean) =>
-  done ? FLOW_STEPS : view.page === "home" || view.page === "have" ? 1 : 2;
+export type FlowView = { page: "home" } | { page: "have" } | { page: "plan"; choice: PlanChoice } | { page: "key" };
 
 /**
- * What saving a key on the key's page came to, a screen of its own as on the web (ADR 0160, addendum of 2026-12-13): a
- * key that thinks says who thinks with it now (`keyResult`) under the day, and offers it to everyone when another key
- * stays the workspace's (`forAll`); one its provider refused says why under the night, with the page that fixes it
- * (`fix`). Null while the page stays the key's own: nothing saved yet, or a key that doesn't think yet (an endpoint
- * none of whose models passed a test), which that page says. `saved`: what the save came to, its outcome null when
- * moving anything onto it failed.
+ * The page a flow opens on: the key for someone else's agent (`key`, the only AI this person may give it) or for a
+ * message that asked for one, where the person adds the workspace's keys; the plan it names, or the one a message
+ * asked for; else which AI.
  */
-export function keyEnding(
-  t: TFunction,
-  view: FlowView,
-  saved: { key: Credential; outcome: SavedKey | null } | undefined,
-  refused: { text: string; href: string; site: string } | null,
-): { title: string; line: string; day: boolean; forAll: boolean; fix: { href: string; label: string } | null } | null {
-  if (view.page !== "key") return null;
-  if (saved && keyThinks(saved.key)) {
-    const { title, lines } = keyResult(t, saved.outcome, saved.key);
-    return { title, line: lines.join(" "), day: true, forAll: saved.outcome?.kind === "other", fix: null };
-  }
-  if (saved || !refused) return null;
-  const fix = refused.href ? { href: refused.href, label: t("aiAccounts.add.openKeys", { site: refused.site }) } : null;
-  return { title: t("connectAi.result.refused"), line: refused.text, day: false, forAll: false, fix };
+export function firstView(
+  way: ConnectWay,
+  ask: { plan?: string | undefined; intent?: string | undefined },
+  mayAddKey: boolean,
+): FlowView {
+  if (way === "key" || ask.intent === "api_key") return { page: mayAddKey ? "key" : "home" };
+  const plan = PLAN_CHOICES.find((c) => c === ask.plan) ?? choiceOfIntent(ask.intent as ConnectIntent | undefined);
+  return plan && plan !== "key" ? { page: "plan", choice: plan } : { page: "home" };
+}
+
+/**
+ * What saving a key came to, under its sky (ADR 0160, addendum of 2026-12-13): one that thinks (or that its provider
+ * didn't answer about) says who thinks with it now (`keyResult`), with the day; an endpoint none of whose models passed
+ * a test, or a key nobody could be moved onto (`outcome` null), is saved and no more, still by night.
+ */
+export function keyEnding(t: TFunction, key: Credential, outcome: SavedKey | null) {
+  if (!keyThinks(key))
+    return {
+      title: t("connectAi.result.saved", { label: key.label }),
+      line: t("connectAi.key.untested", { name: keyName(key) }),
+      day: false,
+    };
+  const { title, lines } = keyResult(t, outcome, key);
+  return { title, line: lines.join(" "), day: outcome !== null };
 }
 
 /** How often a plan's page asks again while it waits (the web's first run asks as often). */
@@ -456,7 +477,7 @@ export function existingRows(
     }
     const a = row.choice.login;
     const state = a.usage ? planState(a.usage, Date.now(), a.mine) : null;
-    const word = a.mine ? planWord(t, locale, state) : roomWord(t, locale, state);
+    const word = a.mine || state?.state !== "ok" ? planWord(t, locale, state) : t("connectAi.have.plenty");
     return {
       key: a.id,
       row,

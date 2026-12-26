@@ -1,12 +1,14 @@
 import type { AppNotification, SignInProvider } from "@agenteschat/client";
 import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
-import { firstName } from "@agenteschat/client/lib/format";
+import { firstName, isUuid } from "@agenteschat/client/lib/format";
 import { noticeLine } from "@agenteschat/client/lib/island";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { openTarget, targetPath } from "@agenteschat/client/lib/notifications";
 import { setWindowSeen } from "@agenteschat/ui";
 import type { i18n as I18n, TFunction } from "i18next";
 import { useEffect } from "react";
+import { reloadWouldCut } from "./app-version";
+import { titleUnderRing } from "./ring-title";
 import type { DesktopServerWorkspaces } from "./workspaces";
 
 /**
@@ -42,13 +44,19 @@ export function desktopRenderer(): "gpu" | "cpu" | null {
 /**
  * Whether the app's window can be seen, where its page isn't told (Windows' WebView2 stays visible minimized, covered
  * or in the tray, ADR 0228): the app says it through `window.__agentesSeen` (`seen` in `window.__agentesDesktop`,
- * seen.rs). Windows apps from before don't: there a window without the focus counts as out of sight.
+ * seen.rs). Until it does, and in Windows apps from before, which never do, a window without the focus counts as out of
+ * sight: a start at login loads the page in a window nobody has opened.
  */
 export function followWindowSeen() {
   if (desktopPlatform() !== "windows") return;
   const app = window as { __agentesDesktop?: { seen?: unknown }; __agentesSeen?: (seen: boolean) => void };
   if (app.__agentesDesktop?.seen === true) app.__agentesSeen = setWindowSeen;
-  else setWindowSeen(false);
+  setWindowSeen(false);
+}
+
+/** The app asks this before it updates itself with nobody there (comeback.rs), as closing cuts what a reload cuts. */
+export function offerReloadCuts() {
+  if (inDesktopApp()) Object.assign(window, { __agentesReloadCuts: () => reloadWouldCut() });
 }
 
 /** The desktop app's own version ("1.4.0"), or null outside it. */
@@ -249,6 +257,17 @@ export function desktopLinkIn(hash: string): string | null {
 }
 
 /**
+ * The same page here on the web, for a link that opens one in the app (the browser extension's, deep_link.rs
+ * `front_page`): the extension may run on a computer without the app. Null for a link that names no page of this server.
+ */
+export function webPageOf(link: string, origins: readonly string[]): string | null {
+  if (!link.startsWith(`${APP_FRONT_LINK}?`)) return null;
+  const { server, org, agent } = Object.fromEntries(new URL(link).searchParams);
+  if (!server || !origins.includes(server) || !org || !isUuid(org) || (agent && !isUuid(agent))) return null;
+  return `/org/${org}/${agent ? `dm/agent/${agent}` : "settings/devices"}`;
+}
+
+/**
  * `access`: an early-access link's token, for the sign-up the browser makes (DesktopSignInPage). `back`: the app takes
  * `APP_FRONT_LINK`, so the browser's page hands the person back to it once done.
  */
@@ -284,6 +303,9 @@ export interface DesktopVitals {
   coldStartMs?: number;
   webviewBytes?: number;
 }
+
+/** This page's ring, for the app's window: it started, or how it ended (`declined` and `answered`: here). */
+export type DesktopRing = "on" | "over" | "declined" | "answered";
 
 type Invoke = (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
 const invoke = <T>(request: Record<string, unknown>): Promise<T> => {
@@ -501,6 +523,11 @@ export const thisMac = {
   notify: (title: string, body: string, path: string, stop?: { orgId: string; phoneId: string }, ring?: boolean) =>
     invoke<unknown>({ kind: "notify", title, body, path, ...stop, ...(ring ? { ring: true } : {}) }),
   /**
+   * A call started or stopped ringing in this page: the app's window comes in front without taking the keyboard, and
+   * goes back as it was when the ring ends without an answer here (ring.rs). An older app refuses.
+   */
+  ring: (state: DesktopRing) => invoke<unknown>({ kind: "ring", state }),
+  /**
    * On the server the app runs here: the app signs its owner in (its owner key buys a one-time sign-in, which
    * this window trades at `/desktop/handover`; the key never reaches the page). The window moves there.
    */
@@ -625,7 +652,7 @@ let restoreQueued = false;
 export function useDocumentTitle(title: string | undefined) {
   useEffect(() => {
     if (!title) return;
-    if (fallbackTitle === null) fallbackTitle = document.title;
+    if (fallbackTitle === null) fallbackTitle = titleUnderRing();
     const owner = ++activeTitleOwner;
     if (document.title !== title) document.title = title;
     return () => {

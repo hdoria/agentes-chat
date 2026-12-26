@@ -6,6 +6,7 @@
  */
 import {
   createFakeGifs,
+  createFakeVoiceService,
   createMemoryBlobStore,
   createMemoryPubSub,
   createPostgresSearchResolver,
@@ -23,6 +24,7 @@ import {
 import { ptBR } from "../../i18n/src/pt-BR";
 import {
   addChannelMember,
+  type CallsEngine,
   type ContextDeps,
   createAgent,
   createAgentGifPoster,
@@ -32,6 +34,7 @@ import {
   createAskUserToolSource,
   createBlobStoreResolver,
   createBlockToolSource,
+  createCallPersonToolSource,
   createChannel,
   createChatToolSource,
   createContextToolSource,
@@ -67,12 +70,12 @@ import {
   isNoReply,
   type Judge,
   type JudgeRequest,
+  listMembers,
   openDm,
   postPersonMessage,
   type ReplyRef,
   type RoutineBrief,
   startRoutineRun,
-  stretchCardOf,
   type ToolGateway,
   type ToolSource,
   withJudgeFallback,
@@ -138,7 +141,7 @@ export interface BehaviorCase {
     topic?: string;
     /** Channel only: everything after the first prior message (and the trigger) is a reply in its thread. */
     thread?: boolean;
-    prior?: CaseMessage[];
+    prior?: (Omit<CaseMessage, "body"> & { body: Line })[];
     trigger: Omit<CaseMessage, "body"> & { body: Line };
     /**
      * The trigger is a routine's firing (ADR 0053): its background run starts in the routine's room with
@@ -211,6 +214,11 @@ export interface BehaviorCase {
   secretRequest?: boolean;
   /** `follow_up`, to come back to the conversation at a time it sets. */
   followUps?: boolean;
+  /**
+   * `call_person` (ADR 0298) with a fake voice service: the real tool checks who asked and in which words, and nobody's
+   * phone rings. How its turns end is judged as in production, which may ask for a call it owes.
+   */
+  calls?: boolean;
   expect: Expectations & {
     /** What a good answer does, for the judge. */
     behavior: string;
@@ -330,7 +338,6 @@ export interface RunOptions {
   apiKey: string;
   /** The real Anthropic provider, or the fake one in tests. */
   provider: ModelProvider;
-  maxToolTurns: number;
   /** Overrides every case's agent model. */
   agentModel?: string;
   /** TypeSafe key: the addressee classification uses Jev like production (the cheap model only without it). */
@@ -353,22 +360,38 @@ const TOGETHER = new Set(["note_reply", "follow_through", "mention_needs_nothing
 function inLanguage(
   conv: BehaviorCase["conversation"],
   lang?: string,
-): Omit<BehaviorCase["conversation"], "trigger" | "consultation" | "note"> & {
+): Omit<BehaviorCase["conversation"], "trigger" | "consultation" | "note" | "prior"> & {
   trigger: CaseMessage;
+  prior?: CaseMessage[];
   consultation?: { from: string; origin: string };
   note?: { from: string; origin: string };
 } {
   return {
     ...conv,
     trigger: { ...conv.trigger, body: lineIn(conv.trigger.body, lang) },
+    prior: conv.prior?.map((m) => ({ ...m, body: lineIn(m.body, lang) })),
     consultation: conv.consultation && { ...conv.consultation, origin: lineIn(conv.consultation.origin, lang) },
     note: conv.note && { ...conv.note, origin: lineIn(conv.note.origin, lang) },
   };
 }
 
+/** Calls on for every workspace, with the owner's app open and a voice service that rings nobody. */
+function callsFor(deps: Pick<CallsEngine, "db" | "pubsub" | "gateway">, ownerId: string): CallsEngine {
+  const voice = createFakeVoiceService();
+  voice.setConfig({ calls: "on", orgs: "all", ownAiOrgs: "all", agentCallOrgs: "all" });
+  voice.setAgentAnswer({ state: "joining", voice: "on" });
+  return {
+    ...deps,
+    voice,
+    replyModel: async () => null,
+    recapModel: async () => null,
+    presence: { online: async () => [ownerId] },
+  };
+}
+
 /** Runs one case through the engine on a fresh in-memory database. */
 export async function runCase(c: BehaviorCase, options: RunOptions): Promise<CaseRun> {
-  const { apiKey, maxToolTurns } = options;
+  const { apiKey } = options;
   const { db, close } = await createTestDatabase();
   try {
     const keyWrapper = createLocalKeyWrapper(crypto.randomUUID().repeat(2));
@@ -379,12 +402,20 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
     const ownerName = conv.trigger.author !== "agent" ? conv.trigger.author : (personNames[0] ?? "Marina");
     const owner = await addPerson(db, ownerName);
     const { organization: org } = await createOrganization(db, owner.id, c.org);
+    // The cases expect sensitive actions to ask: the workspace asks for what is risky, not the new default `never`.
+    await db
+      .update(schema.organizationSettings)
+      .set({ approvalsLevel: "risky" })
+      .where(eq(schema.organizationSettings.orgId, org.id));
+    await db.update(schema.agents).set({ approvalsLevel: "risky" }).where(eq(schema.agents.orgId, org.id));
     const people = new Map([[ownerName, owner]]);
     for (const name of personNames.filter((n) => n !== ownerName)) {
       const p = await addPerson(db, name);
       await db.insert(schema.organizationMembers).values({ orgId: org.id, userId: p.id, role: "member" });
       people.set(name, p);
     }
+    // Joining gives a person their @handle; the rows above were written straight in.
+    await listMembers(db, org.id);
     const credential = await createCredential(db, keyWrapper, owner.id, org.id, {
       provider: "anthropic",
       label: "eval",
@@ -448,6 +479,7 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
       createAskUserToolSource({ judge: resourceful, tools: () => tools }),
       ...(c.schedule ? [createAskAgentToolSource({ pubsub }), createScheduleToolSource({ pubsub, context })] : []),
       ...(c.followUps ? [createFollowUpToolSource({ pubsub })] : []),
+      ...(c.calls ? [createCallPersonToolSource(() => callsFor({ db, pubsub, gateway }, owner.id))] : []),
       // Colleagues that really run: who they are, and ask_agent and tell_agent to reach them.
       ...(together ? [createFindAgentToolSource()] : []),
       ...(together && !c.schedule ? [createAskAgentToolSource({ pubsub })] : []),
@@ -461,6 +493,11 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
         judge: resourceful,
         tools: () => tools,
         gif: createAgentGifPoster(c.noGifs ? null : createFakeGifs()),
+        artifacts: {
+          db,
+          blobs: createBlobStoreResolver({ db, keyWrappers: [keyWrapper], platform: createMemoryBlobStore() }),
+          pubsub,
+        },
       }),
       ...(c.web
         ? [createWebToolSource({ fetch: fakeWebFetch(c.web), resolveHost: async () => ["93.184.216.34"] })]
@@ -508,7 +545,7 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
     ];
     const tools: ToolGateway = createToolGateway({ sources });
     // A `firstTurn` case is judged at its turn's end as in production: right on its first turn, nothing sends it back.
-    if (together || c.web || c.expect.firstTurn) {
+    if (together || c.web || c.calls || c.expect.firstTurn) {
       // How agents work together is judged as in production (ADR 0089, ADR 0095): Jev, the cheap model as fallback.
       const llmJudge = createLlmJudge({ gateway, resolveModel: async () => "claude-haiku-5-5" });
       const real =
@@ -530,9 +567,8 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
       pubsub,
       maxOutputTokens: 16_000,
       contextMessages: 30,
-      // Production's depth backstop (`AGENT_MAX_HOPS`): the stretch limits bound agents that run on their own.
+      // Production's depth backstop (`AGENT_MAX_HOPS`).
       maxHops: 100,
-      maxToolTurns,
       tools,
       context,
       search,
@@ -1079,7 +1115,7 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
     // What the person reads as an agent's message: not a notice, a stretch's card or the line before slow work
     // (ADR 0207), which only starts a reply.
     const agentMessage = (m: (typeof here)[number]) =>
-      m.authorType === "agent" && !notice(m) && !stretchCardOf(m.meta) && !m.meta.sayNow && !returnedToRequest(m);
+      m.authorType === "agent" && !notice(m) && !m.meta.sayNow && !returnedToRequest(m);
     // Each line before slow work, and how long the person waited for it and for the reply after it.
     const saidNow = said.map((line) => {
       const from = startOf(line.runId);

@@ -169,6 +169,13 @@ export function verbIndex(words: string[], known: (w: string) => boolean = isVer
 
 const ruleVerb = (w: string) => READ_VERBS.has(w) || WRITE_VERBS.has(w) || SENSITIVE_VERBS.has(w);
 
+/** Whether a tool's own name says it changes something (`delete_row`, `create_issue`), whatever its hints say. */
+export function namesAChange(name: string): boolean {
+  const words = nameWords(name);
+  const verb = words[verbIndex(words, ruleVerb)];
+  return verb !== undefined && !READ_VERBS.has(verb);
+}
+
 /**
  * A preset's asking list (`askTools`, before any annotation: they spend, send or reach the whole account whatever
  * their name or hints say, and a server may call a paid generation read-only),
@@ -225,6 +232,9 @@ export const POSTING_ACTIONS: ReadonlySet<string> = new Set([
   "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
   "LINKEDIN_CREATE_ARTICLE_OR_URL_SHARE",
 ]);
+
+/** The actions that publish a post, which `schedule_action` sets without a card where a call now would open none. */
+export const SCHEDULED_POSTS: ReadonlySet<string> = new Set([...POSTING_ACTIONS, "LINKEDIN_CREATE_LINKED_IN_POST"]);
 
 /** Sends, deletes and payments that actions name with other words (`GMAIL_REPLY_TO_THREAD`, `VERCEL_BUY_DOMAINS`). */
 const SENSITIVE_ACTIONS = new Set([

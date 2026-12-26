@@ -3,12 +3,13 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { type Connection, type ConnectorDef, keys } from "@agenteschat/client";
 import { browserTimezone } from "@agenteschat/client/lib/routines";
 import { defaultScheduler, notifyManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, CATALOG, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { openRoutine, renderApp, routineRow, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -21,15 +22,16 @@ const key = async (el: Element, k: string) => {
   });
   await settle(1);
 };
-const open = async (prepare?: (api: ReturnType<typeof createFakeApi>) => Promise<unknown>) => {
+const open = async (
+  prepare?: (api: ReturnType<typeof createFakeApi>, state: ReturnType<typeof seedState>) => Promise<unknown>,
+) => {
   const state = seedState();
   const api = createFakeApi(state);
-  await prepare?.(api);
+  await prepare?.(api, state);
   await renderApp(`/org/${ORG_ID}/routines`, { api });
   await settle(8);
   return { state, api };
 };
-const card = (name: string) => screen().getByRole("article", { name });
 /** The “Quando” field: the creation form's schedule and triggers, in a dialog of their own. */
 const quando = async (page: HTMLElement) => {
   await click(within(page).getByRole("button", { name: /^Quando: / }));
@@ -41,10 +43,10 @@ const pick = async (combobox: HTMLElement, option: string | RegExp) => {
   await click(within(screen().getByRole("listbox")).getByRole("option", { name: option }));
   await settle(3);
 };
+/** The row's own menu: a right click, or the menu key on it. */
 const menu = async (name: string, item: string) => {
-  const trigger = within(card(name)).getByRole("button", { name: `Mais ações: ${name}` });
-  trigger.focus();
-  await key(trigger, "Enter");
+  await act(async () => fireEvent.contextMenu(within(routineRow(name)).getByRole("button")));
+  await settle(3);
   await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: item }));
   await settle(4);
 };
@@ -122,16 +124,14 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     });
   });
 
-  test("When has one cancel action in the header and keeps the saved schedule on cancel", async () => {
+  test("When keeps the saved schedule on Cancelar", async () => {
     const { state } = await open();
     await menu("Resumo da semana", "Editar");
     const page = screen().getByRole("dialog", { name: "Resumo da semana" });
     await quando(page);
     const dialog = within(screen().getByRole("dialog", { name: "Quando" }));
     await pick(dialog.getByRole("combobox", { name: "Quando" }), /^Quando o webhook for chamado/);
-    const cancel = dialog.getByRole("button", { name: "Cancelar" });
-    expect(cancel.textContent).toBe("");
-    await click(cancel);
+    await click(dialog.getByRole("button", { name: "Cancelar" }));
     await settle(3);
     expect(screen().queryByRole("dialog", { name: "Quando" })).toBeNull();
     expect(page.textContent).toContain("Toda segunda às 09:00");
@@ -141,7 +141,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
   test("cancelling the new routine discards its instructions and trigger together", async () => {
     const { state } = await open();
     const create = async () => {
-      await click(screen().getByRole("button", { name: "Nova rotina" }));
+      await click(screen().getByRole("button", { name: "Criar" }));
       await settle(3);
       return within(screen().getByRole("dialog", { name: "Nova rotina" }));
     };
@@ -168,7 +168,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     );
     await click(within(page).getByRole("button", { name: "Fechar detalhes" }));
     await settle(3);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     await settle(3);
     const fresh = screen().getByRole("dialog", { name: "Nova rotina" });
     expect(shownText(fresh)).toContain("Só pede aprovação antes de enviar, pagar ou apagar de vez.");
@@ -275,7 +275,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
       }),
     );
     // Its zone is named on a device elsewhere, which draws its next run in the device's zone.
-    expect(card("Antiga em UTC").textContent?.includes("(UTC)")).toBe(browserTimezone() !== "UTC");
+    expect(routineRow("Antiga em UTC").textContent?.includes("(UTC)")).toBe(browserTimezone() !== "UTC");
     await menu("Antiga em UTC", "Editar");
     await quando(screen().getByRole("dialog", { name: "Antiga em UTC" }));
     const dialog = screen().getByRole("dialog", { name: "Quando" });
@@ -318,35 +318,31 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     const { state } = await open();
     await menu("Resumo da semana", "Duplicar");
     expect(state.calls.some((c) => c.method === "routines.duplicate")).toBe(true);
-    expect(card("Resumo da semana (cópia)").textContent).toContain("Pausada");
+    expect(routineRow("Resumo da semana (cópia)").textContent).toContain("Pausada");
     await menu("Resumo da semana", "Apagar");
     const confirm = screen().getByRole("dialog", { name: "Apagar a rotina “Resumo da semana”?" });
     await click(within(confirm).getByRole("button", { name: "Apagar rotina" }));
     await settle(6);
     expect(state.calls.some((c) => c.method === "routines.remove")).toBe(true);
-    expect(screen().queryByRole("article", { name: "Resumo da semana" })).toBeNull();
+    expect(screen().queryByText("Resumo da semana", { selector: ".routine-row__name > span" })).toBeNull();
     expect(screen().getByText("Rotina apagada.")).toBeTruthy();
   });
 
-  test("the card's agent is the living symbol with its look", async () => {
+  test("the row's agent is the living symbol with its look", async () => {
     const state = seedState();
     // "Resumo da semana" belongs to the 4th agent of the seed, round-robin.
     const agent = state.agents[3 % state.agents.length];
     if (agent) (agent as { appearance?: unknown }).appearance = { color: "amber", accessory: "hat" };
     await renderApp(`/org/${ORG_ID}/routines`, { api: createFakeApi(state) });
     await settle(8);
-    const avatar = card("Resumo da semana").querySelector(".ac-avatar--agent") as HTMLElement;
+    const avatar = routineRow("Resumo da semana").querySelector(".ac-avatar--agent") as HTMLElement;
     expect(avatar.getAttribute("data-accessory")).toBe("hat");
     expect(avatar.style.getPropertyValue("--av-top")).toBeTruthy();
   });
 });
 
 describe("Rotinas: the routine's page, edited where it is", () => {
-  const page = async () => {
-    await click(within(card("Resumo da semana")).getByRole("button", { name: "Resumo da semana" }));
-    await settle(4);
-    return screen().getByRole("dialog", { name: "Resumo da semana" });
-  };
+  const page = () => openRoutine("Resumo da semana");
   const fields = (dialog: HTMLElement) => within(dialog).getByRole("group", { name: /^Detalhes: / });
   const switchTab = async (dialog: HTMLElement, name: RegExp) => {
     await act(async () => fireEvent.mouseDown(within(dialog).getByRole("tab", { name }), { button: 0 }));
@@ -375,6 +371,7 @@ describe("Rotinas: the routine's page, edited where it is", () => {
       "Quando",
       "Onde entrega",
       "Quando posta",
+      "Modelo",
     ]);
     for (const label of group.querySelectorAll("label")) expect(label.control).toBeTruthy();
     // The head says when it runs next, once, on its state's line: no kind word over its name, and the schedule only as
@@ -394,7 +391,7 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     expect(within(dialog).queryByRole("textbox", { name: "O que fazer" })).toBeNull();
     expect(within(dialog).queryByRole("combobox", { name: "Quem faz" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Rodar agora" })).toBeTruthy();
-    expect(within(dialog).getByRole("switch", { name: "No ar" })).toBeTruthy();
+    expect(within(dialog).getByRole("switch", { name: "Ativa" })).toBeTruthy();
   });
 
   test("renaming in place: Enter saves it and Salvo shows in the bar", async () => {
@@ -546,14 +543,14 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     expect(within(dialog).queryByRole("button", { name: "Tentar de novo" })).toBeNull();
   });
 
-  test("No ar in the bar pauses the routine and says what that means", async () => {
+  test("Ativa in the bar pauses the routine and says what that means", async () => {
     const { state } = await open();
     const dialog = await page();
     expect(dialog.textContent).toContain("Roda sozinha quando chega a hora");
-    await click(within(dialog).getByRole("switch", { name: "No ar" }));
+    await click(within(dialog).getByRole("switch", { name: "Ativa" }));
     await settle(5);
     expect(state.calls.some((c) => c.method === "routines.setActive" && c.args[1] === false)).toBe(true);
-    expect(within(dialog).getByRole("switch", { name: "No ar" }).getAttribute("aria-checked")).toBe("false");
+    expect(within(dialog).getByRole("switch", { name: "Ativa" }).getAttribute("aria-checked")).toBe("false");
     expect(dialog.textContent).toContain("Não roda até você ligar");
     expect(screen().getByText(/Rotina pausada\./)).toBeTruthy();
   });
@@ -575,6 +572,222 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     expect(within(fields(dialog)).getByRole("button", { name: "Sobre Quando posta" })).toBeTruthy();
     await pick(within(fields(dialog)).getByRole("combobox", { name: "Quando posta" }), /^Toda vez/);
     expect(lastPatch(state)).toEqual({ report: "always" });
+  });
+
+  test("Modelo offers the agent's AI and changes at once, back to the agent's too", async () => {
+    const { state } = await open();
+    const dialog = await page();
+    const model = () => within(fields(dialog)).getByRole("combobox", { name: "Modelo" });
+    const agents = model().textContent ?? "";
+    expect(agents).toStartWith("O mesmo de ");
+    await pick(model(), "Claude Haiku 5.5");
+    expect(lastPatch(state)).toEqual({ model: "claude-haiku-5-5" });
+    expect(model().textContent).toBe("Claude Haiku 5.5");
+    await pick(model(), new RegExp(`^${agents}`));
+    expect(lastPatch(state)).toEqual({ model: null });
+    expect(model().textContent).toBe(agents);
+  });
+
+  test("Who can't change a routine reads the model it has of its own, and nothing about its agent's", async () => {
+    const own = async (model: { value: string; label: string } | null) => {
+      cleanup();
+      await open(async (api) => {
+        const list = api.routines.list;
+        api.routines.list = async (orgId) => (await list(orgId)).map((r) => ({ ...r, canManage: false, model }));
+      });
+      return openRoutine("Resumo da semana");
+    };
+    const lighter = await own({ value: "haiku", label: "Haiku" });
+    expect(fields(lighter).textContent).toContain("Haiku");
+    expect(within(lighter).queryByRole("combobox", { name: "Modelo" })).toBeNull();
+    expect(within(await own(null)).queryByText("Modelo")).toBeNull();
+  });
+});
+
+describe("Quando: Telegram", () => {
+  const bot: Connection = {
+    id: "conn-tg",
+    connector: "telegram",
+    label: "Telegram",
+    serverUrl: "https://api.telegram.org",
+    authType: "api_key",
+    accountLabel: "@acme_bot",
+    tokenExpiresAt: null,
+    createdAt: "2026-12-01T12:00:00.000Z",
+    revokedAt: null,
+  };
+  const telegram: ConnectorDef = {
+    ...(CATALOG.connectors.find((d) => d.id === "linear") as ConnectorDef),
+    id: "telegram",
+    label: "Telegram",
+    category: "social",
+    auth: ["api_key"],
+    oauthConfigured: false,
+    serverUrl: "https://api.telegram.org",
+    iconUrl: "/connectors/telegram.svg",
+  };
+  type Api = ReturnType<typeof createFakeApi>;
+  /** The bot is on these agents, as a first connection is on all of them. */
+  const onAgents = (api: Api, ids: string[]) =>
+    (api.access as Api["access"] & { connected: (id: string, agents: string[]) => void }).connected(bot.id, ids);
+  /** Rotinas with (or without) a bot, a new routine's form open. */
+  const newRoutine = async (bots: Connection[], agents: string[] = []) => {
+    const state = seedState();
+    state.connections.push(...bots);
+    const api = createFakeApi(state);
+    api.connectors.catalog = async () => ({ ...CATALOG, connectors: [telegram, ...CATALOG.connectors] });
+    onAgents(api, agents);
+    const { services } = await renderApp(`/org/${ORG_ID}/routines`, { api });
+    await settle(8);
+    await click(screen().getAllByRole("button", { name: "Criar" })[0] as HTMLElement);
+    await settle(4);
+    const form = screen().getByRole("dialog", { name: "Nova rotina" });
+    await type(within(form).getByLabelText("O que fazer"), "Responda quem escrever.");
+    return { state, api, form, qc: services.queryClient };
+  };
+  const when = (form: HTMLElement) => within(form).getByRole("combobox", { name: "Quando", hidden: true });
+  const createButton = (form: HTMLElement) =>
+    within(form).getByRole("button", { name: "Criar rotina", hidden: true }) as HTMLButtonElement;
+  const NO_BOT = "Conecte um bot do Telegram primeiro.";
+
+  test("it is a choice of its own with no bot connected, and no longer an event", async () => {
+    const { form } = await newRoutine([]);
+    when(form).focus();
+    await key(when(form), "Enter");
+    const options = within(screen().getByRole("listbox"));
+    expect(
+      options.getByRole("option", { name: "Quando chegar uma mensagem no Telegram", description: /conversa privada/ }),
+    ).toBeTruthy();
+    await click(options.getByRole("option", { name: "Quando um evento acontecer" }));
+    await settle(3);
+    const event = within(form).getByRole("combobox", { name: "Evento" });
+    event.focus();
+    await key(event, "Enter");
+    expect(within(screen().getByRole("listbox")).queryByRole("option", { name: /Telegram/ })).toBeNull();
+  });
+
+  test("picking it with no bot opens Telegram in the app store, and the form goes on once one is connected", async () => {
+    const { state, api, form, qc } = await newRoutine([]);
+    await pick(when(form), /^Quando chegar uma mensagem no Telegram/);
+    await settle(8);
+    const page = screen().getByRole("dialog", { name: /^Telegram/ });
+    expect(within(page).getByRole("button", { name: "Conectar Telegram" })).toBeTruthy();
+    expect(form.textContent).toContain(NO_BOT);
+    expect(createButton(form).disabled).toBe(true);
+    // Closed with nothing connected: the form is as it was, with the way back in its own words.
+    await key(page, "Escape");
+    await settle(4);
+    await key(document.querySelector(".app-store") as HTMLElement, "Escape");
+    await act(() => new Promise((done) => setTimeout(done, 250)));
+    await settle(4);
+    expect(document.querySelector(".app-store") === null).toBe(true);
+    expect((within(form).getByLabelText("O que fazer") as HTMLTextAreaElement).value).toBe("Responda quem escrever.");
+    expect(within(form).getByRole("link", { name: "Abrir a loja de apps" })).toBeTruthy();
+    state.connections.push(bot);
+    onAgents(api, [ADA_ID]);
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: keys.connections(ORG_ID) });
+      await qc.invalidateQueries({ queryKey: keys.access(ORG_ID) });
+    });
+    await settle(4);
+    expect(form.textContent).not.toContain(NO_BOT);
+    await click(createButton(form));
+    await settle(5);
+    expect((await api.routines.list(ORG_ID)).find((r) => r.prompt === "Responda quem escrever.")?.trigger).toEqual({
+      type: "event",
+      event: "telegram.message",
+    });
+  });
+
+  test("a bot the routine's agent can't read says so with its way out, and opens no store", async () => {
+    const { form } = await newRoutine([bot]);
+    await pick(when(form), /^Quando chegar uma mensagem no Telegram/);
+    await settle(6);
+    expect(document.querySelector(".app-store")).toBeNull();
+    expect(form.textContent).toContain("ainda não lê o Telegram.");
+    expect(within(form).getByRole("link", { name: "Dar acesso" })).toBeTruthy();
+    expect(createButton(form).disabled).toBe(true);
+  });
+
+  test("a saved Telegram routine opens on its own choice, and saving it as it was changes nothing", async () => {
+    const { state } = await open(async (api, seeded) => {
+      const list = api.routines.list;
+      api.routines.list = async (orgId) =>
+        (await list(orgId)).map((r) => ({ ...r, trigger: { type: "event", event: "telegram.message" } }));
+      seeded.connections.push(bot);
+      onAgents(
+        api,
+        (await list(ORG_ID)).map((r) => r.agentId),
+      );
+    });
+    await menu("Resumo da semana", "Editar");
+    await quando(screen().getByRole("dialog", { name: "Resumo da semana" }));
+    const dialog = screen().getByRole("dialog", { name: "Quando" });
+    expect(when(dialog).textContent).toBe("Quando chegar uma mensagem no Telegram");
+    await click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await settle(3);
+    expect(screen().queryByRole("dialog", { name: "Quando" }) === null).toBe(true);
+    expect(state.calls.some((c) => c.method === "routines.update")).toBe(false);
+  });
+
+  /** "Resumo da semana" as a saved Telegram routine that lacks this, made by me or by someone else. */
+  const saved = (lacks: "bot" | "access" | null, creator?: string) => async (api: Api) => {
+    const list = api.routines.list;
+    api.routines.list = async (orgId) =>
+      (await list(orgId)).map((r) => ({
+        ...r,
+        active: true,
+        state: "active",
+        createdByUserId: creator ?? r.createdByUserId,
+        trigger: { type: "event", event: "telegram.message", lacks },
+      }));
+  };
+
+  test("a saved routine that hears no bot says why in the list and on its page, with the way out", async () => {
+    await open(saved("access"));
+    const row = routineRow("Resumo da semana");
+    expect(row.textContent).toContain("Quando chegar uma mensagem no Telegram");
+    expect(row.textContent).toContain("ainda não lê o Telegram.");
+    await openRoutine("Resumo da semana");
+    const page = screen().getByRole("dialog", { name: "Resumo da semana" });
+    expect(page.textContent).toContain("ainda não lê o Telegram.");
+    expect(within(page).getByRole("link", { name: "Dar acesso" })).toBeTruthy();
+    cleanup();
+    await open(saved("bot"));
+    expect(routineRow("Resumo da semana").textContent).toContain(NO_BOT);
+    cleanup();
+    await open(saved(null));
+    expect(routineRow("Resumo da semana").textContent).not.toMatch(/ainda não lê|Conecte um bot/);
+  });
+
+  test("someone else's routine on their own bot asks the viewer for none", async () => {
+    await open(saved(null, "someone-else"));
+    await menu("Resumo da semana", "Editar");
+    await quando(screen().getByRole("dialog", { name: "Resumo da semana" }));
+    const dialog = screen().getByRole("dialog", { name: "Quando" });
+    expect(when(dialog).textContent).toBe("Quando chegar uma mensagem no Telegram");
+    expect(dialog.textContent).not.toContain(NO_BOT);
+  });
+
+  test("the viewer's own bot doesn't count for someone else's routine", async () => {
+    await open(async (api, seeded) => {
+      const list = api.routines.list;
+      api.routines.list = async (orgId) => (await list(orgId)).map((r) => ({ ...r, createdByUserId: "someone-else" }));
+      seeded.connections.push({ ...bot, ownerUserId: seeded.me?.user.id });
+      onAgents(
+        api,
+        (await list(ORG_ID)).map((r) => r.agentId),
+      );
+    });
+    await menu("Resumo da semana", "Editar");
+    await quando(screen().getByRole("dialog", { name: "Resumo da semana" }));
+    const dialog = screen().getByRole("dialog", { name: "Quando" });
+    await pick(when(dialog), /^Quando chegar uma mensagem no Telegram/);
+    await settle(6);
+    expect(dialog.textContent).toContain(NO_BOT);
+    expect((within(dialog).getByRole("button", { name: "Salvar", hidden: true }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 });
 

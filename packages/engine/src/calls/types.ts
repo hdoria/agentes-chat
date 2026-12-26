@@ -2,20 +2,43 @@
 
 import type { CallMediaList } from "@agenteschat/adapters";
 import type { LiveKind } from "@agenteschat/live";
+import type { NoAiReason } from "../ai-status";
 
 export type CallKind = "dm" | "channel";
 export type CallParticipantState = "ringing" | "joining" | "in" | "left" | "declined" | "missed";
 export type CallEndReason = "empty" | "idle" | "service" | "deleted" | "stale";
 export type CallVoice = "on" | "capped";
 
+/**
+ * Why an agent's AI can't answer in a call now. `not_yours`: its plan doesn't answer that person; `getting_ready`: its
+ * computer is coming back; `offline`: its computer is off; `failing`: it gave no answer.
+ */
+export type CallAiCode = "no_ai" | "limit" | "budget" | "not_yours" | "getting_ready" | "offline" | "failing";
+
+/** `reason`: the cause in more detail; `resetsAt` (ISO): when a limit ends; `people`: the only user ids it can't answer (absent: everyone). */
+export type CallAgentAi = { code: CallAiCode; reason?: NoAiReason; resetsAt?: string; people?: string[] };
+
 export type CallParticipantView = {
   kind: "person" | "agent";
   id: string;
   state: CallParticipantState;
+  /**
+   * When they first came in, kept as they come back from a drop; null: not yet. An agent `joining` without it is still
+   * being called.
+   */
+  joinedAt: string | null;
   /** Agents only: `capped` once the workspace's voice time for the month is used up. */
   voice: CallVoice | null;
   /** Agents only: its office group (`officeGroups`); null keeps its own room. */
   office?: string | null;
+  /** Agents only: someone asked for its screen, so it goes before one its work opened by itself. */
+  screenAsked?: boolean;
+  /** Agents only: the person in control of its desktop from this call; null while nobody is. */
+  controlledBy?: string | null;
+  /** Agents only: why its AI can't answer now; null while it can. */
+  ai?: CallAgentAi | null;
+  /** People only: brought into a direct conversation's call from outside it. */
+  guest?: true;
 } & CallMediaView;
 
 /**
@@ -37,12 +60,18 @@ export type CallView = {
   kind: CallKind;
   state: "live" | "ended";
   startedAt: string;
+  /** Who started it (null: their account or agent is gone, or a guest who reads this doesn't see them in it). */
+  startedBy: { kind: "person" | "agent"; id: string } | null;
   endedAt: string | null;
   endReason: CallEndReason | null;
   participants: CallParticipantView[];
   work: CallWork | null;
   /** The call's recording while one runs (`starting`: asked for, not filming yet); null: none. */
   recording: { id: string; startedAt: string | null; state: "starting" | "recording" } | null;
+  /** The call is an outside meeting (`CallMeetingCard` has the rest): people only watch it. Null: an ordinary call. */
+  meetingId: string | null;
+  /** Whoever reads this is a guest of the call: `participants` and `work` are only what they may see. */
+  guest?: true;
 };
 
 /** Someone in a live call; `channelId` only for a channel the asker reads (a DM is never named). */
@@ -99,7 +128,44 @@ export type CallRecapCard = {
   state: "writing" | "posted" | "tasks_made" | "failed";
   /** The call's recordings, each a card of its own in the conversation. */
   recordings?: { recordingId: string; messageId: string; artifactId: string | null; durationMs: number | null }[];
+  /**
+   * Why no agent's AI could write it (`agentId`: the one whose AI that is). While `writing`: it is tried again later.
+   * Absent otherwise.
+   */
+  ai?: CallAgentAi & { agentId: string };
+  /** Of an outside meeting; absent: an ordinary call. */
+  outside?: true;
+  /** People of that meeting nothing proved to be the workspace's, by the name it showed: they own nothing here. */
+  outsiders?: { name: string }[];
 };
+
+/**
+ * `meta.callMissed` on the line a direct call leaves in its conversation for someone it rang who never came in
+ * (`missed-line.ts`). Mirrors `CallMissedLine` in packages/client/src/calls/types.ts.
+ *
+ * `from` an agent: on an ordinary message of its own, whose text is what it called to say. Who asked for the call for
+ * someone else is in the message's `agentDm.byUserId`.
+ */
+export type CallMissedLine = {
+  v: 1;
+  callId: string;
+  from: CallOwner & { name: string };
+  to: CallOwner & { name: string };
+  /**
+   * An agent's call: how its ring ended, why it called (as the ring said it), and their own words that asked for it.
+   * `answered`: on a line of its own (`writeAnsweredLine`), nobody's words.
+   */
+  how?: "missed" | "declined" | "answered";
+  reason?: string;
+  words?: string;
+};
+
+/**
+ * `meta.agentCall` on what a call an agent placed left in its conversation (its message when nobody answered, else the
+ * call's recap, or a line where it has none): whom it called, why, and whether they asked not to be called for that
+ * again (`closeAgentCall`). Mirrors `AgentCallMark` in packages/client/src/calls/types.ts.
+ */
+export type AgentCallMark = { callId: string; personId: string; reason: string; closed?: true };
 
 export type CallRecordingState = "starting" | "recording" | "processing" | "ready" | "failed";
 
@@ -185,9 +251,11 @@ export type VoiceEvent =
       agentId: string;
       state: "joining" | "joined" | "left";
       voice: CallVoice;
+      /** Why it left; `asked_to_leave`: someone in the call told it to go. */
+      reason?: string;
     }
   | { id: string; type: "activity"; callId: string; at: string }
-  | ({ id: string; type: "media"; callId: string; identity: string } & CallMediaView)
+  | ({ id: string; type: "media"; callId: string; identity: string; screenAsked?: boolean } & CallMediaView)
   | {
       id: string;
       type: "utterances";
@@ -199,6 +267,9 @@ export type VoiceEvent =
         text: string;
         lang: string | null;
         mark?: UtteranceMark;
+        /** In an outside meeting, the tile that was lit and the name it showed. */
+        by?: string;
+        name?: string;
         /** How the line was spoken and carried: logged by the bridge, never stored. */
         stats?: Record<string, number | string | null>;
       }[];
@@ -256,9 +327,24 @@ export type VoiceRecordingEvent =
       reason: "no_start" | "recorder" | "upload" | "disk";
     };
 
+/** How long a call rings on the people it rings before it counts as missed. */
+export const RING_MS = 45_000;
+
 /** The phone app's first release that joins calls through the forwarding unit (`room-sfu.ts`): older ones can't join. */
-const PHONE_CALLS_SINCE = "0.1.30";
+export const PHONE_CALLS_SINCE = "0.1.30";
+
+const atLeast = (version: string | null, since: string) =>
+  version !== null && version.localeCompare(since, "en", { numeric: true }) >= 0;
 
 /** A phone app at `version` (its `X-Agentes-App-Version`; null: a build from before the header) can join calls. */
-export const phoneJoinsCalls = (version: string | null) =>
-  version !== null && version.localeCompare(PHONE_CALLS_SINCE, "en", { numeric: true }) >= 0;
+export const phoneJoinsCalls = (version: string | null) => atLeast(version, PHONE_CALLS_SINCE);
+
+/**
+ * The Android app's first release that rings by itself: one push with `endsAt` starts the ring, `call_ring_over` stops
+ * it. No release does yet, so this stands above any: the release that brings it puts its own version here.
+ */
+export const ANDROID_RINGS_ALONE_SINCE = "999.0.0";
+
+/** This phone keeps a call ringing by itself, so it is told once that it rings and once that it is over. */
+export const phoneRingsAlone = (phone: { platform: string; appVersion: string | null }) =>
+  phone.platform === "android" && atLeast(phone.appVersion, ANDROID_RINGS_ALONE_SINCE);

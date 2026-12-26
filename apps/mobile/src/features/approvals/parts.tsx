@@ -11,7 +11,7 @@ import {
   useRunApprovalNow,
 } from "@agenteschat/client";
 import { approveAllByAgent } from "@agenteschat/client/lib/approval-card";
-import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
+import { aheadPhase, approvalAction } from "@agenteschat/client/lib/approval-kind";
 import {
   type ApprovalChangeKind,
   type ApprovalWarning,
@@ -26,18 +26,20 @@ import {
   approvalLetter,
   approvalLetterTo,
   approvalTitle,
+  refuseHelp,
 } from "@agenteschat/client/lib/approval-words";
 import { fromServer, itemName } from "@agenteschat/client/lib/connected";
 import { nextLabel } from "@agenteschat/client/lib/format";
 import { connectorName } from "@agenteschat/client/lib/scopes";
+import { textParts } from "@agenteschat/client/lib/text";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Platform, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, haptics, type IconName, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
+import { Button, haptics, type IconName, LineIcon, Pressable, Text, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { REVEAL } from "../chat/ClippedMessage";
 import { parseInline } from "../chat/logic";
@@ -48,7 +50,6 @@ import { hasOwnMark } from "../connectors/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
-import { successHaptic } from "../shared/parts";
 import { ApprovalDecision } from "./ApprovalDecision";
 import { approvalRisk, approvalTable, approveAlwaysToast } from "./logic";
 
@@ -58,22 +59,6 @@ import { approvalRisk, approvalTable, approveAlwaysToast } from "./logic";
  * as chips, and its one warning. Nothing counts down on an approval. The chat's card and the request's screen draw
  * the same pieces.
  */
-
-const TRAIT_ICON = {
-  production: "globe",
-  irreversible: "x",
-  reversible: "undo",
-  external: "send",
-  unsent: "archive",
-  deletable: "undo",
-} as const;
-
-/**
- * A trait's words. What leaves a personal workspace (ADR 0159) leaves its person's workspace, not a company: the one
- * trait with a personal sibling.
- */
-export const traitKey = (trait: keyof typeof TRAIT_ICON, personal: boolean) =>
-  trait === "external" && personal ? "mobile.approval.trait.externalPersonal" : `mobile.approval.trait.${trait}`;
 
 /**
  * The action in words, as the web says it: an email's ("Salvar um rascunho de resposta para…"), a tool run by
@@ -138,12 +123,19 @@ export function useApprovalSources(list: readonly Pick<Approval, "connector">[])
   };
 }
 
+/** A decision as the finger feels it, at the press: done, or turned down. */
+export const decisionHaptic = (decision: "approve" | "refuse") =>
+  decision === "approve" ? haptics.success() : haptics.warning();
+
 /**
- * Approving a request where it shows (the conversation's card, Atividade's): a success haptic unless it was held to
- * approve (a high-risk one already buzzed), then a toast saying what follows (or that it failed); `onApproved` lets
- * the card's place know it is settled.
+ * Approving a request where it shows (the conversation's card, a task's page): the success haptic at the press, with
+ * the card that says it already, unless it was held to approve (a high-risk one buzzed as the hold filled); then a
+ * toast saying what follows, except on a card that says so itself (`told`, the conversation's), and always when it
+ * failed or when it approved for good, whose toast says where to undo it. `onApproved` lets the card's place know it is
+ * settled. One to read first (`Approval.readFirst`) is never approved here: it opens on its sheet, which shows all of
+ * it over its own Approve.
  */
-export function useApproveNow(a: Approval, onApproved?: () => void) {
+export function useApproveNow(a: Approval, onApproved?: () => void, told = false) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
@@ -152,29 +144,32 @@ export function useApproveNow(a: Approval, onApproved?: () => void) {
   const zone = useRoutineZone(orgId, a.routineId);
   const name = dir.agentById.get(a.agentId)?.name ?? "";
   const g = genderOf(name);
-  const high = approvalRisk(a) === "high";
-  const approve = (always = false) =>
-    decide.mutate(
-      { id: a.id, decision: "approve", always },
-      {
-        onSuccess: () => {
-          if (!high) successHaptic();
-          onApproved?.();
-          toast({
-            ...(always
-              ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
-              : {
-                  title: t("mobile.approval.approved"),
-                  subtitle: a.runAt
-                    ? t("mobile.approval.approvedAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
-                    : t(`mobile.approval.approvedSub${g}`, { name }),
-                }),
-            agentId: a.agentId,
-          });
-        },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+  const reads = a.readFirst === true;
+  const high = !reads && approvalRisk(a) === "high";
+  const approve = (always = false) => {
+    if (reads) return router.push(`/approval/${a.id}`);
+    if (always || !high) decisionHaptic("approve");
+    // Not `mutate`'s own callbacks, here and in `useRefuseApproval`: the card may have left by the reply (the dock goes
+    // on to the next request), and one that failed must still say so.
+    decide.mutateAsync({ id: a.id, decision: "approve", always }).then(
+      () => {
+        onApproved?.();
+        if (told && !always) return;
+        toast({
+          ...(always
+            ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
+            : {
+                title: t("mobile.approval.approved"),
+                subtitle: a.runAt
+                  ? t("mobile.approval.approvedAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
+                  : t(`mobile.approval.approvedSub${g}`, { name }),
+              }),
+          agentId: a.agentId,
+        });
       },
+      () => toast({ title: t("mobile.app.failed"), icon: "x" }),
     );
+  };
   return { approve, pending: decide.isPending, high };
 }
 
@@ -193,10 +188,10 @@ export function useApproveAlwaysWith(onApproved?: (ids: string[]) => void) {
   const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
   const run = (a: Approval, also: string[]) => {
     const name = dir.agentById.get(a.agentId)?.name ?? "";
+    decisionHaptic("approve");
     // Not `mutate`'s own onSuccess: the decided event can take the card's foot away before the reply, and that
     // callback would then never send `also`.
     decide.mutateAsync({ id: a.id, decision: "approve", always: true }).then(() => {
-      successHaptic();
       if (also.length > 0) others.mutate({ ids: also, decision: "approve" }, { onError: failed });
       onApproved?.([a.id, ...also]);
       toast({ ...approveAlwaysToast(t, name, alwaysRoutineName(t, a)), agentId: a.agentId });
@@ -206,43 +201,76 @@ export function useApproveAlwaysWith(onApproved?: (ids: string[]) => void) {
 }
 
 /**
+ * The words of a request's two buttons: a switch the agent asks to have turned on (`request_permission`) is Allow and
+ * Not now, as on the web. `whole`: all of the request is on screen with them, which approving one to read first
+ * (`Approval.readFirst`) takes. Anywhere else its button opens it.
+ */
+export function decisionLabels(t: TFunction, a: Approval, high: boolean, whole = false) {
+  if (a.readFirst && !whole) return { label: t("approval.readIt"), refuseLabel: t("mobile.approval.refuse") };
+  if (a.tool === "request_permission") return { label: t("approval.allow"), refuseLabel: t("approval.notNow") };
+  return {
+    label: high
+      ? t("mobile.approval.hold")
+      : approvalAction(a) === "draft"
+        ? t("approval.approve.draft")
+        : t("mobile.approval.approve"),
+    refuseLabel: t("mobile.approval.refuse"),
+  };
+}
+
+/**
  * "Recusar" from a card or the request's sheet: the system's alert asks once, with the reason as an optional
  * field and Recusar in red; Cancelar leaves everything as it was (no mode of the sheet). Where the platform's
- * alerts take no text (Android), the request's sheet opens on its refusing step instead. A firm tap when it goes
- * through, then the toast saying the agent learns from it; `onRefused` lets the card's place know it is settled.
+ * alerts take no text (Android), the request's sheet opens on its refusing step instead. The haptic of something turned
+ * down as it is sent, then the toast saying what the agent makes of it, except on a card that says how it went itself
+ * (`told`, the conversation's); `onRefused` lets the card's place know it is settled.
  */
-export function useRefuseApproval(a: Approval, onRefused?: () => void) {
+export function useRefuseApproval(a: Approval, onRefused?: () => void, told = false) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
   const decide = useDecideApproval(orgId);
   const name = dir.agentById.get(a.agentId)?.name ?? "";
-  const g = genderOf(name);
-  const send = (reason: string) =>
-    decide.mutate(
-      { id: a.id, decision: "refuse", ...(reason.trim() ? { reason: reason.trim() } : {}) },
-      {
-        onSuccess: () => {
-          haptics.medium();
-          onRefused?.();
-          toast({
-            title: t("mobile.approval.refused"),
-            subtitle: t(`mobile.approval.refusedSub${g}`, { name }),
-            agentId: a.agentId,
-          });
-        },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+  const send = (reason: string) => {
+    decisionHaptic("refuse");
+    decide.mutateAsync({ id: a.id, decision: "refuse", ...(reason.trim() ? { reason: reason.trim() } : {}) }).then(
+      () => {
+        onRefused?.();
+        if (told) return;
+        toast({
+          title: t("mobile.approval.refused"),
+          subtitle: refusalHelp(t, a, name, "refusedSub"),
+          agentId: a.agentId,
+        });
       },
+      () => toast({ title: t("mobile.app.failed"), icon: "x" }),
     );
+  };
   const refuse = () => {
+    // A switch it asked to have turned on is left off at once: Not now has nothing to explain.
+    if (a.tool === "request_permission") return send("");
     if (Platform.OS !== "ios") {
       router.push(`/approval/${a.id}?mode=refuse`);
       return;
     }
-    promptRefusal(t, name, send);
+    promptRefusal(t, a, name, send);
   };
   return { refuse, pending: decide.isPending };
+}
+
+/**
+ * What a refusal's note does, in each place that says it (the alert, the field, the toast): the agent learns from it.
+ * In work that teaches nothing (`Approval.learns`), what it does there instead (`refuseHelp`), if anything.
+ */
+export function refusalHelp(
+  t: TFunction,
+  a: Approval,
+  name: string,
+  place: "refuseWhy" | "whyPlaceholder" | "refusedSub",
+): string | undefined {
+  if (a.learns === false) return refuseHelp(t, a, name) ?? undefined;
+  return t(`mobile.approval.${place}${genderOf(name)}`, { name });
 }
 
 /**
@@ -250,10 +278,10 @@ export function useRefuseApproval(a: Approval, onRefused?: () => void) {
  * platform's alerts take text there). Cancelar leaves everything as it was; `send` gets what was typed. The cards and
  * the request's sheet ask with this one alert.
  */
-export function promptRefusal(t: TFunction, name: string, send: (reason: string) => void) {
+export function promptRefusal(t: TFunction, a: Approval, name: string, send: (reason: string) => void) {
   Alert.prompt(
     t("mobile.approval.refuseAsk"),
-    t(`mobile.approval.refuseWhy${genderOf(name)}`, { name }),
+    refusalHelp(t, a, name, "refuseWhy") ?? t("approvals.refusePlaceholder"),
     [
       { text: t("mobile.common.cancel"), style: "cancel" },
       { text: t("mobile.approval.refuse"), style: "destructive", onPress: (reason) => send(reason ?? "") },
@@ -316,13 +344,17 @@ export function ApprovalMark({
  * the title doesn't already say, the service once (its mark when it has one, else its name: `whereOnCard`); the card
  * of one request and each request on a card of several read it here, never from the values it runs with. On its screen
  * (`target`), beside the service's mark: the place alone, else the service's name; an email, the mailbox it goes from.
+ * An access or a link acts nowhere: what a yes covers is a sentence of its own (`terms`), told after the agent's why.
  */
-export function useApprovalWhere(a: Approval, title = ""): { card: string | null; marked: boolean; target: string } {
+export function useApprovalWhere(
+  a: Approval,
+  title = "",
+): { card: string | null; marked: boolean; target: string; terms?: boolean } {
   const { t } = useTranslation();
   const source = useApprovalSource(a);
   if (a.tool === "request_public_link" || (a.tool === "request_permission" && a.status === "pending")) {
     const detail = approvalDetail(a, { t, title });
-    return { card: detail, marked: false, target: detail };
+    return { card: detail, marked: false, target: detail, terms: true };
   }
   if (a.email) {
     const from = t("mobile.approval.fromMailbox", { from: a.email.from || a.email.mailbox });
@@ -367,6 +399,24 @@ export function ApprovalWarningLine({ approval: a }: { approval: Approval }) {
 }
 
 /**
+ * To whoever decides a request to read first (`Approval.readFirst`), right over what it would let out: that it may hold
+ * something from inside the workspace.
+ */
+export function MayHoldInside({ approval: a }: { approval: Approval }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  if (!a.readFirst || a.status !== "pending" || !a.canDecide) return null;
+  return (
+    <View style={styles.warning}>
+      <LineIcon variant="subhead" name="eye" size={16} />
+      <Text variant="subhead" style={styles.grow}>
+        {t("approval.mayHoldInside", { org: org?.name ?? "" })}
+      </Text>
+    </View>
+  );
+}
+
+/**
  * The text a request will write, on its card (`approvalChange`): what it is in a small label ("New description"), then
  * the text as the app draws a message (headings, lists), at the card's size. The card cuts it with its fade.
  */
@@ -378,6 +428,19 @@ export function ApprovalChangePreview({ change }: { change: { kind: ApprovalChan
         {t(`approval.change.${change.kind}`)}
       </Text>
       <MessageText body={change.text} card selectable={false} />
+    </View>
+  );
+}
+
+/** The names of the files a post makes public (`approvalPostFiles`), over its text. */
+export function PostFilesPreview({ files }: { files: string }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.change}>
+      <Text variant="caption" tone="faint" style={styles.medium}>
+        {t("issues.files.title")}
+      </Text>
+      <Text variant="small">{files}</Text>
     </View>
   );
 }
@@ -440,6 +503,44 @@ export function ApprovalLetter({ letter }: { letter: NonNullable<ReturnType<type
 }
 
 /**
+ * A text as typed, never as Markdown: whole, however long, or a `long` one's first `lines` until "See more" opens it in
+ * place.
+ */
+export function PlainWords({ text, long = false, lines }: { text: string; long?: boolean; lines?: number }) {
+  const { t } = useTranslation();
+  const reduced = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const folded = long && !open;
+  // iOS draws nothing for a text view thousands of points tall: a long text is several, one under another.
+  const parts = folded ? [text] : textParts(text);
+  return (
+    <>
+      <Animated.View layout={open && !reduced ? REVEAL : undefined} style={styles.clip}>
+        {parts.map((part, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text, always in its order
+          <Text key={i} variant="small" tone="ink2" style={styles.said} numberOfLines={folded ? lines : undefined}>
+            {part}
+          </Text>
+        ))}
+      </Animated.View>
+      {folded ? (
+        // An 18-point line: 13 of slop around it gives the 44-point target.
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={13}
+          onPress={() => setOpen(true)}
+          style={({ pressed }) => (pressed ? styles.pressed : null)}
+        >
+          <Text variant="footnote" tone="ink2" style={[styles.medium, styles.underline]}>
+            {t("channel.long.more")}
+          </Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * The email an approval writes, as it will be: its subject in bold, then De (the mailbox and its provider), Para,
  * Cc, Cco, each label above its value (never beside it), the text folded to four lines until "Ver mais" opens it in
  * place (unless `full`), and the message it answers. `flat`: drawn on a request card, no frame of its own (never a
@@ -456,8 +557,6 @@ export function ApprovalEmailLetter({
 }) {
   const { t } = useTranslation();
   const c = useColors();
-  const reduced = useReducedMotion();
-  const [open, setOpen] = useState(false);
   const long = email.body.length > 180 || email.body.split("\n").length > 4;
   const rows: { label: string; value: string; note?: string }[] = [
     { label: t("approval.email.from"), value: email.from || email.mailbox, note: email.provider ?? undefined },
@@ -501,24 +600,7 @@ export function ApprovalEmailLetter({
       </View>
       {email.body ? (
         <View style={flat ? styles.letterBodyFlat : styles.letterBody}>
-          <Animated.View layout={open && !reduced ? REVEAL : undefined} style={styles.clip}>
-            <Text variant="small" tone="ink2" style={styles.said} numberOfLines={full || open ? undefined : 4}>
-              {email.body}
-            </Text>
-          </Animated.View>
-          {!full && long && !open ? (
-            // An 18-point line: 13 of slop around it gives the 44-point target.
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={13}
-              onPress={() => setOpen(true)}
-              style={({ pressed }) => (pressed ? styles.pressed : null)}
-            >
-              <Text variant="footnote" tone="ink2" style={[styles.medium, styles.underline]}>
-                {t("channel.long.more")}
-              </Text>
-            </Pressable>
-          ) : null}
+          <PlainWords text={email.body} long={!full && long} lines={4} />
         </View>
       ) : null}
       {answers ? (
@@ -556,7 +638,7 @@ export function ApprovalDetails({
   const { t } = useTranslation();
   const c = useColors();
   const nameOf = useConnectorNamer(a);
-  const rows = approvalTable(a, max, nameOf, long);
+  const rows = approvalTable(a, max, nameOf, long, t("issues.files.title"));
   if (rows.length === 0) return null;
   return (
     // Stacked it opens inside a request card: flat on it, divided by hairlines (never a plate in a card).
@@ -647,8 +729,7 @@ export function HeldLine({ approval: a, waitsOn }: { approval: Approval; waitsOn
       {decidable ? (
         <ApprovalDecision
           high={high}
-          label={high ? t("mobile.approval.hold") : t("mobile.approval.approve")}
-          refuseLabel={t("mobile.approval.refuse")}
+          {...decisionLabels(t, waitsOn, high)}
           onApprove={() => approve()}
           onRefuse={refuse}
           disabled={busy}
@@ -674,8 +755,7 @@ export function HeldLine({ approval: a, waitsOn }: { approval: Approval; waitsOn
 
 /**
  * "Aprovar todos" / "Recusar todos" per agent over what waits on you, as the web's inbox: one row for each agent with
- * two or more requests you may decide (`approveAllByAgent`), deciding exactly those. Held when any is high risk. The
- * decision of a request's screen: Approve, the kit's ink, and Refuse beside it, each as wide as its words.
+ * two or more requests you may decide (`approveAllByAgent`), deciding exactly those. Held when any is high risk.
  */
 export function ApproveAllByAgent() {
   const { t } = useTranslation();
@@ -686,17 +766,10 @@ export function ApproveAllByAgent() {
   const decide = useDecideApprovals(orgId);
   const groups = approveAllByAgent(useApprovals(orgId).data ?? []);
   if (groups.length === 0) return null;
-  const go = (ids: string[], decision: "approve" | "refuse") =>
-    decide.mutate(
-      { ids, decision },
-      {
-        onSuccess: () => {
-          if (decision === "approve") successHaptic();
-          else haptics.medium();
-        },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-      },
-    );
+  const go = (ids: string[], decision: "approve" | "refuse") => {
+    decisionHaptic(decision);
+    decide.mutate({ ids, decision }, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) });
+  };
   return (
     <View style={styles.byAgent}>
       {groups.map((g, i) => {

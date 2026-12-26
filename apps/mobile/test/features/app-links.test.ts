@@ -63,6 +63,10 @@ describe("web addresses → the app's screens", () => {
     expect(to("/threads")).toBe("/conversations/threads");
     expect(to("/agents/a1")).toBe("/agent/a1");
     expect(to("/agents/a1?tab=usage")).toBe("/agent-usage/a1");
+    expect(to("/agents/a1?tab=email")).toBe("/agent-email/a1");
+    expect(to("/agents/a1?tab=email&mail=th1")).toBe("/agent-email-thread/a1?thread=th1");
+    expect(to("/agents/a1?tab=email&mail=th1&folder=spam")).toBe("/agent-email-thread/a1?thread=th1&folder=spam");
+    expect(to("/agents/a1?tab=email&mail=th1&folder=x%26y")).toBe("/agent-email-thread/a1?thread=th1");
     expect(to("/agents/a1/memory")).toBe("/memory?agent=a1");
     expect(to("/agents/new")).toBe("/new-agent");
     expect(to("/approvals?open=ap1")).toBe("/approval/ap1");
@@ -83,12 +87,16 @@ describe("web addresses → the app's screens", () => {
     expect(to("/settings/connectors")).toBe("/connectors");
     expect(to("/settings/members?request=r1&do=approve")).toBe("/join-requests?request=r1");
     expect(to("/settings/members")).toBe("/me/members");
-    // A specific chart or the accounts, as on the web. A bad id cannot escape the usage screen.
+    // IA e uso on the tab the link names, the accounts without one, as on the web, or a person's own chart. A bad id
+    // cannot escape the screen.
     expect(to("/settings/keys")).toBe("/ai-accounts");
-    expect(to("/settings/usage")).toBe("/usage");
+    expect(to("/settings/usage")).toBe("/ai-accounts");
     expect(to("/settings/usage?tab=accounts")).toBe("/ai-accounts");
+    expect(to("/settings/usage?tab=agents")).toBe("/usage?view=agents");
+    expect(to("/settings/usage?tab=usage")).toBe("/usage");
+    expect(to("/settings/usage?tab=people")).toBe("/usage?view=people");
     expect(to("/settings/usage?person=u-joao")).toBe("/person-usage/u-joao");
-    expect(to("/settings/usage?person=..%2Fsettings")).toBe("/usage");
+    expect(to("/settings/usage?person=..%2Fsettings")).toBe("/ai-accounts");
     // Computadores became Dispositivos: its old addresses land there.
     expect(to("/settings/computers")).toBe("/settings/devices");
     expect(to("/settings/computers/k1")).toBe("/settings/devices/k1");
@@ -110,6 +118,10 @@ describe("web addresses → the app's screens", () => {
     expect(to("/settings/approvals")).toBe("/me/approvals");
     expect(to("/settings/right_hand")).toBe("/settings/right-hand");
     expect(to("/settings/roles")).toBe("/settings/roles");
+    // Agents and access, and the web's dialog of one agent: that agent's own screen here.
+    expect(to("/settings/access")).toBe("/settings/access");
+    expect(to("/settings/access?agent=a1")).toBe("/settings/access/a1");
+    expect(to("/settings/access?agent=..%2Froles")).toBe("/settings/access");
     expect(to("/settings/vault")).toBe("/settings/vault");
     expect(to("/settings/about")).toBe("/me/about");
     expect(to("/task-manager")).toBe("/task-manager");

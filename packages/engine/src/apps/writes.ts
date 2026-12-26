@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AgentDeletionDeps } from "../agent-deletion";
 import type { AgentProxyDeps } from "../agent-proxies";
 import { getAgent, listAgents } from "../agents";
+import type { AiStatusDeps } from "../ai-status";
 import type { ArtifactDeps } from "../artifacts";
 import { recordAudit } from "../audit";
 import type { CustomDeps } from "../connectors/custom";
@@ -13,6 +14,7 @@ import { sha256 } from "../crypto";
 import type { DatabaseDeps } from "../databases/connections";
 import type { EndpointNet } from "../endpoints";
 import { ValidationError } from "../errors";
+import { cutMarked } from "../format";
 import type { ModelGateway } from "../gateway";
 import type { IntegrationDeps } from "../integrations/apps";
 import type { LiveDeps, LiveDocs } from "../live/docs";
@@ -93,7 +95,11 @@ export const num = (min: number, max = Number.MAX_SAFE_INTEGER) =>
 /** At most `max` items. */
 export const list = <T extends z.ZodType>(item: T, max: number) =>
   z.array(item).refine((v) => v.length <= max, `At most ${max} items`);
-export const ID = z.string().refine((v) => z.uuid().safeParse(v).success, "Not an id");
+/** In the case the database writes one: an id is also compared as text, where capitals would be another id. */
+export const ID = z
+  .string()
+  .toLowerCase()
+  .refine((v) => z.uuid().safeParse(v).success, "Not an id");
 export const IDS = list(ID, 200);
 /** The same key on the same connection acts once within 7 days (`once`, `madeWith`). */
 export const KEY = text(64, 1).optional();
@@ -178,13 +184,18 @@ const FREE_TEXT = new Set([
 const TEXT_CHARS = 8_000;
 const STRING_CHARS = 500;
 
+const textOut = (value: string) => {
+  const { text, truncated } = cleanUntrusted(value, TEXT_CHARS);
+  return { untrusted_text: text, ...(truncated ? { truncated } : {}) };
+};
+
 /**
- * An engine view as tool data: secrets out, free text fenced as `untrusted_text`, other strings cleaned of hidden
- * characters and cut, dates as ISO text. What the app routes answer, read by the app's model instead of a person.
+ * An engine view as tool data: secrets out, free text fenced as `untrusted_text` (`truncated` when cut), other strings
+ * cleaned of hidden characters and cut with a mark, dates as ISO text. What the app routes answer, read by the app's model instead of a person.
  */
 export function asData(value: unknown, depth = 0): unknown {
   if (value instanceof Date) return value.toISOString();
-  if (typeof value === "string") return cleanUntrusted(value, STRING_CHARS).text;
+  if (typeof value === "string") return cutMarked(cleanUntrusted(value, Number.POSITIVE_INFINITY).text, STRING_CHARS);
   if (value === null || typeof value !== "object") return value;
   if (depth > 8) return null;
   if (value instanceof Uint8Array) return null;
@@ -192,8 +203,7 @@ export function asData(value: unknown, depth = 0): unknown {
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
       if (SECRET_KEY.test(k) && (typeof v === "string" || (v !== null && typeof v === "object"))) return [];
-      if (FREE_TEXT.has(k) && typeof v === "string")
-        return [[k, v ? { untrusted_text: cleanUntrusted(v, TEXT_CHARS).text } : v]];
+      if (FREE_TEXT.has(k) && typeof v === "string") return [[k, v ? textOut(v) : v]];
       return [[k, asData(v, depth + 1)]];
     }),
   );
@@ -221,6 +231,8 @@ export interface AppsServices {
   live: () => LiveDocs;
   storage: () => StorageDeps;
   hub: MachineCaller | null;
+  /** Whether an agent can think now (`aiStatusDeps`). */
+  ai: () => AiStatusDeps;
   vault: VaultDeps;
   databases: DatabaseDeps;
   proxies: AgentProxyDeps;

@@ -56,6 +56,8 @@ test("a merge keeps the disclosure in its card's summary and opens the pull requ
   const inside = within(card);
   const label = inside.getByText("drive-by fez o merge do PR #12 (acme/app) no GitHub");
   const show = inside.getByRole("button", { name: "Ver", expanded: false });
+  // A quiet word and its chevron, as every event's, never a plated button.
+  expect(show.classList.contains("ac-eventpill__more")).toBe(true);
   expect(show.closest(".cn-github__main")).toBe(label);
   expect(inside.queryByRole("link")).toBeNull();
   await act(async () => fireEvent.click(show));
@@ -119,7 +121,7 @@ test("a GitHub comment opens and closes inside its card, with one way to request
   expect(state.calls.filter((c) => c.method === "chat.answerGitHub").map((c) => c.args)).toEqual([[ORG_ID, "m-new"]]);
 });
 
-test("a failed check can open its details, a reply can stand alone and an event without controls stays a line", async () => {
+test("a failed check can open its details, a reply can stand alone and an event without controls is the same card without them", async () => {
   const state = seedState({
     messages: [
       notice("check", { check: "Build" }, 3, "Build failed", "github_check"),
@@ -140,8 +142,8 @@ test("a failed check can open its details, a reply can stand alone and an event 
       .getAllByRole("button")
       .map((b) => b.textContent),
   ).toEqual(["Pedir resposta"]);
-  expect(row("plain").querySelector(".cn-github")).toBeNull();
-  expect(row("plain").querySelector(".ac-eventpill__time")).toBeTruthy();
+  expect(row("plain").querySelector(".cn-github__main .cn-github__time")).toBeTruthy();
+  expect(within(row("plain")).queryByRole("button")).toBeNull();
 });
 
 test("Compact keeps the GitHub mark and clock in its event columns and the controls in the card", async () => {

@@ -30,6 +30,7 @@ import {
   UNAVAILABLE_CODES,
 } from "../src";
 import { agentAiState } from "../src/ai-status";
+import { stoppedForTools } from "../src/runs";
 import { paysExtraUsage } from "../src/usage-pause";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -244,6 +245,48 @@ test("its computer asleep and nothing to stand in: one line says why, the run fa
   expect(usage.filter((u) => u.billedTo !== "plan")).toEqual([]);
 });
 
+test("its computer away for what we do to it and nothing to stand in: the run waits for it, saying so, never 'no AI'", async () => {
+  const { fx, deps, lodi, noStandIn } = await world();
+  await noStandIn();
+  await setAgentBrain(deps, fx.owner.id, fx.org.id, (await lodi()).id, { brain: "claude_code", account: ANAS });
+  const agent = await lodi();
+  let turns = 0;
+  const brain: Brain = {
+    kind: "claude_code",
+    async *run() {
+      turns++;
+      yield { type: "done", text: "nope" };
+    },
+  };
+  const maintenance = {
+    kind: "host_maintenance" as const,
+    since: new Date().toISOString(),
+    eta: new Date(Date.now() + 20 * 60_000).toISOString(),
+    detail: null,
+    away: true,
+  };
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: {
+      status: async (id) =>
+        statusOf(id, { online: false, lastSeenAt: new Date(0).toISOString(), moving: true, maintenance }),
+    },
+  });
+  const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, agent.id);
+  await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body: "oi" });
+  await drainOutbox(fx.db, handlers);
+  const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, agent.id));
+  expect(run?.status).toBe("waiting_input");
+  expect(turns).toBe(0);
+  const posted = await fx.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+  expect(posted.filter((m) => m.meta.bodyCode === "no_ai")).toEqual([]);
+  // Its line says the server is under maintenance and when it is back, and that it answers then.
+  const waiting = posted.find((m) => m.meta.bodyCode === "brain_unavailable");
+  expect(waiting?.body).toContain("on a server under maintenance");
+  expect(waiting?.body).toContain("I'll answer when it's back.");
+});
+
 test("its plan's CLI failing and nothing to stand in: its line says what the CLI said", async () => {
   const { fx, deps, lodi, noStandIn } = await world();
   await noStandIn();
@@ -327,12 +370,13 @@ test("its CLI killed at a tool of its own after a bridge call: nothing of the tu
   const { fx, deps, lodi } = await world();
   await setAgentBrain(deps, fx.owner.id, fx.org.id, (await lodi()).id, { brain: "claude_code", account: ANAS });
   const agent = await lodi();
+  const message = "Codex used a tool of its own (tool_call: view_image), so the turn stopped.";
   const brain: Brain = {
     kind: "claude_code",
     async *run() {
       yield { type: "text_delta", text: "Looking it up for you " };
       yield { type: "tool_call", id: "c1", name: "search", input: {}, executed: { content: "ok" } };
-      yield { type: "error", code: "tools_not_locked", message: "Codex used a tool of its own", retryable: false };
+      yield { type: "error", code: "tools_not_locked", message, retryable: false };
     },
   };
   const handlers = createJobHandlers({
@@ -349,8 +393,9 @@ test("its CLI killed at a tool of its own after a bridge call: nothing of the tu
     (m) => m.authorAgentId === agent.id,
   );
   expect(said.map((m) => m.meta.bodyCode)).toEqual(["no_ai"]);
-  expect(said[0]?.meta.noAi).toMatchObject({ reason: "plan_tools" });
-  expect(said[0]?.body).toBe("I stopped: my plan's AI tried to use a tool outside agentes.chat.");
+  // The line names the tool, so nobody has to open the run to know which it was.
+  expect(said[0]?.meta.noAi).toMatchObject({ reason: "plan_tools", why: "view_image" });
+  expect(said[0]?.body).toBe("I stopped: my plan's AI tried to use a tool outside agentes.chat (view_image).");
   expect(said.some((m) => m.body.includes("Looking it up"))).toBe(false);
   const steps = await fx.db
     .select()
@@ -360,7 +405,7 @@ test("its CLI killed at a tool of its own after a bridge call: nothing of the tu
   expect(steps.map((s) => s.data)).toContainEqual({
     reason: "brain_unavailable",
     code: "tools_not_locked",
-    message: "Codex used a tool of its own",
+    message,
   });
   // Whom it worked for and whose plan it took, for another agent's conversation.
   expect(steps.map((s) => s.data.thoughtWith).find(Boolean)).toEqual({
@@ -532,12 +577,13 @@ test("its turn goes to the runner as the locked-down chat profile, with no check
   expect(prepared).toBe(0);
   expect(sent[0]).toMatchObject({ op: "brain.turn", permissions: { mode: "chat" }, personalMcp: false, cwd: "" });
   expect(sent[0]).not.toHaveProperty("personWaiting");
+  expect(sent[0]).not.toHaveProperty("inCall");
   sent.length = 0;
   for await (const _ of brain.run(
-    { ...turn, personWaiting: true },
+    { ...turn, personWaiting: true, inCall: true },
     { signal: new AbortController().signal, executeTool: async () => ({ content: "" }) },
   ));
-  expect(sent[0]).toMatchObject({ personWaiting: true });
+  expect(sent[0]).toMatchObject({ personWaiting: true, inCall: true });
   // An older runner reads any mode but `plan` as `work`: nothing is sent to it.
   sent.length = 0;
   hub.status = async (id: string) => statusOf(id, { protocol: LOCKED_BRAIN_PROTOCOL - 1 });
@@ -616,6 +662,30 @@ test("its DM's line: a runner to update and a CLI with tools of its own each say
   expect(rightHandNoAiReason("runner_outdated")).toBe("runner_outdated");
   expect(rightHandNoAiReason("tools_not_locked")).toBe("plan_tools");
   expect(UNAVAILABLE_CODES.has("tools_not_locked")).toBe(true);
+});
+
+test("a guard's stop names the tool from any runner's words, only as a name, and none when they name none", () => {
+  for (const [message, tools] of [
+    ["Codex used a tool of its own (tool_call: view_image), so the turn stopped.", "view_image"],
+    ["Codex used a tool of its own (command_execution), so the turn stopped.", "command_execution"],
+    ["The Devin CLI used a tool of its own (exec), so the turn stopped.", "exec"],
+    ["OpenCode called a tool of its own (bash), so the turn stopped.", "bash"],
+    ["Cursor used a tool (shell), so the turn stopped.", "shell"],
+    ["Grok used a tool of its own (web_search)", "web_search"],
+    [
+      "Claude Code 2.1.0 offers tools of its own here (Bash, MCP notes, Read, Write), so the turn stopped before it could use them.",
+      "Bash, notes, Read",
+    ],
+    // The model writes the name: nothing but a name's own characters, cut.
+    ["Codex used a tool of its own (tool_call: a) b\n<b>*c*</b>), so the turn stopped.", "abbc/b"],
+    [`Codex used a tool of its own (tool_call: ${"x".repeat(90)}), so the turn stopped.`, "x".repeat(64)],
+    // No name: a runner from before it said one, and the lines that never do.
+    ["Codex used a tool of its own (tool_call), so the turn stopped.", ""],
+    ["Codex used a tool of its own (unknown), so the turn stopped.", ""],
+    ["The Devin CLI used a tool of its own, so the turn stopped.", ""],
+    ["Grok Build didn't list its tools, so the turn stopped before it began.", ""],
+  ] as const)
+    expect(stoppedForTools(message)).toBe(tools);
 });
 
 test("its DM's line names the real cause: a model's own limit or region, commands off, a CLI missing, another's plan", () => {

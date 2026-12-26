@@ -214,7 +214,7 @@ describe("the system's stop: its cause, nobody's name", () => {
     expect(stopped?.error).toBe("mission_stopped");
     // Nobody to continue it for: Continuar refuses it.
     if (!stopped) throw new Error("no run");
-    expect(continuableEnd({ ...stopped, transcript: { messages: [] } }, null)).toBe(false);
+    expect(continuableEnd({ ...stopped, transcript: { messages: [] } })).toBe(false);
     const closed = await where("@dev fecha a missão");
     await engine.cancelRuns({ ...closed.input, actorId: f.owner.id, reason: "closed" });
     expect((await runById(closed.run.id))?.error).toBe(`canceled_by:${f.owner.id}`);

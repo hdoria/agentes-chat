@@ -101,7 +101,13 @@ export function cleanEndpointModels(models: EndpointModel[], previous: EndpointM
     if (p && Object.values(p).some((v) => !Number.isSafeInteger(v) || v < 0))
       throw new ValidationError("Prices can't be negative", "endpoint.prices");
     const check = previous.find((o) => o.id === id)?.check;
-    return { id, ...(label ? { label } : {}), ...(p ? { prices: p } : {}), ...(check ? { check } : {}) };
+    return {
+      id,
+      ...(label ? { label } : {}),
+      ...(p ? { prices: p } : {}),
+      ...(check ? { check } : {}),
+      ...(typeof m.images === "boolean" ? { images: m.images } : {}),
+    };
   });
 }
 
@@ -150,6 +156,8 @@ function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
   const contextWindow = own?.contextWindow ?? plan?.contextWindow;
   const maxOutputTokens = own?.maxOutputTokens ?? plan?.maxOutputTokens;
   const efforts = own?.efforts ?? plan?.efforts;
+  // The admin's word, else the list's (ADR 0146): tools' pictures go to a model that reads them.
+  const images = m.images ?? own?.images;
   return {
     provider: "custom",
     label: m.label ?? m.id,
@@ -160,6 +168,7 @@ function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
     ...(efforts ? { efforts } : {}),
     ...(own?.reasoningContent ? { reasoningContent: true } : {}),
+    ...(images !== undefined ? { images } : {}),
     ...(listed ? { endpointListed: true } : {}),
     serverSideFallback: false,
     structuredOutput: false,
@@ -189,7 +198,7 @@ export async function listEndpoint(
   orgId: string,
   input: { style: EndpointStyle; baseURL: string; apiKey?: string },
   net: EndpointNet,
-): Promise<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }> {
+): Promise<{ baseURL: string; models: { id: string; label?: string; images?: boolean }[]; error?: string }> {
   await requirePermission(db, actorId, orgId, "manage_credentials");
   const baseURL = await endpointAddress(input.baseURL, input.style, net);
   try {
@@ -198,7 +207,14 @@ export async function listEndpoint(
       input.apiKey?.trim() || ENDPOINT_NO_KEY,
       endpointFetch(net),
     );
-    return { baseURL, models: models.map(({ id, label }) => ({ id, ...(label ? { label } : {}) })) };
+    return {
+      baseURL,
+      models: models.map(({ id, label, images }) => ({
+        id,
+        ...(label ? { label } : {}),
+        ...(images !== undefined ? { images } : {}),
+      })),
+    };
   } catch (error) {
     if (error instanceof OutboundAddressError) throw internalAddress(new URL(baseURL).hostname);
     return { baseURL, models: [], error: redactCredentials(error instanceof Error ? error.message : String(error)) };
@@ -347,13 +363,17 @@ export const endpointPricesToUsd = (p: NonNullable<EndpointModel["prices"]>) => 
   cacheWrite: p.cacheWrite / 1000,
 });
 
-/** What the pickers add for an endpoint's model (ADR 0146): whose credential, its name, and whether it has prices. */
+/**
+ * What the pickers add for a model: the reasoning levels it takes where its row or list names them (the picker offers
+ * only those), and for an endpoint's model (ADR 0146) whose credential, its name, and whether it has prices.
+ */
 export function pickerEndpoint(id: string, info: ModelInfo) {
+  const efforts = info.efforts ? { efforts: REASONING_EFFORTS.filter((e) => info.efforts?.includes(e)) } : {};
   const credentialId = parseCustomModel(id)?.credentialId;
-  if (!credentialId) return {};
+  if (!credentialId) return efforts;
   return {
     endpoint: { credentialId, name: info.endpoint ?? "" },
-    ...(info.efforts ? { efforts: REASONING_EFFORTS.filter((e) => info.efforts?.includes(e)) } : {}),
+    ...efforts,
     ...(info.unpriced ? { unpriced: true } : {}),
   };
 }

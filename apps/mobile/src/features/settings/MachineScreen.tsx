@@ -5,6 +5,7 @@ import {
   isOpenHandoff,
   keys,
   machineProfiles,
+  opensComputer,
   useAgentsBrowserHandoffs,
   useAllAgents,
   useAllowMachineTool,
@@ -19,13 +20,8 @@ import {
   useMachines,
   useReduceMachineAccess,
 } from "@agenteschat/client";
-import { computerName, setupView } from "@agenteschat/client/lib/computer";
-import {
-  maintenanceDetails,
-  maintenanceLine,
-  maintenanceOf,
-  maintenanceShort,
-} from "@agenteschat/client/lib/computer-maintenance";
+import { computerName, setupView, specsValues, storageText } from "@agenteschat/client/lib/computer";
+import { maintenanceDetails, maintenanceOf, maintenanceShort } from "@agenteschat/client/lib/computer-maintenance";
 import {
   computerLine,
   doctorShown,
@@ -34,6 +30,7 @@ import {
   processorText,
   RUNNER_DOCTOR_COMMAND,
   RUNNER_UPDATE_COMMAND,
+  shownStatus,
   systemText,
   taskLimitLine,
   terminalInstall,
@@ -48,7 +45,9 @@ import {
   codexSandboxNote,
   commandInReason,
   computerKind,
+  computerShape,
   computerState,
+  desktopsInstalling,
   egressOfflineText,
   egressViaText,
   folderName,
@@ -106,7 +105,7 @@ import { openComputer } from "../computer/AgentComputerRow";
 import { ComputerSection } from "../devices/ComputerSection";
 import { findDevice, statusView } from "../devices/logic";
 import { openProxy, useProxyWord } from "../devices/ProxySection";
-import { PermissionWaits } from "../devices/parts";
+import { PermissionWaits, WorkFailed } from "../devices/parts";
 import { useDevices } from "../devices/queries";
 import { MachineToolButton } from "../devices/ToolOneClick";
 import { UsualConnectionRow } from "../outages/NoInternet";
@@ -254,7 +253,7 @@ function MachinePage({ machineId }: { machineId: string }) {
   const s = device?.status;
   // Its state in one line, in the state's color: paused outranks the rest; online, the device's own word (in use, busy,
   // needs you) where there is one; away for upkeep; else since when it is offline.
-  const deviceView = s && s.kind !== "offline" && s.kind !== "paused" ? statusView(t, s, when) : null;
+  const deviceView = s && s.kind !== "offline" && s.kind !== "paused" ? statusView(t, shownStatus(device), when) : null;
   // Its words where they say why (what it needs, what it prepares), not who uses it since when.
   const why = s?.kind === "needs_you" || s?.kind === "preparing" || s?.kind === "unsupported" ? deviceView?.line : null;
   const state: { label: string; tone: "ok" | "amber" | "quiet" } = paused
@@ -274,7 +273,7 @@ function MachinePage({ machineId }: { machineId: string }) {
   // What it is, in one line: the workspace's computer its size; another its system, processor count and memory.
   const what = managed
     ? setup?.specs
-      ? t("mobile.settings.machine.specs", setup.specs)
+      ? t("mobile.settings.machine.specs", specsValues(i18n.language, setup.specs))
       : null
     : device
       ? computerLine(t, device)
@@ -292,15 +291,14 @@ function MachinePage({ machineId }: { machineId: string }) {
       : s?.kind === "offline" && s.cause && s.lastSeenAt
         ? offlineCauseText(t, s.cause, clockAt(i18n.language, s.lastSeenAt), "line", terminalInstall(m))
         : device
-          ? taskLimitLine(t, device, mayChangeTasks(device, meId ?? "", can(org, "configure")))
+          ? taskLimitLine(t, device)
           : null;
   const notes = [
     causeLine,
     why ?? null,
     pausedNow ? (pausedByText(t, i18n.language, m.paused, meId ?? "") ?? t("machines.pausedHint")) : null,
-    told && (away || m.online)
-      ? [maintenanceLine(t, told), ...maintenanceDetails(t, i18n.language, told)].join(" ")
-      : null,
+    // What is happening and that the agents wait, a blank line, then its ETA: the web's ⓘ, said under the row.
+    told && (away || m.online) ? maintenanceDetails(t, told).join("\n\n") : null,
   ].filter((x): x is string => Boolean(x));
 
   const access = m.access;
@@ -321,7 +319,7 @@ function MachinePage({ machineId }: { machineId: string }) {
     <SettingsPage title={title} largeTitle>
       <GroupedList>
         <GroupedRow
-          leading={<ComputerPortrait kind={computerKind(m.os)} state={computerState(m)} size={48} />}
+          leading={<ComputerPortrait kind={computerShape(m)} state={computerState(m)} size={48} />}
           label={state.label}
           labelTone={state.tone}
           {...(what ? { sub: what } : {})}
@@ -330,6 +328,13 @@ function MachinePage({ machineId }: { machineId: string }) {
         />
       </GroupedList>
       {notes.length > 0 ? <GroupedFooter>{notes.join(" ")}</GroupedFooter> : null}
+
+      {device?.workFailed && m.online ? (
+        <>
+          <Gap />
+          <WorkFailed device={device} />
+        </>
+      ) : null}
 
       {device?.permissions?.length ? (
         <>
@@ -372,7 +377,7 @@ function MachinePage({ machineId }: { machineId: string }) {
                 sub={`@${a.handle}`}
                 // View screen: the agent's computer, full screen, for whoever may watch it (its screen's state answers
                 // them; anyone else gets a refusal), as on the agent's page.
-                {...(desktops[i]?.isSuccess
+                {...(desktops[i] && opensComputer(desktops[i])
                   ? {
                       action: {
                         label: t("mobile.settings.machine.seeScreen"),
@@ -384,7 +389,7 @@ function MachinePage({ machineId }: { machineId: string }) {
                 onPress={() => router.push(`/agent/${a.id}`)}
               />
             ))}
-            {sharedOf && sharedDesktop.isSuccess ? (
+            {sharedOf && opensComputer(sharedDesktop) ? (
               <GroupedRow
                 leading={<AgentFace agentId={sharedOf.id} size={rowFace(30)} live={false} />}
                 label={t("rightHand.sharedName", { name: sharedOf.name })}
@@ -574,7 +579,7 @@ export function MachineDetailsScreen({ machineId }: { machineId: string }) {
               ? { label: t("devices.facts.memory"), value: t("devices.memory", { gb: device.memoryGb }) }
               : null,
           managed && setup?.specs
-            ? { label: t("mobile.settings.machine.disk"), value: t("devices.memory", { gb: setup.specs.diskGb }) }
+            ? { label: t("mobile.settings.machine.disk"), value: storageText(i18n.language, setup.specs.diskGb) }
             : null,
           !managed && m.runnerVersion ? { label: t("mobile.settings.machine.version"), value: m.runnerVersion } : null,
         ].filter((x) => x !== null);
@@ -1136,7 +1141,7 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
           ) : null}
         </>
       ) : null}
-      {ready ? (
+      {ready && (uses.length > 0 || handoffs.every((h) => h !== undefined)) ? (
         <>
           <GroupedHeader>{t("browser.machine.inUse")}</GroupedHeader>
           {uses.length === 0 ? (
@@ -1165,7 +1170,7 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
           )}
         </>
       ) : null}
-      {m.canManage ? (
+      {m.canManage && (allowed.length > 0 || scopes.every((q) => q.data)) ? (
         <>
           <GroupedHeader
             hint={{ name: t("common.about", { label: t("browser.machine.who") }), text: t("browser.machine.whoHelp") }}
@@ -1225,7 +1230,15 @@ function DesktopUseSection({ machine: m }: { machine: Machine }) {
       <GroupedList>
         <GroupedRow
           icon="laptop"
-          label={!use.available ? t("desktop.use.unavailable") : off ? t("desktop.use.off") : t("desktop.use.ready")}
+          label={
+            desktopsInstalling(m)
+              ? t("desktop.use.installing")
+              : !use.available
+                ? t("desktop.use.unavailable")
+                : off
+                  ? t("desktop.use.off")
+                  : t("desktop.use.ready")
+          }
         />
       </GroupedList>
       {off && oneClick && oneClick.kind !== "outdated" ? (

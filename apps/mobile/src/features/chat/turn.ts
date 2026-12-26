@@ -11,10 +11,10 @@ import { type ReplyStop, replyStopOf, type ToolItem, toolItemsLive } from "@agen
 /**
  * The run's work in order, as the tool block's items (the shared model): its calls, repeats folded (five
  * browser steps are one line), what it said between them and the messages it read. `over`: nothing more comes, so a
- * call that was running shows as stopped.
+ * call that was running shows as stopped, without the word: whether someone stopped the run isn't known here.
  */
 export function turnItems(r: Pick<LiveRun, "work" | "status">, over = r.status === "failed"): ToolItem[] {
-  return toolItemsLive(r.work ?? [], over);
+  return toolItemsLive(r.work ?? [], over, false);
 }
 
 /** What a saved reply's kept work depends on: a line's state and count, and how much of a line said has arrived. */
@@ -142,19 +142,6 @@ export function stoppedOf(
   if (!c) return null;
   const o = typeof c === "object" ? (c as Record<string, unknown>) : {};
   return { ...replyStopOf(c), continuedRunId: typeof o.continuedRunId === "string" ? o.continuedRunId : null };
-}
-
-/**
- * `meta.stepLimit` of the reply of a run that reached its step limit, or stopped because it got stuck (`stuck`):
- * the run that continued it ("Continuar" goes away then). Null for any other reply.
- */
-export function stepLimitOf(
-  meta: Record<string, unknown> | undefined,
-): { continuedRunId: string | null; stuck: boolean } | null {
-  const c = meta?.stepLimit;
-  if (!c || typeof c !== "object") return null;
-  const { continuedRunId: id, stuck } = c as Record<string, unknown>;
-  return { continuedRunId: typeof id === "string" ? id : null, stuck: stuck === true };
 }
 
 // ── A tool line's open view ──────────────────────────────────────────────────

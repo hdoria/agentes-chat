@@ -8,6 +8,7 @@ import {
   useCreateMission,
   useDecideJoin,
   useEligibleAgents,
+  useMachines,
   useMissionJoinRequests,
   useMissionParticipants,
 } from "@agenteschat/client";
@@ -15,7 +16,6 @@ import { canTalk } from "@agenteschat/client/lib/audience";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { executorName } from "@agenteschat/client/lib/missions";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
@@ -36,16 +36,18 @@ import {
   SearchField,
   Segmented,
   Select,
+  SettingNote,
   Switch,
   Textarea,
   Toolbar,
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId, useMemo, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { useConnectAi } from "@/components/connect-ai-context";
 import { MachineIcon } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { ThisMacButton } from "@/components/ThisMac";
@@ -55,6 +57,7 @@ import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
 import { CommandApprovalSelect, executorOptions } from "./MissionBits";
 import "./missions.css";
+import { ErrorState, LoadingList } from "@/components/Loading";
 
 /**
  * The mission dialogs: "Nova missão" (objective, agent, where
@@ -62,6 +65,33 @@ import "./missions.css";
  * "Salvar decisões e lições na wiki"), and "Compartilhar" (who can decide or
  * comment, handing it over; the computer never moves by itself).
  */
+
+/**
+ * A computer for an agent that has none: with none in the workspace yet, one is connected right here, over the mission
+ * being written; else the agent's page, where one of them is picked for it.
+ */
+function ComputerFor({ agentId, onLeave, children }: { agentId: string; onLeave: () => void; children: ReactNode }) {
+  const { org } = useOrg();
+  const connect = useConnectAi();
+  const machines = useMachines(org.id).data;
+  if (connect && machines?.length === 0 && can(org, "pair_computers"))
+    return (
+      <Button variant="link" className="mi-lnk" onClick={connect.pairComputer}>
+        {children}
+      </Button>
+    );
+  return (
+    <Link
+      className="ac-link mi-lnk"
+      to="/org/$orgId/agents/$agentId"
+      params={{ orgId: org.id, agentId }}
+      search={{ tab: "settings", sec: "computer" }}
+      onClick={onLeave}
+    >
+      {children}
+    </Link>
+  );
+}
 
 // ── Nova missão ───────────────────────────────────────────────────────────────
 
@@ -194,18 +224,11 @@ export function NewMissionDialog({
               </span>
               <span>{cloud ? waitWords : t("missions.new.noEligibleText")}</span>
               {/* agentes for Mac: this Mac first, then the agent points at it (ADR 0036). */}
-              {!cloud && <ThisMacButton orgId={org.id} canPair={can(org, "pair_computers")} folders={false} />}
+              {!cloud && <ThisMacButton orgId={org.id} canPair={can(org, "pair_computers")} />}
               {setupAgent && !cloud && (
-                <Link
-                  className="ac-link mi-lnk"
-                  to="/org/$orgId/agents/$agentId"
-                  params={{ orgId: org.id, agentId: setupAgent.id }}
-                  search={{ tab: "settings", sec: "computer" }}
-                  onClick={() => onOpenChange(false)}
-                >
-                  <Icon name="settings" size={14} />
+                <ComputerFor agentId={setupAgent.id} onLeave={() => onOpenChange(false)}>
                   {t("missions.new.connectComputer", agentGrammar(setupAgent.name))}
-                </Link>
+                </ComputerFor>
               )}
             </div>
           ) : (
@@ -273,15 +296,9 @@ export function NewMissionDialog({
                     </span>
                     {!cloud && (
                       <span className="ac-mediarow__end">
-                        <Link
-                          className="ac-link mi-lnk"
-                          to="/org/$orgId/agents/$agentId"
-                          params={{ orgId: org.id, agentId: a.id }}
-                          search={{ tab: "settings", sec: "computer" }}
-                          onClick={() => onOpenChange(false)}
-                        >
+                        <ComputerFor agentId={a.id} onLeave={() => onOpenChange(false)}>
                           {t("missions.new.connect")}
-                        </Link>
+                        </ComputerFor>
                       </span>
                     )}
                   </li>
@@ -475,17 +492,14 @@ export function CloseMissionDialog({
             <Switch id={wikiId} checked={wiki} onCheckedChange={setWiki} />
           </div>
           {mission.runningTasks > 0 && (
-            <div className="mi-notes ac-iconline">
-              <Icon name="stop" size={14} />
-              <span>
-                {names
-                  ? t("missions.close.running", {
-                      count: mission.runningTasks,
-                      computer: computerNameOf(t, org.name, mission.machine?.name ?? "", isPersonal(org)),
-                    })
-                  : t("missions.close.runningNoComputer", { count: mission.runningTasks })}
-              </span>
-            </div>
+            <SettingNote icon="alert">
+              {names
+                ? t("missions.close.running", {
+                    count: mission.runningTasks,
+                    computer: computerNameOf(t, org.name, mission.machine?.name ?? "", isPersonal(org)),
+                  })
+                : t("missions.close.runningNoComputer", { count: mission.runningTasks })}
+            </SettingNote>
           )}
         </DialogBody>
       </Locked>
@@ -523,7 +537,13 @@ export function ShareMissionDialog({
   const [lend, setLend] = useState(true);
   const [busy, setBusy] = useState(false);
   const lendId = useId();
-  const executor = executorName(mission.executor, dir.agentById.get(mission.agentId)?.name ?? "");
+  // The workspace's own computer, or one the next owner paired, stays with the mission whoever runs it: only someone
+  // else's is lent.
+  const computer = useMachines(org.id).data?.find((x) => x.id === mission.machine?.id);
+  const lends =
+    Boolean(mission.machine) &&
+    (!computer || ((computer.kind ?? "connected") === "connected" && computer.pairedBy?.id !== handing?.userId));
+  const lentName = computerNameOf(t, org.name, mission.machine?.name ?? "", isPersonal(org));
   const list = people.data;
   const taken = new Set([list?.owner?.userId, ...(list?.participants ?? []).map((p) => p.userId)].filter(Boolean));
   const query = q.trim().toLowerCase();
@@ -638,7 +658,7 @@ export function ShareMissionDialog({
                     ))}
                   </ul>
                 )}
-                {query && matches.length === 0 && <p className="mi-hint">{t("missions.share.noMatch")}</p>}
+                {query && matches.length === 0 && <p className="mi-hint">{t("common.noMatch", { q: q.trim() })}</p>}
               </>
             )}
             {mission.canAct && <JoinRequests mission={mission} enabled={open} />}
@@ -655,6 +675,10 @@ export function ShareMissionDialog({
                   </span>
                 }
               />
+              {people.isLoading && <LoadingList count={2} />}
+              {people.isError && !people.data && (
+                <ErrorState error={people.error} onRetry={() => void people.refetch()} />
+              )}
               <ul className="mi-people">
                 {list?.owner && (
                   <li className="mi-person">
@@ -727,24 +751,20 @@ export function ShareMissionDialog({
         onOpenChange={(o) => !o && setHanding(null)}
         size="sm"
         title={t("missions.share.handTitle", { name: handing?.name ?? "" })}
-        description={t("missions.share.handText", {
-          executor,
-          context: agentGrammar(executor).context,
-          name: handing?.name ?? "",
-        })}
+        description={t("missions.share.handText", { name: handing?.name ?? "" })}
         closeLabel={t("common.cancel")}
       >
         <Locked when={busy}>
           <DialogBody>
-            {mission.machine && (
+            {lends && (
               <div className="mi-optrow">
                 <div>
-                  <label htmlFor={lendId}>
-                    {t("missions.share.lend", {
-                      computer: computerNameOf(t, org.name, mission.machine.name, isPersonal(org)),
-                    })}
-                  </label>
-                  <small>{t("missions.share.lendText", { name: handing?.name ?? "" })}</small>
+                  <label htmlFor={lendId}>{t("missions.share.lend", { computer: lentName })}</label>
+                  <small>
+                    {lend
+                      ? t("missions.share.lendText", { computer: lentName })
+                      : t("missions.share.lendOffText", { name: handing?.name ?? "" })}
+                  </small>
                 </div>
                 <Switch id={lendId} checked={lend} onCheckedChange={setLend} />
               </div>

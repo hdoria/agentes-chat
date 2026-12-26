@@ -23,7 +23,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 
 /**
  * "Outros agentes podem consultar" (ADR 0085 addendum): a front-desk agent a person may talk to consults a specialist
- * that person may not. With the switch on (the default) the specialist answers the agent that asked, in their DM,
+ * that person may not. With the switch on the specialist answers the agent that asked, in their DM,
  * never the person; off, it is refused as before. A plan answering only its owner keeps them out either way.
  */
 
@@ -48,7 +48,7 @@ async function world(nino: Partial<typeof schema.agents.$inferInsert> = {}) {
   );
   const [row] = await f.db
     .update(schema.agents)
-    .set({ ownerUserId: f.owner.id, audienceMode: "owner", ...nino })
+    .set({ ownerUserId: f.owner.id, audienceMode: "owner", consultable: true, ...nino })
     .where(eq(schema.agents.id, specialist.id))
     .returning();
   if (!row) throw new Error("no agent");
@@ -176,7 +176,7 @@ describe("other agents can consult it", () => {
       output: {
         isError: true,
         content: expect.stringContaining(
-          "@nino only works with some people and doesn't take questions from other agents for anyone else",
+          "@nino can't be reached: only certain people may talk to it, it takes no requests from other agents for anyone else, and the person you work for isn't one.",
         ),
       },
     });
@@ -239,7 +239,14 @@ describe("other agents can consult it", () => {
       .set({ editorUserIds: [lia.id] })
       .where(eq(schema.agents.id, nino.id));
     for (const out of await told(ctx)) {
-      expect(out?.content).toContain("@nino only works with some people");
+      expect(out?.content).toContain("@nino can't be reached: only certain people may talk to it");
+    }
+    // On its owner's own plan, the cause is the plan, the same as an @mention's (`unreachableWhy`): no switch of the
+    // agent's opens it, so the line never sends anyone to "Other agents can consult".
+    await f.db.update(schema.agents).set({ brain: "claude_code" }).where(eq(schema.agents.id, nino.id));
+    for (const out of await told(ctx)) {
+      expect(out?.content).toContain("@nino can't be reached: it thinks with its owner's own AI plan");
+      expect(out?.content).not.toContain("Other agents can consult");
     }
   });
 

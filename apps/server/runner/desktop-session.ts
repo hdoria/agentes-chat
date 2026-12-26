@@ -27,7 +27,7 @@ import {
   type MachineReplies,
   type RunnerDesktopInfo,
 } from "@agenteschat/adapters/machine-protocol";
-import { DESKTOP_APT_PACKAGES, DESKTOP_PROGRAMS } from "@agenteschat/setup/src/programs";
+import { DESKTOP_APT_PACKAGES, DESKTOP_PROGRAMS, DESKTOP_USE_PACKAGES } from "@agenteschat/setup/src/programs";
 import type { Launcher } from "./agent-users";
 import { cpuTimes } from "./computer-now";
 import { BROWSER_SOCKET, closeBrowser, serveBrowser } from "./desktop-browser";
@@ -42,6 +42,7 @@ import {
 } from "./desktop-look";
 import { RunnerError } from "./errors";
 import { resolveCommand } from "./executors";
+import { DESKTOP_CJK_APT_PACKAGES, DESKTOP_DOCK_APT_PACKAGES, DESKTOP_LOOK_APT_PACKAGES } from "./install-script";
 import { readJson, readSmallJson, writeJson } from "./json-file";
 import { hasBunTerminal, runtimeName, thisRunner } from "./launch";
 import { seconds, tailLines } from "./logfile";
@@ -121,6 +122,8 @@ const STEP_MS = 10_000;
 const KILL_WAIT_MS = 3000;
 /** A running desktop takes a new look only after a minute without a request (its agent's steps come closer). */
 const REFRESH_IDLE_MS = 60_000;
+/** A call's tile that closed still counts this long: one that moves or reconnects opens again, and nothing flashes. */
+const CALL_LEFT_MS = 5000;
 /**
  * XFCE's session starts its programs one priority after another, each once the one before has registered (or
  * after 8 s): the window manager, the settings daemon, the panel (and the dock's own process), Thunar's daemon,
@@ -642,6 +645,8 @@ export interface DesktopSessionsOptions {
   now?: () => number;
   /** Tests: `STEP_MS`. */
   stepMs?: number;
+  /** Tests: `CALL_LEFT_MS`. */
+  callLeftMs?: number;
   /** Whether the agent's Chrome on its desktop is in use (its commands, its live view's viewers): never parked then. */
   inUse?: (agentId: string) => boolean;
   /** A viewer of the agent's desktop came or went (`status().streams`). */
@@ -684,6 +689,8 @@ interface Desktop extends Saved {
   lastUsed: number;
   /** Open viewers: a desktop being watched is never parked. */
   streams: number;
+  /** Of those, a live call's tiles, and the people in control. */
+  viewing: { call: number; control: number };
   /** Being stopped on purpose: its processes ending isn't a crash. */
   ending?: boolean;
   /** Its Browser's socket, while it listens. */
@@ -830,6 +837,10 @@ export class DesktopSessions {
   private relieving = false;
   /** The runner is stopping (`close`). */
   private stopping = false;
+  /** `installMissing` runs apt now: `info` says so. */
+  private installing = false;
+  /** `installMissing` ran (or found it can't): once per runner, a failure leaving the command to the person. */
+  private installTried = false;
   private readonly sys: DesktopSystem;
   private readonly dir: string;
   private readonly now: () => number;
@@ -860,6 +871,13 @@ export class DesktopSessions {
     }
     const missing = DESKTOP_PROGRAMS.filter(([command]) => !this.sys.which(command)).map(([, pkg]) => pkg);
     if (missing.length > 0) {
+      if (this.installing) {
+        return {
+          available: false,
+          reason: "The runner is installing the agents' desktops on this computer",
+          code: "desktop_installing",
+        };
+      }
       return {
         available: false,
         reason: `Install the agents' desktops: \`${INSTALL}\` (missing: ${missing.join(", ")})`,
@@ -867,6 +885,45 @@ export class DesktopSessions {
       };
     }
     return { available: true, ...DESKTOP_SIZE };
+  }
+
+  /**
+   * The desktops' missing packages, installed by the runner itself in system mode alone (its runner is root, set up by
+   * an install run as root). A person's runner never escalates (no `sudo -n`), even where sudo asks no password: an
+   * update would otherwise put system packages on their computer that nobody asked for. Once per runner, with apt only
+   * (Debian, Ubuntu; elsewhere `info` keeps naming the packages); `changed` hears when it starts and ends, `info`
+   * saying meanwhile that it installs. The theme, the CJK fonts and the dock each go in an apt call of their own, as in
+   * the installer: some releases lack them.
+   */
+  async installMissing(changed: () => void): Promise<void> {
+    if (this.installTried || this.sys.uid !== 0 || this.info().code !== "desktop_install") return;
+    if (!this.sys.which("apt-get")) return;
+    this.installTried = true;
+    const run = async (argv: string[]) =>
+      (await this.sys.spawn(argv, { cwd: "/", env: { PATH: process.env.PATH || "/usr/sbin:/usr/bin:/sbin:/bin" } })
+        .exited) === 0;
+    const apt = (...args: string[]) =>
+      run(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-qq", "-o", "DPkg::Lock::Timeout=600", ...args]);
+    const install = (packages: readonly string[]) => apt("install", "-y", "--no-install-recommends", ...packages);
+    this.installing = true;
+    this.opts.log("installing the agents' desktops on this computer");
+    // Never within the caller: started while a `hello` is built, that `hello` already says it installs.
+    queueMicrotask(changed);
+    try {
+      await apt("update");
+      const ok = await install([...DESKTOP_APT_PACKAGES, ...DESKTOP_USE_PACKAGES]);
+      if (ok) {
+        for (const extra of [DESKTOP_LOOK_APT_PACKAGES, DESKTOP_CJK_APT_PACKAGES, DESKTOP_DOCK_APT_PACKAGES]) {
+          await install(extra);
+        }
+      }
+      this.opts.log(
+        ok ? "the agents' desktops are installed" : "installing the agents' desktops failed: apt-get failed",
+      );
+    } finally {
+      this.installing = false;
+      changed();
+    }
   }
 
   /**
@@ -989,6 +1046,19 @@ export class DesktopSessions {
     return procs.some((p) => pids.has(p.ppid));
   }
 
+  /**
+   * Whether an app's window is open on the agent's running desktop: a Terminal, or one its keeper listed. Undefined
+   * without the keeper's list of this session, as `holdsWork`: its windows are unknown.
+   */
+  hasWindow(agentId: string): boolean | undefined {
+    const d = this.desktops.get(agentId);
+    if (!d) return false;
+    if (this.terminalShells(d, this.sys.processes()).length > 0) return true;
+    const list = this.keeperList(d);
+    if (!list || this.keeperListAt(d) < d.startedAt) return undefined;
+    return list.browser === true || list.unkept === true || appsOf(list.apps).length > 0;
+  }
+
   /** When the keeper last wrote its list (ms), or 0. */
   private keeperListAt(d: Desktop) {
     try {
@@ -1031,11 +1101,18 @@ export class DesktopSessions {
     return { display, socket, xauthority, home, passwords };
   }
 
+  /** The people of a live call watch the agent's desktop, and nobody is in control of it. */
+  inCall(agentId: string): boolean {
+    const { call = 0, control = 0 } = this.desktops.get(agentId)?.viewing ?? {};
+    return call > 0 && control === 0;
+  }
+
   /** A viewer on the agent's desktop: it isn't parked until the returned release is called. */
-  hold(agentId: string): (() => void) | null {
+  hold(agentId: string, as?: "call" | "control"): (() => void) | null {
     const d = this.desktops.get(agentId);
     if (!d) return null;
     d.streams++;
+    if (as) d.viewing[as]++;
     d.lastUsed = this.now();
     this.opts.onViewers?.(agentId);
     let held = true;
@@ -1043,6 +1120,14 @@ export class DesktopSessions {
       if (!held) return;
       held = false;
       d.streams--;
+      if (as === "control") d.viewing.control--;
+      if (as === "call") {
+        const left = setTimeout(() => {
+          d.viewing.call--;
+          this.opts.onViewers?.(agentId);
+        }, this.opts.callLeftMs ?? CALL_LEFT_MS);
+        left.unref?.();
+      }
       d.lastUsed = this.now();
       this.opts.onViewers?.(agentId);
     };
@@ -1092,6 +1177,7 @@ export class DesktopSessions {
           file,
           lastUsed: Math.min(saved.usedAt ?? this.now(), this.now()),
           streams: 0,
+          viewing: { call: 0, control: 0 },
           refresh: { current: false, queued: false, params: false, look: false },
         };
         this.add(d);
@@ -1459,6 +1545,7 @@ export class DesktopSessions {
           file: path.join(this.dir, `${id8(agent)}.json`),
           lastUsed: saved.startedAt,
           streams: 0,
+          viewing: { call: 0, control: 0 },
           refresh: { current: true, queued: false, params: true, look: looked === 0 },
           untold: true,
         };

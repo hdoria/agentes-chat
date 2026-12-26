@@ -63,6 +63,26 @@ export class ValidationError extends Error {
   }
 }
 
+/**
+ * What applying an agent's card was refused with. A refusal of its values with no code of its own gets one: the
+ * person filled nothing in there, so "check what you filled in" would send them nowhere.
+ */
+export const cardRefusal = (error: unknown) =>
+  error instanceof ValidationError && error.code === "invalid_request"
+    ? new ValidationError(error.message, "card.not_applicable", error.params)
+    : error;
+
+/** It was here and is gone for good (HTTP 410). */
+export class GoneError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+    this.name = "GoneError";
+  }
+}
+
 /** Too many of something for now (HTTP 429). */
 export class TooManyError extends Error {
   constructor(
@@ -184,6 +204,20 @@ export const codedErrorMessage = (error: unknown): string | null => {
   const e = codedError(error);
   return e ? e.message || e.code : null;
 };
+
+/**
+ * What a failed call says of itself: under Drizzle's "Failed query: <SQL> params: <values>" wrapper, the database's own
+ * words and SQLSTATE (the SQL tells nobody why it failed, and the values are anyone's data); any other error's message
+ * as it is.
+ */
+export function failureWords(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!message.startsWith("Failed query:")) return message;
+  const coded = codedError(error);
+  return coded
+    ? `The database refused it (SQLSTATE ${coded.code}): ${coded.message || "no detail"}`
+    : "The database query failed";
+}
 
 const DOMAIN_ERRORS = new Set([
   "ForbiddenError",

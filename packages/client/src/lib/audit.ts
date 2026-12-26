@@ -1,12 +1,12 @@
 import type { TFunction } from "i18next";
 import type { AuditQuery, AuditRow } from "../api/types";
 import { serviceKey, toolActivity } from "./activity";
-import { approvalTitle } from "./approval-words";
+import { approvalTitle, isBranchPush } from "./approval-words";
 import { billingHoldOf } from "./billing";
 import { reviewFlaggedOf } from "./errors";
 import { formatInt, formatShortDate, lowerFirst } from "./format";
 import { COMPUTERS_ROW } from "./roles";
-import { stepLabel, toolWhy } from "./work";
+import { stepLabel, toolWhy, toolWords } from "./work";
 
 /*
  * Configurações › Auditoria in words, for the web and the phone alike: the shortcuts on top, a row's sentence
@@ -73,6 +73,12 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (row.action === TOOL_CALL) {
     const kind = auditStr(row.details.kind);
     const connector = auditStr(row.details.connector);
+    // Refused or failed, nothing was done: never "Used…" or "Created…".
+    if (notThrough(row)) {
+      if (connector) return t("audit.call.tried", { app: connector });
+      if (kind === "computer") return t("audit.call.triedComputer");
+      return t("audit.call.triedTool", { tool: toolWords(t, row.target.id ?? "", locale) });
+    }
     if (connector) return t(kind === "read" ? "audit.call.consulted" : "audit.call.used", { app: connector });
     if (kind === "computer") return t("audit.call.computer");
     // The chat's words for our own tools ("Criou uma tarefa"); its guesses from a name's prefix ("Leu o
@@ -91,14 +97,20 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (row.action === OPERATOR_REPLIED) return t("audit.operatorReply.sentence", { who: operatorWho(t, row) });
   if (row.action === OPERATOR_DISCLOSED) return t("audit.operatorReview.sentence", { who: operatorWho(t, row) });
   if (row.action === "organization.accent_changed") return t("audit.change.accentChanged");
+  if (row.action === "organization.agents_paused") return t("audit.change.agentsPaused");
+  if (row.action === "organization.agents_resumed") return t("audit.change.agentsResumed");
+  if (row.action === "drive.link_ended") return t("audit.change.publicLinkEnded");
+  if (row.action === "drive.link_restored") return t("audit.change.publicLinkRestored");
   // A person sent a routine back to its agent, retiring its script (ADR 0317).
   if (row.action === "routine.script_undone") return t("audit.change.routineScriptUndone");
   if (row.action === "agent.merged_without_asking") {
     return t("audit.change.mergedWithoutAsking", { repo: row.target.id ?? "" });
   }
+  if (row.action === "agent.approval_rule_added") return t("audit.change.approvalRuleAdded");
+  if (row.action === "agent.approval_rule_removed") return t("audit.change.approvalRuleRemoved");
   const [area = "", rest = ""] = row.action.split(".");
   if (area === "coding") {
-    const what = (["destination_changed", "started", "sent", "stopped"] as const).find((s) => s === rest);
+    const what = (["destination_changed", "started", "sent", "stopped", "merged"] as const).find((s) => s === rest);
     if (what) return t(`coding.audit.${what}`);
   }
   if (area === "approval") {
@@ -318,7 +330,11 @@ function auditCallTitle(t: TFunction, row: AuditRow) {
   const params = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   // The row keeps the connection's label ("GitHub"): its key tells the tool's own name apart from it.
   const label = auditStr(row.details.connector);
-  return approvalTitle(t, { tool: row.target.id ?? "", title, params, connector: label ? serviceKey(label) : null });
+  const tool = row.target.id ?? "";
+  // The card's title says 24 h, which only an approval sets: not a kept rule or an agent that never asks.
+  const [branch, repo] = [auditStr(params.branch), auditStr(params.repo)];
+  if (isBranchPush(tool) && !row.details.approvalId && branch && repo) return `${branch} (${repo})`;
+  return approvalTitle(t, { tool, title, params, connector: label ? serviceKey(label) : null });
 }
 
 /** What the row is about in its own words (the call's title in the person's words, a change's name). */

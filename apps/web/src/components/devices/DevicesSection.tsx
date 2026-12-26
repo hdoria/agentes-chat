@@ -2,8 +2,7 @@ import type { ComputerDevice, DeviceJoinRequest, PhoneDevice } from "@agentescha
 import { useComputerSetup } from "@agenteschat/client";
 import { setupView } from "@agenteschat/client/lib/computer";
 import {
-  browserRows,
-  computerLine,
+  computerKindText,
   type DeviceFilter,
   type DeviceRow,
   deviceCounts,
@@ -14,10 +13,12 @@ import {
   joinFacts,
   phoneLine,
   powerChoice,
+  rowLine,
+  shownStatus,
   statusDetail,
 } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { computerKind } from "@agenteschat/client/lib/machines";
+import { computerShape } from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   Button,
@@ -46,12 +47,14 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { HostComputerCard } from "@/components/Machines";
 import { MaintenanceHint } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
+import { SettingsHeadActions } from "@/components/SettingsHead";
 import { useComputerEdition, WorkspaceComputerCard } from "@/components/WorkspaceComputer";
+import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
 import { BrowserRow } from "./BrowserDevice";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
 import { JoinRequestDialog, RemoveDeviceDialog, RenameDeviceDialog } from "./dialogs";
-import { DeviceAccess, DevicePortrait, ownerOf, StatusPill } from "./parts";
+import { DevicePortrait, StatusPill, useAccessWords } from "./parts";
 import {
   useDenyRequest,
   useDevices,
@@ -88,24 +91,34 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
   const admin = can(org, "configure");
   const help = useSetDevicesHelp(org.id);
   const toast = useToast();
+  const look = useRightHandLook();
   const list = devices.data?.devices ?? [];
   const counts = deviceCounts(list, devices.data?.browsers?.length);
   const filter = chosen === "browsers" && !counts.browsers ? "all" : chosen;
-  const browsers = browserRows(devices.data, filter, query);
-  const rows = deviceRows(list, filter, query);
-  // No device yet: the empty state and Connect alone; the search, the tabs and the settings over devices come with one.
+  const rows = deviceRows(list, filter, query, devices.data);
+  // Browsers whose computer isn't known: their own list, under a heading, after every computer.
+  const split = rows.findIndex((r) => r.kind === "otherBrowsers");
+  const lists = split < 0 ? [rows] : [rows.slice(0, split), rows.slice(split + 1)];
+  // No device yet: the empty state alone; the search, the tabs and the settings over devices come with one.
   const none = devices.isSuccess && list.length === 0 && counts.browsers === 0;
   const fix = (phone: PhoneDevice, host: ComputerDevice | null) =>
     setConnect({ step: phone.platform === "ios" ? "iphone" : "android", hostId: host?.id ?? null });
 
   return (
     <>
+      {canConnect && (
+        <SettingsHeadActions>
+          <Button variant="primary" icon="plus" onClick={() => setConnect({ step: "choose" })}>
+            {t("devices.connect")}
+          </Button>
+        </SettingsHeadActions>
+      )}
       {/* While the workspace computer is on its way, its setup card says where it is. */}
       {view && view.phase !== "ready" && <WorkspaceComputerCard view={view} />}
-      <Toolbar
-        label={t("devices.filter.label")}
-        search={
-          !none && (
+      {!none && (
+        <Toolbar
+          label={t("devices.filter.label")}
+          search={
             <SearchField
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -114,17 +127,8 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
               placeholder={t("devices.search")}
               aria-label={t("devices.searchLabel")}
             />
-          )
-        }
-        actions={
-          canConnect && (
-            <Button variant="primary" icon="plus" onClick={() => setConnect({ step: "choose" })}>
-              {t("devices.connect")}
-            </Button>
-          )
-        }
-      >
-        {!none && (
+          }
+        >
           <Segmented
             label={t("devices.filter.label")}
             value={filter}
@@ -137,8 +141,8 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
                 count: counts[v],
               }))}
           />
-        )}
-      </Toolbar>
+        </Toolbar>
+      )}
       {(devices.data?.requests.length ?? 0) > 0 && (
         <List className="dv-list" role="list" aria-label={t("devices.request.list")}>
           {devices.data?.requests.map((r) => (
@@ -149,35 +153,64 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
       {devices.isLoading && <LoadingList count={4} trailing />}
       {devices.isError && !devices.data && <ErrorState error={devices.error} onRetry={() => void devices.refetch()} />}
       {devices.isSuccess &&
-        (rows.length > 0 || browsers.length > 0 ? (
-          <List className="dv-list" data-filter={filter} role="list" aria-label={t("settings.section.devices")}>
-            {rows.map((row) => (
-              <DeviceRowView
-                key={`${row.kind}-${row.device.id}`}
-                row={row}
-                onFix={fix}
-                onRename={(target) => setRenaming(target)}
-                onRemove={(target) => setRemoving(target)}
-              />
-            ))}
-            {browsers.map((browser) => (
-              <BrowserRow key={browser.id} browser={browser} list={devices.data} />
-            ))}
-          </List>
+        (rows.length > 0 ? (
+          lists.map((part, i) => {
+            const rowsOf = (
+              <List
+                key="devices"
+                className="dv-list"
+                data-filter={filter}
+                role="list"
+                {...(i > 0
+                  ? { "aria-labelledby": "dv-other-browsers" }
+                  : { "aria-label": t("settings.section.devices") })}
+              >
+                {part.map((row) =>
+                  row.kind === "otherBrowsers" ? null : row.kind === "browser" ? (
+                    <BrowserRow
+                      key={`browser-${row.browser.id}`}
+                      browser={row.browser}
+                      list={devices.data}
+                      host={row.host}
+                      nested={row.nested}
+                    />
+                  ) : (
+                    <DeviceRowView
+                      key={`${row.kind}-${row.device.id}`}
+                      row={row}
+                      onFix={fix}
+                      onRename={(target) => setRenaming(target)}
+                      onRemove={(target) => setRemoving(target)}
+                    />
+                  ),
+                )}
+              </List>
+            );
+            return i === 0 ? (
+              rowsOf
+            ) : (
+              <section key="others" className="dv-others" aria-labelledby="dv-other-browsers">
+                <h3 className="ac-eyebrow" id="dv-other-browsers">
+                  {t("devices.browser.others")}
+                </h3>
+                {rowsOf}
+              </section>
+            );
+          })
         ) : (
           <EmptyState
             size="panel"
-            icon={query ? "search" : "computer"}
-            title={t(
+            {...(none ? { agent: look } : { icon: query ? ("search" as const) : ("computer" as const) })}
+            title={
               query
-                ? "devices.empty.searchTitle"
-                : filter === "phones"
-                  ? "devices.empty.phonesTitle"
-                  : "devices.empty.title",
-            )}
-            // Connect a device is the toolbar's: the empty state adds only a phone's own way in.
+                ? t("common.noMatch", { q: query.trim() })
+                : t(filter === "phones" ? "devices.empty.phonesTitle" : "devices.empty.title")
+            }
+            // Connect a device is the page header's: the empty state adds only a phone's own way in.
             actions={
-              !query && canConnect && filter === "phones" ? (
+              query ? (
+                <Button onClick={() => setQuery("")}>{t("filters.clearSearch")}</Button>
+              ) : canConnect && filter === "phones" ? (
                 <Button onClick={() => setConnect({ step: "android" })}>{t("devices.connectPhone")}</Button>
               ) : undefined
             }
@@ -224,7 +257,7 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
   );
 }
 
-/** A computer that ran a connect link: its facts, and Let it join or Deny (for the link's maker and admins). */
+/** A computer that ran a connect link: its facts, and Let it join or Refuse (for the link's maker and admins). */
 function JoinRow({ request: r, onLetJoin }: { request: DeviceJoinRequest; onLetJoin: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -234,7 +267,7 @@ function JoinRow({ request: r, onLetJoin }: { request: DeviceJoinRequest; onLetJ
     // biome-ignore lint/a11y/useSemanticElements: a grid row of the kit's list (a div), named for screen readers
     <div className="ac-list__row dv-row dv-row--ask" role="listitem">
       <span className="dv-pic">
-        <ComputerPortrait kind={computerKind(r.os)} state="online" />
+        <ComputerPortrait kind={computerShape(r)} state="online" />
       </span>
       <span className="dv-row__main">
         <b className="dv-row__name ac-captop">{t("devices.request.title", { name: r.name, org: org.name })}</b>
@@ -262,8 +295,7 @@ function JoinRow({ request: r, onLetJoin }: { request: DeviceJoinRequest; onLetJ
 }
 
 /**
- * One row: portrait, name over what it is, the state over its detail, who can use it (an icon, its hint says whose it is
- * too), and its menu.
+ * One row: portrait, name over what it is and who can use it, the state over its detail, and its menu.
  * A phone under its host is indented and drawn from it.
  */
 export function DeviceRowView({
@@ -273,7 +305,7 @@ export function DeviceRowView({
   onRemove,
   onHostPage = false,
 }: {
-  row: DeviceRow;
+  row: Extract<DeviceRow, { kind: "computer" | "phone" }>;
   /** On its computer's page: the line doesn't name the computer again. */
   onHostPage?: boolean;
   onFix: (phone: PhoneDevice, host: ComputerDevice | null) => void;
@@ -289,7 +321,8 @@ export function DeviceRowView({
   const d = row.device;
   const host = row.kind === "phone" ? row.host : null;
   const maintenance = row.kind === "computer" ? (row.device.maintenance ?? null) : null;
-  const detail = statusDetail(t, i18n.language, d.status, {
+  const status = row.kind === "computer" ? shownStatus(row.device) : d.status;
+  const detail = statusDetail(t, i18n.language, status, {
     host: host?.name,
     hostOs: host?.os,
     ios: iosOf(d),
@@ -301,6 +334,7 @@ export function DeviceRowView({
   const canStop = row.kind === "phone" && d.status.kind === "in_use" && (d.mayManage || d.status.userId === me.user.id);
   const managed = row.kind === "computer" && row.device.machineKind === "managed";
   const powers = row.kind === "phone" ? powerChoice(row.device) : null;
+  const access = useAccessWords(d, host);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a grid row of the kit's list (a div), named for screen readers
     <div
@@ -334,8 +368,8 @@ export function DeviceRowView({
         )}
         <span className="dv-row__kind">
           {row.kind === "computer"
-            ? computerLine(t, row.device)
-            : phoneLine(t, row.device, row.nested || onHostPage ? null : host?.name)}
+            ? rowLine(computerKindText(t, row.device), access)
+            : rowLine(phoneLine(t, row.device, row.nested || onHostPage ? null : host?.name), access)}
         </span>
       </span>
       <span className="dv-row__status">
@@ -347,7 +381,7 @@ export function DeviceRowView({
           />
         ) : (
           <>
-            <StatusPill status={d.status} />
+            <StatusPill status={status} />
             {detail &&
               (d.status.kind === "needs_you" && row.kind === "phone" && d.mayManage ? (
                 <button type="button" className="ac-link dv-row__detail" onClick={() => onFix(row.device, host)}>
@@ -361,13 +395,6 @@ export function DeviceRowView({
               ))}
           </>
         )}
-      </span>
-      <span className="dv-row__people">
-        <DeviceAccess
-          device={d}
-          ownerUserId={row.kind === "computer" ? ownerOf(row.device) : d.ownerUserId}
-          host={host}
-        />
       </span>
       <span className="dv-row__end">
         {!managed && (d.mayManage || canStop || powers) && (

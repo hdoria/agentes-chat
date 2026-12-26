@@ -27,7 +27,6 @@ const EMOJI = {
   button: "Emoji",
   dialog: "Emojis",
   search: "Search emoji",
-  noResults: "No emoji found",
   recent: "Recently used",
   results: "Results",
   categories: {
@@ -44,7 +43,7 @@ const EMOJI = {
 const ADD: ComposerAddLabels = {
   button: "Add",
   tip: "Attach, emoji, agent or command",
-  mention: "Call an agent",
+  mention: "Mention an agent",
 };
 const PEOPLE = [
   { key: "agent:ada", insert: "ada", label: "Ada", description: "@ada · Agent · Research", group: "In this channel" },
@@ -371,6 +370,12 @@ export const CommandsOpen: Story = {
       list: [
         { key: "report", label: "/report", description: "Ada builds a document" },
         { key: "plan", label: "/plan", description: "Atlas drafts a plan" },
+        {
+          key: "release-notes",
+          label: "/release-notes",
+          description:
+            "Reads the merged changes since the last release, groups them by what a person notices, and writes the notes in the team's voice. Use when somebody asks what changed or a release is about to go out.",
+        },
       ],
     },
   },

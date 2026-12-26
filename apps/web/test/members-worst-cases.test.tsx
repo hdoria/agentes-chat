@@ -194,7 +194,7 @@ describe("Agentes", () => {
       "Sem donoResponsável: administradores",
     );
     expect(agentRow("Quase").querySelector(".ac-foldrow__head")?.textContent).toBe(
-      "Quase · SuporteResponsável: JoãoQuase no limite",
+      "QuaseSuporteResponsável: JoãoQuase no limite",
     );
   });
 
@@ -202,11 +202,11 @@ describe("Agentes", () => {
     await open();
     const quase = agentRow("Quase") as HTMLDetailsElement;
     const head = quase.querySelector(".ac-foldrow__head") as HTMLElement;
-    expect(head.textContent).toStartWith("Quase · Suporte");
+    expect(head.textContent).toStartWith("QuaseSuporte");
     await act(async () => fireEvent.click(head));
     expect(quase.open).toBe(true);
     const fold = quase.querySelector(".ac-disclosure__body") as HTMLElement;
-    expect(fold.querySelector(".ac-planmeter__line")?.textContent).toBe("Claude 2 · semana 95% · 5h 3%");
+    expect(fold.querySelector(".ac-planmeter__line")?.textContent).toBe("Claude 2 · semana 95% · 5h 3% usado");
     expect(fold.querySelector(".ac-planmeter__state")?.textContent).toStartWith("Quase no limite · renova ");
     expect(within(fold).getByRole("meter")).toBeTruthy();
     expect(within(fold).getByRole("link", { name: "Ver perfil" }).getAttribute("href")).toBe(

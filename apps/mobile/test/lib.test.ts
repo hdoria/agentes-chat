@@ -9,6 +9,7 @@ import {
   openOrgs,
   pushOpens,
   serverDownOf,
+  stillDown,
 } from "../src/lib/org-choice";
 import { photoSource } from "../src/lib/photo";
 import {
@@ -70,6 +71,13 @@ describe("push payload", () => {
     expect(
       deviceBody({ token: apns, platform: "ios", locale: "en", appId: "chat.agentes.app", sharedWith: ["u2", "u3"] }),
     ).toEqual({ token: apns, platform: "ios", locale: "en", appId: "chat.agentes.app", sharedWith: ["u2", "u3"] });
+    // Signed in to another account or server: its pushes say which workspace they are from.
+    expect(deviceBody({ token: "t", platform: "android", locale: "en", elsewhere: true })).toEqual({
+      token: "t",
+      platform: "android",
+      locale: "en",
+      elsewhere: true,
+    });
     expect(devicePath("fcm:APA91b a")).toBe("/api/app/push/devices/fcm%3AAPA91b%20a");
   });
   test("the iPhone build's profile says its app and Apple's push environment", () => {
@@ -107,7 +115,8 @@ describe("push payload", () => {
   test("the system's push token is the token string, nothing else", () => {
     const fromAndroid = { type: "android", data: "fcm:APA91b-token" };
     expect(systemToken(fromAndroid)).toBe("fcm:APA91b-token");
-    expect(systemToken({ type: "ios", data: "0a1b".repeat(16) })).toBe("0a1b".repeat(16));
+    const fromIos = { type: "ios", data: "0a1b".repeat(16) };
+    expect(systemToken(fromIos)).toBe("0a1b".repeat(16));
     expect(systemToken({ data: "" })).toBeNull();
     expect(systemToken({ data: { endpoint: "https://push.example" } })).toBeNull();
     expect(systemToken({ data: "x".repeat(2049) })).toBeNull();
@@ -284,6 +293,17 @@ test("a server that can't be opened gets its own screen, never the first run", (
   expect(serverDownOf(false, true, { ok: false, problem: "unreachable" })).toBe("unreachable");
   // Loaded: an old failed check doesn't matter.
   expect(serverDownOf(false, false, { ok: false, problem: "unreachable" })).toBeNull();
+});
+
+test("a server asked again goes on with what was said of it until it has an answer", () => {
+  expect(stillDown(null, null, false)).toBeNull();
+  // The first failure is said at once, and its reason once it's known.
+  expect(stillDown(null, "unreachable", false)).toBe("unreachable");
+  expect(stillDown("unreachable", "certificate", true)).toBe("certificate");
+  // Asked again, then failed again with the reason still to come: the last word.
+  expect(stillDown("certificate", null, false)).toBe("certificate");
+  expect(stillDown("certificate", "unreachable", false)).toBe("certificate");
+  expect(stillDown("certificate", "unreachable", true)).toBe("unreachable");
 });
 
 test("every icon of the design is there", () => {

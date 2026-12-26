@@ -21,7 +21,7 @@ import {
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { AgentSticker, Button, Message, MessageText, WAVE_SECONDS } from "@agenteschat/ui";
 import { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { MESSAGE_STICKER } from "@/chat/ChatMedia";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { usePlanHold } from "@/components/ai/plan-hold";
@@ -29,11 +29,11 @@ import { useChannelActions } from "@/components/channel-actions";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { FirstRunCard, useFirstRun } from "@/components/FirstRun";
 import { useOrg } from "@/components/org-context";
-import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { AnswerWords, RequestCard, RequestChoices, RequestNote } from "@/components/RequestCard";
 import { TextAction } from "@/components/UsagePauseCard";
 import { useDirectory } from "@/hooks/useDirectory";
+import { Trans } from "@/i18n/Trans";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 
@@ -91,12 +91,9 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
         </ProfileTrigger>
       }
       author={
-        <>
-          <ProfileTrigger {...profile} className="profile-trigger--name">
-            {agent.name}
-          </ProfileTrigger>
-          <AuthorStatus actor={profile.actor} />
-        </>
+        <ProfileTrigger {...profile} className="profile-trigger--name">
+          {agent.name}
+        </ProfileTrigger>
       }
       time={<time dateTime={agent.createdAt}>{formatTime(i18n.language, agent.createdAt)}</time>}
     >
@@ -106,6 +103,7 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
           <p>
             <b>{t(modeKey(org, "rightHand.intro.greeting"), agentGrammar(agent.name))}</b>
           </p>
+          <p>{t("rightHand.intro.who")}</p>
           {lead && <p>{t(modeKey(org, lead))}</p>}
         </div>
       </MessageText>
@@ -120,7 +118,6 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
       )}
       {cards.includes("connect") && connect && (
         <RequestNote
-          agent={agent}
           title={t(modeKey(org, "rightHand.intro.connect.title"))}
           hint={t(modeKey(org, "rightHand.intro.connect.hint"))}
           actions={

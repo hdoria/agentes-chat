@@ -1,6 +1,8 @@
 import type { AgentAudience, BrainKind, Run } from "../api/types";
+import { type EmailFolder, emailFolder } from "./agent-email";
 import type { EditorsValue } from "./audience";
 import { readBudget } from "./new-agent";
+import { sameSet } from "./sets";
 
 /*
  * The agent page: one draft over
@@ -15,6 +17,7 @@ export const AGENT_TABS = [
   "access",
   "skills",
   "memory",
+  "email",
   "files",
   "usage",
   "activity",
@@ -24,7 +27,10 @@ export const AGENT_TABS = [
 export type AgentTab = (typeof AGENT_TABS)[number];
 export const isAgentTab = (v: unknown): v is AgentTab => AGENT_TABS.includes(v as AgentTab);
 
-/** Configurações' sections, in order: "Quem pode editar" after "Quem pode falar" (ADR 0085 addendum of 2026-11-17). */
+/**
+ * Configurações' sections, in order, one on the screen at a time: "Quem pode editar" after "Quem pode falar" (ADR 0085
+ * addendum of 2026-11-17), then what it may start by itself (`brakes`, ADR 0131). `calls`: its voice and camera.
+ */
 export const AGENT_SECTIONS = [
   "identity",
   "brain",
@@ -32,29 +38,32 @@ export const AGENT_SECTIONS = [
   "owner",
   "audience",
   "editors",
+  "brakes",
   "channels",
+  "calls",
   "computer",
   "danger",
 ] as const;
 export type AgentSection = (typeof AGENT_SECTIONS)[number];
 export const isAgentSection = (v: unknown): v is AgentSection => AGENT_SECTIONS.includes(v as AgentSection);
+/** The words that name a section, in the page's list, its save bar and search. */
+export const agentSectionKey = (s: AgentSection) =>
+  s === "brakes" ? "brakes.title" : s === "calls" ? "agentPage.voice.title" : (`agentPage.settings.${s}` as const);
 
 /**
- * The screens "Quem pensa" can open on from a link (ADR 0032 §5, addendum 2026-11-10): `switch` is its first screen
- * with the account list open, `add` its "Add account" screen (Back leads to the first one), `key` that screen's API key
- * (Back leads to "Add account").
+ * What a link to "Quem pensa" can ask for (ADR 0032 §5, addenda 2026-11-10 and 2026-12-21): `model` its first screen,
+ * `switch` that screen with the account list open, `more` "Mais opções". `add` and `key` ask for an AI that isn't here
+ * yet: the apps open "Conectar uma IA" for the agent, on its choices or on the API key.
  */
 export const BRAIN_SCREENS = ["model", "more", "switch", "add", "key"] as const;
 export type BrainScreen = (typeof BRAIN_SCREENS)[number];
 export const isBrainScreen = (v: unknown): v is BrainScreen => BRAIN_SCREENS.includes(v as BrainScreen);
 
 /**
- * A screen of "Who thinks" with what a notice asked for on it: `key:<provider>` picks that provider for the key,
- * `add:<plan>` opens that plan's sign-in past "Add account" (Back leads to it). A plain screen otherwise.
+ * A `BrainScreen` with what a notice asked for on it: `key:<provider>` picks that provider for the key, `add:<plan>`
+ * opens on that plan's sign-in (Back leads to every other choice). A plain screen otherwise.
  */
 export type BrainLink = BrainScreen | `key:${string}` | `add:${string}`;
-export const brainLink = (screen: BrainScreen, ai?: string): BrainLink =>
-  ai && (screen === "key" || screen === "add") ? `${screen}:${ai}` : screen;
 export function brainLinkParts(link: BrainLink): { screen: BrainScreen; ai?: string } {
   const [screen, ai] = link.split(":", 2) as [BrainScreen, string | undefined];
   return ai ? { screen, ai } : { screen };
@@ -68,52 +77,22 @@ export const isBrainLink = (v: unknown): v is BrainLink => {
     : (screen === "key" || screen === "add") && /^[a-z0-9_-]{1,40}$/.test(ai);
 };
 
-/*
- * A personal workspace's agent page (ADR 0159 §3): the same page, simpler. Its bar keeps what one person uses
- * (Overview, Instructions, Skills, Memory, the apps it can use, its name and look) and an Advanced tab holds the rest:
- * who owns it and talks to it, its conversations, computer, brakes and danger zone, its built-in areas, databases and
- * rules, with Activity, Files and Usage a click away. Every tab and section keeps its address. Skills is a tab as in a
- * team's page: what the agent knows is something one person looks for, not a setting to dig for in Advanced.
- */
-
-/** The bar in a personal workspace; Activity, Files or Usage join it while open. */
-export const PERSONAL_AGENT_TABS = [
-  "overview",
-  "instructions",
-  "skills",
-  "memory",
-  "access",
-  "settings",
-  "advanced",
-] as const;
-
-/** Configurações' sections that a personal workspace shows in Advanced. */
-export const ADVANCED_SECTIONS: readonly AgentSection[] = [
-  "owner",
-  "audience",
-  "editors",
-  "channels",
-  "computer",
-  "danger",
-];
-
-/** The tab that shows for an address: a personal workspace's advanced sections in Advanced; a team's has no Advanced. */
-export function shownAgentTab(tab: AgentTab, sec: AgentSection | undefined, personal: boolean): AgentTab {
-  if (!personal) return tab === "advanced" ? "settings" : tab;
-  return tab === "settings" && sec && ADVANCED_SECTIONS.includes(sec) ? "advanced" : tab;
-}
+/** The tab that shows for an address: `advanced` is an older one, whose sections are in Configurações. */
+export const shownAgentTab = (tab: AgentTab): Exclude<AgentTab, "advanced"> => (tab === "advanced" ? "settings" : tab);
 
 /**
  * `?tab=settings&sec=brain` (unknown values are dropped; the old `sec=model` lands on "Quem pensa"), with `&brain=model`
  * (or `more`, `switch`, `add`, `key`, `key:<provider>`, `add:<plan>`: a `BrainLink`) opening "Who thinks" on that screen.
  * `?computer=1` opens the agent's computer; `?browser=1`, `?desktop=1` and `?terminal=1` are older links to it
- * (notifications, the Mac app's tray).
+ * (notifications, the Mac app's tray). `?tab=email&mail=` opens one email conversation, `&folder=` says from which.
  */
 export function agentSearch(search: Record<string, unknown>): {
   tab?: AgentTab;
   sec?: AgentSection;
   brain?: BrainLink;
   computer?: 1;
+  mail?: string;
+  folder?: EmailFolder;
 } {
   const sec = search.sec === "model" ? "brain" : search.sec;
   const on = (v: unknown) => v === 1 || v === "1" || v === true;
@@ -122,6 +101,9 @@ export function agentSearch(search: Record<string, unknown>): {
     sec: isAgentSection(sec) ? sec : undefined,
     ...(sec === "brain" && isBrainLink(search.brain) ? { brain: search.brain } : {}),
     ...([search.computer, search.browser, search.desktop, search.terminal].some(on) ? { computer: 1 as const } : {}),
+    ...(search.tab === "email" && typeof search.mail === "string" && /^[\w-]{1,64}$/.test(search.mail)
+      ? { mail: search.mail, folder: emailFolder(search.folder) }
+      : {}),
   };
 }
 
@@ -140,11 +122,6 @@ export const sameAudience = (a: AgentAudience, b: AgentAudience) =>
   a.mode === b.mode &&
   (a.mode !== "people" || (sameList(a.userIds, b.userIds) && sameList(a.roleIds ?? [], b.roleIds ?? [])));
 
-const sameSet = (a: readonly string[], b: readonly string[]) => {
-  const x = new Set(a);
-  const y = new Set(b);
-  return x.size === y.size && [...x].every((id) => y.has(id));
-};
 /** The people and roles a "Quem pode editar" choice names: none under "owner". */
 const editorIds = (e: EditorsValue) => (e.mode === "people" ? e : { userIds: [], roleIds: [] });
 /**
@@ -198,6 +175,10 @@ export function channelsAfter(
 
 /* ---------- Atividade ---------- */
 
+/** It waits on a person: paused with every other agent, it doesn't. */
+export const runWaits = (run: Pick<Run, "status" | "paused">) =>
+  run.status === "waiting_approval" || (run.status === "waiting_input" && !run.paused);
+
 export type RunFilter = "all" | "failed" | "waiting" | "routines";
 
 /**
@@ -220,7 +201,7 @@ export function runMatches(
   extra: { where: string; routine: boolean },
 ): boolean {
   if (filter === "failed" && run.status !== "failed") return false;
-  if (filter === "waiting" && run.status !== "waiting_approval" && run.status !== "waiting_input") return false;
+  if (filter === "waiting" && !runWaits(run)) return false;
   if (filter === "routines" && !extra.routine) return false;
   const q = query.trim().toLowerCase();
   return !q || `${run.what} ${extra.where}`.toLowerCase().includes(q);

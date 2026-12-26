@@ -1,4 +1,4 @@
-// Picture builds only (metro.config.js, EXPO_PUBLIC_PICTURES): the made-up workspace's host loads before anything else.
+// With EXPO_PUBLIC_PICTURES (metro.config.js), the made-up workspace's host, which loads before anything else.
 import "@/lib/pictures";
 import { keys, type Me, meQuery, useApi, useAuthConfig } from "@agenteschat/client";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
@@ -10,17 +10,20 @@ import {
   ThemeProvider as NavigationThemeProvider,
   Stack,
   usePathname,
+  useSegments,
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform } from "react-native";
 import Animated from "react-native-reanimated";
 import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
 import { resumesAsk } from "@/features/auth/invite-steps";
+import { CallTop } from "@/features/calls/CallBar";
 import { AfterLaunch } from "@/features/launch/after-launch";
 import { LaunchSplash } from "@/features/launch/LaunchSplash";
-import { markLaunched } from "@/features/launch/launched";
+import { markLaunched, markShown, useComing } from "@/features/launch/launched";
 import { isStill, stillHref } from "@/features/links/landing";
 import { takeLink } from "@/features/links/pending";
 import {
@@ -41,7 +44,6 @@ import { newWorkspaceDone, newWorkspaceMade, newWorkspaceShown, useNewWorkspaceA
 import { enteringShown, firstRunMounted, joinFirstOf, suspendedOf } from "@/lib/org-choice";
 import { followScreens } from "@/lib/orientation";
 import { countStartupFrom, markReady } from "@/lib/perf";
-import { PicturesHost } from "@/lib/pictures";
 // Measuring builds only: a launch argument opens a link inside the app (`perf-bench`), the threads' frames are watched
 // and a scripted walk can run (`perf-watch`). Inert in store builds.
 import "@/lib/perf-bench";
@@ -57,14 +59,23 @@ import { coverBarOptions, router, useNavigationTheme, usePushedOptions, useSideI
 import { useTheme } from "@/ui/theme";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+// It goes at once: the splash under it starts as the same picture and moves from there, which a fade would show double.
+SplashScreen.setOptions({ duration: 0, fade: false });
 // Upright on a phone's screen, free on a large one (`homeOrientation`), everywhere but the agent's screen
 // (`useSideways`). iOS starts upright (the plugin); from here a large screen frees it, and opening or closing an iPhone
 // Duo moves the app to the other screen's way.
 followScreens();
 keepLastCrash();
 catchGlobalErrors();
+// An iPhone draws the faces with Skia, whose native half is made on the main thread while JavaScript waits for it. Now
+// nothing is drawn there yet and that is at once: asked for by the home's first face, it waited until that thread had
+// put up the whole home.
+if (Platform.OS === "ios") require("@shopify/react-native-skia");
 // The launch's report (`@/lib/perf`) reads how the saved home and the first seconds' requests went.
 countStartupFrom(() => ({ snapshot: snapshotStats(), requests: startupRequestCount() }));
+
+/** The launch image never stays longer than this over an app that is ready. */
+const LATE_HIDE_MS = 1000;
 
 /**
  * Root: the providers, then the session gate. What breaks while drawing outside `(app)`'s own boundary (the sign-in
@@ -74,14 +85,11 @@ countStartupFrom(() => ({ snapshot: snapshotStats(), requests: startupRequestCou
  */
 export default function RootLayout() {
   return (
-    <>
-      <AppProviders>
-        <ErrorBoundary fallback={(error, reset) => <ScreenError error={error as Error} retry={async () => reset()} />}>
-          <Gate />
-        </ErrorBoundary>
-      </AppProviders>
-      <PicturesHost />
-    </>
+    <AppProviders>
+      <ErrorBoundary fallback={(error, reset) => <ScreenError error={error as Error} retry={async () => reset()} />}>
+        <Gate />
+      </ErrorBoundary>
+    </AppProviders>
   );
 }
 
@@ -145,21 +153,30 @@ function Gate() {
   const fresh = asking;
 
   // Opening the app: the native launch image hands over to the animated splash on its first frame (they look
-  // the same), which leaves once the app is ready. The fallback hide covers a splash that never lays out.
-  const [launching, setLaunching] = useState(true);
-  const hideNative = useCallback(() => void SplashScreen.hideAsync().catch(() => {}), []);
+  // the same), which leaves once the app is ready. The fallback hide covers a splash that never says it is up.
+  const [splash, setSplash] = useState<"opening" | "back" | null>("opening");
+  const launching = splash !== null;
+  // With no organization on screen nothing opens over it: there it doesn't wait.
+  const arriving = useComing() && org.state !== null;
+  const hideNative = useCallback(() => {
+    void SplashScreen.hideAsync().catch(() => {});
+    // On the next frame: asked for in this one, the app's screens would be drawn along with the opening's first.
+    requestAnimationFrame(markShown);
+  }, []);
   const launched = useCallback(() => {
-    setLaunching(false);
+    setSplash(null);
     markLaunched();
   }, []);
   useEffect(() => {
-    if (ready) hideNative();
+    if (!ready) return;
+    const late = setTimeout(hideNative, LATE_HIDE_MS);
+    return () => clearTimeout(late);
   }, [ready, hideNative]);
   // The server stops answering after the splash left, or while it was leaving (just signed in, nothing cached):
   // it comes back to say so.
   const isDown = down !== null;
   useEffect(() => {
-    if (isDown && !launching) setLaunching(true);
+    if (isDown && !launching) setSplash("back");
   }, [isDown, launching]);
 
   // Just signed in (not a cold start already signed in): "Entrando…" for a moment while the app fills in. The timer
@@ -281,8 +298,11 @@ function Gate() {
     ),
     [colors.bg, inApp, firstRunOptions, firstRunFormOptions, linkOptions],
   );
+  const outside = useSegments()[0] !== "(app)";
   const suspendedShown = suspended !== null && !deletingAccount;
   const covered = suspendedShown || down !== null || !!accountDeletion;
+  // Conversas is what the splash uncovers: its sky folds into that one's.
+  const onHome = pathname === "/" && signedIn && !covered && !entering && !firstRun && !joinFirst;
 
   // The navigator is always mounted (so links and pushes can navigate); the splash covers it until ready.
   return (
@@ -290,22 +310,28 @@ function Gate() {
     <NavigationThemeProvider value={navigationTheme}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       {/* Under the suspended screen or the waiting splash the app stays mounted, out of screen readers' reach. */}
-      <Animated.View
-        style={{ flex: 1 }}
-        accessibilityElementsHidden={covered}
-        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
-      >
-        {rootStack}
-      </Animated.View>
+      <CallTop on={outside || covered || !signedIn || !org.state}>
+        <Animated.View
+          style={{ flex: 1 }}
+          accessibilityElementsHidden={covered}
+          importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+        >
+          {rootStack}
+        </Animated.View>
+        {org.state && suspended && suspendedShown ? (
+          <SuspendedWorkspace state={org.state} suspended={suspended} />
+        ) : null}
+        {accountDeletion ? <DeletingAccount dueAt={accountDeletion.dueAt} /> : null}
+      </CallTop>
       {entering ? <Entering org={org.state?.org?.name ?? null} /> : null}
-      {org.state && suspended && suspendedShown ? <SuspendedWorkspace state={org.state} suspended={suspended} /> : null}
-      {accountDeletion ? <DeletingAccount dueAt={accountDeletion.dueAt} /> : null}
       <AfterLaunch>
         <ErrorReports />
       </AfterLaunch>
       {launching ? (
         <LaunchSplash
-          ready={ready}
+          ready={ready && !arriving}
+          home={onHome}
+          back={splash === "back"}
           onShown={hideNative}
           onDone={launched}
           waiting={down ? <ServerDownPanel down={down} /> : null}

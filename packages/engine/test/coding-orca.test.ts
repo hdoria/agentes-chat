@@ -171,7 +171,7 @@ const launch = [
   { terminal: { handle: "term_1" } },
 ];
 
-test("the brief reaches a supervised worker in a new worktree as literal stdin", async () => {
+test("older runners deliver the brief to the worker in a new worktree as literal stdin", async () => {
   const { app, calls } = fixture(...launch, opened);
   const session = await app.start({ ...brief, project: { id: repo.id, name: repo.displayName, path: repo.path } });
   expect(session).toEqual(working);

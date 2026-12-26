@@ -20,6 +20,7 @@ import { ACCOUNT_SIGNED_OUT, type AccountManager } from "./accounts";
 import { ACCOUNT_STORES, type AccountUsers, type AgentUser, accountLauncher } from "./agent-users";
 import { BrainManager, type DelegatedFrame, type DelegatedTurn, neutralizeCliInput, redactTokenShapes } from "./brain";
 import { routeWithPlan } from "./brain-route";
+import { VoiceBrains, withVoice } from "./brain-voice";
 import type { ClaudeSharedLogin } from "./config";
 import type { DelegatedBridge } from "./delegated-tools";
 import { RunnerError } from "./errors";
@@ -96,14 +97,14 @@ export interface AgentWorkers {
    * `task` doesn't live on that session, so it hears only of the worker's own end.
    */
   hold(agentId: string, dropped: (err: RunnerError) => void, task?: boolean): () => void;
-  reclaimBrains(spare?: string): Promise<boolean>;
+  reclaimBrains(spare?: string, count?: number): Promise<boolean>;
 }
 
 export interface AccountBrainsOptions {
   /** `<runner home>/account-brains`: the system text each session began with. */
   root: string;
   accounts: Pick<AccountManager, "isCliShared" | "cliSharedState" | "sharedCommand" | "noteRateLimit">;
-  users: Pick<AccountUsers, "ensure" | "room" | "bridge" | "carry">;
+  users: Pick<AccountUsers, "ensure" | "room" | "bridge" | "carry" | "setAside">;
   workers: AgentWorkers;
   /** The folders the agent may use besides its own: root's own word, what a turn's cwd is checked against. */
   grants: (agentId: string) => Promise<string[]>;
@@ -114,6 +115,7 @@ export interface AccountBrainsOptions {
   recheck: () => Promise<void>;
   idleMs?: number;
   maxProcesses?: number;
+  onParked?: (pids: number[]) => void;
   log?: (line: string) => void;
   /** Tests. */
   stores?: string;
@@ -123,18 +125,26 @@ export interface AccountBrainsOptions {
 
 export class AccountBrains {
   readonly brains: BrainManager;
+  /** The agents of such a sign-in that speak in live calls. */
+  private readonly voice: VoiceBrains;
   /** Tasks whose CLI runs now. */
   private readonly tasks = new Map<string, { agentId: string; stop: AbortController }>();
   /** What ends each turn on purpose (`dropTurns`). */
   private readonly turns = new Set<{ agentId: string; drop: (err: RunnerError) => void }>();
 
   constructor(private readonly o: AccountBrainsOptions) {
+    const accounts = {
+      accountDir: () => null,
+      noteRateLimit: (key: string, info: unknown) => o.accounts.noteRateLimit(key, info),
+    };
+    this.voice = new VoiceBrains({ root: path.join(o.root, "voice"), accounts, ...(o.log ? { log: o.log } : {}) });
     this.brains = new BrainManager({
       root: o.root,
-      accounts: { accountDir: () => null, noteRateLimit: (key, info) => o.accounts.noteRateLimit(key, info) },
+      accounts,
       ...(o.idleMs !== undefined ? { idleMs: o.idleMs } : {}),
       ...(o.maxProcesses !== undefined ? { maxProcesses: o.maxProcesses } : {}),
       ...(o.deltaMs !== undefined ? { deltaMs: o.deltaMs } : {}),
+      ...(o.onParked ? { onParked: o.onParked } : {}),
       ...(o.log ? { log: o.log } : {}),
     });
   }
@@ -185,14 +195,32 @@ export class AccountBrains {
 
   /** Whether the session `key` (`brainKey`) has an open CLI here. */
   warm(key: string) {
-    return this.brains.warm(key);
+    return this.brains.warm(key) || this.voice.warm(key);
   }
 
-  /** The computer is short of memory: an idle CLI closes, here or a worker's, the waiting turn's own (`spare`) last. */
-  async reclaim(spare: string) {
-    const idle = this.brains.idleCandidate(spare);
-    if (idle && !idle.spare && (await this.brains.reclaimIdle(spare))) return true;
-    return (await this.o.workers.reclaimBrains(spare)) || this.brains.reclaimIdle(spare);
+  /** The accounts an agent thinks with now: its idle CLIs on any other close, a busy one once its turn ends. */
+  keepAccount(account: string | null, also: readonly string[] | undefined, agentId: string) {
+    this.brains.keepAccount(account, also, agentId);
+    this.voice.keepAccount(account, also, agentId);
+  }
+
+  close() {
+    this.brains.close();
+    this.voice.close();
+  }
+
+  /**
+   * The computer is short of memory: idle CLIs close, `count` at once at most, those here before the workers', the waiting
+   * turn's own (`spare`) last.
+   */
+  async reclaim(spare: string, count = 1) {
+    const here: Promise<boolean>[] = [];
+    // `reclaimIdle` takes its CLI out before it waits for the exit, so the next look finds another.
+    while (here.length < count && this.brains.idleCandidate(spare)?.spare === false)
+      here.push(this.brains.reclaimIdle(spare));
+    const left = count - here.length;
+    const closed = await Promise.all([...here, ...(left > 0 ? [this.o.workers.reclaimBrains(spare, left)] : [])]);
+    return closed.includes(true) || this.brains.reclaimIdle(spare);
   }
 
   /** One turn. A worker that goes away under it fails it as `dropped`, so the server resumes it as any agent's turn. */
@@ -232,7 +260,7 @@ export class AccountBrains {
     const held = { agentId: agent.id, drop };
     this.turns.add(held);
     try {
-      const final = await this.brains.turn(req, {
+      const final = await (req.voice ? this.voice : this.brains).turn(req, {
         agent,
         folder: "",
         signal: stop.signal,
@@ -262,7 +290,7 @@ export class AccountBrains {
     const account = String(req.account);
     if ((await this.readiness(account, agent, scope.signal)) !== "ready") return { open: false, started: false };
     const user = await this.o.workers.agentReady(agent, scope.signal);
-    return this.brains.prewarm(req, {
+    return (req.voice ? this.voice : this.brains).prewarm(req, {
       agent,
       folder: "",
       signal: scope.signal,
@@ -354,7 +382,11 @@ export class AccountBrains {
       chmodSync(room, 0o750);
       const reply = await routeWithPlan(
         { ...req, prompt: neutralizeCliInput(req.prompt) },
-        { brains: this.brains, signal, shared: { home: d.configDir, dir: room, launch: () => d.launch(at.cwd) } },
+        {
+          brains: withVoice(this.brains, this.voice),
+          signal,
+          shared: { home: d.configDir, dir: room, launch: () => d.launch(at.cwd) },
+        },
       );
       return redactDeep(reply, redactTokenShapes) as typeof reply;
     } finally {
@@ -388,6 +420,7 @@ export class AccountBrains {
         return { command: accounts.sharedCommand(l.prefix), env: l.env, cwd: l.home };
       },
       carry: (from, to) => users.carry(signIn, from, to),
+      setAside: (file) => users.setAside(signIn, file),
       bridge: (frame: DelegatedFrame) => workers.bridge({ ...frame, agent, socketPath }),
       cancel: (session) => workers.tell(agent.id, { type: "turn.cancel", session }),
       detach: (session) => workers.tell(agent.id, { type: "turn.detach", session }),

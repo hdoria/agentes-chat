@@ -121,6 +121,8 @@ describe("a run keeps the conversation it was fired to report to", () => {
   });
 });
 
+// Each firing starts its own conversation in the routine's room: what an earlier one read never comes along, its record
+// does.
 describe("a run's record stays with the place and the person it was written for", () => {
   const RECORD = "record of the first run";
   /** Runs a DM routine, applies `change`, runs it again: whether that run got the record, and what the first read. */
@@ -171,7 +173,7 @@ describe("a run's record stays with the place and the person it was written for"
   }
 
   test("nothing changed: the next run compares with it", async () => {
-    expect(await handedOver(async () => {})).toEqual({ record: true, read: true });
+    expect(await handedOver(async () => {})).toEqual({ record: true, read: false });
   });
 
   test("the routine reports somewhere else now: the next run starts without it", async () => {
@@ -206,7 +208,7 @@ describe("a run's record stays with the place and the person it was written for"
 
   test("someone took it over in a channel both read, or once the next run was fired: that run starts without it", async () => {
     const takeOver = (id: string, admin: string) => takeOverRoutine(routineDeps(f), admin, f.org.id, id);
-    expect(await handedOver(async () => {}, { shared: true })).toEqual({ record: true, read: true });
+    expect(await handedOver(async () => {}, { shared: true })).toEqual({ record: true, read: false });
     for (const options of [{ shared: true }, { afterFiring: true }]) {
       await f.close();
       expect(await handedOver(takeOver, options)).toEqual({ record: false, read: false });
@@ -462,10 +464,10 @@ describe("a widget's refresh starts from the ones made for whoever sees its boar
     expect(await toldNext((board) => board.share())).toEqual({ told: false, found: false });
   });
 
-  test("with the same people seeing it, the next one knows what the last did", async () => {
-    expect(await toldNext(async () => {})).toEqual({ told: true, found: true });
+  test("with the same people seeing it, the next one finds what the last did by searching", async () => {
+    expect(await toldNext(async () => {})).toEqual({ told: false, found: true });
     await f.close();
-    expect(await toldNext(async () => {}, true)).toEqual({ told: true, found: true });
+    expect(await toldNext(async () => {}, true)).toEqual({ told: false, found: true });
   });
 
   /** A file saved by a refresh fired now. */

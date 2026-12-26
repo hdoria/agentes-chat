@@ -7,7 +7,16 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import { brainDialog, brainNotes, brainScreen, done, openAccounts, pickAccount, toScreen } from "./ai-picker";
+import {
+  brainDialog,
+  brainNotes,
+  brainScreen,
+  done,
+  openAccounts,
+  pickAccount,
+  toScreen,
+  whoThinks,
+} from "./ai-picker";
 import { ADA_ID, createFakeApi, fakeAgentBrain, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
@@ -70,6 +79,47 @@ const pairMac = (api: ReturnType<typeof createFakeApi>, browser: boolean) =>
 const notes = (d: HTMLElement) => brainNotes(d).join(" ");
 
 describe("Quem pensa (its dialog)", () => {
+  test("the account's row opens the one dialog, with the computer's own sign-in in its list; Mais opções leads to the rest", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    pairMac(api, true);
+    await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
+    reportOwn(api, { claude_code: { plan: "max" } });
+    await open(state, api);
+    const d = await whoThinks("Quem pensa pela Ada");
+    for (const name of ["Conta", "Modelo", "Esforço"]) expect(within(d).getByRole("combobox", { name })).toBeTruthy();
+    await toScreen(d, "Mais opções");
+    expect(brainScreen(screen().getByRole("dialog"))).toBe("Mais opções da Ada");
+    await click(within(screen().getByRole("dialog")).getAllByRole("button", { name: "Fechar" })[0] as Element);
+    // Only the page knows that sign-in: picked, it switches there, with its note and Desfazer.
+    await pickAccount(await whoThinks(), (r) => r.mark === "claude" && r.group === "Suas contas");
+    await settle(6);
+    expect(brainCalls(state).at(-1)).toMatchObject({ brain: "claude_code" });
+    expect(within(screen().getByRole("dialog")).getByRole("button", { name: "Desfazer" })).toBeTruthy();
+  });
+  test("its program off or missing on its computer: the one dialog says which and holds the way out", async () => {
+    for (const [reason, said] of [
+      ["tool_off", "O Claude Code está desligado no MacBook."],
+      ["not_installed", "O Claude Code ainda não está no MacBook."],
+    ] as const) {
+      const state = seedState();
+      const api = createFakeApi(state);
+      const pairedBy = { id: "u-bia", name: "Bia Lima" };
+      fakeMachinesOf.get(api)?.pair({ id: "machine_1", name: "MacBook", os: "darwin", cliInstall: true, pairedBy });
+      await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
+      const view = fakeAgentBrain(ADA_ID, { brain: "claude_code", effectiveModel: "sonnet" });
+      api.agents.brain = async () => ({
+        ...view,
+        computer: { machineId: "machine_1", name: "MacBook", online: true },
+        options: view.options.map((o) => (o.kind === "claude_code" ? { ...o, available: false, reason } : o)),
+      });
+      await open(state, api);
+      const d = await whoThinks();
+      expect(notes(d)).toContain(said);
+      expect(within(d).getByRole("button", { name: "Pedir a Bia" })).toBeTruthy();
+      cleanup();
+    }
+  });
   test("Claude: the agent moves to the MacBook first, then thinks there; the note says both, and whom it answers now", async () => {
     const { state } = await open();
     const d = await brainDialog();
@@ -207,7 +257,7 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
       // Nothing runs on the computer before the person goes on.
       expect(fakeMachinesOf.get(api)?.lastLogin()).toBeUndefined();
       // Where the account stays is the sign-in step's ⓘ.
-      expect(hintOf("A conta com o seu plano", block).text).toBe(
+      expect(hintOf("Entre com a conta que tem o seu plano", block).text).toBe(
         "Conta errada? Saia de lá e tente de novo. A conta fica só no MacBook. Você digita a senha na página do Claude.",
       );
       expect(shownText(block)).not.toContain("digita a senha");
@@ -312,6 +362,15 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
         [
           new ApiError(409, "account.claude_login_off", "off", { computer: "MacBook" }),
           "O MacBook não consegue usar o login do Claude para todos os agentes agora. Remova esta conta em Contas de IA e conecte o Claude de novo.",
+        ],
+        // Its CLI isn't there, or couldn't be fetched: which one and what to do, never that it failed on our side.
+        [
+          new ApiError(409, "account.cli_missing", "x", { program: "Claude Code", computer: "MacBook" }),
+          "O Claude Code não está instalado no MacBook. Atualize o programa do agentes.chat lá, ou instale o Claude Code nele, e tente de novo.",
+        ],
+        [
+          new ApiError(409, "account.cli_disk_full", "x", { program: "Claude Code", computer: "MacBook" }),
+          "Não deu para preparar o Claude Code no MacBook: o disco está cheio.",
         ],
         // The computer's own English stays out of a translated screen.
         [
@@ -732,7 +791,12 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     expect(
       // Besides the one in use (the MacBook's own sign-in, checked).
       Object.fromEntries(rows.filter((r) => r.group === "Suas contas" && !r.checked).map((r) => [r.title, r.end])),
-    ).toEqual({ Trabalho: "70%", Folga: "5%", Pessoal: "40%", Reserva: "90%" });
+    ).toEqual({
+      Trabalho: "5 horas 70% usado",
+      Folga: "5 horas 5% usado",
+      Pessoal: "5 horas 40% usado",
+      Reserva: "5 horas 90% usado",
+    });
     await act(async () =>
       fireEvent.change(screen().getByRole("combobox", { name: "Buscar por nome, IA, plano ou dono" }), {
         target: { value: "reserva" },

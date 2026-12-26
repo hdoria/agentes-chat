@@ -54,7 +54,7 @@
 .ac-grouped .ac-setrows > .ac-setrow--nested {
   padding-inline-start: calc(var(--space-4) + var(--space-6));
 }
-.ac-grouped .ac-setrows > * + * {
+.ac-grouped .ac-setrows > :where(:not(:first-child)) {
   border-top: 1px solid var(--line);
 }
 .ac-grouped .ac-setrow__title {

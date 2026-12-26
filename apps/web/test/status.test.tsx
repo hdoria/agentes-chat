@@ -6,6 +6,7 @@ setupDom();
 import { type AgentStatus, keys, type StatusInput } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
+import { pinClockInDescribe } from "./clock";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
 
@@ -202,6 +203,9 @@ test("repeated faces share the presence queries and only the changed agent redra
 });
 
 describe("where a status shows", () => {
+  // A status ending at 23:59 today must still be active in the last minute of a CI day.
+  pinClockInDescribe();
+
   test("a hidden person reads offline to everyone else: the badge, the row, the card", async () => {
     const state = seedState();
     state.online.add("u-joao");

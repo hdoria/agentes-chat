@@ -1,4 +1,4 @@
-import { composes } from "@agenteschat/ui";
+import { composes, OPEN_LAYER, typingInField } from "@agenteschat/ui";
 
 /** The letter a shortcut names: the key's own letter, or on a layout without Latin letters its place on a US keyboard (as browsers do). */
 const letterOf = (e: KeyboardEvent) =>
@@ -52,6 +52,15 @@ export const aimsAtScreen = (e: KeyboardEvent, apple: boolean) =>
 
 export { composes, typingInField } from "@agenteschat/ui";
 
+/** Nobody is typing and nothing is open over the page: a page's own single-key shortcut may act. */
+export const shortcutsFree = (e: KeyboardEvent) =>
+  !e.metaKey &&
+  !e.ctrlKey &&
+  !e.altKey &&
+  !e.defaultPrevented &&
+  !typingInField(e.target) &&
+  !document.querySelector(OPEN_LAYER);
+
 /** Whether the key landed in a text field that has something in it (not a checkbox or the like, which hold no text). */
 export const holdsText = (target: EventTarget | null) => {
   if (!(target instanceof Element)) return false;
@@ -65,6 +74,20 @@ export const holdsText = (target: EventTarget | null) => {
 /** Alt+Shift+↑/↓, a list's "move this one": -1 up, 1 down, null for any other key. */
 export const moveStep = (e: { altKey: boolean; shiftKey: boolean; key: string }): -1 | 1 | null =>
   e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown") ? (e.key === "ArrowUp" ? -1 : 1) : null;
+
+/** Alt+↑/↓ alone, the previous or next unread conversation: -1 up, 1 down, null for any other key. */
+export const unreadStep = (e: {
+  altKey: boolean;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  key: string;
+}): -1 | 1 | null =>
+  e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowUp" || e.key === "ArrowDown")
+    ? e.key === "ArrowUp"
+      ? -1
+      : 1
+    : null;
 
 /** One `onKeyDown` from several: each runs in turn until one takes the key (`defaultPrevented`). */
 export const keysInTurn =

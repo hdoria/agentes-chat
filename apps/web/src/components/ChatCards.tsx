@@ -12,27 +12,30 @@ import { formatTime, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { messagePath } from "@agenteschat/client/lib/message-links";
-import { appLabel, cardProposalIds, settingLineText } from "@agenteschat/client/lib/proposals";
+import { accessLines, appLabel, cardProposalIds, settingLineText } from "@agenteschat/client/lib/proposals";
 import { sealSecret, secretAad } from "@agenteschat/client/lib/secret-box";
 import {
   asksUsername,
+  CODE_DIGITS,
+  codeSendable,
   latestSecret,
   secretClosedBy,
   secretLabel,
   secretRefusalKey,
   secretValueProblem,
 } from "@agenteschat/client/lib/secret-requests";
-import { secretEndedAt, secretOutcome } from "@agenteschat/client/lib/secret-words";
+import { secretAsksAgain, secretEndedAt, secretOutcome } from "@agenteschat/client/lib/secret-words";
 import { Button, Chip, CodeInput, Icon, Input, overLimit, Textarea } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { inPlaceClick } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
@@ -42,6 +45,8 @@ import { SiteIcon } from "./browser/SiteIcon";
 import { ChangeInChat } from "./ChangeLine";
 import { useOrg } from "./org-context";
 import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices, showRequest, useExpired } from "./RequestCard";
+import { SecretInput } from "./SecretInput";
+import { AskSecretAgain } from "./SecretItemsCard";
 import { savesToVault, VaultSaveLine, vaultSaveInput } from "./vault/VaultSave";
 import "./proposals.css";
 
@@ -142,7 +147,7 @@ export function SettingChange({ p }: { p: Proposal }) {
     );
   return (
     <span className="proposal-change proposal-change--apps">
-      {(p.access ?? []).map((l) => (
+      {accessLines(p.access).map((l) => (
         <Chip key={l.id} icon={l.on ? "plus" : "dash"}>
           {t(l.on ? "proposals.accessOn" : "proposals.accessOff", { app: appLabel(t, l) })}
         </Chip>
@@ -417,6 +422,7 @@ function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; 
       })}
       lead={current.text}
       answer={how}
+      receipt={how?.text}
       body={
         reason || (mine && choices.length > 0) || (mine && field) || errorLine ? (
           <>
@@ -821,7 +827,7 @@ export function SecretCard({
     if (!typing || looking) return;
     const problem = secretValueProblem(value);
     if (problem) return setError(t(problem));
-    if (codeDigits && value.length !== codeDigits) return setError(t("vault.card.codeShort", { count: codeDigits }));
+    if (codeDigits && !codeSendable(value)) return setError(t("vault.card.codeShort", { count: codeDigits }));
     // Sent (or refused): the typed value leaves the mutation at once.
     const user = withUsername ? username.trim() : "";
     deliver.mutate({ text: value, user, keep: savable && keep }, { onSettled: () => deliver.reset() });
@@ -846,6 +852,8 @@ export function SecretCard({
           <Button size="sm" variant="ghost" onClick={() => void showNewer()}>
             {t("secret.seeNewer")}
           </Button>
+        ) : secretAsksAgain(current, mine) ? (
+          <AskSecretAgain request={current} title={label} />
         ) : undefined,
       };
   const host = hostOf(current.site);
@@ -916,6 +924,7 @@ export function SecretCard({
                     // A verification code (ADR 0144): one box per digit, typed by the agent's browser, never saved.
                     <CodeInput
                       length={codeDigits}
+                      max={CODE_DIGITS.max}
                       value={value}
                       onChange={setValue}
                       label={label}
@@ -924,17 +933,15 @@ export function SecretCard({
                       disabled={deliver.isPending}
                     />
                   ) : (
-                    <Input
-                      type="password"
-                      autoComplete="off"
-                      spellCheck={false}
+                    <SecretInput
                       value={value}
                       placeholder={t(withUsername ? "vault.field.password" : "secret.placeholder")}
                       aria-label={label}
                       invalid={Boolean(error)}
                       disabled={looking}
-                      onChange={(e) => setValue(e.target.value)}
+                      onValue={setValue}
                       data-1p-ignore
+                      lines={current.target.kind === "file"}
                     />
                   )}
                 </div>

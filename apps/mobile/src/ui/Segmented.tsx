@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, Text as RNText, View, type ViewStyle } from "react-native";
+import { Platform, Text as RNText, View, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Count } from "./Count";
 import type { FiltersProps } from "./Filters";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
+import { Pressable } from "./Pressable";
 import { controlRadius } from "./radius";
 import { TOUCH } from "./rhythm";
 import { rippleOf } from "./ripple";
@@ -140,7 +141,9 @@ function SlidingSegments({ items, value, onChange, wide = false, size }: Segment
               >
                 {item.label}
               </RNText>
-              {item.count !== undefined ? <Count value={item.count} size={15} color={colors.muted} /> : null}
+              {item.count !== undefined ? (
+                <Count value={item.count} max={item.max} size={15} color={colors.muted} />
+              ) : null}
             </View>
           </Pressable>
         );
@@ -178,7 +181,6 @@ const SLOP = (TOUCH - GROUP.height) / 2;
 const GROUP_SLOP = { top: SLOP, bottom: SLOP };
 const LABEL_LARGE = {
   ...systemText("subhead", weights.medium),
-  letterSpacing: 0.1,
   textAlign: "center",
   flexShrink: 1,
 } as const;
@@ -230,7 +232,7 @@ function ConnectedButtons({ items, value, onChange, wide = false }: SegmentedPro
               {item.label}
             </RNText>
             {item.count !== undefined ? (
-              <Count value={item.count} size={14} weight={weights.medium} color={ink} />
+              <Count value={item.count} max={item.max} size={14} weight={weights.medium} color={ink} />
             ) : null}
           </Pressable>
         );

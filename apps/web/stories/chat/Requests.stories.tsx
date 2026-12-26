@@ -1,9 +1,9 @@
-import type { CodingTask } from "@agenteschat/client";
 import type { ChatStyle } from "@agenteschat/client/lib/chat-look";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { type FakeState, seedDm, withChatPrefs } from "../../test/fake-api";
-import { ADA_ID, NOW, ORG_ID, screen } from "../app";
+import { emailToReadFirst, pagesToReadFirst } from "../../test/fakes/read-first-sample";
+import { ADA_ID, ENG_ID, NOW, ORG_ID, screen, storyI18n } from "../app";
 import { codingConversation } from "./coding-task";
 import { said } from "./said";
 
@@ -17,11 +17,9 @@ const meta = {
         "components/ApprovalAsk.tsx",
         "components/ChatCards.tsx",
         "components/code/CodeSuggestionCard.tsx",
-        "components/code/CodingTaskCard.tsx",
         "components/code/CodingThread.tsx",
         "components/code/CodingIndicator.tsx",
         "components/ChannelSideSections.tsx",
-        "components/code/CodingSideSection.tsx",
       ],
     },
   },
@@ -200,6 +198,20 @@ export const InBubbles: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   play: arrived,
 });
 
+/** The secret's request out of time: how it ended, and Ask again for the person it was for. */
+export const SecretExpired: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+  state: (s) => {
+    const ready = asks("bubbles")(s);
+    const secret = ready.messages.find((m) => m.id === "q-7")?.meta?.secretRequest;
+    Object.assign(secret as object, { status: "expired", publicKey: null });
+    return ready;
+  },
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    await within(document.body).findByRole("button", { name: t("approvals.again") }, { timeout: 5000 });
+  },
+});
+
 /**
  * In Bolhas with the requests docked over the composer: each one waiting leaves a stub where it was asked, its plate
  * (on hover, and on a touch screen after a tap) on the bubbles' edge and its icon where their words start.
@@ -214,6 +226,53 @@ export const DockedInBubbles: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_I
     await waitFor(
       () => {
         if (document.querySelectorAll(".rq-stub").length < 3) throw new Error("the stubs aren't in yet");
+      },
+      { timeout: 5000 },
+    );
+  },
+});
+
+/** One open question over the composer, with bold words: its tray follows the field, its stub reads without the marks. */
+export const DockedQuestion: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+  state(s) {
+    const ada = { type: "agent", id: ADA_ID } as const;
+    const dm = seedDm(s, ada, { ago: 5, body: "How can I help?" });
+    s.approvals = s.approvals.filter((a) => a.agentId !== ADA_ID);
+    s.messages.push(
+      said("m-card", { type: "person", id: s.me?.user.id ?? "" }, "Is my card worth its yearly fee?", 2, {}, dm),
+      said(
+        "m-ask",
+        ada,
+        "",
+        1,
+        {
+          agentRunId: "r-card",
+          meta: {
+            question: {
+              id: "q-card",
+              agentId: ADA_ID,
+              runId: "r-card",
+              channelId: dm,
+              threadId: null,
+              messageId: "m-ask",
+              text: "In the bank's app, is your card earning **points or cashback**?",
+              choices: [],
+              status: "open",
+              answer: null,
+              answeredByUserId: null,
+            },
+          },
+        },
+        dm,
+      ),
+    );
+    return withChatPrefs(s, { dmStyle: "bubbles", dockRequests: true });
+  },
+  async play() {
+    await waitFor(
+      () => {
+        if (!document.querySelector(".rq--docked .rq__lead b, .rq--docked .rq__lead strong"))
+          throw new Error("the question isn't over the composer");
       },
       { timeout: 5000 },
     );
@@ -272,6 +331,49 @@ export const ConnectorAccess: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_I
     );
   },
 });
+
+/** A request to read first, whole on its card: the outsider's email, the line that says why, the answer, its decision. */
+const readFirst = (make: (s: FakeState) => unknown): StoryObj =>
+  screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
+    state: (s) => {
+      make(s);
+      return s;
+    },
+    play: async () => {
+      await within(document.body).findByText(/Read it before you approve/, {}, { timeout: 5000 });
+    },
+  });
+export const EmailToReadFirst: StoryObj = readFirst((s) => emailToReadFirst(s, { now: NOW.getTime() }));
+/** At its worst: 18 long addresses, a long question folded, sixty paragraphs. */
+export const LongEmailToReadFirst: StoryObj = {
+  ...readFirst((s) => emailToReadFirst(s, { long: true, now: NOW.getTime() })),
+  tags: ["long-text"],
+};
+/** An email with files, on the card's face before the decision: one of the Drive, a long name, one it forwards. */
+export const EmailWithFiles: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
+  state: (s) => {
+    const approval = emailToReadFirst(s, { now: NOW.getTime() });
+    approval.readFirst = false;
+    if (approval.email)
+      approval.email.files = [
+        { id: "f-1", version: 1, name: "October invoice.pdf", size: 84_000 },
+        {
+          id: "f-2",
+          version: null,
+          name: "Supply agreement between Acme and Northwind, second revision with annexes, signed.docx",
+          size: 310_000,
+        },
+        { id: null, version: null, name: "order.zip", size: 9_400_000 },
+      ];
+    return s;
+  },
+  play: async () => {
+    await within(document.body).findByText("order.zip", {}, { timeout: 5000 });
+  },
+});
+
+/** Pages to open after looking inside: every address whole. */
+export const PagesToReadFirst: StoryObj = { ...readFirst(pagesToReadFirst), tags: ["long-text"] };
 
 /** Without bubbles: each request a card's width, under its message's name. */
 export const InComfortable: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
@@ -421,7 +523,7 @@ export const DecidedInComfortable: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${
   play: settled,
 });
 
-function codingTask(over: Partial<CodingTask>) {
+function codingTask(over: Parameters<typeof codingConversation>[0]) {
   return screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}?thread=coding`, codingConversation(over));
 }
 
@@ -430,7 +532,7 @@ export const CodingReview: StoryObj = codingTask({
   state: "completed",
   provider: "orca",
   targetLabel: "devbox-02",
-  changes: { additions: 86, deletions: 24 },
+  changes: { files: 5, additions: 86, deletions: 24 },
   url: null,
   text: "The change covers guest carts and signed-in users.",
   prUrl: "https://example.com/shop/pull/17",
@@ -452,7 +554,7 @@ export const CodingOffline: StoryObj = codingTask({ state: "disconnected", text:
 export const CodingWorking: StoryObj = codingTask({
   state: "working",
   text: "Testing the fix in the browser.",
-  changes: { additions: 42, deletions: 11 },
+  changes: { files: 3, additions: 42, deletions: 11 },
   prUrl: "https://example.com/shop/pull/17",
   prState: "open",
   ci: "pending",
@@ -469,13 +571,12 @@ export const CodingParallel: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID
   play: async () => {
     for (const app of ["t3", "orca"]) {
       const { link, bubble } = await waitFor(() => {
-        const mark = document.querySelector(`.coding-thread-line [data-mark="${app}"]`);
-        const link = mark?.closest(".coding-thread-line");
+        const mark = document.querySelector(`.coding-card [data-mark="${app}"]`);
+        const link = mark?.closest(".coding-card");
         const bubble = link?.closest(".ac-msg__body")?.querySelector(".ac-msg__text");
-        if (!bubble || !link) throw new Error(`Missing coding thread link for ${app}`);
+        if (!bubble || !link) throw new Error(`Missing the session card for ${app}`);
         return { link, bubble };
       });
-      // The button's whole hit area lights up when the thread opens.
       await expect(link.getBoundingClientRect().left).toBeCloseTo(bubble.getBoundingClientRect().left, 0);
     }
   },
@@ -507,7 +608,7 @@ export const CodingDetails: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}
   ...codingConversation({
     state: "completed",
     text: "The change covers guest carts and signed-in users.",
-    changes: { additions: 42, deletions: 11 },
+    changes: { files: 3, additions: 42, deletions: 11 },
     prUrl: "https://example.com/shop/pull/17",
     prState: "open",
     ci: "passed",
@@ -520,7 +621,7 @@ export const CodingDetails: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}
     });
     details.click();
     await waitFor(() => {
-      if (!document.querySelector(".coding-side__diff")) throw new Error("Waiting for Git changes");
+      if (!document.querySelector(".coding-panel__foot")) throw new Error("Waiting for the session");
     });
   },
 });
@@ -530,7 +631,7 @@ export const CodingThread: StoryObj = screen(
     {
       state: "working",
       text: "Both cases pass. I am checking the layout on mobile now.",
-      changes: { additions: 42, deletions: 11 },
+      changes: { files: 3, additions: 42, deletions: 11 },
       prUrl: "https://example.com/shop/pull/17",
       prState: "open",
       ci: "pending",

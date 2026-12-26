@@ -39,9 +39,13 @@ on:
         type: string
         required: false
       tours:
-        description: "With `screens`: the preview links to walk, separated by spaces (what follows agenteschat://)"
+        description: "With `screens`: the preview links to walk, separated by spaces (what follows agenteschat://), `rings`: a call ringing with the app closed, and (with `pictures`) `calls`: a call that goes on away from the app, `call-sound`: where a call sounds, `call-page`: its page and its bar"
         type: string
-        default: "preview?tour=system&v=app preview/kit"
+        default: "preview?tour=bar preview/kit"
+      pictures:
+        description: "With `screens`: the made-up workspace signed in (apps/mobile/pictures), whose calls connect inside the app"
+        type: boolean
+        default: false
       api:
         description: "With `screens`: the emulator's Android API level"
         type: string
@@ -330,6 +334,8 @@ jobs:
       # As the Gradle build does it: the bundle compiled for Hermes, in the APK's assets.
       - name: This commit's JavaScript
         working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_PICTURES: ${{ inputs.pictures && '1' || '' }}
         run: |
           entry=$(node -e "require('expo/scripts/resolveAppEntry')" "$PWD" android absolute | tail -n 1)
           bunx expo export:embed --platform android --dev false --reset-cache \

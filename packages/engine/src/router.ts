@@ -31,9 +31,11 @@ import { summarizeGrants } from "./capabilities";
 import { isConfidential } from "./confidential";
 import { quotedLine, quotesLine } from "./context";
 import { addAgentReaction, isValidReaction, normalizeReaction } from "./context/feedback";
+import { loadLearnedModels } from "./credentials";
 import { createAgentRuns, requesterOf } from "./dispatch";
 import { type DecidedBy, MENTION_NEEDED } from "./events";
-import { cutText, hasQuestionMark, wordCount } from "./format";
+import { cutText, cutTextEnd, hasQuestionMark, wordCount } from "./format";
+import { withForwarded } from "./forwarded";
 import type { ModelGateway } from "./gateway";
 import { appAuthorOf } from "./integrations/author";
 import { PLATFORM_CAP } from "./limits";
@@ -47,7 +49,7 @@ import { LEAD } from "./reply-policy";
 import { isRightHand, RIGHT_HAND_AUTO, RIGHT_HAND_ROUTING_ABOUT, rightHandReaches } from "./right-hand";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { type AgentRun, KEPT_ON_HOLD, NO_AI } from "./runs";
-import { billingHold, OrgDeletingError, standingRefusal } from "./standing";
+import { billingHold, OrgDeletingError, pauseRefusal, standingRefusal } from "./standing";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -376,7 +378,11 @@ const SOCIAL_REACTION_VALUES = [
 
 /** Who a message speaks to, in every step's words (Jev's questions and `ROUTER_SYSTEM`). */
 export const SPOKEN_TO =
-  'A message speaks to the agent it asks to answer or to act (by @, by name or by its role), not to an agent it only names as someone to ask, involve or hand over to, or only talks about: "Mila, ask Omar for the sales numbers" speaks to Mila, and Mila asks Omar. A follow-up that names another agent only as someone to ask, involve or hand over to still speaks to the agent the person was just talking to: right after Omar spoke, "ask Mila if the PR is up" speaks to Omar.';
+  'A message speaks to the agent it asks to answer or to act (by @, by name or by its role), not to an agent it only names as someone to ask, involve or hand over to, or only talks about: "Mila, ask Omar for the sales numbers" speaks to Mila, and Mila asks Omar. A follow-up that names another agent only as someone to ask, involve or hand over to still speaks to the agent the person was just talking to: right after Omar spoke, "ask Mila if the PR is up" speaks to Omar. A message can hand work to an agent and tell a person something at once: "Omar, run the migration tonight. @Bia, review it tomorrow" speaks to Omar, who acts, though it @mentions Bia. An agent it only talks about is not spoken to: "Omar did this yesterday, @Bia what do you think?" speaks to Bia, to no agent.';
+
+/** When an ok is an answer, in every step's words (Jev's questions and `ROUTER_SYSTEM`). */
+export const GO_AHEAD =
+  'An ok, a yes or a thumbs up is a go-ahead, never social, when it answers what an agent in the conversation just proposed, offered or said it could do next, also with no question mark: after "I can send it now" or "Next I would delete the old copies", "ok" tells that agent to go on, and it should reply. After finished work or news that proposes nothing ("Done, it is live"), an ok or a thanks is social.';
 
 /** The router's rules; `personal`: a personal workspace's (ADR 0159), where people mostly talk to their agents. */
 const routerSystem = (personal: boolean) =>
@@ -405,6 +411,7 @@ const routerSystem = (personal: boolean) =>
     `And \`for_everyone\`: the probability that the message speaks to all the agents and each one has its own answer. A question or task with one answer (a number, a report, a fix) is for one agent, even when several could do it: then it is low. Something they share (the workspace computer, a repo, ${personal ? "the month's spending" : "the team numbers"}) has one answer, even when the message says "our" or comes right after a question to each of them.`,
     "And `already_answered`: the probability that an agent in <history> already answered what <message> asks, so another agent's answer would just repeat it.",
     'And `social`: when <message> is purely social and needs no real answer (a greeting, good morning, good night, goodbye, thanks, an ok, cheers, congratulations), `react` true with the one emoji that fits it (🌙 good night or off to sleep, ☀️ good morning, 👋 hi or bye, 🎉 congratulations, 🙏 thanks, ❤️ affection, 👍 an ok); then needs_agent is low. Else `react` false and `emoji` "". When the person wants an actual reply (they ask, insist, or complain that nobody answered: "alô???", "ninguém vai responder?", a greeting again after nobody answered the first), `react` is false and needs_agent at least 0.5: an agent answers briefly.',
+    `- ${GO_AHEAD} Then \`react\` is false, and needs_agent and that agent's score are high.`,
     "Keep `reason` under 15 words.",
   ].join("\n");
 
@@ -637,6 +644,7 @@ export async function smallModelFor(
       .where(eq(organizationSettings.orgId, orgId));
     const keys = await orgKeyProviders(deps.db, orgId);
     if (keys.has("openrouter")) await ensureOpenRouterModels();
+    await loadLearnedModels(deps.db);
     // Its own model only while it can be priced: one OpenRouter no longer lists (or before its list) is passed over.
     if (settings?.model && isKnownModel(settings.model) && (await reachable(settings.model))) return settings.model;
     for (const provider of new Set([await orgModelProvider(deps.db, orgId), ...SMALL_MODEL_ORDER])) {
@@ -749,6 +757,9 @@ export const ROUTER_SLICE = { messages: 12, maxAgeMs: 30 * 60_000, charsPerMessa
 /** How much of what it decides on (`RoutingInput.message.body`) a step reads, from its start. */
 export const ROUTER_MESSAGE_CHARS = 4000;
 
+/** How much of a forwarded message (ADR 0337) a routing step reads beside the words of who passed it on. */
+const FORWARDED_CHARS = 1000;
+
 /**
  * A person's messages this close are one thing said in a few ("boa tarde walter", "como esta hoje"), read together
  * (`RouterDeps.quietMs`). Nothing waits for it.
@@ -856,7 +867,8 @@ export async function routeMessage(
   const started = performance.now();
   const { db } = deps;
   // A workspace on hold, suspended or being deleted asks no strategy (Jev bills the server): nobody answers there now.
-  const refusal = await standingRefusal(db, input.orgId);
+  // Nor one whose agents an admin paused: a message that names one is told so by its run.
+  const refusal = (await standingRefusal(db, input.orgId)) ?? (await pauseRefusal(db, input.orgId));
   const paused = {
     runs: [],
     skipped: refusal instanceof OrgDeletingError ? "org_deleting" : "org_paused",
@@ -1085,6 +1097,9 @@ export async function routeMessage(
         // The quote a message carries is a copy of the quoted words: none out of a confidential thread (ADR 0190).
         replyTo: sql<string | null>`case when coalesce(${messages.meta}->>'confidential', '') = 'true' then null
           else (${messages.meta}->'replyTo')::text end`,
+        // What it only passes on (ADR 0337), the same way.
+        forwarded: sql<string | null>`case when coalesce(${messages.meta}->>'confidential', '') = 'true' then null
+          else (${messages.meta}->'forwarded')::text end`,
         createdAt: messages.createdAt,
       })
       .from(messages)
@@ -1264,12 +1279,25 @@ export async function routeMessage(
       ? lastOther.authorAgentId
       : null;
   // A message that @mentions people (and no agent) is for them: no reply rule gives it to an agent. Only an answer to
-  // an agent's own question to this person still goes to it, and not one that is nothing but the mentions.
+  // an agent's own question to this person still goes to it: not one that is nothing but the mentions, nor one that is
+  // a single question put to those people, opening or ending with their mentions ("@bia, could you double-check the
+  // figures?"), while no message of the run names an agent: that hands the question on. "pode sim! @bia, você confere
+  // depois?", "can you check with @bia first?" or a "?" inside a link still answer the agent.
   const mentionsPeople = !byAgent && [...run, message].some((m) => m.mentionedUserIds.length > 0);
-  const onlyMentions =
+  const saidText = [...run.map((m) => m.body), message.body].join(" ").trim();
+  const onlyMentions = mentionsPeople && !/[\p{L}\p{N}]/u.test(saidText.replace(/@[\w.-]+/g, ""));
+  const asked = saidText.replace(/https?:\/\/\S+/g, "").trim();
+  // An agent a message of the run names: one handed work in its own quick message counts too.
+  const namedAgent = (id: string | null) =>
+    [...run, message].some((m) => namesOf(m).some((n) => n.agent && n.id === id));
+  // The leading mentions come off before the question is matched: one pattern for both retries every split of a long
+  // run of spaces after a mention, quadratic in the message's length.
+  const asksPeople =
     mentionsPeople &&
-    !/[\p{L}\p{N}]/u.test([...run.map((m) => m.body), message.body].join(" ").replace(/@[\w.-]+/g, ""));
-  const answersAgent = onlyMentions ? null : askedAgentId;
+    ![...run, message].some((m) => namesOf(m).some((n) => n.agent)) &&
+    ((asked.startsWith("@") && /^[^.!?？؟\n]*[?？؟]+$/u.test(asked.replace(/^(?:@[\w.-]+[\s,:]*)+/u, ""))) ||
+      /^[^.!?？؟\n]*[?？؟]+\s*(?:@[\w.-]+\s*)+$/u.test(asked));
+  const answersAgent = onlyMentions || asksPeople ? null : askedAgentId;
   const forPeople = mentionsPeople && !answersAgent;
   const repliedAgentId = mentionsPeople ? answersAgent : (quotedAgentId ?? rootAgentId ?? askedAgentId);
   if (repliedAgentId) continuityAgentId = repliedAgentId;
@@ -1343,7 +1371,7 @@ export async function routeMessage(
     const names = namesOf(m).map((n) => n.label);
     return {
       author: m.agentHandle ? `@${m.agentHandle}` : (m.userName ?? "someone"),
-      body: `${quotedLine({ replyTo: replyOf(m.replyTo) })}${m.body}`,
+      body: `${quotedLine({ replyTo: replyOf(m.replyTo) })}${withForwarded({ body: m.body, meta: { forwarded: replyOf(m.forwarded) } }, FORWARDED_CHARS)}`,
       ...(names.length > 0 ? { names } : {}),
     };
   };
@@ -1351,7 +1379,7 @@ export async function routeMessage(
   // reads, the message takes what it needs; the lines before it, cut like the slice's, fill the rest, newest
   // first, a line break each.
   const ownLine = {
-    body: `${isConfidential(message.meta) ? "" : `${quotedLine(message.meta)}${quotesLine(message.meta)}`}${message.body}`,
+    body: `${isConfidential(message.meta) ? "" : `${quotedLine(message.meta)}${quotesLine(message.meta)}`}${withForwarded(message, FORWARDED_CHARS)}`,
     names: namesOf(message).map((n) => n.label),
   };
   const runLines = run.map(lineOf);
@@ -1362,19 +1390,27 @@ export async function routeMessage(
   const lastBefore = before[0];
   const quotedAuthor = (message.meta.replyTo as ReplyRef | undefined)?.author;
   const otherPerson = (userId: string | null | undefined) => !!userId && userId !== message.authorUserId;
+  const personJustSpoke =
+    otherPerson(lastBefore?.authorUserId) &&
+    message.createdAt.getTime() - (lastBefore?.createdAt.getTime() ?? 0) <= PEOPLE_WINDOW_MS;
   const peopleTalking =
     toPerson ||
     (quotedAuthor?.type === "person" && otherPerson(quotedAuthor.id)) ||
     (otherPerson(root?.authorUserId) && !history.some((m) => m.authorAgentId)) ||
-    (otherPerson(lastBefore?.authorUserId) &&
-      message.createdAt.getTime() - (lastBefore?.createdAt.getTime() ?? 0) <= PEOPLE_WINDOW_MS);
-  const saidText = [...run.map((m) => m.body), message.body].join(" ").trim();
+    personJustSpoke;
+  // Right after another person's message, this one may be the answer to it: the talk with an agent before that gives
+  // the agent no lean (the lower bar, a short follow-up, the rule with no step, the default pick), unless this one
+  // replies to it or names it.
+  const leansOnTalk =
+    !personJustSpoke ||
+    repliedAgentId !== null ||
+    address.some((n) => n.agent && n.id === (continuityAgentId ?? lastTalkedTo));
   // "valeu", "ok", "👍", "ありがとうございます": a few words, no question, little need. No word list, so it holds in
   // any language.
   const isAck = (needsAgent: number) =>
     !hasQuestionMark(saidText) && wordCount(saidText) <= ACK_MAX_WORDS && needsAgent < DEFAULT_NEED;
   const justSpokeId = justSpoke && candidateIds.has(justSpoke) ? justSpoke : null;
-  const talkingWith = repliedAgentId ?? lastTalkedTo ?? justSpokeId;
+  const talkingWith = leansOnTalk ? (repliedAgentId ?? lastTalkedTo ?? justSpokeId) : null;
   // The best placed agent: the step's tie-break, else the top score, then whoever spoke here last, then the oldest.
   const bestPlaced = (scoreOf: (agentId: string) => number, best?: RoutingResult["best"]) => {
     if (best && members.some((c) => c.agentId === best.agentId)) return best.agentId;
@@ -1565,7 +1601,7 @@ export async function routeMessage(
       ? { rule: "reply", agentId: repliedAgentId }
       : onlyAgentId
         ? { rule: "only_agent", agentId: onlyAgentId }
-        : fromOwn && !namesPerson && !options.forSomeoneElse
+        : fromOwn && leansOnTalk && !namesPerson && !options.forSomeoneElse
           ? { rule: "follow_up", agentId: fromOwn }
           : goesOn
             ? { rule: "follow_up", agentId: goesOn }
@@ -1604,7 +1640,9 @@ export async function routeMessage(
     ) {
       // A router failure is never silence (R5): the agent they talk with, else the best placed. When no step could
       // even try (no key, no sign-in), the room's agent above, under the same hour's cap.
-      const agentId = failures.length > 0 ? (talkingWith ?? bestPlaced(() => 0)) : roomPick;
+      // For people, the agent the message hands work to by name: no other agent's default pick gets through.
+      const handedTo = forPeople ? members.find((c) => namedAgent(c.agentId))?.agentId : undefined;
+      const agentId = failures.length > 0 ? (handedTo ?? talkingWith ?? bestPlaced(() => 0)) : roomPick;
       if (agentId) {
         fallback = failures.length > 0 && agentId === talkingWith ? "talk" : "best";
         mayPass = true;
@@ -1673,7 +1711,9 @@ export async function routeMessage(
       : []
     : namedAll
       ? listed.slice(0, policy.maxAgents)
-      : selectAgents(candidates, decided, policy, { continuityAgentId: addressee ?? continuityAgentId });
+      : selectAgents(candidates, decided, policy, {
+          continuityAgentId: addressee ?? (leansOnTalk ? continuityAgentId : null),
+        });
   // A workspace admin's message the policy gave nobody goes to the agent far ahead of the others (`adminLeadScore`):
   // a standing instruction for its area asks nothing, so the need score stays low. Never among people talking, in
   // another person's thread, an ok (`isAck`), or what the step hears needs no agent at all (`NO_AGENT_NEED`).
@@ -1718,7 +1758,9 @@ export async function routeMessage(
       ? addressee
       : resumes
         ? lastTalkedTo
-        : continuityAgentId;
+        : leansOnTalk || (continuityAgentId !== null && picked.includes(continuityAgentId))
+          ? continuityAgentId
+          : null;
   // A short follow-up without a mention ("and now?"), or a reply to an agent (quote or thread), goes only to the agent
   // the person is talking to, unless the router heard it as for several agents, or (not replying) clearly
   // for another one ("tem sim ada, tenta dnv" right after Theo spoke: a name beats who spoke last). So does a
@@ -1779,7 +1821,17 @@ export async function routeMessage(
       : only !== undefined &&
         !askedHere(only) &&
         (social || (followUp && !picked.includes(only) && (decided.needsAgent ?? 1) < NO_AGENT_NEED)));
-  const selected = forPeople || heldBack ? [] : pick;
+  // A message for people may still hand work to an agent it names ("Omar, run the migration tonight. @bia, review it tomorrow"): that
+  // agent acts when the step hears it speak to it (its addressee; with one agent, which the step isn't asked about, its
+  // own bar). One it only talks about ("Omar did it, @bia what do you think?") doesn't, even right after it spoke.
+  // A failed step's default pick, the agent named when there is one, may pass.
+  const toNamed = (id: string) =>
+    namedAgent(id) &&
+    (fallback !== null ||
+      (asksAddressee({ candidates, authorUserId: message.authorUserId })
+        ? id === addressee
+        : scoreOf(id) >= policy.minScore));
+  const selected = heldBack ? [] : forPeople ? pick.filter(toNamed) : pick;
   // R5 (ADR 0074, "A message for the agents always gets one"): a person's message the policy gave nobody, that
   // is for the agents, gets one: never one for a person, one already answered, or an ack ("valeu"). The agent it
   // speaks to, as the step's own pick. Else, unless people talk among themselves: the agent they talk with, the
@@ -1800,8 +1852,9 @@ export async function routeMessage(
     // "valeu" after an answer wakes nobody: it costs a run for nothing.
     !ack
   ) {
-    if (addressee) chosen = [addressee];
+    if (addressee && (!forPeople || namedAgent(addressee))) chosen = [addressee];
     else if (
+      !forPeople &&
       // Said to every agent ("vocês viram…?"), or needing one as much as a pick does, it is for them even right
       // after a colleague spoke.
       ((decided.forEveryone ?? 0) >= FOR_EVERYONE_THRESHOLD ||
@@ -1833,6 +1886,7 @@ export async function routeMessage(
     !otherPerson(root?.authorUserId) &&
     !FOR_SOMEONE.has(socialOf(decided)) &&
     !(ack && thankedAgent()) &&
+    !forPeople &&
     (await aloneHere()) &&
     (await underDefaultCap())
   ) {
@@ -1910,7 +1964,7 @@ export async function routeMessage(
             followUp && resumes && selected.length > 0 ? "last talked to" : null,
             adminLed && chosen.includes(lead ?? "") ? ADMIN_LEAD : null,
             duplicate ? "already answered by another agent" : null,
-            forPeople ? "for people" : heldBack ? "held back" : null,
+            forPeople && chosen.length === 0 ? "for people" : heldBack ? "held back" : null,
             // Why nobody got it when no marker above says: the need score decided, or the hour's cap did.
             chosen.length === 0 &&
             !duplicate &&
@@ -1939,11 +1993,7 @@ export async function routeMessage(
     });
   });
   if (!runs) return { runs: [], skipped: "already_routed" };
-  void wakeForRuns(
-    db,
-    input.orgId,
-    runs.map((r) => r.agentId),
-  );
+  void wakeForRuns(db, input.orgId, input.messageId, runs);
   const reacted = chosen.length === 0 ? await reactToSocial(decided, heldBack ? (only ?? null) : null) : undefined;
   return {
     runs,
@@ -2113,10 +2163,15 @@ async function continuedSoon(
   return next !== undefined && next.authorUserId === message.authorUserId && next.routable;
 }
 
-/** `lines` (oldest first) cut to `ROUTER_SLICE`: each to its share, the oldest dropped past `chars` in all. */
+/**
+ * `lines` (oldest first) cut to `ROUTER_SLICE`: each to its share, the oldest dropped past `chars` in all. A long one
+ * keeps its start and its end: what an agent asks or offers to do next closes its message.
+ */
 function sliced(first: RoutingLine | null, lines: RoutingLine[], chars = ROUTER_SLICE.chars): RoutingLine[] {
   const max = ROUTER_SLICE.charsPerMessage;
-  const cut = (l: RoutingLine) => (l.body.length > max ? { ...l, body: `${cutText(l.body, max - 1)}…` } : l);
+  const half = max / 2;
+  const cut = (l: RoutingLine) =>
+    l.body.length > max ? { ...l, body: `${cutText(l.body, half - 1)}…${cutTextEnd(l.body, half)}` } : l;
   const kept: RoutingLine[] = [];
   let total = 0;
   for (const l of lines.map(cut).reverse()) {

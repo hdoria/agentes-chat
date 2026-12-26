@@ -6,8 +6,9 @@ import type { ViewApi, ViewApproval } from "@agenteschat/client/lib/surface-view
 import { ApprovalCard, Button } from "@agenteschat/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { navigateAway } from "@/lib/navigate";
 import { Said } from "./Said";
 
@@ -80,6 +81,7 @@ function ApprovalForm({
   return (
     <Said>
       <ApprovalCard
+        wide
         status="waiting"
         who={
           <Trans
@@ -93,26 +95,26 @@ function ApprovalForm({
         detail={approvalDetail(approval, { t, title }) || undefined}
         action={change ? <p className="sv-approval__change">{change.text}</p> : undefined}
         why={approval.why || undefined}
-        actions={
-          <>
-            <Button
-              variant="primary"
-              loading={busy && decide.variables === "approve"}
-              disabled={busy}
-              onClick={() => decide.mutate("approve")}
-            >
-              {t("approval.approve.other")}
-            </Button>
-            <Button
-              loading={busy && decide.variables === "refuse"}
-              disabled={busy}
-              onClick={() => decide.mutate("refuse")}
-            >
-              {t("approval.refuse")}
-            </Button>
-          </>
-        }
       />
+      <div className="sv-approval__acts">
+        <Button
+          size="lg"
+          loading={busy && decide.variables === "refuse"}
+          disabled={busy}
+          onClick={() => decide.mutate("refuse")}
+        >
+          {t("approval.refuse")}
+        </Button>
+        <Button
+          variant="primary"
+          size="lg"
+          loading={busy && decide.variables === "approve"}
+          disabled={busy}
+          onClick={() => decide.mutate("approve")}
+        >
+          {t("approval.approve.other")}
+        </Button>
+      </div>
       {problem && <p className="sv-secret__note">{problem}</p>}
     </Said>
   );

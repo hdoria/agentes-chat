@@ -100,7 +100,7 @@ describe("setting it up", () => {
         "desktop.here.copyDetails",
         "desktop.here.serveFix",
         "desktop.first.run.checkAgain",
-        "desktop.first.run.correct",
+        "desktop.first.run.changeAddress",
         "desktop.first.run.continueLocal",
       ]) {
         expect({ key, ok: has(key) }).toEqual({ key, ok: true });
@@ -187,6 +187,16 @@ describe("which screen", () => {
     expect(hereView({ ...reached, localUrl: null }, null)).toEqual({ kind: "running", server: LOCAL });
   });
 
+  test("a processor too old for the server: only another one, unless one answers here already", () => {
+    const old = { ...NO_SERVER, oldProcessor: true };
+    expect(hereView(old, null)).toEqual({ kind: "oldProcessor" });
+    expect(hereView({ ...running, phase: "failing", oldProcessor: true }, null)).toEqual({ kind: "oldProcessor" });
+    expect(hereView({ ...old, installed: "terminal", url: LOCAL }, null)).toEqual({ kind: "oldProcessor" });
+    expect(hereView({ ...old, installed: "terminal", url: LOCAL, serving: true }, null).kind).toBe("already");
+    expect(hereView(old, "http://127.0.0.1:3000").kind).toBe("already");
+    expect(hereLine({ ...running, phase: "failing", oldProcessor: true })).toBe("desktop.oldProcessor.title");
+  });
+
   test("running with no account left (its owner deleted theirs): the form asks who the new owner is", () => {
     const gone = { ...running, owner: false };
     expect(hereView(gone, null)).toEqual({ kind: "form", ask: true });
@@ -239,6 +249,8 @@ describe("what the popover, the cover and Preferences say", () => {
     expect(coverHere({ ...running, phase: "restarting" }, LOCAL)).toBe("starting");
     expect(coverHere({ ...running, phase: "updating" }, LOCAL)).toBe("migrating");
     expect(coverHere({ ...running, phase: "stopped" }, LOCAL)).toBe("stopped");
+    // Another app's database in its folder: its own state, with the choice (a new folder, or Quit).
+    expect(coverHere({ ...running, phase: "foreign" }, LOCAL)).toBe("foreign");
     expect(coverHere({ ...running, phase: "failing" }, LOCAL)).toBe("failing");
     expect(coverHere(running, LOCAL)).toBeNull();
     // Reach on and Tailscale down: the window at loopback works; it is an essentials item, not a cover.

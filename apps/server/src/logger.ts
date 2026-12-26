@@ -1,5 +1,6 @@
-// The subpath, not the package: the freeze watch's thread loads this file and nothing else of the adapters.
+// The subpaths, not the package: the freeze watch's thread loads these files and nothing else of the adapters.
 import { type ErrorReporter, type ErrorTags, noErrorReports } from "@agenteschat/adapters/error-reports";
+import { withoutQueryParams } from "@agenteschat/adapters/error-scrub";
 
 type Level = "debug" | "info" | "warn" | "error";
 
@@ -47,6 +48,7 @@ const TAG_FIELDS: Record<string, string> = {
  * fields Google Cloud Logging reads, and puts the stack of a thrown `Error` in
  * `stack_trace`, the field its Error Reporting reads; they come after the log's
  * own fields, so none of those can replace them. `json` keeps `level` and `msg`.
+ * What was thrown is written without the values of a failed query: they are what people wrote.
  * An error line that carries what was thrown (`error`) is also reported to `errors`
  * (ADR 0104), tagged with its `TAG_FIELDS`; `unhandled: true` says nothing
  * caught it.
@@ -54,9 +56,19 @@ const TAG_FIELDS: Record<string, string> = {
 export function createLogger(minLevel: Level, errors: ErrorReporter = noErrorReports, format: LogFormat = "json") {
   const log = (level: Level, msg: string, fields?: Record<string, unknown>) => {
     if (order[level] >= order[minLevel]) {
-      const thrown = fields && "error" in fields ? { error: String(fields.error) } : {};
+      const message = fields?.error instanceof Error ? fields.error.message : "";
+      // The message is in the stack too, before its frames.
+      const stackOf = (stack: unknown) =>
+        typeof stack === "string" && message ? stack.replace(message, () => withoutQueryParams(message)) : stack;
+      const thrown =
+        fields && "error" in fields
+          ? {
+              error: withoutQueryParams(String(fields.error)),
+              ...("stack" in fields ? { stack: stackOf(fields.stack) } : {}),
+            }
+          : {};
       const time = new Date().toISOString();
-      const stack = fields?.error instanceof Error ? fields.error.stack : undefined;
+      const stack = fields?.error instanceof Error ? stackOf(fields.error.stack) : undefined;
       const line = JSON.stringify(
         format === "gcp"
           ? {
@@ -99,5 +111,6 @@ export function createLogger(minLevel: Level, errors: ErrorReporter = noErrorRep
 
 export type Logger = ReturnType<typeof createLogger>;
 
-/** A request's path as a log line keeps it: a routine's webhook address carries its credential (`/api/hooks/<token>`). */
-export const loggedPath = (path: string) => path.replace(/^\/(api\/hooks|s|api\/public-drive)\/[^/]+/, "/$1/…");
+/** A request's path as a log line keeps it, without the credential some addresses carry (`/api/hooks/<token>`). */
+export const loggedPath = (path: string) =>
+  path.replace(/^\/(api\/hooks|s|api\/public-drive|api\/connector-media)\/[^/]+/, "/$1/…");

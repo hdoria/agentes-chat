@@ -46,8 +46,8 @@ they already read.
    an hour per person.
 6. **Which model** (`AGENT_PICTURE_MODELS`, `GET …/agents/{agentId}/picture/model`). Not the workspace's first image
    model, which for OpenAI is its dearest: per provider, its established model at a low, fixed price for one square
-   picture. Gemini's Nano Banana 2.1 ($0.034), else OpenAI's GPT Image 1 Mini ($0.064 at worst), else Gemini 2.5
-   Flash Image through OpenRouter ($0.06 at worst); a workspace with none of those uses its own endpoint's image model.
+   picture. Gemini's Nano Banana 2.1 ($0.034), else OpenAI's GPT Image 2.5 Flare ($0.24 at worst; GPT
+   Image 1 Mini, the first choice, was retired by OpenAI on 2026-12-01), else Gemini 2.5 Flash Image through OpenRouter ($0.06 at worst); a workspace with none of those uses its own endpoint's image model.
    The tab names the model. Without a key for an image AI the tab says so, with "Add a key" to Settings › AI and usage
    for who may add keys, and asks the others to ask an admin. Keys are the gateway's: the workspace's own, or the
    server's where its operator offers one (ADR 0197).

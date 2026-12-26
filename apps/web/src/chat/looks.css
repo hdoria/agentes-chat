@@ -24,6 +24,12 @@
   --msg-line: var(--msg-line-tight);
 }
 
+/* In Bolhas someone else's pictures, videos and files stand in the bubbles' column and end where their widest bubble
+   does, beside the face as any bubble. */
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .artifact-cards {
+  max-width: var(--bubble-w);
+}
+
 /* Quiet rows (an event pill, a thread's line) on the text's column: the messages' side padding, the face and gap. */
 .channel__messages {
   --thread-indent: calc(16px + var(--name-face) + var(--space-3));
@@ -38,6 +44,31 @@
 .channel__messages[data-look="bubbles"] {
   padding-inline: var(--space-2);
   --thread-indent: calc(var(--space-2) + var(--bubble-lead));
+}
+
+/*
+ * Largura da conversa (`data-width`): the messages and the composer share one centered column. The list itself keeps
+ * the whole width, so its scrollbar stays at the edge and the wheel works anywhere; only its sides grow.
+ */
+[data-width="narrow"] {
+  --chat-column: 760px;
+}
+[data-width="medium"] {
+  --chat-column: 960px;
+}
+[data-width="wide"] {
+  --chat-column: 1200px;
+}
+@media (min-width: 761px) {
+  [data-width]:not([data-width="full"]) .channel__messages {
+    padding-inline: calc(max(0px, (100% - var(--chat-column)) / 2) + var(--space-2));
+  }
+  [data-width]:not([data-width="full"]) .channel__composer {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--chat-column);
+    margin-inline: auto;
+  }
 }
 
 /*
@@ -57,6 +88,10 @@
 .channel__messages[data-look="bubbles"][data-faces="false"] .working-tail {
   --working-tail-gap: calc(var(--space-3) + var(--space-1) / 2);
 }
+/* Several faces end past the bubbles' column: there is nothing to meet, so the words follow at Confortável's gap. */
+.channel__messages[data-look="bubbles"] .working-tail[data-several="true"] {
+  --working-tail-gap: var(--space-3);
+}
 /* The code it runs opens as a card of the look: where a bubble beside its face would start, the bubbles' gap past it. */
 .channel__messages[data-look="bubbles"] .working-tail__code {
   margin-inline-start: calc(var(--space-2) - var(--working-tail-gap));
@@ -65,6 +100,7 @@
    the rows' 12), centred on the line, its words on that column. */
 .channel__messages[data-look="compact"] .working-tail {
   --name-face: 18px;
+  --tail-face: var(--name-face);
   padding-inline: calc(var(--space-3) + var(--msg-lead) - var(--space-2) - var(--name-face)) var(--space-3);
   column-gap: var(--space-2);
 }
@@ -92,13 +128,14 @@
 
 /*
  * An event pill right under a bubble (stopped here, a request waiting or decided) is the bubble's tab: one piece with
- * it, in its color, no frame, on the bubble's edge. The kit joins their facing corners. What it holds keeps the
- * same room from both ends: its mark from the start, its last action's plate (or its sentence) from the end, the plate
- * a step in from the top and bottom with the tab's corner less that step.
+ * it, in its color, no frame, on the bubble's edge. With no words over it, it is the row's only bubble. The kit joins
+ * their facing corners. What it holds keeps the same room from both ends: its mark from the start, its last action's
+ * plate (or its sentence) from the end, the plate a step in from the top and bottom with the tab's corner less that
+ * step.
  */
 .ac-msg[data-look="bubbles"]
   .ac-msg__body
-  > :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open) {
+  > :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled)) {
   width: auto;
   max-width: var(--bubble-w, 76%);
   align-items: var(--tab-side, flex-start);
@@ -110,49 +147,75 @@
   margin-top: 1px;
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
   > .ac-eventpill__frame {
-  --tab-h: 28px;
+  /* A one-line bubble's height: its words' line with the bubble's padding over and under it. */
+  --tab-h: calc(var(--msg-line) + 2 * var(--space-2));
   --tab-r: 12px;
   min-height: var(--tab-h);
   padding-inline: var(--action-clear);
+  line-height: var(--msg-line);
   border-radius: var(--tab-r);
   box-shadow: none;
   background: color-mix(in srgb, var(--msg-bubble), var(--ink) 3%);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
   .ac-eventpill__main {
-  padding-block: 5px;
+  padding-block: var(--space-2);
+}
+/* The ⋯ at the tab's end is one of its actions: their height and corner, so it never makes the tab taller than a
+   bubble. A touch keeps its 44 through the small button's own hit area. The air its box leaves around the glyph is
+   taken back at the end, so the glyph stands as far from the tab's end as the mark from its start. */
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
+  > .ac-eventpill__frame:not(:has(.ac-btn:not(.ac-more)))
+  .ac-more {
+  --control-h-sm: calc(var(--tab-h) - 2 * var(--space-1));
+  --control-r-sm: calc(var(--tab-r) - var(--space-1));
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
+  > .ac-eventpill__frame:not(:has(.ac-btn:not(.ac-more)))
+  .ac-eventpill__actions
+  > .ac-more:last-child {
+  margin-inline-end: calc((var(--control-icon-sm) - var(--control-h-sm)) / 2);
+}
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
   .ac-eventpill__action {
   min-height: calc(var(--tab-h) - 2 * var(--space-1));
   border-radius: calc(var(--tab-r) - var(--space-1));
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink);
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
   .ac-eventpill__action:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 /* A tab holding the viewer's next step (the kit's small button): the button `--action-clear` from every side, the
    tab's corner the button's plus that room. */
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
-  > .ac-eventpill__frame:has(.ac-btn) {
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
+  > .ac-eventpill__frame:has(.ac-btn:not(.ac-more)) {
   --tab-r: calc(var(--control-r-sm) + var(--action-clear));
   padding-block: var(--action-clear);
   row-gap: var(--action-clear);
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
-  > .ac-eventpill__frame:has(.ac-btn)
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
+  > .ac-eventpill__frame:has(.ac-btn:not(.ac-more))
   > .ac-eventpill__main {
   padding-block: 0;
+}
+/* The tab has a ground of its own: a ghost's plate keeps the tab's room instead of reaching out over it. */
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  .ac-eventpill__actions
+  > .ac-btn--ghost:not(.ac-more) {
+  margin-inline: 0;
 }
 /* A DM whose sides say who spoke shows no faces: its quiet rows start where its rows' words do, at their own padding. */
 .channel__messages[data-faces="false"] {
@@ -220,11 +283,14 @@
   width: 13px;
   bottom: -3px;
 }
+/* However tall the quote is: with no `top` of their own the clock and the face start where the row's line does. */
 .ac-msg[data-look="compact"]:has(> .ac-msg__reply) > .ac-msg__clock {
-  top: calc(var(--msg-line) / 2 + 15px);
+  top: auto;
+  translate: 0 calc(var(--msg-line) / 2 - 8px);
 }
 .ac-msg[data-look="compact"]:has(> .ac-msg__reply) > .ac-msg__avatar {
-  top: calc(var(--msg-line) / 2 + 14px);
+  top: auto;
+  translate: 0 calc(var(--msg-line) / 2 - 9px);
 }
 .ac-msg[data-look="compact"] .ac-msg__avatar {
   position: absolute;
@@ -268,13 +334,12 @@
 .ac-msg[data-look="compact"] .ac-msg__text .md > :is(ul, ol) {
   margin: 2px 0 0;
 }
-.ac-msg[data-look="compact"] .ac-msg__text .md > :is(.md__table, .code-card) {
+.ac-msg[data-look="compact"] .ac-msg__text .md > :is(.md__table, .code-card, .md__original) {
   max-width: min(100%, var(--msg-card-w));
   margin-block: 4px;
 }
 .ac-msg[data-look="compact"] .ac-msg__body > .ac-tools .ac-tools__head {
-  min-height: 28px;
-  padding-block: 1px;
+  --head-h: 28px;
 }
 /*
  * An event pill here is a row of the look's grid, read like the lines around it: no frame, its time in the clock's
@@ -327,22 +392,17 @@
 }
 .channel__messages[data-look="compact"] .ac-eventpill__actions {
   display: inline-flex;
-  gap: 10px;
-  margin-left: 10px;
+  gap: var(--space-3);
+  margin-inline-start: var(--space-3);
   vertical-align: top;
   font-size: calc(var(--msg-text) - 1.5px);
   line-height: var(--msg-line);
 }
 .channel__messages[data-look="compact"] .ac-eventpill__action {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
+  min-height: 0;
   font-size: inherit;
-  line-height: inherit;
-  color: var(--ink2);
 }
-/* One line per row here: the next step stays words, in ink, as every action of this look. */
+/* One line per row here: the next step is a link too, as every action of this look. */
 .channel__messages[data-look="compact"] .ac-eventpill__action--primary.ac-btn {
   height: auto;
   min-height: 0;
@@ -354,12 +414,12 @@
   font-size: inherit;
   line-height: inherit;
   color: var(--ink);
-}
-.channel__messages[data-look="compact"] .ac-eventpill__actions > :hover:not(:disabled) {
-  background: none;
-  color: var(--ink);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+}
+.channel__messages[data-look="compact"] .ac-eventpill__action--primary.ac-btn:hover:not(:disabled) {
+  text-decoration-color: currentColor;
 }
 
 /* The conversation's rows inside a scaled preview. The preview itself lives with ChatSamples. */

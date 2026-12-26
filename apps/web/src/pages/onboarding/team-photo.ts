@@ -39,7 +39,7 @@ const RAISED = "#ffffff";
 const SUNKEN = "#f3f3f0";
 const INK = "#151514";
 const MUTED = "#5c5c58";
-const FAINT = "#6f6f6a";
+const FAINT = "#6a6a65";
 const LINE = "rgba(23, 23, 22, 0.07)";
 /** The wordmark (the `Logo` component's): a brand name, never translated. */
 const WORD = "agentes";
@@ -132,7 +132,7 @@ function baselineOf(g: Ctx, top: number, line: number) {
  * clouds painted over. Without the pointer's light and the passing agents: the team's sky has neither.
  */
 function skyOf(cols: number, rows: number) {
-  const options = teamSky(1, 0);
+  const options = teamSky(1);
   const c = canvasOf(cols, rows);
   const g = context(c);
   const palette = typeof options.palette === "function" ? options.palette(RAISED) : options.palette;

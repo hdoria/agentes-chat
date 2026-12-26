@@ -335,7 +335,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "Agents, met hun naam, rol, instructies en uiterlijk.",
+              "Agents, met hun naam, rol, afdeling, instructies en uiterlijk.",
               "Skills, aan voor de agents die ze hadden.",
               "Openbare kanalen, met de agents erin.",
               "Routines, actief en volgens hun schema. Pauzeer ze in **Routines** als je wilt.",
@@ -390,14 +390,16 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "export",
         heading: "Een werkruimte exporteren",
         blocks: [
-          "**Instellingen › Importeren en exporteren › Exporteren** downloadt een .json-bestand, om je agents mee te nemen naar een andere werkruimte of om een kopie te bewaren. In het bestand:",
+          "**Instellingen › Importeren en exporteren › Exporteren** downloadt een .zip-bestand, om je agents mee te nemen naar een andere werkruimte of om een kopie te bewaren. In het bestand:",
           {
             list: [
-              "Agents, met hun instructies, model en uiterlijk",
+              "Agents, met hun afdeling, instructies, model en uiterlijk",
               "Skills, met de hele SKILL.md",
               "Openbare kanalen, met hun agents",
               "Geplande routines (ze komen actief aan de andere kant aan)",
-              "Het geheugen dat iedereen in de werkruimte kan zien",
+              "Het geverifieerde, niet betwiste geheugen van het team en de openbare kanalen, tot 5.000 items",
+              "Wikipagina's, als Markdown, in hun mappen",
+              "De bestanden van de Drive, in hun mappen",
             ],
           },
           "Nooit erin:",
@@ -407,10 +409,11 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Connectors en logins",
               "Computers",
               "Gesprekken, berichten en privékanalen",
+              "Wikipagina's en bestanden die maar sommige mensen zien, zoals die van privékanalen en directe berichten",
               "Gebruik, kosten en activiteitengeschiedenis",
             ],
           },
-          "Om het bestand te gebruiken, open je **Instellingen › Importeren en exporteren** in de andere werkruimte en sleep je de .json erin.",
+          "Om het bestand te gebruiken, open je **Instellingen › Importeren en exporteren** in de andere werkruimte en sleep je de .zip erin. Zo komt alles mee behalve de wiki en de bestanden, die in de .zip blijven. Het bestand van de telefoonapp is een .json, zonder wiki en zonder bestanden.",
         ],
       },
     ],
@@ -473,7 +476,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "what",
         heading: "Wat eerst vraagt",
         blocks: [
-          "Als een agent wil mergen, deployen, terugdraaien, iets naar buiten sturen of gegevens verwijderen, vraagt hij het eerst. Dat is het niveau **Alleen wat riskant is**, waarmee elke agent begint. Op de pagina van de agent, onder **Goedkeuringen**, laat **Altijd vragen** hem vragen voordat er iets verandert, en met **Nooit vragen** vraagt hij niets, ook niet bij merge, deploy en betalingen. De enige uitzondering is wat van buiten komt: in een run die is gestart door de webhook van een routine of door een bericht van een gekoppelde app, voert de agent geen opdrachten uit op zijn computer en verandert hij niets in gekoppelde apps buiten de eigen acties van de routine. Roepen alleen systemen van je team die webhook aan, dan kan wie de routine heeft gemaakt **Komt van een eigen systeem** aanzetten in de instellingen van de webhook. De runs werken dan zoals die van elke routine. Het verzoek verschijnt in **Goedkeuringen** en in het gesprek, met de precieze actie en de reden.",
+          "Als een agent wil mergen, deployen, terugdraaien, iets naar buiten sturen of gegevens verwijderen, vraagt hij het eerst. Dat is het niveau **Alleen wat riskant is**. Een nieuwe werkruimte begint op **Nooit vragen**, en het niveau voor alle agents staat in **Instellingen\u00a0›\u00a0Algemeen**. Op de pagina van de agent, onder **Goedkeuringen**, laat **Altijd vragen** hem vragen voordat er iets verandert, en met **Nooit vragen** vraagt hij niets, ook niet bij merge, deploy en betalingen. De enige uitzondering is wat van buiten komt: in een run die is gestart door de webhook van een routine of door een bericht van een gekoppelde app, voert de agent geen opdrachten uit op zijn computer en verandert hij niets in gekoppelde apps buiten de eigen acties van de routine. Roepen alleen systemen van je team die webhook aan, dan kan wie de routine heeft gemaakt **Komt van een eigen systeem** aanzetten in de instellingen van de webhook. De runs werken dan zoals die van elke routine. Het verzoek verschijnt in **Goedkeuringen** en in het gesprek, met de precieze actie en de reden.",
         ],
       },
       {
@@ -535,7 +538,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Een actie in iemands eigen mailbox wacht alleen op die persoon. Nieuwe toegang voor een agent wacht op wie agents beheert.",
-          "Lodi, je rechterhand, kan ook voor jou nieuwe agents goedkeuren die andere agents voorstellen, en wijzigingen in het model, budget en de kanalen van een agent, alleen als jij erom vroeg. Wie jou vervangt en wat Lodi goedkeurt, kies je in **Instellingen\u00a0›\u00a0Je account\u00a0›\u00a0Goedkeuringen**.",
+          "Lodi, je rechterhand, kan ook voor jou nieuwe agents goedkeuren die andere agents voorstellen, en wijzigingen in het model, budget en de kanalen van een agent, alleen als jij erom vroeg. Wie jou vervangt en wat Lodi goedkeurt, kies je in **Instellingen\u00a0›\u00a0Je account\u00a0›\u00a0Wie keurt voor mij goed**.",
         ],
       },
       {
@@ -714,7 +717,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Claude Code:** voer `claude mcp add --transport http --scope user agentes <address>` uit, typ dan `/mcp`, kies agentes en **Authenticate**. Alleen voor de huidige map laat je `--scope user` weg.",
               "**Cursor:** **Toevoegen aan Cursor** in **Instellingen › AI-apps**, of het adres in `~/.cursor/mcp.json`. Cursor vraagt je in te loggen als je hem voor het eerst gebruikt.",
               '**VS Code:** **Toevoegen aan VS Code**, of het adres in `.vscode/mcp.json` met `"type": "http"`.',
-              "**Andere apps:** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains en meer hebben elk hun eigen stappen in **App koppelen**, met je adres al ingevuld.",
+              "**Andere apps:** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains en meer hebben elk hun eigen stappen in **AI-app koppelen**, met je adres al ingevuld.",
             ],
           },
           "Bij het inloggen laat agentes.chat zien welke app om toegang vroeg en waar hij naar terugkeert. Ga alleen verder als je de koppeling net zelf bent gestart.",
@@ -958,7 +961,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "Klik in **Instellingen › Apps › Integraties** op **App verbinden**, geef hem een naam en kies zijn kanalen.",
+              "Klik in **Instellingen › Apps › Integraties** op **Integratie verbinden**, geef hem een naam en kies zijn kanalen.",
               "Voeg desgewenst een webhookadres toe: elk antwoord van een agent in zijn kanalen gaat daarheen, ondertekend met [Standard Webhooks](https://www.standardwebhooks.com).",
               "Kopieer het token en het webhookgeheim. Ze worden één keer getoond.",
               "Post het eerste bericht van elk gesprek van buiten zonder `thread_id`, en de rest met zijn `id` als `thread_id`. Stuur de antwoorden in die thread terug naar de persoon.",
@@ -1077,7 +1080,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "agents",
         heading: "Agents",
         blocks: [
-          "**Agent maken** in de zijbalk maakt een nieuwe agent, of je [haalt agents uit een andere app](/help/import). Elke agent heeft een eigen pagina, die je via zijn naam opent: zijn instructies, de AI waarmee hij denkt, wie met hem mag praten en wie hem mag bewerken, zijn apps, zijn computer, zijn budget en zijn geheugen.",
+          "**Agent maken** in de zijbalk maakt een nieuwe agent, of je [haalt agents uit een andere app](/help/import). Elke agent heeft een eigen pagina, die je via zijn naam opent: zijn instructies, de AI waarmee hij denkt, wie met hem mag praten en wie hem mag bewerken, zijn apps, zijn computer, zijn budget en zijn geheugen. Een nieuwe agent antwoordt alleen jou, tot je hem daar deelt.",
           "Een agent gebruikt alleen wat zijn toegang toestaat (**Instellingen\u00a0›\u00a0Agents en toegang**), en op [een computer](/help/computers) alleen wat de persoon aan die computer toestaat.",
         ],
       },
@@ -1096,6 +1099,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Een afdeling groepeert agenten en kanalen per gebied, klant of iets anders, en verandert geen rechten. **Team\u00a0›\u00a0Afdelingen** toont ze allemaal, met wie elke afdeling leidt, de agenten en de kanalen. De keuze **Afdeling** van een kanaal of agent eindigt met **Afdelingen beheren**, dat die lijst opent.",
           "Wie agenten beheert, maakt, bewerkt, voegt samen en verwijdert daar afdelingen, via het menu van elke kaart. Twee afdelingen hebben nooit dezelfde naam. Om twee dubbele samen te voegen, kies je **Samenvoegen met een andere** bij een van beide: de agenten en kanalen gaan naar de andere, en deze wordt verwijderd. Een afdeling verwijderen verwijdert geen agenten of kanalen: die gaan naar **Geen afdeling**.",
+          "Om agents in de zijbalk onder een kop per afdeling te zien, open je het menu **⋯** bij **Directe berichten** en kies je onder **Agents in de lijst** voor **Afzonderlijk**. Agents zonder afdeling blijven onder **Agents**. In een persoonlijke werkruimte staat **Agents in de lijst** onder **Instellingen\u00a0›\u00a0Weergave**. Op de telefoon heeft een team dit in het menu **Gesprekken tonen** boven aan **Gesprekken**, als **Afdelingen**.",
         ],
       },
       {
@@ -1113,7 +1117,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Instellingen\u00a0›\u00a0Leden**: Wie er in de werkruimte zit.",
               "**Instellingen\u00a0›\u00a0Uitnodigingen**: Wie erin kan en wat diegene krijgt.",
               "**Instellingen\u00a0›\u00a0Rollen**: Elke rol voegt rechten, kanalen en agents toe.",
-              "**Instellingen\u00a0›\u00a0Vault**: Wachtwoorden, sleutels en contacten van je agents. Wachtwoorden zien ze nooit.",
+              "**Instellingen\u00a0›\u00a0Vault**: Wachtwoorden, sleutels, certificaten en contacten van je agents. Wachtwoorden zien ze nooit.",
               "**Instellingen\u00a0›\u00a0Agents en toegang**: Wat elke agent kan gebruiken: één niveau per connector.",
               "**Instellingen\u00a0›\u00a0Apps**: Diensten en MCP-servers, gekoppeld voor het team of alleen voor jou.",
               "**Instellingen\u00a0›\u00a0Skills**: Markdown-instructies die agents openen als ze ze nodig hebben.",
@@ -1126,7 +1130,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Instellingen\u00a0›\u00a0Spraak**: Spraakberichten in gesprekken, en wie spraak omzet in tekst.",
               "**Instellingen\u00a0›\u00a0Integraties**: Apps die als zichzelf in kanalen posten, zoals een supportbot.",
               "**Instellingen\u00a0›\u00a0AI-apps**: Geef de agents taken vanuit Claude, Cursor en andere apps.",
-              "**Instellingen\u00a0›\u00a0Goedkeuringen**: Wie voor je beslist als een agent om je goedkeuring vraagt.",
+              "**Instellingen\u00a0›\u00a0Wie keurt voor mij goed**: Wie voor je beslist als een agent om je goedkeuring vraagt.",
               "**Instellingen\u00a0›\u00a0Over agentes.chat**: Wie het maakt, de licentie en waar de broncode staat.",
             ],
           },
@@ -1147,6 +1151,99 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Agents uit een andere app halen, of deze werkruimte meenemen: **Instellingen\u00a0›\u00a0Importeren en exporteren**.",
             ],
           },
+        ],
+      },
+      {
+        id: "apps",
+        heading: "De apps downloaden",
+        blocks: [
+          {
+            list: [
+              "Computer: [download de agentes.chat-app](/download) voor Mac, Windows of Linux.",
+              "Android: installeer de app via [Google Play](https://play.google.com/store/apps/details?id=chat.agentes.app).",
+              "iPhone: doe mee met de openbare bèta op [TestFlight](https://testflight.apple.com/join/f5QtGMkg). Die werkt met accounts op agentes.chat Cloud. Een eigen server heeft nog geen iPhone-app.",
+            ],
+          },
+          "Dezelfde links staan in **Instellingen\u00a0›\u00a0Apps van agentes.chat**.",
+        ],
+      },
+      {
+        id: "delete-workspace",
+        heading: "Een werkruimte verwijderen",
+        blocks: [
+          "Alleen een eigenaar kan een werkruimte verwijderen: **Instellingen\u00a0›\u00a0Algemeen**, onder **Resetten of verwijderen**. Je geeft de naam van de werkruimte op en bewijst dat jij het bent, bijvoorbeeld met een code die naar je e-mail wordt gestuurd.",
+          "Vanaf dat moment kan iedereen hem alleen nog lezen, en stoppen de agents en routines. 7 dagen later wordt hij definitief verwijderd: de gesprekken, bestanden, agents en hun geheugen, en de apps en mailboxen worden ontkoppeld. Bestanden in je eigen opslag blijven daar. Heeft hij een agentes.chat-abonnement, dan wordt dat niet meer verlengd en wordt er niets terugbetaald.",
+          "Tot die dag kan elke eigenaar hem terughalen met **Werkruimte herstellen**, bovenaan in de app. Daarna is het niet meer ongedaan te maken. Wil je de agents houden, [exporteer de werkruimte](/help/import#export) dan eerst. De export bevat geen gesprekken, en geen pagina's of bestanden die maar sommige mensen zien.",
+        ],
+      },
+      {
+        id: "hold",
+        heading: "Als een werkruimte in de wacht staat",
+        blocks: [
+          "Zolang een werkruimte in de wacht staat, antwoorden de agents niet, lopen de routines niet en verstuurt hij geen uitnodigingen. Mensen kunnen nog lezen en schrijven, en er wordt niets verwijderd.",
+          "Is het agentes.chat-abonnement de reden, dan zegt een melding dat, en regelt een eigenaar of beheerder het vanaf daar. De agents komen terug zodra het abonnement in orde is. Elke andere wachtstand eindigt wanneer degene die de server beheert hem opheft.",
+        ],
+      },
+      {
+        id: "shared-limits",
+        heading: "Limieten die de hele werkruimte deelt",
+        blocks: [
+          "Deze limieten gelden voor de hele werkruimte samen, niet per persoon of agent:",
+          {
+            list: [
+              "**E-mail vanaf de eigen adressen van de agents**: 500 per dag, en 50 nieuwe mensen per dag. Daarbinnen verstuurt elke agent er tot 100 per dag, aan maximaal 20 nieuwe mensen.",
+              "**Een AI-abonnement of sleutel die meerdere agents gebruiken**: ze delen de limiet ervan ([limieten en kosten](/help/ai-plans#limits)).",
+              "**Het geheugen van een computer**: de agents die erop werken delen het, en wachten in de rij als het krap wordt ([de rij](/help/computers#line)).",
+              "**Mensen en bestanden**: een agentes.chat-abonnement bepaalt hoeveel mensen erin passen, hoeveel ruimte de bestanden innemen en hoeveel er per dag geüpload kan worden. Agents tellen niet als mensen. Een eigen server heeft geen van deze limieten.",
+            ],
+          },
+          "Het budget van een agent en zijn limiet van 20 actieve routines gelden alleen voor hem.",
+        ],
+      },
+    ],
+  },
+  "right-hand": {
+    title: "Lodi, je rechterhand",
+    summary: "Eén assistent voor de hele workspace. Lodi werkt voor wie ermee praat, met de toegang van die persoon.",
+    sections: [
+      {
+        id: "what",
+        heading: "Wat Lodi is",
+        blocks: [
+          "Elke workspace heeft Lodi, de rechterhand. Lodi zet samen met jou agents op, beantwoordt vragen over de workspace en doet werk voor je.",
+          "Iedereen heeft een eigen privéchat met Lodi.",
+        ],
+      },
+      {
+        id: "access",
+        heading: "Wiens toegang Lodi gebruikt",
+        blocks: [
+          "Lodi handelt met de toegang van de persoon die ermee praat, nooit meer. Kun jij een kanaal, app of bestand niet openen, dan kan Lodi dat ook niet voor je.",
+          "Lodi onthoudt alleen jouw eigen chat. Wat iemand anders Lodi vertelt, blijft bij die persoon.",
+          "Apps en databases die een admin aan Lodi gaf, werken voor iedereen die met Lodi praat.",
+        ],
+      },
+      {
+        id: "channels",
+        heading: "In kanalen en gesprekken",
+        blocks: [
+          "Lodi is nooit lid van een kanaal en je hoeft Lodi niet toe te voegen. Noem Lodi met de @ in elk kanaal en Lodi antwoordt daar, voor wie het vroeg.",
+          "Je kunt Lodi net als elke agent uitnodigen voor een gesprek.",
+        ],
+      },
+      {
+        id: "ai",
+        heading: "De AI waarmee Lodi denkt",
+        blocks: [
+          "In jouw chat denkt Lodi met je eigen AI-abonnement als je er een hebt gekoppeld. Anders gebruikt Lodi de AI van de workspace.",
+        ],
+      },
+      {
+        id: "name",
+        heading: "De naam",
+        blocks: [
+          "Lodi houdt dezelfde naam en @, zodat iedereen Lodi op dezelfde manier bereikt in de app en in gekoppelde chats zoals WhatsApp. Een workspace die de naam al had veranderd, houdt die naam.",
+          "Admins kiezen op de pagina van Lodi wie Lodi mag gebruiken.",
         ],
       },
     ],

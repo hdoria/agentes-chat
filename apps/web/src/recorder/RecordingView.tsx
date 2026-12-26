@@ -1,5 +1,6 @@
 import {
   type Agent,
+  ApiError,
   ApiProvider,
   agentsQuery,
   applyCallEvent,
@@ -14,30 +15,38 @@ import {
   type OrgSummary,
   RECORDER_STOP,
   type RecorderClient,
+  RecorderRefused,
   type RecorderSession,
   rolesQuery,
 } from "@agenteschat/client";
 import { applyFaceEvent, FACE_IDLE } from "@agenteschat/client/lib/call-faces";
-import { type CallMember, createCallStore, useCallSnapshot, withCaption } from "@agenteschat/client/lib/call-store";
+import { GONE } from "@agenteschat/client/lib/call-seat";
+import { type CallMember, createCallStore, receiveCaption, useCallSnapshot } from "@agenteschat/client/lib/call-store";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CallsContext, type CallsValue, useCallState } from "@/calls/CallProvider";
-import { CallClock, CallStage } from "@/calls/CallStage";
+import { CallStage, CallTime } from "@/calls/CallStage";
 import { type CallMedia, CallMediaContext, type CallMediaStatus, createVideoViews } from "@/calls/media";
 import { RecordingBadge } from "@/calls/recording";
+import { StageActs } from "@/calls/stage-work";
 import { OrgProvider } from "@/components/org-context";
-import { SocketFactoryContext } from "@/realtime/context";
+import { useAfterDrawn } from "@/hooks/useAfterDrawn";
+import { type CallEvents, SocketFactoryContext } from "@/realtime/context";
 import { recorderHandle } from "./handle";
 import "./recording-view.css";
 
-/** Reads that never go stale and never retry: the view lives on what the session seeded and its events bring. */
+/**
+ * Reads that never go stale: the view lives on what the session seeded and its events bring. One the server had no
+ * answer for is asked again, as nobody sits there to reload: the shown file would stay out of the film. A refusal isn't.
+ */
 export function recorderQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: Number.POSITIVE_INFINITY,
-        retry: false,
+        retry: (count, error) =>
+          count < 5 && (error instanceof ApiError ? error.status >= 500 : !(error instanceof RecorderRefused)),
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
       },
@@ -84,7 +93,7 @@ function RecorderCalls({
 }: {
   session: RecorderSession;
   client: RecorderClient;
-  /** A member the directory doesn't know joined: the session again, for their name and face. */
+  /** Someone the directory doesn't know rings or joined: the session again, for their name and face. */
   onSession: () => void;
   children: ReactNode;
 }) {
@@ -93,6 +102,14 @@ function RecorderCalls({
   const store = useMemo(() => createCallStore(), []);
   const media = useRef<CallMedia | null>(null);
   const videos = useMemo(createVideoViews, []);
+  const [listeners] = useState(() => new Set<(event: { type: string }) => void>());
+  const events = useCallback<CallEvents>(
+    (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    [listeners],
+  );
   const known = useRef(new Set([...session.people.map((p) => p.id), ...session.agents.map((a) => a.id)]));
   known.current = new Set([...session.people.map((p) => p.id), ...session.agents.map((a) => a.id)]);
   const refresh = useRef(onSession);
@@ -118,11 +135,16 @@ function RecorderCalls({
       captionsOn: captions,
       micOn: false,
     });
+    const named = (drawn: { id: string }[]) => {
+      if (drawn.some((p) => !known.current.has(p.id))) refresh.current();
+    };
     const stop = new AbortController();
-    const listeners = new Set<(event: { type: string }) => void>();
     void client.events((event) => {
       if (event.type === RECORDER_STOP) return end();
       applyCallEvent(qc, orgId, event);
+      // Whoever is brought in has a tile from their first ring, long before the room has them.
+      const seats = (event as { call?: CallView }).call?.participants ?? [];
+      named(seats.filter((p) => !GONE.has(p.state)));
       if (event.type === "call.ended") end();
       for (const listener of listeners) listener(event);
     }, stop.signal);
@@ -131,21 +153,18 @@ function RecorderCalls({
       callId: call.id,
       identity: `r:${recordingId}`,
       media: client.media,
-      events: (listener: (event: { type: string }) => void) => {
-        listeners.add(listener);
-        return () => void listeners.delete(listener);
-      },
+      events,
       on: {
         members: (members: CallMember[]) => {
           store.set({ members });
-          if (members.some((m) => !known.current.has(m.id))) refresh.current();
+          named(members);
         },
         face: (identity: string, event: Parameters<typeof applyFaceEvent>[1]) =>
           store.set((s) => ({
             faces: { ...s.faces, [identity]: applyFaceEvent(s.faces[identity] ?? FACE_IDLE, event, Date.now()) },
           })),
-        caption: (caption: Parameters<typeof withCaption>[1]) =>
-          store.set((s) => ({ captions: withCaption(s.captions, caption) })),
+        caption: (caption: Parameters<typeof receiveCaption>[0]) =>
+          receiveCaption(caption, (next) => store.set((s) => ({ captions: next(s.captions) }))),
         // The recorder's own drop never shows in the video: the stage stays as it was while the library brings the
         // connection back. Lost for good, or the room gone, filming ends.
         status: (status: CallMediaStatus) => {
@@ -155,7 +174,9 @@ function RecorderCalls({
         micOff: () => {},
         backgroundFailed: () => {},
         mutedSpeech: () => {},
+        micTrouble: () => {},
         noiseFellBack: () => {},
+        videoEnded: () => {},
         link: () => {},
       },
     };
@@ -173,11 +194,12 @@ function RecorderCalls({
       media.current?.disconnect();
       media.current = null;
     };
-  }, [client, connect, qc, recordingId, store, videos]);
+  }, [client, connect, events, listeners, qc, recordingId, store, videos]);
 
   const value = useMemo<CallsValue>(
     () => ({
       store,
+      events,
       available: true,
       start: async () => {},
       leave: () => {},
@@ -199,6 +221,8 @@ function RecorderCalls({
       retryMic: () => {},
       clearEnded: () => {},
       ringing: null,
+      openRing: async () => false,
+      silenceRing: () => {},
       decline: () => {},
       answer: async () => {},
       attachVideo: videos.attach,
@@ -206,8 +230,9 @@ function RecorderCalls({
       shown: { has: (channelId) => channelId === session.call.channelId, subscribe: () => () => {} },
       markShown: () => () => {},
       reconnect: () => {},
+      dismissMicTrouble: () => {},
     }),
-    [session.call.channelId, store, videos],
+    [session.call.channelId, events, store, videos],
   );
   return (
     <CallsContext.Provider value={value}>
@@ -223,20 +248,10 @@ function RecorderCalls({
  */
 function ReadyWhenDrawn({ store }: { store: CallsValue["store"] }) {
   const connected = useCallSnapshot(store, (s) => s.status === "connected");
-  useEffect(() => {
+  useAfterDrawn(connected, () => {
     const handle = recorderHandle();
-    if (!connected || !handle || handle.ready) return;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        handle.ready = true;
-      });
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [connected]);
+    if (handle) handle.ready = true;
+  });
   return null;
 }
 
@@ -258,16 +273,19 @@ export function RecordingView({
   const { org, me } = useMemo(() => recorderMembership(session), [session]);
   return (
     <OrgProvider org={org} me={me}>
-      <RecorderCalls session={session} client={client} onSession={onSession}>
-        <main className="rec-view" data-recording-view="">
-          <header className="rec-view__head">
-            <b>{session.channel.title}</b>
-            <CallClock since={session.call.startedAt} />
-            <RecordingBadge channelId={session.call.channelId} size="sm" />
-          </header>
-          <KeptStage channelId={session.call.channelId} />
-        </main>
-      </RecorderCalls>
+      <StageActs.Provider value={false}>
+        <RecorderCalls session={session} client={client} onSession={onSession}>
+          <main className="rec-view" data-recording-view="">
+            <KeptStage channelId={session.call.channelId} />
+            {/* Over the stage, and beside a shared screen: after it here, for the stylesheet to tell which. */}
+            <header className="rec-view__head">
+              <b>{session.channel.title}</b>
+              <CallTime channelId={session.call.channelId} since={session.call.startedAt} />
+              <RecordingBadge channelId={session.call.channelId} size="sm" />
+            </header>
+          </main>
+        </RecorderCalls>
+      </StageActs.Provider>
     </OrgProvider>
   );
 }
@@ -285,8 +303,11 @@ function KeptStage({ channelId }: { channelId: string }) {
   );
 }
 
-/** The recorder's API client: it reaches nothing but the recorder's own routes. */
-export const recorderApi = (client: RecorderClient) => createApiClient({ fetch: client.fetch });
+/** A hidden view's API client: it reaches nothing but the view's own routes. */
+export function recorderApi(client: Pick<RecorderClient, "fetch" | "assetUrl">) {
+  const api = createApiClient({ fetch: client.fetch });
+  return { ...api, live: { ...api.live, assetUrl: client.assetUrl } };
+}
 
 /**
  * The providers the view needs, and nothing that reaches the server but the recorder's own client. Seed the session

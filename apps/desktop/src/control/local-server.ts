@@ -8,7 +8,8 @@ import { CLOUD_SERVER } from "@agenteschat/client/lib/server";
 import type { Platform } from "./platform";
 
 /** `restarting`: it stopped by itself and starts again in a moment (nobody has to start it). */
-export type LocalPhase = "off" | "starting" | "updating" | "running" | "stopped" | "restarting" | "failing";
+/** `foreign`: another app's data, or a database another build migrated, is in its folder: it won't start there. */
+export type LocalPhase = "off" | "starting" | "updating" | "running" | "stopped" | "restarting" | "failing" | "foreign";
 
 export interface LocalServerStatus {
   /** This build carries the server (Mac and Linux builds do). */
@@ -20,6 +21,10 @@ export interface LocalServerStatus {
   /** Its owner's account exists. */
   owner: boolean;
   phase: LocalPhase;
+  /** `foreign` over data another app left that this build may read: the person can choose to use it. */
+  keepable: boolean;
+  /** This computer's processor can't run the server, nor agents' work (`processor.rs`): starting again can't help. */
+  oldProcessor: boolean;
   /** Its loopback address (a terminal install's too). */
   url: string | null;
   /** The address the main window on this computer opens: the app's own server's loopback one (ADR 0265 §5). */
@@ -235,6 +240,8 @@ export const NO_SERVER: LocalServerStatus = {
   run: false,
   owner: false,
   phase: "off",
+  keepable: false,
+  oldProcessor: false,
   url: null,
   localUrl: null,
   publicUrl: null,
@@ -309,6 +316,9 @@ export const FAIL_TEXT: Record<SetupStep, string> = {
   reach: "desktop.common.error",
 };
 
+/** What a setup rejects with when this computer's processor can't run it (`processor.rs`). */
+export const OLD_PROCESSOR = "oldProcessor";
+
 /** What "Run agentes.chat on this computer" shows. */
 export type HereView =
   /** The form; `ask`: the owner's name and email (no owner yet). */
@@ -318,7 +328,9 @@ export type HereView =
   /** One already runs on this computer, installed from the terminal: use it (its owner page while it waits). */
   | { kind: "already"; server: string; claim: string | null }
   /** One is installed from the terminal but isn't running: it starts there (the app never runs it). */
-  | { kind: "stopped" };
+  | { kind: "stopped" }
+  /** The processor is too old for it, whoever installed it: only another server is left. */
+  | { kind: "oldProcessor" };
 
 /**
  * The app runs it, but no account is left there (its owner deleted theirs, and nobody else had one): setting it up
@@ -331,6 +343,7 @@ export const ownerless = (status: LocalServerStatus) => status.installed === "ap
  * app doesn't run one itself.
  */
 export function hereView(status: LocalServerStatus, answering: string | null): HereView {
+  if (status.oldProcessor && !status.serving && !answering) return { kind: "oldProcessor" };
   if (ownerless(status)) return { kind: "form", ask: true };
   if (status.run) return { kind: "running", server: status.localUrl ?? status.url ?? "" };
   if (status.installed === "terminal")
@@ -369,7 +382,8 @@ export function hereLine(status: LocalServerStatus): string {
     case "updating":
       return "desktop.server.updating";
     case "failing":
-      return "desktop.server.failing";
+    case "foreign":
+      return status.oldProcessor ? "desktop.oldProcessor.title" : "desktop.server.failing";
     default:
       return "desktop.server.stopped";
   }
@@ -378,7 +392,7 @@ export function hereLine(status: LocalServerStatus): string {
 /** The popover's banner about the server here: stopped (Start it), not starting (Copy details), or an update that went back. */
 export function hereBanner(status: LocalServerStatus): "stopped" | "failing" | "back" | null {
   if (!status.run) return null;
-  if (status.phase === "failing") return "failing";
+  if (status.phase === "failing" || status.phase === "foreign") return "failing";
   if (status.phase === "stopped") return "stopped";
   return status.backTo ? "back" : null;
 }
@@ -405,12 +419,12 @@ export const serverPlace = (status: LocalServerStatus, server: string | null): "
 export function coverHere(
   status: LocalServerStatus,
   current: string | null,
-): "starting" | "migrating" | "stopped" | "failing" | null {
+): "starting" | "migrating" | "stopped" | "failing" | "foreign" | null {
   if (!isHereServer(status, current)) return null;
   // Starting again by itself: the same wait as a start, never "stopped".
   if (status.phase === "starting" || status.phase === "restarting") return "starting";
   if (status.phase === "updating") return "migrating";
-  if (status.phase === "failing") return "failing";
+  if (status.phase === "failing" || status.phase === "foreign") return status.phase;
   if (status.phase !== "running") return "stopped";
   return null;
 }

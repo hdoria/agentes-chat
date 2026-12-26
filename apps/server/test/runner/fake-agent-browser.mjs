@@ -13,6 +13,13 @@
 // `hang`: `{ command, ms }` makes that command take that long; `orphan`: `{ command, ms }` leaves a process holding
 // the output open that long, and never answers.
 // `typingMs`: a batch that presses keys or moves the pointer takes that long (a person can step in meanwhile).
+// `keyMs`: each key takes that long, and is added to `$FAKE_AB_STATE.keys` as it goes in (a batch cut off mid-way shows
+// how far it got). `pressTo`: `{ key, url }`: that key sends the page there.
+// `tabs`: `[{ tabId, targetId, url }]`, with `active` the one it works in: Chrome's tabs as it knows them. `opens`: a tab
+// opened by anybody since: like the real one, the next command registers it and works in it. `ran`: the commands that
+// reached a page, each with the target it ran in.
+// `gone`: `[port]`, ports no Chrome listens on any more: like the real one (0.42.0), a command that needs the browser
+// fails to connect there before it runs, and in a `batch` so does each command it tries.
 // `onScreen`: what an `eval` reading `screenX` answers, `[width, height, cornerX, cornerY]` (a headed window's page on
 // its desktop); without it, the page's size alone.
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -64,6 +71,16 @@ const out = (o) => {
   process.stdout.write(`${JSON.stringify(o)}\n`);
   save();
 };
+
+const cdpPort = Number(argv[argv.indexOf("--cdp") + 1]);
+if (state.gone?.includes(cdpPort) && rest[0] !== "close" && rest[0] !== "stream") {
+  const error = `CDP connection failed: All CDP discovery methods failed for 127.0.0.1:${cdpPort}: /json/version: Failed to connect to CDP at 127.0.0.1:${cdpPort}`;
+  const lost = (command) => ({ command, success: false, result: null, error });
+  const list = rest[0] === "batch" ? JSON.parse(stdin || "[]") : null;
+  if (list) out((argv.includes("--bail") ? list.slice(0, 1) : list).map(lost));
+  else out({ success: false, data: null, error });
+  process.exit(1);
+}
 
 /** A script run as the page would: its document's focused element, its frame's location, `window` and `top`. */
 const pageEval = (script, focused) => {
@@ -155,158 +172,219 @@ if (state.orphan && rest[0] === state.orphan.command) {
   await new Promise(() => {});
 }
 
-const [command, ...args] = rest;
-switch (command) {
-  case "open":
-  case "goto":
-    state.open = true;
-    state.prev = state.url;
-    // Like the real one: schemes kept (about:blank too), bare hosts get https.
-    state.url = /^[a-z][a-z0-9+.-]*:/i.test(args[0]) ? args[0] : `https://${args[0]}`;
-    out({ success: true, data: { url: state.url } });
-    break;
-  case "stream":
-    out({ success: true, data: { enabled: true, port: state.port ?? 41234, connected: state.open === true } });
-    break;
-  case "get":
-    if (args[0] === "url") out({ success: true, data: { url: state.url } });
-    else if (args[0] === "attr") out({ success: true, data: { value: state.attrs?.[args[1]]?.[args[2]] ?? null } });
-    else out({ success: false, error: "bad get" });
-    break;
-  case "snapshot":
-    out({ success: true, data: { snapshot: '- button "Go" [ref=e1]' } });
-    break;
-  case "click":
-    if (state.clickTo) {
+if (state.opens) {
+  state.tabs = [...(state.tabs ?? []), state.opens];
+  state.active = state.opens.targetId;
+  state.opens = undefined;
+}
+const activeTab = () => state.tabs?.find((t) => t.targetId === state.active);
+
+/** A key as it goes in (`keyMs`). */
+async function keyGoes(key) {
+  if (!state.keyMs) return;
+  await new Promise((resolve) => setTimeout(resolve, state.keyMs));
+  appendFileSync(`${file}.keys`, `${key}\n`);
+}
+
+/** One command as it runs on its own: what it prints. */
+function single(command, args) {
+  const tab = activeTab();
+  if (tab && command !== "tab" && command !== "stream") {
+    state.url = tab.url;
+    state.ran = [...(state.ran ?? []), `${command} ${tab.targetId}`];
+  }
+  let printed;
+  const out = (o) => {
+    printed = o;
+  };
+  switch (command) {
+    case "open":
+    case "goto":
+      state.open = true;
       state.prev = state.url;
-      state.url = state.clickTo;
-    }
-    out({ success: true, data: { clicked: args[0] } });
-    break;
-  case "back":
-    // A new tab has no history: `back` leaves it where it is.
-    if (!state.noHistory) state.url = state.prev ?? "about:blank";
-    out({ success: true, data: {} });
-    break;
-  case "tab":
-    // Like the real one: a tab by id (`t2`) or label, never by position.
-    if (/^\d+$/.test(args.at(-1) ?? "")) {
-      out({
-        success: false,
-        error: "Expected a tab id like `t<N>` or a label; positional integers are not accepted",
-      });
+      // Like the real one: schemes kept (about:blank too), bare hosts get https.
+      state.url = /^[a-z][a-z0-9+.-]*:/i.test(args[0]) ? args[0] : `https://${args[0]}`;
+      if (tab) tab.url = state.url;
+      out({ success: true, data: { url: state.url, ...(tab ? { targetId: tab.targetId } : {}) } });
+      break;
+    case "stream":
+      out({ success: true, data: { enabled: true, port: state.port ?? 41234, connected: state.open === true } });
+      break;
+    case "get":
+      if (args[0] === "url") out({ success: true, data: { url: state.url } });
+      else if (args[0] === "attr") out({ success: true, data: { value: state.attrs?.[args[1]]?.[args[2]] ?? null } });
+      else out({ success: false, error: "bad get" });
+      break;
+    case "snapshot":
+      out({ success: true, data: { snapshot: '- button "Go" [ref=e1]' } });
+      break;
+    case "click":
+      if (state.clickTo) {
+        state.prev = state.url;
+        state.url = state.clickTo;
+      }
+      out({ success: true, data: { clicked: args[0] } });
+      break;
+    case "back":
+      // A new tab has no history: `back` leaves it where it is.
+      if (!state.noHistory) state.url = state.prev ?? "about:blank";
+      out({ success: true, data: {} });
+      break;
+    case "tab":
+      // Like the real one: a tab by id (`t2`) or label, never by position.
+      if (/^\d+$/.test(args.at(-1) ?? "")) {
+        out({
+          success: false,
+          error: "Expected a tab id like `t<N>` or a label; positional integers are not accepted",
+        });
+        break;
+      }
+      if (state.tabs) {
+        const to = state.tabs.find((t) => t.tabId === args[0]);
+        if (to) state.active = to.targetId;
+        out({
+          success: args.length === 0 || !!to,
+          data: to
+            ? { targetId: to.targetId }
+            : { tabs: state.tabs.map((t) => ({ ...t, active: t.targetId === state.active })) },
+        });
+        break;
+      }
+      // Connects to a Chrome that only runs (`browser.warm`), which `stream status` never does.
+      state.open = true;
+      // `tab t2`: switch to a tab that is on `tabTo` (a link that opened a new tab).
+      if (args[0] === "t2" && state.tabTo) state.url = state.tabTo;
+      out({ success: true, data: args.length === 0 ? { tabs: [{ tabId: "t1", active: true }] } : {} });
+      break;
+    case "close":
+      state.open = false;
+      out({ success: true, data: { closed: true } });
+      break;
+    case "screenshot": {
+      // Like the real one: it writes the file and fails when its folder isn't there. A `.jpg`
+      // is a real JPEG header (1280×800); `--annotate` numbers the page's one button.
+      const annotate = argv.includes("--annotate");
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x03, 0x20, 0x05, 0x00, 0x03, 0, 0, 0, 0]);
+      try {
+        writeFileSync(args[0], args[0].endsWith(".jpg") ? jpeg : "png");
+        out({
+          success: true,
+          data: {
+            path: args[0],
+            ...(annotate
+              ? {
+                  annotations: [
+                    { ref: "e1", number: 1, role: "button", name: "Go", box: { x: 10, y: 20, width: 100, height: 40 } },
+                  ],
+                }
+              : {}),
+          },
+        });
+      } catch {
+        out({
+          success: false,
+          data: null,
+          error: `Failed to save screenshot to ${args[0]}: No such file or directory`,
+        });
+      }
       break;
     }
-    // Connects to a Chrome that only runs (`browser.warm`), which `stream status` never does.
-    state.open = true;
-    // `tab t2`: switch to a tab that is on `tabTo` (a link that opened a new tab).
-    if (args[0] === "t2" && state.tabTo) state.url = state.tabTo;
-    // `tab t1`: the tab it holds comes to the front. `tab`: its tabs.
-    if (args[0] === "t1" && !state.staysHidden) state.hidden = false;
-    out({ success: true, data: args.length === 0 ? { tabs: [{ tabId: "t1", active: true }] } : {} });
-    break;
-  case "batch": {
-    const list = JSON.parse(stdin || "[]");
-    if (state.typingMs && list.some((c) => c[0] === "press" || c[1] === "move")) {
-      await new Promise((resolve) => setTimeout(resolve, state.typingMs));
-    }
-    const bail = argv.includes("--bail");
-    const results = [];
-    let focused = state.focusedRef ?? null;
-    for (const cmd of list) {
-      let result = { command: cmd[0], success: true, result: {}, error: null };
-      if (cmd[0] === "focus") focused = cmd[1];
-      if (cmd[0] === "mouse" && cmd[1] === "down") focused = state.hit?.ref ?? null;
-      if (cmd[0] === "get" && cmd[1] === "box") {
-        const box = state.boxes?.[cmd[2]];
-        result = box
-          ? { command: cmd, success: true, result: box, error: null }
-          : { command: cmd, success: false, result: null, error: `Element not found: ${cmd[2]}` };
-      }
-      if (cmd[0] === "eval") {
-        const before = JSON.stringify(state.marks ?? {});
-        try {
-          result.result = { result: pageEval(cmd[1], focused) };
-        } catch (err) {
-          result = {
-            command: cmd[0],
-            success: false,
-            result: null,
-            error: `Evaluation failed: ${err?.message ?? err}`,
-          };
-        }
-        // A page that moves on right after its field was marked: the new page has none of its marks.
-        if (state.navigateAfterCheck && JSON.stringify(state.marks ?? {}) !== before) {
-          state.url = state.navigateAfterCheck;
-          state.navigateAfterCheck = undefined;
-        }
-      }
-      if (cmd[0] === "fill" && typeof cmd[1] === "string" && cmd[1].startsWith("[")) {
-        const ref = markedField(cmd[1]);
-        if (ref) state.filled = [...(state.filled ?? []), { ref, url: state.url }];
-        else result = { command: "fill", success: false, result: null, error: `Element not found: ${cmd[1]}` };
-      }
-      results.push(result);
-      if (!result.success && bail) break;
-    }
-    out(results);
-    if (results.some((r) => !r.success)) process.exitCode = 1;
-    break;
-  }
-  case "close":
-    state.open = false;
-    out({ success: true, data: { closed: true } });
-    break;
-  case "screenshot": {
-    // Like the real one: it writes the file and fails when its folder isn't there. A `.jpg`
-    // is a real JPEG header (1280×800); `--annotate` numbers the page's one button.
-    const annotate = argv.includes("--annotate");
-    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x03, 0x20, 0x05, 0x00, 0x03, 0, 0, 0, 0]);
-    try {
-      writeFileSync(args[0], args[0].endsWith(".jpg") ? jpeg : "png");
+    case "eval":
+      // The page's size, or a settle check (true).
       out({
         success: true,
         data: {
-          path: args[0],
-          ...(annotate
-            ? {
-                annotations: [
-                  { ref: "e1", number: 1, role: "button", name: "Go", box: { x: 10, y: 20, width: 100, height: 40 } },
-                ],
-              }
-            : {}),
+          result: args.join(" ").includes("screenX")
+            ? (state.onScreen ?? [1280, 800])
+            : args.join(" ").includes("innerWidth")
+              ? [1280, 800]
+              : true,
+          origin: state.url,
         },
       });
-    } catch {
-      out({ success: false, data: null, error: `Failed to save screenshot to ${args[0]}: No such file or directory` });
-    }
-    break;
+      break;
+    case "upload":
+      out({ success: true, data: { files: args.slice(1) } });
+      break;
+    case "press":
+      if (state.pressTo?.key === args[0]) {
+        state.prev = state.url;
+        state.url = state.pressTo.url;
+      }
+      out({ success: true, data: {} });
+      break;
+    case "wait":
+    case "scroll":
+    case "select":
+      out({ success: true, data: {} });
+      break;
+    default:
+      out({ success: false, data: null, error: `unknown command ${command}` });
   }
-  case "eval":
-    // The page's size, whether its tab shows, or a settle check (true).
-    out({
-      success: true,
-      data: {
-        result: args.join(" ").includes("screenX")
-          ? (state.onScreen ?? [1280, 800])
-          : args.join(" ").includes("innerWidth")
-            ? [1280, 800]
-            : args.at(-1) === "document.visibilityState"
-              ? state.hidden
-                ? "hidden"
-                : "visible"
-              : true,
-        origin: state.url,
-      },
-    });
-    break;
-  case "upload":
-    out({ success: true, data: { files: args.slice(1) } });
-    break;
-  case "wait":
-    out({ success: true, data: {} });
-    break;
-  default:
-    out({ success: false, data: null, error: `unknown command ${command}` });
-    process.exitCode = 1;
+  return printed;
+}
+
+// In a batch these answer as they do on their own.
+const AS_ALONE = new Set(["open", "goto", "back", "press", "scroll", "select", "snapshot", "tab", "wait"]);
+if (rest[0] === "batch") {
+  const list = JSON.parse(stdin || "[]");
+  if (state.typingMs && list.some((c) => c[0] === "press" || c[1] === "move")) {
+    await new Promise((resolve) => setTimeout(resolve, state.typingMs));
+  }
+  const bail = argv.includes("--bail");
+  const results = [];
+  let focused = state.focusedRef ?? null;
+  for (const cmd of list) {
+    let result = { command: cmd[0], success: true, result: {}, error: null };
+    if (cmd[0] === "press") await keyGoes(cmd[1]);
+    if (state.hang?.command === cmd[0]) await new Promise((resolve) => setTimeout(resolve, state.hang.ms));
+    if (state.fail?.command === cmd[0]) {
+      result = { command: cmd[0], success: false, result: null, error: state.fail.error, code: state.fail.code };
+    } else if (AS_ALONE.has(cmd[0]) || cmd[1] === "-b" || cmd[1]?.includes("querySelectorAll")) {
+      const { success, data, error } = single(cmd[0], cmd.slice(1));
+      results.push({ command: cmd[0], success, result: data, error: error ?? null });
+      if (!success && bail) break;
+      continue;
+    }
+    if (cmd[0] === "focus") focused = cmd[1];
+    if (cmd[0] === "mouse" && cmd[1] === "down") focused = state.hit?.ref ?? null;
+    if (cmd[0] === "get" && cmd[1] === "box") {
+      const box = state.boxes?.[cmd[2]];
+      result = box
+        ? { command: cmd, success: true, result: box, error: null }
+        : { command: cmd, success: false, result: null, error: `Element not found: ${cmd[2]}` };
+    }
+    if (cmd[0] === "eval") {
+      const before = JSON.stringify(state.marks ?? {});
+      try {
+        result.result = { result: pageEval(cmd[1], focused) };
+      } catch (err) {
+        result = {
+          command: cmd[0],
+          success: false,
+          result: null,
+          error: `Evaluation failed: ${err?.message ?? err}`,
+        };
+      }
+      // A page that moves on right after its field was marked: the new page has none of its marks.
+      if (state.navigateAfterCheck && JSON.stringify(state.marks ?? {}) !== before) {
+        state.url = state.navigateAfterCheck;
+        state.navigateAfterCheck = undefined;
+      }
+    }
+    if (cmd[0] === "fill" && typeof cmd[1] === "string" && cmd[1].startsWith("[")) {
+      const ref = markedField(cmd[1]);
+      if (ref) state.filled = [...(state.filled ?? []), { ref, url: state.url }];
+      else result = { command: "fill", success: false, result: null, error: `Element not found: ${cmd[1]}` };
+    }
+    results.push(result);
+    if (!result.success && bail) break;
+  }
+  out(results);
+  if (results.some((r) => !r.success)) process.exitCode = 1;
+} else {
+  if (rest[0] === "press") await keyGoes(rest[1]);
+  const answer = single(rest[0], rest.slice(1));
+  out(answer);
+  if (answer.error?.startsWith("unknown command")) process.exitCode = 1;
 }

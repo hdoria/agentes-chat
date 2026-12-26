@@ -12,6 +12,7 @@ import { useApi } from "@/api/context";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { goToTarget } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
+import { useZipDownload } from "@/hooks/useZipDownload";
 import type { MenuEntry } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { fileSaver } from "./fileSaver";
@@ -128,6 +129,7 @@ export function useArtifactDownload() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
+  const toast = useToast();
   const original = async (a: Downloadable, version?: number, content?: ArtifactContent) => {
     // A live file's version holds its document: what it downloads as is written by the server (ADR 0198).
     if (isLiveFileKind(a.kind)) {
@@ -144,12 +146,18 @@ export function useArtifactDownload() {
     fileSaver.save(url, fileName(a.title, content ?? { kind: a.kind }));
   };
   const save = async (a: Downloadable, format?: DownloadFormat, version?: number, content?: ArtifactContent) => {
-    if (!format) return original(a, version, content);
+    // The browser shows nothing until the server answers, and it may first have a PDF or a Word file to make.
+    toast.show(t("artifacts.downloading"), "info", undefined, undefined, "download");
+    if (!format) return original(a, version, content).catch((err) => toast.show(errorText(t, err), "error"));
     fileSaver.save(
       api.artifacts.fileUrl(org.id, a.id, { version, format }),
       fileName(a.title, content ?? { kind: a.kind }).replace(/\.[a-z0-9]+$/i, `.${format}`),
     );
   };
+  /** Folders, with all inside them, and files as one zip. */
+  const zip = useZipDownload();
+  const saveZip = (picked: { files?: string[]; folders?: string[] }) =>
+    zip.save(() => api.artifacts.zip(org.id, picked));
   /** What a kind can be saved as ("Original" for all but tables, whose original is the CSV). */
   const formats = (kind: ArtifactKind): { key: string; format?: DownloadFormat; icon: IconName; label: string }[] => [
     // A document (a live file, ADR 0200): Word, its Markdown, or a PDF.
@@ -181,7 +189,7 @@ export function useArtifactDownload() {
       ? [{ key: "original", icon: "download" as const, label: t("artifacts.formatOriginal") }]
       : []),
   ];
-  return { save, formats };
+  return { save, saveZip, zipping: zip.busy, formats };
 }
 
 /**
@@ -237,7 +245,7 @@ export function useArtifactEntries() {
     {
       kind: "item",
       id: "copy-link",
-      label: t("publicLink.workspace"),
+      label: t("share.copyLink"),
       icon: "link",
       run: () => share.copyLink(artifact),
     },

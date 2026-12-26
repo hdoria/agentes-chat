@@ -1,8 +1,9 @@
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql, untimedTransaction } from "@agenteschat/db";
 import { caches, rulesPresenceKey } from "../cache";
 import { isAgentOnlyDm } from "../dms";
-import { ownTypedSql } from "../message-origin";
+import { ownBodySql, ownTypedSql } from "../message-origin";
 import { unaskedDestination } from "../outside";
+import { isMailRoomKey } from "../routine-brief";
 import { enqueueIndex } from "../search";
 import { howToChannels, howToSql, isVerified } from "./items";
 
@@ -51,7 +52,7 @@ export async function backfillMemoryTrust(db: Database): Promise<TrustBackfill> 
   const refs = [...new Set(items.flatMap(refOf))];
   const said = refs.length
     ? await db
-        .select({ id: messages.id, orgId: messages.orgId, userId: messages.authorUserId, body: messages.body })
+        .select({ id: messages.id, orgId: messages.orgId, userId: messages.authorUserId, body: ownBodySql() })
         .from(messages)
         .where(
           and(
@@ -141,7 +142,7 @@ export async function widenDmHowTos(db: Database): Promise<number> {
     );
   let widened = 0;
   for (const row of rows) {
-    if (!isAgentOnlyDm(row.channel)) continue;
+    if (!isAgentOnlyDm(row.channel) || isMailRoomKey(row.channel.dmKey)) continue;
     if ((await howToChannels(db, row.orgId, row.channel, `${row.title}\n${row.content}`)).length > 0) continue;
     await db.update(contextItems).set({ channelIds: [] }).where(eq(contextItems.id, row.id));
     await enqueueIndex(db, { orgId: row.orgId, kind: "context_item", sourceId: row.id });

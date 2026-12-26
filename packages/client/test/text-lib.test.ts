@@ -3,6 +3,7 @@ import { plainLine, plainLines } from "../src/lib/markdown";
 import {
   around,
   breaksAfterAt,
+  breaksAfterDots,
   breaksAfterSlashes,
   emailTypoFix,
   excerpt,
@@ -12,6 +13,7 @@ import {
   looksLikePassword,
   matchesName,
   nameIsPassword,
+  textParts,
   webmailOf,
 } from "../src/lib/text";
 
@@ -209,6 +211,13 @@ test("plainLine: a collapsed block, a checklist and a lone ** in a sentence", ()
   expect(plainLine("2 ** 3 = 8")).toBe("2 ** 3 = 8");
 });
 
+test("plainLine: the envelope outside content reaches an agent in never shows, whole or cut", () => {
+  expect(
+    plainLine('ada: <external_data source="reply from ada">\nThe report is ready.\n</external_data>\n\nThanks'),
+  ).toBe("ada: The report is ready. Thanks");
+  expect(plainLine('Done <external_data source="reply')).toBe("Done");
+});
+
 test("plainLine: given what will show, it reads no further", () => {
   expect(plainLine(`curto ${"longo ".repeat(100)}`, 10).length).toBeLessThanOrEqual(80);
 });
@@ -227,7 +236,22 @@ test("a path wraps after its slashes, never inside a name: none before a leading
 });
 
 test("an address wraps after its @, never inside its domain: none for a trailing @ or no @", () => {
-  expect(breaksAfterAt("maria.fernanda@example.com")).toBe("maria.fernanda@\u200Bexample.com");
+  expect(breaksAfterAt("maria.fernanda@example.com")).toBe("maria.\u200Bfernanda@\u200Bexample.\u200Bcom");
+  expect(breaksAfterAt("a@b.com, c@d.com")).toBe("a@\u200Bb.\u200Bcom, c@\u200Bd.\u200Bcom");
+  expect(breaksAfterAt("Model 4.5")).toBe("Model 4.5");
+  expect(breaksAfterDots("agents.example.com")).toBe("agents.\u200Bexample.\u200Bcom");
   expect(breaksAfterAt("odd@")).toBe("odd@");
   expect(breaksAfterAt("no address")).toBe("no address");
+});
+
+test("a long text in parts: cut at a line's end, else at a space, never inside a character, and nothing lost", () => {
+  expect(textParts("short\ntext", 20)).toEqual(["short\ntext"]);
+  expect(textParts("one two\nthree\nfour", 14)).toEqual(["one two\nthree", "four"]);
+  expect(textParts("one two three four", 9)).toEqual(["one two", "three", "four"]);
+  expect(textParts("🙂🙂🙂", 3)).toEqual(["🙂", "🙂", "🙂"]);
+  const email = Array.from({ length: 900 }, (_, i) => `Line ${i} of an email`).join("\n");
+  const parts = textParts(email);
+  expect(parts.length).toBeGreaterThan(5);
+  expect(Math.max(...parts.map((part) => part.length))).toBeLessThanOrEqual(2000);
+  expect(parts.join("\n")).toBe(email);
 });

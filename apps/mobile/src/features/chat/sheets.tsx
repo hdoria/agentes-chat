@@ -1,7 +1,6 @@
 import {
   ApiError,
   type Channel,
-  cachePinned,
   channelsQuery,
   type DirectMessage,
   dmsQuery,
@@ -28,6 +27,8 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatInt } from "@agenteschat/client/lib/format";
+import { canForward } from "@agenteschat/client/lib/forward";
+import { type WorkMove, workThreadAction } from "@agenteschat/client/lib/long-work";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { summaryParts } from "@agenteschat/client/lib/missions";
 import { sectionOfChannel } from "@agenteschat/client/lib/sidebar-view";
@@ -61,9 +62,9 @@ import type { MenuSymbol } from "@/ui/SystemMenu";
 import { sectorHref } from "../channel-sectors/logic";
 import { useMovesChannel } from "../channel-sectors/menus";
 import { askThreadWork } from "../chats/thread-work";
-import { CodingDetails } from "../coding/CodingDetails";
-import type { CodingRoot } from "../coding/logic";
+import { type CodingRoot, codingSessionHref } from "../coding/logic";
 import { setPinDraft } from "../dashboards/logic";
+import { setForwarding } from "../forward/draft";
 import { chatHref } from "../links/logic";
 import { messageTalkFile } from "../live-files/talk/hooks";
 import { AgentFace } from "../shared/Face";
@@ -76,6 +77,7 @@ import { useSheet } from "../shared/SheetHost";
 import { useWallpaperName } from "./ChatWallpaper";
 import { reactionName, reactionPills, threadMenuSubtitle } from "./logic";
 import { OpenThreadsSheet } from "./OpenThreadsSheet";
+import { answeredReport } from "./routine-report";
 import { wallpaperHrefs } from "./wallpaper-logic";
 
 // ── Long press on a message ──────────────────────────────────────────────────
@@ -100,6 +102,10 @@ export interface MessageActionsContext {
   onSelectText?: ((m: Message) => void) | undefined;
   /** "+" beside the quick reactions: every other emoji, to react with (`ReactionPicker`). */
   onMoreReactions?: ((m: Message) => void) | undefined;
+  /** Where the message's work posts its updates, changed: in a thread of its own or back here. Absent with `onReply`. */
+  onMoveWork?: ((change: WorkMove) => void) | undefined;
+  /** On a page, what a routine's message answers: its row shows it over the words. The other looks say it by the name. */
+  onReport?: (() => void) | undefined;
 }
 
 /** One action of a message's menu: the sheet's row, with the system's symbol for the native menu. */
@@ -118,40 +124,46 @@ export interface MessageActionHands {
   /** Adds or takes back a reaction of mine (`useToggleReaction`). */
   toggle: ReturnType<typeof useToggleReaction>["mutate"];
   /** Pins or unpins (`usePinMessage`). */
-  pin: ReturnType<typeof usePinMessage>["mutate"];
+  pin: ReturnType<typeof usePinMessage>["mutateAsync"];
   /** Resolves a comment on a picture, a video or a PDF, or opens it again (`useResolveComment`, ADR 0208). */
-  resolve: ReturnType<typeof useResolveComment>["mutate"];
+  resolve: ReturnType<typeof useResolveComment>["mutateAsync"];
 }
 
 /**
  * A message's actions, as the menu of a held message lists them (`HoldMenu`, ADR 0310): the quick reactions, then the
  * actions in groups, as the hand expects them: answer (here, in a thread), keep (copy, pin, resolve a comment on a
- * file, remind, a mission), and the rest (its link, a chart to a dashboard, the agent who wrote it). `close` runs
- * before an action that opens something else, and runs its `then` once the menu is gone. A reaction reads the
- * message's reactions as they are when it is picked.
+ * file, remind, a mission), and the rest (where its work posts, its link, a chart to a dashboard, the agent who wrote
+ * it). `close` runs before an action that opens something else, and runs its `then` once the menu is gone. A reaction
+ * reads the message's reactions as they are when it is picked.
  */
 export function messageActionsOf(
   context: MessageActionsContext,
   close: (then?: () => void) => void,
   hands: MessageActionHands,
 ) {
-  const { message: m, canMission, inThread, thread, onMission, onRemind, onReply, onSelectText } = context;
+  const {
+    message: m,
+    canMission,
+    inThread,
+    thread,
+    onMission,
+    onRemind,
+    onReply,
+    onSelectText,
+    onMoveWork,
+    onReport,
+  } = context;
   const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve } = hands;
   const pinned = Boolean(m.pinned);
   const togglePin = () => {
     close();
     const next = !pinned;
-    // The mark shows at once; the server's answer (or its event) confirms it.
-    cachePinned(qc, orgId, m.channelId, m.id, next);
-    pin(
-      { channelId: m.channelId, messageId: m.id, pinned: next },
-      {
-        onSuccess: () => toast({ title: t(next ? "mobile.pins.pinned" : "mobile.pins.unpinned"), icon: "pin" }),
-        onError: (e) => {
-          cachePinned(qc, orgId, m.channelId, m.id, pinned);
-          const full = e instanceof ApiError && e.code === "pins.limit";
-          toast({ title: t(full ? "mobile.pins.full" : "mobile.app.failed"), icon: "x" });
-        },
+    // The mark shows at once, and goes if the server refuses it (`usePinMessage`).
+    pin({ channelId: m.channelId, messageId: m.id, pinned: next }).then(
+      () => toast({ title: t(next ? "mobile.pins.pinned" : "mobile.pins.unpinned"), icon: "pin" }),
+      (e) => {
+        const full = e instanceof ApiError && e.code === "pins.limit";
+        toast({ title: t(full ? "mobile.pins.full" : "mobile.app.failed"), icon: "x" });
       },
     );
   };
@@ -161,10 +173,12 @@ export function messageActionsOf(
   const resolved = resolvable && resolvedOf(m.meta) !== null;
   const toggleResolved = () => {
     close();
-    resolve(
-      { channelId: m.channelId, messageId: m.id, resolved: !resolved, by: { type: "person", id: meId ?? "" } },
-      { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) },
-    );
+    resolve({
+      channelId: m.channelId,
+      messageId: m.id,
+      resolved: !resolved,
+      by: { type: "person", id: meId ?? "" },
+    }).catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }));
   };
   const agentName = m.author.type === "agent" ? dir.nameOf(m.author) : "";
   const rootId = m.threadId ?? m.id;
@@ -202,6 +216,22 @@ export function messageActionsOf(
           },
         ]
       : []),
+    ...(canForward(m)
+      ? [
+          {
+            key: "forward",
+            icon: "forward" as const,
+            symbol: "arrowshape.turn.up.right" as const,
+            label: t("forward.action"),
+            // Its sheet opens once the menu is gone.
+            onPress: () =>
+              close(() => {
+                setForwarding(m);
+                router.push("/forward");
+              }),
+          },
+        ]
+      : []),
     // A message whose talk is its file's comments starts no thread: "Responder" opens them (ADR 0199). One it
     // started earlier stays open from here, the phone's only way back to it.
     ...(!inThread && !m.local && (thread || !messageTalkFile(qc, orgId, m))
@@ -229,7 +259,8 @@ export function messageActionsOf(
             label: t("mobile.chat.copy"),
             onPress: () => {
               close();
-              copy(m.body, t("mobile.chat.copied"));
+              // Of one that only passes another on (ADR 0337), that one's words.
+              copy(m.body.trim() ? m.body : listedText(m.body, m.meta), t("mobile.chat.copied"));
             },
           },
         ]
@@ -288,7 +319,36 @@ export function messageActionsOf(
         ]
       : []),
   ];
+  // Offered on the message that carries the work: in the conversation, or as the root of the work's own thread. Who may
+  // and when is the web card's rule (`workThreadAction`).
+  const work = m.local || m.threadId || m.meta?.confidential ? null : m.longWork;
+  const inWork = inThread && work?.threadId === m.id;
+  const move = onMoveWork && work && (!inThread || inWork) ? workThreadAction(work, meId, inWork) : null;
   const rest: MessageAction[] = [
+    ...(onMoveWork && move
+      ? [
+          {
+            key: "work",
+            icon: move.inThread ? ("reply" as const) : ("comment" as const),
+            symbol: (move.inThread ? "bubble.left.and.bubble.right" : "bubble.left") as MenuSymbol,
+            label: t(move.label),
+            // It goes to where the work now posts, once the words are back in their place.
+            onPress: () => close(() => onMoveWork(move)),
+          },
+        ]
+      : []),
+    ...(onReport && answeredReport(qc, orgId, m)
+      ? [
+          {
+            key: "report",
+            icon: "clock" as const,
+            symbol: "doc.text" as const,
+            label: t("channel.routineReport"),
+            // It opens over the words: once they are back in their place.
+            onPress: () => close(onReport),
+          },
+        ]
+      : []),
     ...(!m.local
       ? [
           {
@@ -559,15 +619,10 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
               icon: "code" as const,
               sf: "terminal" as const,
               label: t("coding.details"),
-              onPress: () =>
-                sheet.push(
-                  <CodingDetails
-                    id={coding.id}
-                    threadId={coding.threadId}
-                    agent={dir.agentById.get(coding.agentId)?.name}
-                    readOnly={!!of.readOnly || thread.state === "archived"}
-                  />,
-                ),
+              onPress: () => {
+                sheet.close();
+                router.push(codingSessionHref(coding.id, { readOnly: !!of.readOnly || thread.state === "archived" }));
+              },
             },
           ]
         : []),

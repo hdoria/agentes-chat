@@ -114,6 +114,7 @@ const ALIASES: Record<string, readonly string[]> = {
   ahrefs: ["seo"],
   huggingface: ["hf"],
   elevenlabs: ["tts"],
+  executor: ["mcp", "gateway"],
   mercadopago: ["mp"],
   abacatepay: ["pix"],
 };
@@ -175,7 +176,8 @@ export function pluginSearchDoc(
     aliases: [key, ...storeAliases(key)],
     category: t(`connectors.category.${recipe.category}`),
     description: t(`plugins.${pluginWords(recipe.id)}.text`),
-    words: pluginCapabilities(t, exists, recipe.id).map((line) => line.text),
+    // The plugin's own words at any level: at "never" the last line would be about approvals instead.
+    words: pluginCapabilities(t, exists, recipe.id, "risky").map((line) => line.text),
   };
 }
 

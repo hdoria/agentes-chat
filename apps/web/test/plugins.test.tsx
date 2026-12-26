@@ -436,7 +436,7 @@ describe("Settings › Connectors: the Plugins group (ADR 0280)", () => {
     await choose(file, [new File([key], "AuthKey_ACME123456.p8")]);
     await settle(4);
     // The file shows by name and size, to change; a blank ID still holds Connect.
-    expect(flow.querySelector<HTMLInputElement>(".plugin-file input")?.value).toBe("AuthKey_ACME123456.p8");
+    expect(flow.querySelector<HTMLInputElement>(".file-field input")?.value).toBe("AuthKey_ACME123456.p8");
     expect(button(flow, "Trocar")).toBeTruthy();
     expect(isOff(connect)).toBe(true);
     await type(field(flow, "ID da chave"), "ACME123456");
@@ -501,7 +501,10 @@ describe("the app store: plugins (ADR 0280)", () => {
     await click(tabs.getByRole("button", { name: "Desenvolvimento" }));
     const development = rows();
     expect(development).toContainEqual(["T3 Code", "MCP", null]);
-    expect(development.filter(([, kind]) => kind !== "MCP")).toEqual([["Orca", "Computador", null]]);
+    expect(development.filter(([, kind]) => kind !== "MCP")).toEqual([
+      ["Orca", "Computador", null],
+      ["Maestri", "Computador", null],
+    ]);
   });
 
   test("WhatsApp: what to know first, an agent without it, then the program, a code to scan or to type, a new code, linked and done", async () => {
@@ -523,11 +526,6 @@ describe("the app store: plugins (ADR 0280)", () => {
     );
     // No WhatsApp Business connector on this server: no way there.
     expect(page.querySelector(".plugin-notice__other")).toBeNull();
-    expect(stripOf(page)).toEqual([
-      ["Como conecta", "Lendo um código, em 1 minuto"],
-      ["Quem usa", "Só o agente escolhido"],
-      ["Aprovação", "Enviar pede você"],
-    ]);
     expect(
       [...page.querySelectorAll(".store-caps li")].map((li) => [li.textContent, li.hasAttribute("data-asks")]),
     ).toEqual([
@@ -826,13 +824,13 @@ describe("the app store: plugins (ADR 0280)", () => {
       await choose(file, [new File(["x".repeat(8193)], "big.json")]);
       await settle(4);
       expect(flow.textContent).toContain("Esse arquivo é grande demais para ser a chave pedida.");
-      expect(flow.querySelector(".plugin-file input[readonly]")).toBeNull();
+      expect(flow.querySelector(".file-field input[readonly]")).toBeNull();
       expect(isOff(send)).toBe(true);
 
       const json = JSON.stringify({ type: "service_account", project_id: "acme-play", client_email: PLAY_EMAIL });
       await choose(fileInput(flow), [new File([json], "acme-play.json")]);
       await settle(4);
-      expect(flow.querySelector<HTMLInputElement>(".plugin-file input")?.value).toBe("acme-play.json");
+      expect(flow.querySelector<HTMLInputElement>(".file-field input")?.value).toBe("acme-play.json");
       expect(flow.textContent).not.toContain("Esse arquivo é grande demais");
       // The address to invite, as soon as the key is read: Play Console can take it meanwhile.
       expect(flow.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe(PLAY_EMAIL);
@@ -953,11 +951,6 @@ describe("the app store: plugins (ADR 0280)", () => {
       const page = service("HeyGen");
       // Nothing to warn about first: HeyGen is the person's own account.
       expect(page.querySelector(".plugin-notice")).toBeNull();
-      expect(stripOf(page)).toEqual([
-        ["Como conecta", "Entrando com um código, em um minuto"],
-        ["Quem usa", "Só o agente escolhido"],
-        ["Aprovação", "Todo vídeo pede você"],
-      ]);
       expect(page.textContent).toContain(
         "Uma conta do HeyGen. Você entra uma vez, digitando um código no site do HeyGen.",
       );

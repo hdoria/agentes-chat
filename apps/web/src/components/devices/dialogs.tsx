@@ -2,7 +2,7 @@ import type { DeviceJoinRequest } from "@agenteschat/client";
 import { defaultLinkAudience, joinFacts, joinLends } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { newName } from "@agenteschat/client/lib/format";
-import { computerKind } from "@agenteschat/client/lib/machines";
+import { computerShape } from "@agenteschat/client/lib/machines";
 import {
   Button,
   ComputerPortrait,
@@ -141,7 +141,7 @@ export function RemoveDeviceDialog({
 
 /**
  * A computer that ran a connect link, asking to join: its name, system, address and rough place, then its name, and
- * Let it join or Deny. Who can use it comes after it joined (`ShareSwitch`), starting from the link's kind.
+ * Let it join or Refuse. Who can use it comes after it joined (`ShareSwitch`), starting from the link's kind.
  */
 export function JoinRequestForm({
   request,
@@ -188,7 +188,7 @@ export function JoinRequestForm({
       <Locked when={busy}>
         <DialogBody>
           <div className="ac-faceline dv-join">
-            <ComputerPortrait kind={computerKind(request.os)} state="online" />
+            <ComputerPortrait kind={computerShape(request)} state="online" />
             <span className="dv-connected__text">
               <span className="dv-connected__name ac-captop">{request.name}</span>
               <span className="dv-connected__facts">{joinFacts(t, request)}</span>
@@ -261,10 +261,13 @@ export function Joined({
   joined,
   server,
   onClose,
+  onDone = onClose,
 }: {
-  joined: { machineId: string; name: string; request: DeviceJoinRequest };
+  /** `request`: what it says about itself, from its request to join or its own row. */
+  joined: { machineId: string; name: string; request: Parameters<typeof joinFacts>[1] };
   server: boolean;
   onClose: () => void;
+  onDone?: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -275,7 +278,7 @@ export function Joined({
       <DialogBody>
         <div className="ac-faceline" role="status">
           <span className="dv-pic">
-            <ComputerPortrait kind={computerKind(joined.request.os)} state="online" />
+            <ComputerPortrait kind={computerShape(joined.request)} state="online" />
           </span>
           <span className="dv-connected__text">
             <span className="dv-connected__name ac-captop">
@@ -305,7 +308,7 @@ export function Joined({
           </Link>
         }
       >
-        <Button variant="primary" onClick={onClose}>
+        <Button variant="primary" onClick={onDone}>
           {t("devices.done")}
         </Button>
       </DialogFooter>

@@ -13,7 +13,6 @@ import {
   cardDeadline,
   STALE_HOLD_MS,
 } from "@agenteschat/client/lib/approval-card";
-import { approvalEffects } from "@agenteschat/client/lib/approval-review";
 import { approvalRuleWords, approvalTitle } from "@agenteschat/client/lib/approval-words";
 import {
   approvalAction,
@@ -57,9 +56,7 @@ describe("requests to approve", () => {
     });
     expect(approvalTitle(pt, image)).toBe("Gerar imagem");
     expect(approveAlwaysOffered(image)).toBe(true);
-    expect(approveAlwaysHint(pt, image, "Ada")).toBe(
-      "Cobre Gerar imagem, de agora em diante, com qualquer valor. Para desfazer: Aplicativos, na página da Ada.",
-    );
+    expect(approveAlwaysHint(pt, image, "Ada")).toBe("Cobre Gerar imagem, de agora em diante, com qualquer valor.");
     expect(approvalRuleWords(pt, { tool: "generate_image", action: "", toolLabel: "Generate image" })).toBe(
       "Gerar imagem",
     );
@@ -117,15 +114,15 @@ describe("Aprovar sempre on the phone", () => {
     expect(approveAlwaysOffered({ ...offered, approveAlways: undefined })).toBe(false);
     expect(approveAlwaysOffered({ ...offered, status: "approved" })).toBe(false);
     // What the server offers shows, whatever the action: a deploy may be approved for good.
-    expect(approveAlwaysOffered({ ...offered, tool: "deploy_production", scope: "vercel:deploy" })).toBe(true);
+    expect(approveAlwaysOffered({ ...offered, tool: "deploy_production" })).toBe(true);
   });
 
-  test("under the button, before the tap: what it approves for good, with any values, and where to undo it", async () => {
+  test("under the button, before the tap: what it approves for good, with any values", async () => {
     expect(approveAlwaysHint(await translator("pt-BR"), offered, "Ada")).toBe(
-      "Cobre Comentar numa issue (GitHub), de agora em diante, com qualquer valor. Para desfazer: Aplicativos, na página da Ada.",
+      "Cobre Comentar numa issue (GitHub), de agora em diante, com qualquer valor.",
     );
     expect(approveAlwaysHint(await translator("en"), offered, "Theo")).toBe(
-      "Covers Comment on an issue (GitHub) from now on, with any values. To undo: Apps, on Theo's page.",
+      "Covers Comment on an issue (GitHub) from now on, with any values.",
     );
   });
 
@@ -140,10 +137,10 @@ describe("Aprovar sempre on the phone", () => {
     expect(approveAlwaysLabel(pt, reads)).toBe("Aprovar sempre leituras");
     expect(approveAlwaysLabel(en, offered)).toBe("Always approve");
     expect(approveAlwaysHint(pt, reads, "Theo")).toBe(
-      "Cobre só leituras de Rodar SQL, neste projeto (project_id=p1), de agora em diante. O que muda dados continua pedindo. Para desfazer: Aplicativos, na página do Theo.",
+      "Cobre só leituras de Rodar SQL, neste projeto (project_id=p1), de agora em diante. O que muda dados continua pedindo.",
     );
     expect(approveAlwaysHint(en, reads, "Ada")).toBe(
-      "Covers only reads by Run SQL in this project (project_id=p1) from now on. Anything that changes data still asks. To undo: Apps, on Ada's page.",
+      "Covers only reads by Run SQL in this project (project_id=p1) from now on. Anything that changes data still asks.",
     );
     const rule = { tool: "execute_sql", action: "sql-read:project_id=p1", toolLabel: "Execute sql" };
     expect(approvalRuleWords(pt, rule)).toBe("Leituras de Execute sql · project_id=p1");
@@ -151,10 +148,10 @@ describe("Aprovar sempre on the phone", () => {
     // A tool that takes only the SQL (the reference Postgres server's query): the connection, no empty project.
     const whole = { ...reads, approveAlways: { tool: "query", actions: ["sql-read:"] } };
     expect(approveAlwaysHint(pt, whole, "Theo")).toBe(
-      "Cobre só leituras de Consultar, nesta conexão, de agora em diante. O que muda dados continua pedindo. Para desfazer: Aplicativos, na página do Theo.",
+      "Cobre só leituras de Consultar, nesta conexão, de agora em diante. O que muda dados continua pedindo.",
     );
     expect(approveAlwaysHint(en, whole, "Ada")).toBe(
-      "Covers only reads by Query on this connection from now on. Anything that changes data still asks. To undo: Apps, on Ada's page.",
+      "Covers only reads by Query on this connection from now on. Anything that changes data still asks.",
     );
     expect(approvalRuleWords(pt, { tool: "query", action: "sql-read:", toolLabel: "Query" })).toBe("Leituras de Query");
   });
@@ -163,7 +160,7 @@ describe("Aprovar sempre on the phone", () => {
     const pt = await translator("pt-BR");
     expect(approveAlwaysEntry(pt, offered, "Ada")).toEqual({
       label: "Aprovar sempre",
-      sub: "Cobre Comentar numa issue (GitHub), de agora em diante, com qualquer valor. Para desfazer: Aplicativos, na página da Ada.",
+      sub: "Cobre Comentar numa issue (GitHub), de agora em diante, com qualquer valor. Também aprova os pedidos que cobre e já esperam.",
       offered: true,
     });
     // Offered, but the server would refuse this person (ADR 0273, addendum of 2026-12-16): faint, with why.
@@ -202,7 +199,12 @@ describe("Aprovar sempre on the phone", () => {
     expect(approveAlwaysGroupEntries(pt, covering, "Ada", title).map((e) => e.label)).toEqual(["Aprovar sempre: g1"]);
     const mail = items.map((a) => ({ ...a, approveAlways: null, approveAlwaysOff: "mail" as const }));
     expect(approveAlwaysGroupEntries(pt, mail, "Ada", title)).toMatchObject([
-      { label: "Aprovar sempre", sub: "Ações de e-mail pedem o ok toda vez.", offered: false, approval: { id: "c1" } },
+      {
+        label: "Aprovar sempre",
+        sub: "E-mail pede o ok toda vez. Mude nas configurações da caixa, em Apps.",
+        offered: false,
+        approval: { id: "c1" },
+      },
     ]);
     expect(approveAlwaysGroupEntries(pt, [{ ...goal, canDecide: false }], "Ada", title)).toEqual([]);
   });
@@ -230,7 +232,7 @@ describe("Aprovar sempre on the phone", () => {
     };
     expect(approveAlwaysOffered(routine)).toBe(true);
     expect(approveAlwaysLabel(pt, routine)).toBe("Sempre nesta rotina");
-    expect(approveAlwaysHint(pt, routine, "Ada")).toContain("Para desfazer: configurações da rotina.");
+    expect(approveAlwaysHint(pt, routine, "Ada")).toContain("Fora desta rotina continua pedindo.");
     expect(approveAlwaysToast(pt, "Ada", "Resumo da semana")).toEqual({
       title: "Aprovado. Resumo da semana não pede mais para isso.",
       subtitle: "Para desfazer, vá nas configurações da rotina.",
@@ -269,12 +271,8 @@ describe("git requests on the phone", () => {
     );
     expect(approvalTitle(pt, push)).toBe("Enviar para ana/fix em acme/app (24 h, sem force push)");
     expect(approvalTitle(en, push)).toBe("Push to ana/fix in acme/app (24 h, no force push)");
-    expect(approveAlwaysHint(pt, push, "Ada")).toBe(
-      "Cobre enviar para ana/fix em acme/app, de agora em diante. Para desfazer: Aplicativos, na página da Ada.",
-    );
-    expect(approveAlwaysHint(en, push, "Theo")).toBe(
-      "Covers push to ana/fix in acme/app from now on. To undo: Apps, on Theo's page.",
-    );
+    expect(approveAlwaysHint(pt, push, "Ada")).toBe("Cobre enviar para ana/fix em acme/app, de agora em diante.");
+    expect(approveAlwaysHint(en, push, "Theo")).toBe("Covers push to ana/fix in acme/app from now on.");
     expect(approvalRuleWords(pt, rule)).toBe("enviar para ana/fix em acme/app");
     expect(approvalRuleWords(en, rule)).toBe("push to ana/fix in acme/app");
   });
@@ -296,45 +294,6 @@ describe("git requests on the phone", () => {
     ]);
     expect(approvalTable(remove, 3, () => "GitHub").at(-1)?.value).toBe(branches.join(", "));
   });
-
-  test("a move to the Drive's trash takes one tap, can be undone, and its rows name the files", () => {
-    const trash = approval({
-      id: "trash",
-      tool: "delete_files",
-      scope: "drive:write",
-      connector: null,
-      title: "Move 2 files to the Drive's trash",
-      detail: "Plano Q1, Logo antigo",
-      params: { artifact_ids: ["0c7d9f4e-1111-4a5b-9c3d-000000000001", "0c7d9f4e-1111-4a5b-9c3d-000000000002"] },
-    });
-    expect(approvalRisk(trash)).toBe("normal");
-    expect(approvalTraits(trash)).toEqual(["reversible"]);
-    expect(approvalTable(trash, 3, () => "", true)).toEqual([{ label: "Files", value: "Plano Q1, Logo antigo" }]);
-  });
-
-  test("the profile lists what it runs without asking, × for its owner and whoever decides approvals", async () => {
-    // The screens are components the tests can't render: what they wire in, as text.
-    const screen = await Bun.file(
-      new URL("../../src/features/agents/AgentProfileScreen.tsx", import.meta.url).pathname,
-    ).text();
-    expect(screen).toContain(
-      '<AlwaysApproved agentId={id} name={name} mayRemove={mine || can(org, "approve_actions")} />',
-    );
-    expect(screen).toContain("const rules = useApprovalRules(orgId, agentId);");
-    expect(screen).toContain("const what = approvalRuleWords(t, rule);");
-    // The row's own ×, as the system's lists take a row out: never a hand-made row around a button.
-    expect(screen).toContain("{...(mayRemove && !remove.isPending");
-    expect(screen).toContain("remove.mutate(rule.id, {");
-    expect(screen).not.toContain("function ButtonRow");
-    const pt = await translator("pt-BR");
-    expect(pt("agentPage.access.always.title")).toBe("Aprovado sempre");
-    expect(pt("agentPage.access.always.remove", { what: approvalRuleWords(pt, rule) })).toBe(
-      "Voltar a pedir: enviar para ana/fix em acme/app",
-    );
-    expect((await translator("en"))("agentPage.access.always.removed", { name: "Ada" })).toBe(
-      "Ada will ask for this again.",
-    );
-  });
 });
 
 describe("missions", () => {
@@ -353,7 +312,11 @@ describe("missions", () => {
   });
 
   test("work can start before the first plan and dropped items do not leave a progress bar", () => {
-    const empty = mission({ id: "m", runningTasks: 1, plan: { version: 1, done: 0, total: 0, waiting: 0, items: [] } });
+    const empty = mission({
+      id: "m",
+      runningTasks: 1,
+      plan: { version: 1, done: 0, total: 0, waiting: 0, doing: 0, items: [] },
+    });
     expect(planProgress(empty)).toBeNull();
     expect(missionTrack(empty)).toEqual([]);
     const dropped = { ...empty, plan: { ...empty.plan, total: 1, items: items.filter((i) => i.status === "dropped") } };
@@ -559,112 +522,6 @@ describe("several requests on one card", () => {
     expect(approveAlwaysAlso(card, card[0] ?? goal("x"))).toEqual(["s22"]);
     expect(approveAlwaysAlso(card, card[2] ?? goal("x"))).toEqual([]);
   });
-
-  test("its words in both languages", async () => {
-    const pt = await translator("pt-BR");
-    const en = await translator("en");
-    expect(pt("approval.all.approve")).toBe("Aprovar tudo");
-    expect(en("approval.all.approve")).toBe("Approve all");
-    expect(pt("approval.all.refuse")).toBe("Recusar todos");
-    expect(en("approval.all.refuse")).toBe("Refuse all");
-    expect(pt("approval.askMany", { count: 4 })).toBe("Preciso do seu ok para seguir com estes 4:");
-    expect(en("approval.askMany", { count: 4 })).toBe("I need your OK for these 4 to go on:");
-    expect(pt("approval.all.partial", { mine: 3, count: 4, who: "Bia" })).toBe(
-      "Você pode decidir 3 de 4: Aprovar tudo vale só para esses. Os outros esperam Bia.",
-    );
-    expect(en("approval.all.partial", { mine: 3, count: 4, who: "Bia" })).toBe(
-      "You can decide 3 of 4: Approve all covers only those. The rest wait for Bia.",
-    );
-  });
-});
-
-describe("a request's screen on the phone", () => {
-  const read = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
-  /** The request's screen cut between two of its own lines, both of which must be there. */
-  const between = (sheet: string, from: string, to: string) => {
-    const start = sheet.indexOf(from);
-    const end = sheet.indexOf(to, start);
-    expect({ from, found: start >= 0 }).toEqual({ from, found: true });
-    expect({ to, found: end > start }).toEqual({ to, found: true });
-    return sheet.slice(start, end);
-  };
-
-  test("its one warning says what can't be taken back, under what it does: no chip, no facts strip, no fuse (ADR 0273)", () => {
-    const sheet = read("approvals/ApprovalSheet.tsx");
-    const request = between(sheet, "function Request(", "function Heading(");
-    // What it does wraps whole, never cut, at the subhead's size under the agent's words; then its one warning.
-    const heading = between(sheet, "function Heading(", "function Change(");
-    expect(heading).toContain('<Text variant="subhead">{title}</Text>');
-    expect(heading).not.toContain("numberOfLines");
-    expect(request.indexOf("{heading}")).toBeLessThan(request.indexOf("<ApprovalWarningLine approval={a} />"));
-    for (const gone of ["<ApprovalUndoChip", "<ExpiryLine", "<OpenItemHead", "<RequestFacts"])
-      expect([gone, sheet.includes(gone)]).toEqual([gone, false]);
-    const parts = read("approvals/parts.tsx");
-    expect(parts).toContain("const found = approvalWarning(a);");
-    expect(parts).toContain('const color = found.tone === "warn" ? c.amberInk : c.muted;');
-  });
-
-  test("Aprovar sempre is a plain row with a switch: what it covers under its name, no paragraph, no ⓘ", () => {
-    const sheet = read("approvals/ApprovalSheet.tsx");
-    const row = between(sheet, "{offersAlways ? (", ") : null}");
-    expect(row).toContain("label={approveAlwaysLabel(t, a)}");
-    expect(row).toContain("sub={alwaysScope ? capitalize(alwaysScope) : undefined}");
-    expect(row).toContain("toggle={always}");
-    expect(row).not.toContain("hint=");
-    expect(sheet).toContain("const offersAlways = pending && a.canDecide && approveAlwaysOffered(a);");
-    expect(sheet).not.toContain("GroupedFooter");
-    // Its rows lie plain on the sheet, as the prototype's (`SheetScreen`'s `flat`).
-    expect(sheet).toContain("<SheetScreen fit flat>");
-  });
-
-  test("the decision ends the sheet: Aprovar, the kit's ink, held for high risk, then Recusar beside it", () => {
-    const sheet = read("approvals/ApprovalSheet.tsx");
-    // A sheet sized to what it holds (the request card in the system's sheet), never a pushed screen with a dock.
-    expect(sheet).not.toContain("PushedLargeTitle");
-    expect(sheet).not.toContain("const dock");
-    const request = between(sheet, "function Request(", "function Heading(");
-    const decision = between(request, "{pending ? (\n        a.canDecide ? (", "<Result approval={a} />");
-    // The kit's decision (`ApprovalDecision`), at the sheet's size: its main action the ink, no color of the agent's.
-    expect(decision).toContain('<ApprovalDecision\n              size="md"\n              high={high}');
-    expect(decision).not.toContain("tint=");
-    expect(decision).toMatch(/label=\{\s*high\s*\? t\("mobile\.approval\.hold"\)/);
-    expect(decision).toContain('refuseLabel={t("mobile.approval.refuse")}');
-    expect(decision).toContain('onApprove={() => done("approve", always)}');
-    expect(decision).toContain("onRefuse={askRefusal}");
-    // Who may not decide reads who can, where the buttons would be.
-    expect(decision).toContain('t("mobile.approval.onlyAdmins")');
-    // Decided, how it ended takes the buttons' place, as on the card (`useApprovalAnswer`: when, Cancel, what it
-    // waits for).
-    const result = between(sheet, "function Result(", "/** The agent's face");
-    expect(result).toContain("const answer = useApprovalAnswer(a);");
-    expect(result).toContain("{answer.actions}");
-  });
-
-  test("the foot shows one ending at a time: the choice between them is code, never words on the screen", () => {
-    const sheet = read("approvals/ApprovalSheet.tsx");
-    const request = between(sheet, "function Request(", "function Heading(");
-    // Pending or not, who may decide or decided: each a condition in braces. Written as a fragment's own text, every
-    // ending would draw at once with the conditions as loose words between them.
-    expect(request).toMatch(/\{pending \? \(\s*a\.canDecide \? \(/);
-    expect(request).not.toMatch(/<>\s*pending \?/);
-    // What it asks with is imported, as on the conversation's cards.
-    expect(sheet).toMatch(/import \{[^}]*\basOfNow\b[^}]*\} from "@agenteschat\/client\/lib\/approval-card";/);
-  });
-
-  test("the undo trait it shows: a merge can be undone, a delete can't, and the foot keeps what it touches", () => {
-    const merge = approval({ id: "m" });
-    expect(approvalEffects(merge).undo).toBe("reversible");
-    const drop = approval({ id: "d", tool: "github_delete_branch", scope: "github:refs.delete" });
-    expect(approvalEffects(drop).undo).toBe("irreversible");
-    const deploy = approval({ id: "p", tool: "vercel_deploy", scope: "vercel:deploy" });
-    expect(approvalTraits(deploy).filter((tr) => tr !== approvalEffects(deploy).undo)).toEqual(["production"]);
-  });
-
-  test("an approval's values in the card draw their code as code", () => {
-    const parts = read("approvals/parts.tsx");
-    const details = parts.slice(parts.indexOf("export function ApprovalDetails("));
-    expect(details).toContain("<Spans inline={parseInline(r.value)} />");
-  });
 });
 
 describe("hold to approve inside a message", () => {
@@ -675,12 +532,13 @@ describe("hold to approve inside a message", () => {
     const hold = read("apps/mobile/src/ui/HoldButton.tsx");
     expect(hold).toContain('export const OWN_HOLD = "own-hold";');
     expect(hold).toContain("testID={OWN_HOLD}");
-    // The menu's view returns no menu before it cancels the press's touches.
+    // The menu's view returns no menu for such a hold, and gives a press's touches up only once the system has taken
+    // the press for the menu: given up when it asks for one, a tap a little slower than most opened nothing.
     const patch = read("patches/expo-router@58.0.23.patch");
     expect(patch).toContain('current.accessibilityIdentifier == "own-hold"');
-    expect(patch).toMatch(
-      /\+\s+if startsOnOwnHold\(interaction, at: location\) \{\n\+\s+return nil\n\+\s+\}\n\s+cancelReactNativeTouches\(\)/,
-    );
+    expect(patch).toMatch(/\+\s+if startsOnOwnHold\(interaction, at: location\) \{\n\+\s+return nil\n\+\s+\}/);
+    expect(patch).toMatch(/\n-\s+cancelReactNativeTouches\(\)\n/);
+    expect(patch).toMatch(/\+\s+isPressMenus = true\n\+\s+cancelReactNativeTouches\(\)/);
     expect(JSON.parse(read("package.json")).patchedDependencies["expo-router@58.0.23"]).toBe(
       "patches/expo-router@58.0.23.patch",
     );

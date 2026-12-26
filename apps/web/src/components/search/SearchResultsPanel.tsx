@@ -196,7 +196,7 @@ export function SearchResultsPanel({
           <Menu
             align="end"
             label={t("searchPage.sort.label")}
-            trigger={<Button size="sm" icon="swap" iconOnly aria-label={t("searchPage.sort.label")} />}
+            trigger={<Button size="sm" icon="sortDesc" iconOnly aria-label={t("searchPage.sort.label")} />}
           >
             <MenuRadioGroup
               label={t("searchPage.sort.label")}
@@ -229,7 +229,7 @@ export function SearchResultsPanel({
           )}
           {ws.active && search.isSuccess && hits.length === 0 && (
             <EmptyState size="panel" actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}>
-              {t("searchPage.empty", { q: what })}
+              {t("common.noMatch", { q: what })}
             </EmptyState>
           )}
           {groupHits(hits).map(([kind, list]) =>

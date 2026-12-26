@@ -172,16 +172,16 @@ describe("the parts' headers", () => {
     );
   });
 
-  test("Convidar pessoas and Novo agente close Mensagens diretas for who may; a member who may neither has neither", async () => {
+  test("Convidar pessoas and Criar agente close Mensagens diretas for who may; a member who may neither has neither", async () => {
     await go();
     const dms = head("Mensagens diretas").closest(".sidebar__section") as HTMLElement;
     expect(within(dms).getByRole("button", { name: "Convidar pessoas" })).toBeTruthy();
-    await click(within(dms).getByRole("button", { name: "Novo agente" }));
+    await click(within(dms).getByRole("button", { name: "Criar agente" }));
     expect(screen().getByRole("dialog", { name: "Criar agente" })).toBeTruthy();
     cleanup();
     await go(asMember());
     const theirs = head("Mensagens diretas").closest(".sidebar__section") as HTMLElement;
-    expect(within(theirs).queryByRole("button", { name: "Novo agente" })).toBeNull();
+    expect(within(theirs).queryByRole("button", { name: "Criar agente" })).toBeNull();
   });
 });
 
@@ -373,7 +373,7 @@ describe("unread marks: bold, red counts for mentions alone", () => {
     const count = link("random").querySelector(".sidebar__unread") as HTMLElement;
     expect(count.textContent).toBe("2");
     expect(count.classList.contains("sidebar__unread--quiet")).toBe(false);
-    expect(count.getAttribute("aria-label")).toBe("2 menções a você");
+    expect(count.getAttribute("aria-label")).toBe("2 para você");
     expect(link("general").dataset.unread).toBe("false");
     expect(link("general").querySelector(".sidebar__unread")).toBeNull();
     cleanup();

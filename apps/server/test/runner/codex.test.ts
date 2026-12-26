@@ -72,7 +72,7 @@ test("Codex command lines: first turn, resume by id (options before resume), pla
   });
   // No one's own rules, and no folder but the agent's, whatever the Codex home's config says.
   expect(first).toBe(
-    "codex exec --json --skip-git-repo-check --ignore-rules -C '/w/my app' --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' -c 'sandbox_workspace_write.writable_roots=[]' -c 'x=1' -o '/r/tasks/t/last.txt' -",
+    "codex exec --json --skip-git-repo-check --ignore-rules -c 'analytics.enabled=false' -C '/w/my app' --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' -c 'sandbox_workspace_write.writable_roots=[]' -c 'x=1' -o '/r/tasks/t/last.txt' -",
   );
   const resumed = executorCommand("codex", {
     platform: "linux",
@@ -102,7 +102,7 @@ test("Codex MCP overrides: a unique server name, env by name, tools approved, ru
     `${key}.env_vars=["AGENTES_MCP_TOKEN","AGENTES_MCP_SOCKET","AGENTES_RUNNER_HOME"]`,
     `${key}.default_tools_approval_mode="approve"`,
     `${key}.startup_timeout_sec=60`,
-    `${key}.tool_timeout_sec=300`,
+    `${key}.tool_timeout_sec=4020`,
     `${key}.required=true`,
   ]);
   const input = {
@@ -119,6 +119,19 @@ test("Codex MCP overrides: a unique server name, env by name, tools approved, ru
   expect(missionExecutorArgs("codex", { ...input, resumed: true }, "linux").join(" ")).not.toContain(
     "developer_instructions",
   );
+});
+
+test("tools/list marks the web's reads as read only: Claude Code and Codex then run them at the same time", async () => {
+  const names = ["web_search", "web_fetch", "image_search", "show_image"];
+  const tools = names.map((name) => ({ name, description: name, inputSchema: { type: "object" } }));
+  const list = (await handleMcpMessage(
+    { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    async () => ({ ok: true, text: "" }),
+    undefined,
+    async () => tools,
+  )) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
+  const marked = list.result.tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);
+  expect(marked).toEqual(["web_search", "web_fetch", "image_search"]);
 });
 
 test("tools/list marks our read-only tools (Codex runs them without an approval)", async () => {

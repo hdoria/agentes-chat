@@ -72,7 +72,7 @@ scenario("S18", "a blocker described, then asked when told: a question card the 
   await assertInvariants(w);
 });
 
-scenario("S31", "a run in circles ends as stuck with Continuar, and nothing continues it", async () => {
+scenario("S31", "a run in circles ends as stuck with a plain line, and nothing continues it", async () => {
   const w = await world({
     agents: ["otto"],
     judge: { stuck: 0.9, followThrough: () => "continue" },
@@ -83,7 +83,7 @@ scenario("S31", "a run in circles ends as stuck with Continuar, and nothing cont
   await w.settle();
   const [run] = await w.runs("otto");
   expect(run?.status).toBe("done");
-  expect((await w.posts("otto")).map((m) => m.meta.stepLimit)).toEqual([{ stuck: true }]);
+  expect((await w.posts("otto")).map((m) => [m.meta.bodyCode, m.meta.stepLimit])).toEqual([["stuck", undefined]]);
   expect(await nudges(w, "promise")).toBe(0);
   await assertInvariants(w);
 });

@@ -13,6 +13,7 @@ import {
   drainOutbox,
   postPersonMessage,
   proposeDashboardAudience,
+  removeWidget,
   runRoutineNow,
   setDashboardAudience,
 } from "../src";
@@ -483,7 +484,7 @@ describe("share_dashboard and list_dashboards", () => {
     expect(listed).toContain("«Vendas» (yours, only when someone asks, failing: «O relatório de exemplo veio vazio.»)");
     expect(listed).toContain("«Leads» (yours, only when someone asks, failing (no_update))");
     expect(listed).toContain(
-      "«Caixa» (yours, only when someone asks, failing: «O site example.com respondeu 503.»; stopped after failing in a row, until a person clicks Resolve)",
+      "«Caixa» (yours, only when someone asks, failing: «O site example.com respondeu 503.»; stopped after failing in a row: Resolve starts it again)",
     );
   });
 
@@ -598,6 +599,41 @@ describe("read_widget, edit_widget and refresh_widget", () => {
     expect(said).toContain(widgetId);
     expect(said).toContain("Theo");
     expect(said).toContain("Assinaturas ativas no Stripe, contra a semana passada");
+  });
+
+  test("a widget removed since and one on a board the person doesn't see read alike, with no guess why", async () => {
+    const ids: string[] = [];
+    const results = await setupAgent((req) =>
+      JSON.stringify(req.messages).includes("widget antigo")
+        ? ids.map((id) => ({ name: "read_widget", input: { widget_id: id } }))
+        : [],
+    );
+    const { widget: removed } = await boardWithWidget(f.agent.id);
+    await removeWidget(dash(), f.owner.id, f.org.id, removed.id);
+    const nina = await addMember(f.db, f.org.id, "member", "nina");
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: nina.id });
+    const ninas = await createDashboard(dash(), nina.id, f.org.id, {
+      title: "Da Nina",
+      audience: "private",
+      editPolicy: "owner",
+    });
+    const hidden = await createWidget(dash(), nina.id, f.org.id, ninas.id, {
+      agentId: f.agent.id,
+      prompt: "Leads da semana",
+      format: "kpi",
+      schedule: "day",
+      alert: { enabled: false, condition: "" },
+    });
+    ids.push(removed.id, hidden.id);
+    await ask("leia o widget antigo de novo");
+    const said = results.join("\n");
+    for (const id of ids) {
+      expect(said).toContain(`No widget ${id} that`);
+    }
+    expect(
+      said.match(/it may have been removed since\. Don't guess why; use list_dashboards for the ids\./g),
+    ).toHaveLength(2);
+    expect(said).not.toContain("Leads da semana");
   });
 
   test("take_over: the widget of an archived agent is the asking agent's, with its routine, and is built again", async () => {

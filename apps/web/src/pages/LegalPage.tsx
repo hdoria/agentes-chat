@@ -4,9 +4,10 @@ import {
   type LegalBlock,
   type LegalDocument,
   type LegalKind,
-  legalDocument,
+  legalEn,
   legalInline,
-} from "@agenteschat/i18n/legal";
+  loadLegal,
+} from "@agenteschat/i18n/legal/load";
 import { Button, Disclosure, Logo, PHONE_QUERY, Select, useMatchMedia } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -17,28 +18,57 @@ import { ErrorState, LoadingPage } from "@/components/Loading";
 import { SupportLine } from "@/components/Standing";
 import { type LocaleCode, locales, productName, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
+import { useToast } from "@/lib/toast";
 import "./legal.css";
 
 /**
  * agentes.chat Cloud's Terms of Use and Privacy Policy (`/terms`, `/privacy` on the Cloud): public pages, the same
- * text as the landing page's (`@agenteschat/i18n/legal`). They open in English wherever the reader is, and the
- * switch shows Portuguese here only.
+ * text as the landing page's (`@agenteschat/i18n/legal`). They open in English wherever the reader is, and another
+ * language is downloaded when it is picked.
  */
 export function LegalPage({ kind }: { kind: LegalKind }) {
+  const own = useQuery(instanceQuery(useApi())).data?.legal === true;
+  return own ? <OwnLegalPage kind={kind} /> : <CloudLegalPage kind={kind} />;
+}
+
+/** A brand of one's own (ADR 0316): its operator's documents from the server, opening in the reader's language. */
+function OwnLegalPage({ kind }: { kind: LegalKind }) {
   const api = useApi();
   const { i18n } = useTranslation();
-  // A brand of one's own (ADR 0316): its operator's documents from the server, opening in the reader's language.
-  const own = useQuery(instanceQuery(api)).data?.legal === true;
-  const [lang, setLang] = useState<LocaleCode>(own ? (i18n.language as LocaleCode) : "en");
-  const otherKind = kind === "terms" ? "privacy" : "terms";
-  const ownDoc = useQuery({ ...legalQuery(api, kind, lang), enabled: own });
-  const ownOther = useQuery({ ...legalQuery(api, otherKind, lang), enabled: own });
-  if (own && (ownDoc.isError || ownOther.isError))
-    return <ErrorState error={ownDoc.error ?? ownOther.error} onRetry={() => void ownDoc.refetch()} />;
-  if (own && (!ownDoc.data || !ownOther.data)) return <LoadingPage />;
-  const doc = own && ownDoc.data ? ownDoc.data : legalDocument(kind, lang);
-  const other = own && ownOther.data ? ownOther.data : legalDocument(otherKind, lang);
-  return <LegalDoc kind={kind} doc={doc} other={other} lang={lang} setLang={setLang} />;
+  const [lang, setLang] = useState(i18n.language as LocaleCode);
+  const doc = useQuery(legalQuery(api, kind, lang));
+  const other = useQuery(legalQuery(api, kind === "terms" ? "privacy" : "terms", lang));
+  const failed = [doc, other].find((q) => q.isError);
+  if (failed) return <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />;
+  if (!doc.data || !other.data) return <LoadingPage />;
+  return <LegalDoc kind={kind} doc={doc.data} other={other.data} lang={lang} onLang={setLang} />;
+}
+
+function CloudLegalPage({ kind }: { kind: LegalKind }) {
+  const [{ lang, pages }, setShown] = useState<{ lang: LocaleCode; pages: typeof legalEn }>({
+    lang: "en",
+    pages: legalEn,
+  });
+  const [loading, setLoading] = useState<LocaleCode | null>(null);
+  const t = usePageT(lang);
+  const toast = useToast();
+  const show = (picked: LocaleCode) => {
+    setLoading(picked);
+    loadLegal(picked)
+      .then((pages) => setShown({ lang: picked, pages }))
+      .catch(() => toast.show(t("common.loadFailed"), "error"))
+      .finally(() => setLoading(null));
+  };
+  return (
+    <LegalDoc
+      kind={kind}
+      doc={pages[kind]}
+      other={pages[kind === "terms" ? "privacy" : "terms"]}
+      lang={lang}
+      loading={loading}
+      onLang={show}
+    />
+  );
 }
 
 function LegalDoc({
@@ -46,13 +76,15 @@ function LegalDoc({
   doc,
   other,
   lang,
-  setLang,
+  loading = null,
+  onLang,
 }: {
   kind: LegalKind;
   doc: LegalDocument;
   other: LegalDocument;
   lang: LocaleCode;
-  setLang: (code: LocaleCode) => void;
+  loading?: LocaleCode | null;
+  onLang: (code: LocaleCode) => void;
 }) {
   const t = usePageT(lang);
   const updated = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(
@@ -93,8 +125,9 @@ function LegalDoc({
         <Select
           size="sm"
           aria-label={t("shell.language")}
-          value={lang}
-          onValueChange={(v) => setLang(v as LocaleCode)}
+          value={loading ?? lang}
+          disabled={loading !== null}
+          onValueChange={(v) => onLang(v as LocaleCode)}
           options={locales.map((l) => ({ value: l.code, label: l.label }))}
         />
       </header>

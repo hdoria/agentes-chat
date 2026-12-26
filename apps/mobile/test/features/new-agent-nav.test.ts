@@ -63,14 +63,18 @@ describe("Criar agente is real navigation: the list, its AI and apps, its card, 
   });
 
   test("finishing leaves the flow's screens at once, down to its first one, never a flow under it", () => {
-    expect(flowDepth(["(tabs)", "chat/[channelId]", "new-agent/index", "new-agent/setup", "new-agent/card"])).toBe(3);
-    expect(flowDepth(["(tabs)", "chat/[channelId]", "new-agent/index", "new-agent/card"])).toBe(2);
+    const up = (...names: string[]) => ({ index: names.length - 1, routes: names.map((name) => ({ name })) });
+    expect(flowDepth(up("(tabs)", "chat/[channelId]", "new-agent/index", "new-agent/setup", "new-agent/card"))).toBe(3);
+    expect(flowDepth(up("(tabs)", "chat/[channelId]", "new-agent/index", "new-agent/card"))).toBe(2);
     // A card opened by its address is the flow's first screen.
-    expect(flowDepth(["(tabs)", "chat/[channelId]", "new-agent/index"])).toBe(1);
+    expect(flowDepth(up("(tabs)", "chat/[channelId]", "new-agent/index"))).toBe(1);
     // The import from Configurações › Importar e exportar: only its own two screens.
-    expect(flowDepth(["(tabs)", "me/index", "new-agent/import", "new-agent/import-preview"])).toBe(2);
-    expect(flowDepth(["(tabs)", "new-agent/index", "new-agent/card", "new-agent/index", "new-agent/card"])).toBe(2);
-    expect(flowDepth(["(tabs)", "agent/[id]"])).toBe(0);
+    expect(flowDepth(up("(tabs)", "me/index", "new-agent/import", "new-agent/import-preview"))).toBe(2);
+    expect(flowDepth(up("(tabs)", "new-agent/index", "new-agent/card", "new-agent/index", "new-agent/card"))).toBe(2);
+    expect(flowDepth(up("(tabs)", "agent/[id]"))).toBe(0);
+    // A widget peeked at before the flow began: its screen, made ready for a tap, still waits after the card.
+    const { index, routes } = up("(tabs)", "new-agent/index", "new-agent/card");
+    expect(flowDepth({ index, routes: [...routes, { name: "widget/[id]" }] })).toBe(2);
   });
 });
 
@@ -196,26 +200,6 @@ describe("the draft the list and the card share", () => {
 describe("no fake back anywhere in the flow", () => {
   const screen = src("agents/NewAgentScreen.tsx");
 
-  test("nothing drawn in place, no Back word, the system's back from the card to the list", () => {
-    expect(screen).not.toContain("usePreventRemove");
-    expect(screen).not.toContain('t("common.back")');
-    expect(screen).not.toContain("goTo(");
-    expect(screen).not.toContain("setIndex");
-    expect(screen).not.toContain("setImporting");
-    expect(screen).not.toContain("closeImport");
-    expect(screen).not.toContain("newAgent.backToChat");
-    // A row opens its AI and apps, pushed, whose Continuar pushes the card; where the flow stands is a line of the
-    // page, never under the bar's title; no import row on the list.
-    expect(screen).toContain("router.push(NEW_AGENT_SETUP_HREF);");
-    expect(screen).toContain("router.push(NEW_AGENT_CARD_HREF);");
-    expect(screen).not.toContain("subtitle=");
-    expect(screen).not.toContain("IMPORT_AGENTS_HREF");
-    // The import is its own screens: the picker, then what a read found pushed over it, back dropping the plan.
-    expect(screen).toContain("if (planned) router.push(IMPORT_PREVIEW_HREF);");
-    expect(screen).toMatch(/return \(\) => \{\s+left\.current = true;\s+resetAgentImport\(\);/);
-    expect(src("agents/ImportAgents.tsx")).not.toContain("export function ImportAgents(");
-  });
-
   test("leaving the flow with something typed asks once, on its first screen; finishing leaves every screen of it", () => {
     expect(screen.match(/useUnsavedGuard\(/g)).toHaveLength(1);
     expect(screen).toContain("const leave = useUnsavedGuard(draftDirty(d));");
@@ -234,15 +218,5 @@ describe("no fake back anywhere in the flow", () => {
     expect(submit).toContain("const grants = Object.fromEntries(");
     expect(submit).toContain('subtitle: t("mobile.agents.thinksWith", { label: thinksLabel }),');
     expect(screen).toContain("const thinksLabel = pickRow ? choiceText(t, pickRow, i18n.language).label : startsOn;");
-  });
-
-  test("Create sends what the card says: its voice, its starting point and the apps for its checklist", () => {
-    const submit = screen.slice(screen.indexOf("const submit = async"));
-    expect(submit).toContain("...(starter ? { starter: starter.id } : {}),");
-    expect(submit).toContain("...(hello ? { hello } : {}),");
-    expect(submit).toContain("apps: setupApps,");
-    expect(submit).toContain("instructions: instructions.trim() || hello,");
-    // A card with no name yet, or from scratch with nothing said, waits.
-    expect(screen).toContain("disabled={!ready}");
   });
 });

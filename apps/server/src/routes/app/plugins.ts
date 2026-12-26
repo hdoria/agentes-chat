@@ -18,14 +18,13 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
 import {
-  APP_CLIENT_HEADER,
   type AppDeps,
   body,
   createAppRouter,
   errors,
+  fromApp,
   hookConfig,
   json,
-  MOBILE_CLIENT,
   noContent,
   OrgParams,
   requireSession,
@@ -36,10 +35,6 @@ import {
 import { vaultDepsOf } from "./vault";
 
 const tags = ["Plugins"];
-
-/** The phone app asked (`X-Agentes-Client: mobile`, which no web page can send): a sign-in page comes back to it. */
-const fromApp = (c: { req: { header: (name: string) => string | undefined } }) =>
-  c.req.header(APP_CLIENT_HEADER) === MOBILE_CLIENT;
 
 /** Per person: installs reach a computer and a service's sign-in, a handful at a time is plenty. */
 const INSTALLS = { limit: 20, windowMs: 10 * 60_000 };

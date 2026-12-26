@@ -74,17 +74,6 @@
   }
 }
 
-/* The footer with a note and two buttons: the note takes the line over them, whole, the buttons at its end. */
-.bd .ac-dialog__foot.bd-foot--two {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-.bd .bd-foot--two > .ac-dialog__foot-acts {
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* ---------- the account in use ---------- */
 .bd-use {
   display: flex;
@@ -94,7 +83,7 @@
 /* Under the account in use: it goes on with the next account of the order at a limit (ADR 0041 §6). */
 .bd-moves {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   color: var(--muted);
 }
@@ -110,18 +99,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .bd .arrival-have__row {
     transition: box-shadow 140ms var(--out);
-  }
-}
-
-/* The bars fill from empty as the screen comes in. */
-@media (prefers-reduced-motion: no-preference) {
-  .bd .arrival-have__meter i {
-    animation: bd-fill 640ms var(--out) both;
-  }
-}
-@keyframes bd-fill {
-  from {
-    width: 0;
   }
 }
 
@@ -146,7 +123,7 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   text-align: start;
   cursor: pointer;
 }
@@ -191,53 +168,14 @@
 .bd-line:enabled:hover :is(.bd-line__v, .bd-line__chev) {
   color: var(--ink);
 }
-/* "Add account": a mark before each name, and the other plans, folded open, start past the mark of their line. */
-.bd-line__k--mark {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.bd-line__mark {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--ink);
-}
-.bd-line__mark > :is(.ac-brand, .ac-icon) {
-  width: 20px;
-  height: 20px;
-}
-.bd-line--inner > .bd-line__k--mark {
-  padding-left: 32px;
-}
-/* The folded plans sit in the lines' own grid. */
-.bd-lines__group {
-  display: contents;
-}
-.bd-lines--add > .bd-line:last-child {
-  border-bottom: 1px solid var(--line);
-}
 html:not([data-pointer]) .bd-line:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: 8px;
 }
-/* What a line opens under itself grows open (its rows from 0 to their height) and closes back. */
-.bd-fold {
-  display: grid;
+/* What a line opens under itself (`Fold`), across the dialog's columns. */
+.bd-lines > .fold {
   grid-column: 1 / -1;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 240ms var(--out);
-}
-.bd-fold[data-open] {
-  grid-template-rows: 1fr;
-}
-.bd-fold__clip {
-  min-height: 0;
-  overflow: hidden;
 }
 .bd-fold__in {
   display: flex;
@@ -248,12 +186,11 @@ html:not([data-pointer]) .bd-line:focus-visible {
 .bd-fold__hint {
   margin: 0;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   text-wrap: pretty;
 }
 @media (prefers-reduced-motion: reduce) {
-  .bd-fold,
   .bd-line__chev {
     transition: none;
   }
@@ -266,7 +203,7 @@ html:not([data-pointer]) .bd-line:focus-visible {
 /* "Atende outras pessoas" reads like the switch lines around it: its words in the same size and weight, its terms
    under them. */
 .bd-row .plan-replies {
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 22px;
 }
 .bd-row .plan-replies > :first-child {
@@ -285,7 +222,7 @@ html:not([data-pointer]) .bd-line:focus-visible {
 .bd-step > p {
   margin: 0;
   max-width: 440px;
-  font-size: 17px;
+  font-size: var(--text-h3);
   font-weight: 600;
   line-height: 24px;
   text-wrap: pretty;
@@ -293,7 +230,7 @@ html:not([data-pointer]) .bd-line:focus-visible {
 .bd-step > span {
   max-width: 440px;
   color: var(--ink-muted);
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 21px;
   text-wrap: pretty;
 }

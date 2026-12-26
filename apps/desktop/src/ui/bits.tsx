@@ -1,4 +1,5 @@
 import type { ControlAgent } from "@agenteschat/adapters/runner-control";
+import { type ComputerShape, computerShape } from "@agenteschat/client/lib/machines";
 import { helpUrl } from "@agenteschat/client/lib/server";
 import type { HelpSlug } from "@agenteschat/i18n/help";
 import {
@@ -18,7 +19,8 @@ import {
 import { hasLightInk } from "@agenteschat/ui/org-logo";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useHost } from "../app";
+import { useHost, useSnapshot } from "../app";
+import { useFailed } from "./Toast";
 
 /**
  * A command to copy, with Copy turning into Copied. `inline`: a short one inside a line of text, with an icon
@@ -78,11 +80,12 @@ export function CommandCopy({ command, inline = false }: { command: string; inli
 export function HelpLink({ slug, section, children }: { slug: HelpSlug; section?: string; children: ReactNode }) {
   const { i18n } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   return (
     <button
       type="button"
       className="ac-link ac-link--muted dk-link"
-      onClick={() => void host.openExternal(helpUrl(slug, i18n.language, section)).catch(() => {})}
+      onClick={() => void host.openExternal(helpUrl(slug, i18n.language, section)).catch(failed)}
     >
       {children}
     </button>
@@ -143,9 +146,16 @@ export function BrandFace({ size = "sm", state }: { size?: "xs" | "sm" | "md" | 
   return <Avatar kind="agent" name="agentes" size={size} appearance={{ color: "sky" }} state={state} />;
 }
 
-/** This Mac's portrait: the screen lit, dimmed (paused) or dark (offline). */
+/** This computer's shape: its system, and its model and kind of box once a runner here has read them. */
+export function useThisComputerShape(): ComputerShape {
+  const host = useHost();
+  const device = useSnapshot().homes.find((h) => h.status?.device)?.status?.device;
+  return computerShape({ os: host.platform, ...device });
+}
+
+/** This computer's portrait: the screen lit, dimmed (paused) or dark (offline). */
 export function MacPortrait({ state, size = 48 }: { state: ComputerState; size?: 48 | 96 | 144 }) {
-  return <ComputerPortrait kind="mac" state={state} size={size} />;
+  return <ComputerPortrait kind={useThisComputerShape()} state={state} size={size} />;
 }
 
 /** A number with − and + (custom, never a native input). */

@@ -4,7 +4,7 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { cleanup, render } from "@testing-library/react";
-import { Button, Notice } from "../src";
+import { Button, CloseButton, Notice } from "../src";
 
 afterEach(cleanup);
 
@@ -93,4 +93,27 @@ test("with no icon the words lead alone, so the action under them starts at thei
   expect(words?.querySelector("svg")).toBeNull();
   expect(words?.textContent).toBe("Developer Mode is off.");
   expect(action?.matches("button.ac-btn")).toBe(true);
+});
+
+test("one the person may put away ends with its ×, after the action, so a keyboard reaches the way out first", () => {
+  const { container } = render(
+    <Notice action={<Button size="sm">Connect</Button>} close={<CloseButton label="Dismiss" />}>
+      Connect once.
+    </Notice>,
+  );
+  expect(
+    [...line(container).querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent),
+  ).toEqual(["Connect", "Dismiss"]);
+});
+
+test("a notice that is part of the page from the start is announced as no news", () => {
+  const role = (page: Parameters<typeof render>[0]) => line(render(page).container).getAttribute("role");
+  expect(role(<Notice tone="warn">Saved a moment ago</Notice>)).toBe("status");
+  expect(
+    role(
+      <Notice tone="warn" role="note">
+        Not verified
+      </Notice>,
+    ),
+  ).toBe("note");
 });

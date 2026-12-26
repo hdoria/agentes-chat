@@ -18,13 +18,14 @@ import {
   requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
 import { nextLabel, upcomingAt, upperFirst, whenAt } from "@agenteschat/client/lib/format";
-import { Button, Locked } from "@agenteschat/ui";
+import { Button, cx, Locked } from "@agenteschat/ui";
 import { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import {
   ApprovalChange,
   ApprovalTriggerQuote,
   ApprovalWarningLine,
+  MayHoldInside,
   useApprovalGlance,
   useOwnerName,
 } from "@/components/ApprovalAsk";
@@ -33,6 +34,7 @@ import { EmailLetter } from "@/components/EmailLetter";
 import { useOrg } from "@/components/org-context";
 import { RequestMore, useExpired } from "@/components/RequestCard";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { ApproveButton, ConnectorMark, ExactAction, HeldLine, prLink, RefuseBox } from "@/pages/ApprovalsPage";
 import "./request-card.css";
@@ -40,18 +42,22 @@ import "./request-card.css";
 /**
  * A request open in the inbox (ADR 0273), in the read every inbox item has: who asks and where, the action with its
  * object as the title, where it acts (and a link to it), the agent's why, the message its run answers (with a way to
- * it), then the whole text it will write (or the email as it goes out), its details folded (the one warning first),
- * "Next time", and the decision held at the pane's foot.
+ * it), then the whole text it will write (or the email as it goes out), its details (the one warning first) folded,
+ * unless they are what has to be read first (`Approval.readFirst`),
+ * "Next time", and the decision held at the pane's foot, or after all of it for one to read first.
  * No countdown: when it runs out is in its details. Decided, the same read says who decided and when in the decision's place.
  */
 export function ApprovalRead({
   approval: row,
   agent,
   members,
+  more = true,
 }: {
   approval: Approval;
   agent: Agent | undefined;
   members: Map<string, Member>;
+  /** Off where the page holds its ⋯ (the inbox's open item). */
+  more?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -63,7 +69,8 @@ export function ApprovalRead({
   const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
   const pending = approval.status === "pending";
   const [refusing, setRefusing] = useState(false);
-  const [open, setOpen] = useState(false);
+  // An email is whole over the details.
+  const [open, setOpen] = useState(approval.readFirst === true && !approval.email);
   const glance = useApprovalGlance(approval);
   const why = approvalWords(approval);
   const origin = approvalOriginShort(approval);
@@ -120,6 +127,7 @@ export function ApprovalRead({
       <ApprovalTriggerQuote approval={approval} members={members} />
       {approval.email ? (
         <section className="rqp__sec">
+          <MayHoldInside approval={approval} className="rqp__read" />
           <EmailLetter email={approval.email} full />
         </section>
       ) : glance.change ? (
@@ -134,6 +142,7 @@ export function ApprovalRead({
         {open && (
           <div className="rqp__details">
             {pending && <ApprovalWarningLine warning={glance.warning} />}
+            {!approval.email && <MayHoldInside approval={approval} />}
             <ExactAction approval={approval} without={[glance.change?.key, ...approvalSaidKeys(approval)]} />
             {origin && <p className="rq__origin">{tt(origin.key, origin.values)}</p>}
             {requester && <p className="rq__origin">{requester}</p>}
@@ -148,7 +157,8 @@ export function ApprovalRead({
           </div>
         )}
       </section>
-      <div className="rqp__dock">
+      {/* One to read first is decided after all of it: held at the foot, Approve would show before the words do. */}
+      <div className={cx("rqp__dock", approval.readFirst && pending && "rqp__dock--end")}>
         {pending ? (
           approval.canDecide ? (
             <Locked when={deciding}>
@@ -156,11 +166,11 @@ export function ApprovalRead({
                 <RefuseBox approval={approval} agent={agent} onCancel={() => setRefusing(false)} />
               ) : (
                 <div className="rqp__acts">
-                  <ApproveButton approval={approval} tip={glance.risk} />
+                  <ApproveButton approval={approval} tip={glance.risk} whole={open || Boolean(approval.email)} />
                   <Button size="sm" onClick={() => setRefusing(true)}>
                     {t("approval.refuse")}
                   </Button>
-                  <ApprovalMore approval={approval} agent={agent} />
+                  {more && <ApprovalMore approval={approval} agent={agent} />}
                 </div>
               )}
             </Locked>

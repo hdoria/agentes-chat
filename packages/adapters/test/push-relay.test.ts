@@ -169,6 +169,15 @@ describe("relay push sender", () => {
     expect(sent.map((m) => m.ring)).toEqual([true, undefined]);
   });
 
+  test("how long a message is kept is said on both phones' messages, and on none that doesn't say", async () => {
+    const relay = fakeRelay();
+    const sender = createRelayPushSender({ url: RELAY_URL, credentials: memoryCredentials(), fetch: relay.fetch });
+    await sender.send([{ ...msg(1), ttlSeconds: 45 }, { ...iphone(2), ttlSeconds: 40 }, msg(3)]);
+    const sent = relay.calls.filter((c) => c.path === "/send").flatMap((c) => c.body.messages as PushMessage[]);
+    expect(sent.map((m) => m.ttlSeconds)).toEqual([45, 40, undefined]);
+    expect(sent[2]).not.toHaveProperty("ttlSeconds");
+  });
+
   test("an iPhone's message carries its app, its environment and its buttons", async () => {
     const relay = fakeRelay();
     const sender = createRelayPushSender({ url: RELAY_URL, credentials: memoryCredentials(), fetch: relay.fetch });
@@ -217,7 +226,7 @@ describe("relay push sender", () => {
   test("the message goes as the server would send it to Firebase", async () => {
     const relay = fakeRelay();
     const sender = createRelayPushSender({ url: RELAY_URL, credentials: memoryCredentials(), fetch: relay.fetch });
-    const messages: PushMessage[] = [{ ...msg(1), priority: "high" }, msg(2)];
+    const messages: PushMessage[] = [{ ...msg(1), priority: "high", workspace: "Acme" }, msg(2)];
     await sender.send(messages);
     expect(relay.calls.at(-1)?.body.messages).toEqual(messages);
   });

@@ -2,6 +2,7 @@ import {
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
+  type ReactElement,
   type ReactNode,
   type Ref,
   useEffect,
@@ -42,8 +43,8 @@ export function CardHeader({
   hint,
 }: {
   icon?: IconName;
-  /** A provider's official logo (`ProviderLogo` id) in place of the icon. */
-  mark?: string;
+  /** An official logo in place of the icon: a provider's (`ProviderLogo` id), or a service's own mark. */
+  mark?: string | ReactElement;
   title: ReactNode;
   subtitle?: ReactNode;
   action?: ReactNode;
@@ -57,7 +58,11 @@ export function CardHeader({
       <div className={cx("ac-card__lead", (icon || mark) && "ac-iconline")}>
         {(icon || mark) && (
           <span className="ac-card__key" aria-hidden="true">
-            {mark ? <ProviderLogo id={mark} size="xs" /> : icon && <Icon name={icon} size={16} />}
+            {typeof mark === "string" ? (
+              <ProviderLogo id={mark} size="xs" />
+            ) : (
+              (mark ?? (icon && <Icon name={icon} size={16} />))
+            )}
           </span>
         )}
         <div className="ac-card__heading">
@@ -134,6 +139,10 @@ export interface MediaRowButtonProps extends Omit<ButtonHTMLAttributes<HTMLButto
   name: ReactNode;
   /** Quiet words on the name's line (a role). */
   meta?: ReactNode;
+  /** What ends the name's line (a time). */
+  end?: ReactNode;
+  /** What the row says under the name's line, at its full width. */
+  children?: ReactNode;
   /** Its action runs: off, with the kit's loader at the end of the name's line. */
   busy?: boolean;
 }
@@ -149,10 +158,12 @@ export function MediaRowButton({
   face,
   name,
   meta,
+  end,
   busy = false,
   className,
   disabled,
   type = "button",
+  children,
   ...rest
 }: MediaRowButtonProps) {
   return (
@@ -171,7 +182,8 @@ export function MediaRowButton({
           {busy && <Spinner size={14} />}
         </span>
       </span>
-      <span className="ac-mediarow__end" aria-hidden="true" />
+      {end ? <span className="ac-mediarow__end">{end}</span> : <span className="ac-mediarow__end" aria-hidden="true" />}
+      {children && <span className="ac-mediarow__body">{children}</span>}
     </button>
   );
 }
@@ -259,11 +271,11 @@ export function EmptyState({
   );
 }
 
-/** Inline error (or neutral notice) with an icon: `info` for a notice that suggests rather than warns. */
+/** A `Notice` of words alone, an error by default: `info` for a neutral one that suggests rather than warns. */
 export function Alert({
   tone = "danger",
   icon = "alert",
-  iconTone,
+  iconTone = tone === "neutral" ? "muted" : undefined,
   children,
   className,
 }: {
@@ -275,13 +287,9 @@ export function Alert({
   className?: string;
 }) {
   return (
-    <p
-      role={tone === "danger" ? "alert" : "status"}
-      className={cx("ac-alert ac-iconline", tone === "neutral" && "ac-alert--neutral", className)}
-    >
-      <Icon name={icon} tone={iconTone} />
-      <span>{children}</span>
-    </p>
+    <Notice tone={tone} icon={icon} iconTone={iconTone} className={cx("ac-alert", className)}>
+      {children}
+    </Notice>
   );
 }
 
@@ -293,27 +301,33 @@ export function Alert({
 export function Notice({
   tone = "neutral",
   icon,
+  iconTone,
   title,
   action,
+  close,
+  role = tone === "danger" ? "alert" : "status",
   children,
   className,
 }: {
   tone?: "neutral" | "warn" | "danger";
   /** None where a sign beside the notice says its state already (a status pill). */
   icon?: IconName;
+  /** The icon's own tone; the notice's without it. */
+  iconTone?: IconTone;
   title?: ReactNode;
   /** One button, or a group of them in an `.ac-acts`. */
   action?: ReactNode;
+  /** A `CloseButton`, for one the person may put away: at the end of the words' first line. */
+  close?: ReactNode;
+  /** `note` for one that is part of the page from the start: nothing announces it as news. */
+  role?: "alert" | "status" | "note";
   children?: ReactNode;
   className?: string;
 }) {
   return (
-    <div
-      role={tone === "danger" ? "alert" : "status"}
-      className={cx("ac-notice ac-actline", tone !== "neutral" && `ac-notice--${tone}`, className)}
-    >
+    <div role={role} className={cx("ac-notice ac-actline", tone !== "neutral" && `ac-notice--${tone}`, className)}>
       <p className={cx("ac-notice__text", icon && "ac-iconline")}>
-        {icon && <Icon name={icon} size={16} />}
+        {icon && <Icon name={icon} size={16} tone={iconTone} />}
         <span>
           {title && <b>{title}</b>}
           {title && children ? " " : null}
@@ -321,6 +335,7 @@ export function Notice({
         </span>
       </p>
       {action}
+      {close && <span className="ac-notice__close">{close}</span>}
     </div>
   );
 }

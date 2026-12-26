@@ -12,7 +12,12 @@ import {
   useState,
 } from "react";
 import { AccessibilityInfo, Appearance, Platform, useColorScheme } from "react-native";
-import { Easing, useReducedMotion as useInitialReducedMotion } from "react-native-reanimated";
+import {
+  Easing,
+  ReducedMotionConfig,
+  ReduceMotion,
+  useReducedMotion as useInitialReducedMotion,
+} from "react-native-reanimated";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { type FieldEdges, fieldEdges } from "./field-surface";
 import { type AppColors, appColors, appShadows, paintSky, type Scheme, skyAccent, withAccent } from "./palette";
@@ -146,6 +151,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
   const [preference, setPref] = useState<ThemePreference>(storedPreference);
   const reducedMotion = useReducedMotionSetting();
+  const startedReduced = useInitialReducedMotion();
   const moreContrast = useAccessibilitySetting(
     os === "android" ? "highTextContrastChanged" : "darkerSystemColorsChanged",
     os === "android" ? AccessibilityInfo.isHighTextContrastEnabled : AccessibilityInfo.isDarkerSystemColorsEnabled,
@@ -178,7 +184,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (Platform.OS === "android") SystemUI.setBackgroundColorAsync(bg).catch(() => {});
   }, [bg]);
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      {/* Reanimated keeps the setting the app opened with. Changed since, it is told: what may move again would still end
+          in its first frame, which on Android can leave a part that comes in unseen. */}
+      {reducedMotion !== startedReduced ? (
+        <ReducedMotionConfig mode={reducedMotion ? ReduceMotion.Always : ReduceMotion.Never} />
+      ) : null}
+      {children}
+    </ThemeContext.Provider>
+  );
 }
 
 /** A part of the screen with colors of its own (a sheet's content): the same theme, other colors. */

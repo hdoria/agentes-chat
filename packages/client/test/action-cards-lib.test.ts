@@ -15,17 +15,17 @@ import {
   agentProposalOf,
   cardInstallAgent,
   cardInstallOf,
-  cardKeepsWords,
   connectAppDone,
   connectAppItem,
+  connectAppToRenew,
   connectSignInLine,
   draftLevels,
   draftMailLevels,
   installSkillDone,
   installSkillSource,
   inviteDone,
+  madeDraft,
   mayApplyCard,
-  mayContinueStretch,
   memberRowDone,
   memberRowNeeds,
   memberRowsBlocked,
@@ -35,20 +35,19 @@ import {
   packageFan,
   proposalLines,
   proposalStatus,
+  proposedOwner,
   type RuleChoiceCard,
   rolesAfter,
   ruleChoiceDecision,
   ruleChoicePicked,
   settingKey,
   skillUpdateState,
-  stretchCardOf,
-  stretchCardText,
-  stretchPauseMessageOf,
   suggestedAiText,
 } from "../src/lib/action-cards";
 import { actionTextValues } from "../src/lib/actions";
 import { appPagePath } from "../src/lib/app-pages";
 import { hasWordsFor } from "../src/lib/errors";
+import { serverBody } from "../src/lib/message-body";
 import { routineWhen, skillText } from "../src/lib/package-choices";
 
 const HOUR = 3_600_000;
@@ -245,54 +244,24 @@ test("a proposed agent's settings show on its card: who talks to it as the creat
   ]);
 });
 
-test("a stretch's pause card (ADR 0089): read safely, said with the agents' names, Continuar for the right people", () => {
-  const raw = {
-    kind: "stretch_paused",
-    stretchId: "s1",
-    state: "paused",
-    reason: "runs",
-    limit: 50,
-    forUserId: "u-ana",
-    agentIds: ["ada", "theo"],
-    held: [{ agentId: "ada", messageId: "m9", trigger: "mention" }],
-    continuedByUserId: null,
-    continuedAt: null,
+test("an older pause card (ADR 0089) is no card: its message reads as a plain past line, with no button", () => {
+  const meta = {
+    bodyCode: "stretch_paused_runs",
+    bodyParams: { agents: "Ada, Theo", count: 2 },
+    actionCard: {
+      kind: "stretch_paused",
+      stretchId: "s1",
+      state: "paused",
+      reason: "runs",
+      limit: 50,
+      agentIds: ["ada"],
+    },
   };
-  const card = stretchCardOf({ actionCard: raw });
-  expect(card).toMatchObject({ kind: "stretch_paused", state: "paused", reason: "runs", limit: 50 });
-  expect(actionCardOf({ actionCard: raw })?.kind).toBe("stretch_paused");
-  expect(stretchCardOf({ actionCard: { kind: "stretch_paused" } })).toBeNull();
-  if (!card) throw new Error("no card");
-  const t = ((key: string, values?: Record<string, unknown>) =>
-    key === "format.list"
-      ? new Intl.ListFormat("pt-BR").format(values?.names as string[])
-      : `${key}:${JSON.stringify(values)}`) as unknown as TFunction;
-  expect(stretchCardText(t, card, ["Ada", "Theo"])).toBe(
-    'chat.body.stretch_paused_runs:{"agents":"Ada e Theo","count":2}',
+  expect(actionCardOf(meta)).toBeNull();
+  const t = ((key: string) => key) as unknown as TFunction;
+  expect(serverBody(t, "Ada and Theo paused to check with you before going on.", meta)).toBe(
+    "chat.body.stretch_paused_runs",
   );
-  const spend = { ...card, reason: "spend" as const, limit: 20, agentIds: ["ada"] };
-  expect(stretchCardText(t, spend, ["Ada"])).toBe(
-    'chat.body.stretch_paused_spend:{"agents":"Ada","count":1,"percent":20}',
-  );
-  expect(stretchCardText(t, spend, ["Ada"], "US$ 10")).toBe(
-    'chat.body.stretch_paused_spend:{"agents":"Ada","count":1,"percent":20,"context":"cost","amount":"US$ 10"}',
-  );
-  const owner = (id: string) => (id === "theo" ? "u-bia" : null);
-  expect(mayContinueStretch(card, "u-ana", owner, false)).toBe(true);
-  expect(mayContinueStretch(card, "u-bia", owner, false)).toBe(true);
-  expect(mayContinueStretch(card, "u-caio", owner, false)).toBe(false);
-  expect(mayContinueStretch(card, "u-caio", owner, true)).toBe(true);
-  expect(mayContinueStretch(card, null, owner, false)).toBe(false);
-  // The inbox row that tells of the card: Continuar there while it is open.
-  const row = {
-    kind: "agent_reply" as const,
-    doneAt: null,
-    latest: { meta: { bodyCode: "stretch_paused_runs" } },
-    source: { messageId: "m-card" },
-  };
-  expect(stretchPauseMessageOf(row)).toBe("m-card");
-  expect(stretchPauseMessageOf({ ...row, doneAt: "2026-12-15T10:00:00Z" })).toBeNull();
-  expect(stretchPauseMessageOf({ ...row, latest: { text: "Pronto." } })).toBeNull();
 });
 
 test("connect-an-app and invite cards: read from the message, a plain http address dropped, done from live data", () => {
@@ -358,6 +327,17 @@ test("connect-an-app and invite cards: read from the message, a plain http addre
   const second = { id: "c2", ...server("https://mcp.acme.dev/mcp") };
   expect(connectAppItem(asked, [first, second])).toBe(second);
   expect(connectAppItem(app, [first, second])).toBe(first);
+
+  // None works: the one to sign in again is the button's, for whoever may change it.
+  const dead = { ...first, needsReconnect: true, ownerUserId: null };
+  const admin = { userId: "u1", managesConnectors: true };
+  const member = { userId: "u2", managesConnectors: false };
+  expect(connectAppToRenew(app, [dead], admin)).toBe(dead);
+  expect(connectAppToRenew(app, [dead], member)).toBeUndefined();
+  const hers = { ...dead, ownerUserId: "u2" };
+  expect(connectAppToRenew(app, [hers], member)).toBe(hers);
+  expect(connectAppToRenew(app, [hers], admin)).toBeUndefined();
+  expect(connectAppToRenew(app, [{ ...dead, needsReconnect: false }], admin)).toBeUndefined();
 
   const invite = actionCardOf({
     actionCard: { kind: "invite_people", forUserId: "u1", params: { emails: ["ana@x.com", 3], why: "Design" } },
@@ -600,6 +580,18 @@ test("a card of a workspace change shows all it changes, and a card of their own
     "↑ Vendas",
   );
   expect(actionCardDetail(card("set_channel_permissions", { allow: [], deny: [] }), t)).toBe("channel.perms.clear");
+  // A department: who leads and covers and its color; its icon is drawn, never named.
+  const look = { op: "create", name: "Support", leadUserId: "u2", backupUserId: null, color: "rose", icon: "code" };
+  const words = { name: "Support", variant: "create", lead: "Bia", backup: "", color: "rose", icon: "code" };
+  expect(actionCardDetail(card("department", look, { words }), t)).toBe(
+    "team.sectors.leadLabel: Bia · team.sectors.backupLabel: team.sectors.nobody · look.color: look.colors.rose",
+  );
+  expect(actionCardDetail(card("department", { op: "update", name: "Care" }, { words: { name: "Support" } }), t)).toBe(
+    "→ Care",
+  );
+  expect(
+    actionCardDetail(card("department", { op: "create", name: "Support" }, { words: { variant: "create" } }), t),
+  ).toBe("");
   const status = card("set_my_status", { availability: "busy" }, { needs: null, self: true });
   expect(mayApplyCard(status, { userId: "u1", may: () => false })).toBe(true);
   expect(mayApplyCard(status, { userId: "u2", may: () => true })).toBe(false);
@@ -825,30 +817,6 @@ describe("the right hand's rule card", () => {
   });
 });
 
-describe("cards whose message words carry their meaning", () => {
-  test("only the week's card keeps its message's words: an Open card says it all, with a line of its own or not", () => {
-    const open = (why: string) =>
-      actionCardOf({ actionCard: { kind: "open_page", forUserId: null, params: { page: "roles", why } } });
-    expect(cardKeepsWords(open(""))).toBe(false);
-    expect(cardKeepsWords(open("Os cargos."))).toBe(false);
-    const rule = (key: string) =>
-      actionCardOf({
-        actionCard: {
-          kind: "rule_choice",
-          forUserId: null,
-          proposalIds: ["p1"],
-          choices: [
-            { key, accept: ["p1"], agentIds: [] },
-            { key: key === "line" ? "line" : "just", accept: [], agentIds: ["a"] },
-          ],
-        },
-      });
-    expect(cardKeepsWords(rule("all"))).toBe(false);
-    expect(cardKeepsWords(rule("line"))).toBe(false);
-    expect(cardKeepsWords(null)).toBe(false);
-  });
-});
-
 describe("an Open card's words (`offer_open_page`)", () => {
   const i18n = i18next.createInstance();
   void i18n.init({ lng: "pt-BR", fallbackLng: "en", resources, initAsync: false });
@@ -922,10 +890,10 @@ describe("an agent package's review", () => {
   const en = i18n.getFixedT("en") as unknown as TFunction;
   test("each routine says when it runs on its own: its days, its time on the zone's clock, and the zone", () => {
     expect(routineWhen(en, "en", { time: "09:00", timezone: "UTC", weekdays: ["MO", "FR"] })).toBe(
-      "Mon, Fri\u00a009:00 (UTC)",
+      "Mon, Fri\u00a09:00\u00a0AM · UTC",
     );
     expect(routineWhen(en, "en", { time: "18:30", timezone: "America/Sao_Paulo", weekdays: [] })).toBe(
-      "Every day\u00a018:30 (America/Sao_Paulo)",
+      "Every day\u00a06:30\u00a0PM · Brasília time",
     );
   });
   test("a skill's whole text is its body, then its files with their sizes", () => {
@@ -937,5 +905,25 @@ describe("an agent package's review", () => {
     };
     expect(skillText("en", skill, "Keep cuts short.")).toBe("Keep cuts short.\n\nrefs/a.csv · 2 kB");
     expect(skillText("en", { ...skill, files: [] }, "Keep cuts short.")).toBe("Keep cuts short.");
+  });
+});
+
+test("a proposal made with someone else picked says whom it answers now, and whose the agent is", () => {
+  const { draft } = card().params;
+  const said = { field: "audience" as const, to: { mode: "everyone", userIds: [], roleIds: [] } };
+  const asked = card({ params: { draft: { ...draft, settings: [said] }, why: "" } });
+  const audience = { mode: "people" as const, userIds: ["u2"], roleIds: [] };
+  const applied = { channelIds: [], connectionIds: [], mailAccountIds: [], audience };
+  // Open, or made as proposed: the draft's own words.
+  expect(madeDraft(asked).settings).toEqual([said]);
+  expect(madeDraft({ ...asked, applied }).settings).toEqual([said]);
+  expect(madeDraft({ ...asked, state: "created", applied }).settings).toEqual([{ field: "audience", to: audience }]);
+
+  expect(proposedOwner(draft, "u1")).toEqual({ ownerUserId: "u1", ownerRoleId: null });
+  const owned = (settings: typeof draft.settings) => proposedOwner({ ...draft, settings }, "u1");
+  expect(owned([{ field: "owner", to: "u3" }])).toEqual({ ownerUserId: "u3", ownerRoleId: null });
+  expect(owned([{ field: "owner_role", to: { userId: null, roleId: "r1" } }])).toEqual({
+    ownerUserId: null,
+    ownerRoleId: "r1",
   });
 });

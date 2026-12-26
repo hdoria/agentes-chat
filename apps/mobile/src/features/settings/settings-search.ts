@@ -55,7 +55,7 @@ export interface SettingsReach {
   /** The server has a support chat (Contact us) and takes feedback (Send feedback): Você's Help sheets. */
   contact?: boolean;
   feedback?: boolean;
-  /** Some outside surface the server bridges lets this account link it: Você's Linked accounts. */
+  /** They have anything in Você's Linked accounts (`useLinksShown`). */
   links?: boolean;
 }
 
@@ -124,6 +124,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       label: "settings.section.links",
       path: pref,
       href: "/me/linked-accounts",
+      words: "meetingGoogle.none",
     },
     !!org && {
       id: "start",
@@ -249,7 +250,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
 /**
  * The workspace's settings this person opens, named as its settings list them: a team's by group ("Configurações ›
  * Pessoas"), a personal workspace's short list straight under Configurações and the rest under Avançado (ADR 0159 §3);
- * and the AI accounts under IA e uso.
+ * and, under IA e uso, the AI accounts and how much was used, each on its tab.
  */
 function workspace(reach: SettingsReach): SettingEntry[] {
   const org = reach.org;
@@ -261,7 +262,8 @@ function workspace(reach: SettingsReach): SettingEntry[] {
     label: (personal ? undefined : SECTION_SHORT[s.id]) ?? settingsSectionNameKey(org, s.id),
     path,
     href: s.href,
-    words: `${WORDS}.${s.id}`,
+    // IA e uso is found by its name; what people call its tabs finds the tab.
+    ...(s.id === "usage" ? {} : { words: `${WORDS}.${s.id}` }),
   });
   const sections = personal
     ? (() => {
@@ -275,18 +277,28 @@ function workspace(reach: SettingsReach): SettingEntry[] {
   const usage = sections.find((s) => s.id === "usage");
   // Under IA e uso, which a team's group already names ("Configurações › IA e uso", not twice).
   const underUsage = usage && (usage.path.at(-1) === usage.label ? usage.path : [...usage.path, usage.label]);
-  const accounts: SettingEntry | null = underUsage
-    ? {
-        id: "aiAccounts",
-        scope: "workspace",
-        icon: "brain",
-        label: personal ? "settings.section.keysPersonal" : "mobile.ai.row",
-        path: underUsage,
-        href: "/ai-accounts",
-        words: `${WORDS}.aiAccounts`,
-      }
-    : null;
-  return accounts ? [...sections, accounts] : sections;
+  if (!underUsage) return sections;
+  return [
+    ...sections,
+    {
+      id: "aiAccounts",
+      scope: "workspace",
+      icon: "brain",
+      label: "mobile.ai.row",
+      path: underUsage,
+      href: "/ai-accounts",
+      words: `${WORDS}.aiAccounts`,
+    },
+    {
+      id: "aiUsage",
+      scope: "workspace",
+      icon: "chart",
+      label: "aiFlow.tabs.usage",
+      path: underUsage,
+      href: "/usage",
+      words: `${WORDS}.usage`,
+    },
+  ];
 }
 
 /** Every setting this person has here: their own first, then the workspace's. */

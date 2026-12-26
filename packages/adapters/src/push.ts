@@ -21,8 +21,14 @@ export interface PushMessage {
   priority?: "default" | "high";
   /** The app's notification category (iOS `aps.category`): the buttons it shows on the lock screen. */
   category?: string;
-  /** A call ringing the person (ADR 0298): Android shows it on the app's calls channel, over what is on screen. */
+  /**
+   * A call ringing the person (ADR 0298): Android shows it on the app's calls channel, over what is on screen, and a
+   * later push of the same notification replaces it there and rings again, as does one that names it (`line` in its
+   * data: its missed call, which doesn't ring).
+   */
   ring?: boolean;
+  /** How long the push service keeps it for a phone that is away; a day when absent. */
+  ttlSeconds?: number;
   /**
    * iOS: news the person doesn't have to act on (ADR 0071, addendum of 2026-12-07). It goes straight to the
    * notification list, with no sound and no banner, and the screen stays dark (`interruption-level: passive`).
@@ -42,6 +48,21 @@ export interface PushMessage {
    * iPhone's communication notification, Android's conversation). Absent: the app's icon, as before.
    */
   from?: PushFrom;
+  /**
+   * The name of the workspace it came from, for a device that hears more than one (ADR 0071, addendum of 2026-12-23):
+   * an iPhone shows it under the title, Android beside the sender's name or in the notification's header.
+   */
+  workspace?: string;
+}
+
+/** A workspace's name on a push, in characters. */
+export const PUSH_WORKSPACE_MAX = 60;
+
+/** A push's `workspace` as the phones take it: trimmed, on one line; null when it isn't text, is blank or too long. */
+export function pushWorkspaceOf(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const name = input.replace(/\s+/g, " ").trim();
+  return name && name.length <= PUSH_WORKSPACE_MAX ? name : null;
 }
 
 /**

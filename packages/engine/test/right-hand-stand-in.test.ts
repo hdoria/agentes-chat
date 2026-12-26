@@ -12,11 +12,13 @@ import {
   postStandInLine,
   RIGHT_HAND,
   resumeRunsWaitingForMachine,
+  rightHandStandIn,
   STAND_IN_LINE,
   servingPlanFor,
   servingPlans,
   setAccountServes,
   setAgentBrain,
+  setPlanKeyFallback,
   standInWhy,
 } from "../src";
 import { agentAiState, backgroundAiState } from "../src/ai-status";
@@ -250,6 +252,44 @@ test("a plan on a laptop that is away: the chat and its routines answer on the k
   ]);
 });
 
+test("its computer away for our own work, with a key: the key still stands in first, in its status and its run", async () => {
+  const { fx, laptop, account, lodi } = await world();
+  await account(WALTERS, laptop, "Claude Max");
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, (await lodi()).id, {
+    brain: "claude_code",
+    account: WALTERS,
+  });
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, (await lodi()).id, { onlyOwner: false });
+  const agent = await lodi();
+  const gone = { online: false, lastSeenAt: new Date(0).toISOString() };
+  // The workspace's own computer away past every grace, and any computer we say is away for our work (`moving`).
+  for (const over of [
+    { ...gone, kind: "managed" as const },
+    { ...gone, moving: true },
+  ]) {
+    const machines = { status: async (id: string) => statusOf(id, over) };
+    const deps = { db: fx.db, gateway: fx.gateway, machines };
+    expect(await agentAiState(deps, agent, undefined, fx.owner.id)).toMatchObject({
+      state: "ready",
+      standIn: { via: "main", code: "machine_offline" },
+    });
+    expect(await backgroundAiState(deps, agent)).toMatchObject({ state: "ready", standIn: { via: "main" } });
+  }
+  const machines = { status: async (id: string) => statusOf(id, { ...gone, kind: "managed" }) };
+  const brain: Brain = {
+    kind: "claude_code",
+    async *run() {
+      yield { type: "done", text: "from the plan" };
+    },
+  };
+  const handlers = createJobHandlers({ ...fx.jobDeps, brains: { claude_code: () => brain }, machines });
+  const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, agent.id);
+  await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body: "Hi" });
+  await drainOutbox(fx.db, handlers);
+  const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, agent.id));
+  expect(run).toMatchObject({ status: "done", brain: "model" });
+});
+
 test("a computer gone a moment ago (a restart) is waited for: its own plan answers, nothing stands in", async () => {
   const { fx, laptop, account, lodi, lines } = await world();
   await account(WALTERS, laptop, "Claude Max");
@@ -340,6 +380,52 @@ test("no key, its computer waking from standby past the run's wait: it waits wit
   expect(await lines(dm.id)).toEqual([]);
 });
 
+test("no key, the workspace's own computer down past every grace (its host rebooting): it waits, then answers", async () => {
+  const { fx, laptop, account, lodi, lines, cards } = await world();
+  await fx.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+  await account(WALTERS, laptop, "Claude Max");
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, (await lodi()).id, {
+    brain: "claude_code",
+    account: WALTERS,
+  });
+  const agent = await lodi();
+  let back = false;
+  const machines = {
+    status: async (id: string) =>
+      statusOf(
+        id,
+        back ? { kind: "managed" } : { online: false, kind: "managed", lastSeenAt: new Date(0).toISOString() },
+      ),
+  };
+  const brain: Brain = {
+    kind: "claude_code",
+    async *run() {
+      yield { type: "done", text: "from the plan" };
+    },
+  };
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { claude_code: () => brain },
+    machines,
+    computerBlipWaitMs: 10,
+    computerWakeWaitMs: 10,
+  });
+  const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, agent.id);
+  await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body: "Hi" });
+  await drainOutbox(fx.db, handlers);
+  let [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, agent.id));
+  expect(run).toMatchObject({ status: "waiting_input", waitingMachineId: laptop });
+  expect(await cards(dm.id)).toEqual([]);
+
+  back = true;
+  await resumeRunsWaitingForMachine(fx.db, laptop);
+  await drainOutbox(fx.db, handlers);
+  [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, agent.id));
+  expect(run).toMatchObject({ status: "done", brain: "claude_code" });
+  expect(await cards(dm.id)).toEqual([]);
+  expect(await lines(dm.id)).toEqual([]);
+});
+
 test("another plan online stands in before the key, and thinks on its own computer", async () => {
   const { fx, pair, laptop, account, lodi, lines } = await world();
   const office = await pair("Office");
@@ -419,6 +505,23 @@ test("no computer and no key: the no-AI card stays, and nothing stands in", asyn
   await drainOutbox(fx.db, handlers);
   expect(await cards(dm.id)).toHaveLength(1);
   expect(await lines(dm.id)).toEqual([]);
+});
+
+test("the key takes over at the plan's limit only with the switch on, never for one model's limit; for the rest, always", async () => {
+  const { fx, laptop, account, lodi } = await world();
+  await account(WALTERS, laptop, "Claude Max");
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, (await lodi()).id, {
+    brain: "claude_code",
+    account: WALTERS,
+  });
+  const agent = await lodi();
+  const via = async (code: string, scope?: "model") =>
+    (await rightHandStandIn({ db: fx.db, gateway: fx.gateway }, agent, fx.owner.id, code, { scope }))?.viaKind;
+  expect(await via("plan_limit")).toBeUndefined();
+  expect(await via("machine_offline")).toBe("key");
+  await setPlanKeyFallback(fx.db, fx.owner.id, fx.org.id, true);
+  expect(await via("plan_limit")).toBe("key");
+  expect(await via("plan_limit", "model")).toBeUndefined();
 });
 
 test("the line's reason follows the plan's code", () => {

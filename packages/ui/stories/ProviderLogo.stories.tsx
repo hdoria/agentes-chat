@@ -21,6 +21,7 @@ export const CodingApps: Story = {
     <div style={row}>
       <ProviderLogo id="t3" size="md" label="T3 Code" />
       <ProviderLogo id="orca" size="md" label="Orca" />
+      <ProviderLogo id="maestri" size="md" label="Maestri" />
     </div>
   ),
 };

@@ -495,7 +495,6 @@ async function freeKeyName(db: Database, orgId: string, ownerUserId: string | nu
       .where(
         and(
           eq(vaultItems.orgId, orgId),
-          eq(vaultItems.kind, "key"),
           isNull(vaultItems.connectionId),
           ownerUserId ? eq(vaultItems.ownerUserId, ownerUserId) : isNull(vaultItems.ownerUserId),
           eq(vaultItems.keyName, name),
@@ -545,7 +544,7 @@ const TELEGRAM_ROUTINE_PROMPT = [
 
 /**
  * Telegram's plugin: the workspace's bot connected by its token (ADR 0170), its tools for this agent alone, and a
- * routine of the agent's that answers what people write to it. One bot per workspace: a second is refused.
+ * routine of the agent's that answers what people write to it. One bot per workspace: a new token takes its place.
  */
 async function connectTelegram(deps: PluginDeps, actorId: string, row: Row, token: string): Promise<Row> {
   const { db } = deps;
@@ -553,7 +552,11 @@ async function connectTelegram(deps: PluginDeps, actorId: string, row: Row, toke
   if (!connectors) throw new ConflictError("Connectors aren't available on this server", "plugin.no_connectors");
   let connection: Awaited<ReturnType<typeof createApiKeyConnection>>;
   try {
-    connection = await createApiKeyConnection(connectors, actorId, row.orgId, { connector: "telegram", apiKey: token });
+    connection = await createApiKeyConnection(connectors, actorId, row.orgId, {
+      connector: "telegram",
+      apiKey: token,
+      initialAgentIds: [row.agentId],
+    });
   } catch (error) {
     if (error instanceof ConflictError)
       throw new ConflictError("Telegram is already connected", "plugin.telegram_taken");
@@ -562,7 +565,7 @@ async function connectTelegram(deps: PluginDeps, actorId: string, row: Row, toke
     }
     throw error;
   }
-  // Its tools for this agent only: a new team connection is given to every agent first.
+  // In place of a bot connected before, it took over that one's grants: this agent alone keeps them.
   await db
     .delete(agentScopes)
     .where(and(eq(agentScopes.connectionId, connection.id), ne(agentScopes.agentId, row.agentId)));

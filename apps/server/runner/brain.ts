@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   utimesSync,
@@ -37,7 +38,6 @@ import {
   isRunToolToken,
   OWN_USAGE_ID,
   PERMISSION_PROMPT_TOOL,
-  PERMISSION_WAIT_MS,
   PROGRESS_LIMITS,
   type ProviderFailureCause,
   type ToolNotice,
@@ -110,6 +110,7 @@ import {
 } from "./local-mcp";
 import {
   CHAT_DENIED_TOOLS,
+  CLAUDE_TOOL_TIMEOUT_ENV,
   chatToolsBreach,
   claudeMcpConfig,
   claudePermissionSettings,
@@ -229,7 +230,7 @@ export const READY_REFRESH_FOR_MS = 2 * 60 * 60_000;
 /** Sessions adopted ready processes are kept for (`adopted.json`): resumed by the id the server knows them by. */
 const ADOPTED_KEPT = 2000;
 const ADOPTED_KEEP_MS = 30 * 86_400_000;
-/** Why each session's last process ended, for the cold cause of its next turn (`BrainColdCause`). */
+/** Sessions whose last process's end (the cold cause of the next turn, `BrainColdCause`) and folder are remembered. */
 const GONE_KEPT = 2000;
 /**
  * How long a session's first system text is kept after its last use: Claude Code's prompt cache lives 1 hour
@@ -247,11 +248,16 @@ export const RECLAIM_EXIT_MS = 2_000;
 export const DELTA_FLUSH_MS = 50;
 /** A one-shot start that fails this fast with "wrong session flag" is retried once with the other flag. */
 const FAST_FAIL_MS = 30_000;
-const SESSION_ID = /^[a-fA-F0-9-]{36}$/;
-const RUN_ID = /^[a-zA-Z0-9-]{8,64}$/;
+export const SESSION_ID = /^[a-fA-F0-9-]{36}$/;
+export const RUN_ID = /^[a-zA-Z0-9-]{8,64}$/;
 const MODEL = /^[A-Za-z0-9._:[\]-]{1,100}$/;
+/** The parts of a launch (`signature`) that differ between two, by name: what they hold never leaves the runner. */
+function launchChanges(was: string, now: string): string[] {
+  const [a, b] = [was, now].map((sig) => JSON.parse(sig) as Record<string, unknown>);
+  return Object.keys(b ?? {}).filter((k) => JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k]));
+}
 /** The `--model` a turn names, if any. */
-const turnModel = (req: BrainTurnRequest) =>
+export const turnModel = (req: Pick<BrainTurnRequest, "model">) =>
   typeof req.model === "string" && MODEL.test(req.model) ? req.model : undefined;
 /** How long Claude Code may take to answer one of our control requests before the process counts as refusing it. */
 export const CONTROL_REPLY_MS = 5_000;
@@ -1051,7 +1057,12 @@ function noticeText(n: ToolNotice) {
   ].join("\n");
 }
 
-const GIT_CONTEXT_MS = 5000;
+/**
+ * How long a new session's start waits for the folder's git: the CLI only starts after it. In a large checkout nobody
+ * read lately, `git status` takes many seconds of disk.
+ */
+const GIT_CONTEXT_MS = 1000;
+const GIT_UNREAD = "(not read: run git yourself for it)";
 const GIT_STATUS_MAX = 2000;
 
 /**
@@ -1059,19 +1070,36 @@ const GIT_STATUS_MAX = 2000;
  * hardened git: the folder's config is the agent's to write.
  */
 async function gitContext(cwd: string): Promise<string> {
+  // Null: git refused. `GIT_UNREAD`: no answer in time, never taken for a clean folder.
   const git = (...args: string[]) =>
     new Promise<string | null>((resolve) => {
       const argv = [...HARDENED_GIT_ARGS, "--no-optional-locks", ...args];
-      execFile("git", argv, { cwd, timeout: GIT_CONTEXT_MS }, (err, stdout) => resolve(err ? null : stdout.trim()));
+      // Answered at the limit even if git, waiting on the disk, takes longer to end.
+      const late = setTimeout(() => {
+        resolve(GIT_UNREAD);
+        child.kill("SIGKILL");
+      }, GIT_CONTEXT_MS);
+      const child = execFile("git", argv, { cwd, windowsHide: true }, (err, stdout) => {
+        clearTimeout(late);
+        resolve(err ? null : stdout.trim());
+      });
     });
-  const branch = await git("rev-parse", "--abbrev-ref", "HEAD");
+  const [branch, status, log] = await Promise.all([
+    git("rev-parse", "--abbrev-ref", "HEAD"),
+    git("status", "--short"),
+    git("log", "--oneline", "-n", "5"),
+  ]);
   if (branch === null) return "";
-  const [status, log] = await Promise.all([git("status", "--short"), git("log", "--oneline", "-n", "5")]);
+  if ([branch, status, log].every((said) => said === null || said === GIT_UNREAD)) {
+    // Status refused: no repository. Otherwise it may be one, too slow to say.
+    if (status === null) return "";
+    return "\n\n# Git status at the start of this conversation\nGit didn't answer in time, so nothing here says whether this folder is a repository or what changed in it: run git yourself before you rely on either.";
+  }
   return [
     "\n\n# Git status at the start of this conversation",
     "The working directory is a git repository, whatever the environment section above says.",
     `Current branch: ${branch}`,
-    `Status:\n${(status ?? "").slice(0, GIT_STATUS_MAX) || "(clean)"}`,
+    `Status:\n${status === null ? GIT_UNREAD : status.slice(0, GIT_STATUS_MAX) || "(clean)"}`,
     `Recent commits:\n${log ?? ""}`,
   ].join("\n");
 }
@@ -1106,6 +1134,8 @@ export interface ClaudeLaunch {
   model?: string;
   /** The engine's context, appended to the system prompt. */
   systemFile?: string;
+  /** Speaks in a call (`brain-voice.ts`): `systemFile` is its whole system prompt, and no session is written to the disk. */
+  voice?: boolean;
   mcpConfigFile?: string;
   settingsFile?: string;
   /** Only our MCP servers (the owner's own ones are left out). */
@@ -1331,7 +1361,8 @@ export function claudeBrainArgs(l: ClaudeLaunch): string[] {
     ...(model ? ["--model", model] : []),
     ...(fallback ? ["--fallback-model", fallback] : []),
     ...(isBrainEffort(l.effort) ? ["--effort", l.effort] : []),
-    ...(l.systemFile ? ["--append-system-prompt-file", l.systemFile] : []),
+    ...(l.systemFile ? [l.voice ? "--system-prompt-file" : "--append-system-prompt-file", l.systemFile] : []),
+    ...(l.voice ? ["--no-session-persistence"] : []),
     ...(l.mcpConfigFile ? ["--mcp-config", l.mcpConfigFile] : []),
     ...(l.strictMcp ? ["--strict-mcp-config"] : []),
     ...(l.settingsFile ? ["--settings", l.settingsFile] : []),
@@ -1357,7 +1388,7 @@ export function claudeBrainArgs(l: ClaudeLaunch): string[] {
  * origin (a person wrote it).
  */
 export const userMessageLine = (
-  prompt: string,
+  prompt: string | Record<string, unknown>[],
   steer?: { uuid: string; priority: "now" | "next" | "later"; origin?: { kind: "human" } },
 ) =>
   `${JSON.stringify({
@@ -1396,6 +1427,8 @@ export class ClaudeProcess {
    * back. Anything it names kills the process at once and is the turn's answer (`breach`).
    */
   lock: ((init: Record<string, unknown>) => string | null) | null = null;
+  /** It printed a line while no turn listened, already read: whether it holds work may have changed. */
+  onIdleLine: (() => void) | null = null;
   /** Each `system` `init`, read: the tools of the owner's servers it lists (`localToolsOf`). */
   onInit: ((init: Record<string, unknown>) => void) | null = null;
   breach: string | null = null;
@@ -1508,6 +1541,10 @@ export class ClaudeProcess {
         if (line.includes('"task_')) this.noteTask(line);
         if (this.lineHandler) this.lineHandler(line);
         else this.noteIdle(line);
+      });
+      // After the reader above, whichever way it returned.
+      (rl as unknown as EventEmitter).on("line", () => {
+        if (!this.lineHandler) this.onIdleLine?.();
       });
     }
     const decoder = new ConsoleDecoder();
@@ -2198,6 +2235,8 @@ export interface BrainManagerOptions {
   maxProcesses?: number;
   /** Whether the computer has room for a ready process now (`readyRoom`); none without it. */
   readyRoom?: () => boolean;
+  /** The pids of the processes that only wait for their next turn (`ParkedClis`), all of them, on each change. */
+  onParked?: (pids: number[]) => void;
   /** Tests: the awake time idle processes are measured in. */
   clock?: Pick<AwakeClock, "read">;
   deltaMs?: number;
@@ -2217,7 +2256,7 @@ export interface BrainManagerOptions {
 }
 
 /** A CLI process's own temp folder (`runTmpEnv`), gone with the process. */
-const brainTmpDir = (id: string) => path.join(os.tmpdir(), `agentes-run-${id}`);
+export const brainTmpDir = (id: string) => path.join(os.tmpdir(), `agentes-run-${id}`);
 
 interface Live {
   key: string;
@@ -2309,6 +2348,8 @@ export interface DelegatedTurn {
   launch(cwd: string): Promise<{ command: string[]; env: NodeJS.ProcessEnv; cwd: string }>;
   /** A transcript into another folder's project (`carryClaudeSession`), by the sign-in's user: root opens none. */
   carry(from: string, to: string): void;
+  /** A transcript the CLI refused to resume, renamed beside itself, by the sign-in's user. */
+  setAside(file: string): void;
   /** Opens or updates the process's bridge; resolves once the worker has it. A null `token` closes it. */
   bridge(frame: DelegatedFrame): Promise<void>;
   cancel(session: string): void;
@@ -2342,6 +2383,12 @@ export interface BrainTurnContext {
 
 /** A turn that may load the owner's servers the agent picked: any but `plan` (protocol 102: `chat` and `files` too). */
 const loadsLocalMcp = (req: Pick<BrainTurnRequest, "permissions">) => req.permissions?.mode !== "plan";
+
+/**
+ * Claude Code refusing `--resume`. A turn stopped as its session starts can leave a transcript that holds no
+ * conversation: it is refused so, and `--session-id` refuses that id too ("already in use") while the file is there.
+ */
+const NO_CONVERSATION = /no conversation found with session id/i;
 
 /** A session is remembered per account: the same id in another account's folder is another session. */
 const ranKeyOf = (req: BrainTurnRequest, session: string) =>
@@ -2400,7 +2447,7 @@ export const readyRoom = () => {
 /** What a turn says when its account's token is refused. */
 export const TOKEN_REFUSED = "Claude refused this account's sign-in. Sign in again in AI accounts.";
 
-const errorEvent = (code: string, message: string, retryable: boolean): WireBrainEvent => ({
+export const errorEvent = (code: string, message: string, retryable: boolean): WireBrainEvent => ({
   type: "error",
   code,
   message: message.slice(0, BRAIN_LIMITS.message),
@@ -2408,10 +2455,30 @@ const errorEvent = (code: string, message: string, retryable: boolean): WireBrai
 });
 
 /** What a dead process's stderr says went wrong (`errorLineOf`), with the turn's secrets masked. */
-const redactedLine = (stderr: string, ctx: BrainTurnContext) => {
+const redactedLine = (stderr: string, ctx: Pick<BrainTurnContext, "secrets">) => {
   const line = errorLineOf(stderr).slice(0, 500);
   return ctx.secrets?.redact ? ctx.secrets.redact(line) : line;
 };
+
+const cliMissing = () =>
+  errorEvent("cli_missing", "Claude Code (claude) is not installed on this computer's PATH.", true);
+
+/** Why a process that died without an answer did, as its turn's error. */
+export function endedError(proc: ClaudeProcess, ctx: Pick<BrainTurnContext, "secrets">, earlier = ""): WireBrainEvent {
+  if (endedNotFound(proc.stderr, proc.exitCode)) return cliMissing();
+  const said = proc.stderr.trim().split("\n").slice(-3).join(" ").trim();
+  if (/not logged in|\/login/i.test(said)) {
+    const tail = ctx.secrets?.redact ? ctx.secrets.redact(said) : said;
+    return errorEvent("not_logged_in", tail || "Claude Code is not logged in on this computer.", true);
+  }
+  // The line that says what went wrong, not the stack frames and the Node.js version a crash ends with.
+  const line = redactedLine(proc.stderr, ctx) || earlier;
+  return errorEvent(
+    "claude_failed",
+    `Claude Code ended without an answer (${proc.ended()})${line ? `: ${line}` : ""}`,
+    false,
+  );
+}
 
 export class BrainManager {
   private readonly live = new Map<string, Live>();
@@ -2424,6 +2491,8 @@ export class BrainManager {
   /** Claude Code versions that left a control request of ours unanswered: they get a new process at once instead. */
   private readonly silentControls = new Set<string>();
   private closed = false;
+  /** The pids `onParked` last heard. */
+  private parked: number[] = [];
   /** The accounts its agent thinks with, as root last said (`keepAccount`); undefined: not said. */
   private keep: ReadonlySet<string> | undefined;
   /** The same per agent, where one manager runs several agents' CLIs (root's). */
@@ -2435,6 +2504,8 @@ export class BrainManager {
   private readonly lastTurns = new Map<string, { system: string; cwd: string }>();
   /** Ended background shells of sessions with no process to tell, by `brainKey`: their next turn hears of them. */
   private readonly notices = new Map<string, ToolNotice[]>();
+  /** The folder each session's last turn ran in (`brainKey`), oldest first: its next turn's most likely one (`prewarm`). */
+  private readonly folders = new Map<string, string>();
   /** Why each session's last process ended (`brainKey`), oldest first: its next turn's cold cause. */
   private readonly gone = new Map<string, BrainColdCause>();
   /** Each agent's ready process, by its session (`adoptReady`). */
@@ -2725,7 +2796,10 @@ export class BrainManager {
   toolNotice(agentId: string, n: ToolNotice) {
     const key = brainKey(agentId, n.session);
     const live = this.live.get(key);
-    if (live && !live.proc.exited) return live.proc.toolNotice(n);
+    if (live && !live.proc.exited) {
+      live.proc.toolNotice(n);
+      return this.noteParked();
+    }
     if (n.status === "running") return;
     const held = this.notices.get(key) ?? [];
     if (held.length >= NOTICES_KEPT || (!held.length && this.notices.size >= NOTICE_SESSIONS_KEPT)) return;
@@ -2829,11 +2903,29 @@ export class BrainManager {
     const prev = this.chains.get(key) ?? Promise.resolve();
     const run = prev.catch(() => undefined).then(() => next(key));
     this.chains.set(key, run);
+    this.noteParked();
     try {
       return await run;
     } finally {
       if (this.chains.get(key) === run) this.chains.delete(key);
+      this.noteParked();
     }
+  }
+
+  /**
+   * Says which processes only wait for their next turn, when that changed. Every turn, warm start and switch of a
+   * process runs in its session's queue, so one leaves the list before anything is written to it.
+   */
+  private noteParked() {
+    if (!this.opts.onParked) return;
+    const now = [...this.live.values()].flatMap((l) =>
+      l.persistent && !l.busy && !this.chains.has(l.key) && !l.proc.exited && !l.proc.holdsWork && l.proc.child.pid
+        ? [l.proc.child.pid]
+        : [],
+    );
+    if (now.join() === this.parked.join()) return;
+    this.parked = now;
+    this.opts.onParked(now);
   }
 
   /**
@@ -2853,30 +2945,30 @@ export class BrainManager {
       this.noteGone(brainKey(ctx.agent.id, at.session), "no_launch");
       return no;
     }
-    // The agent's folder asked: where its last turn ran instead (a checkout the engine moves its turns to), if still
-    // one it may use. A shared sign-in's folder is the one its worker said.
-    const last = lastTurn?.cwd;
+    // The agent's folder asked: where this conversation's last turn ran instead (a checkout the engine moves its turns
+    // to), else the agent's last one, if still one it may use. A shared sign-in's folder is the one its worker said.
+    const last = this.folders.get(brainKey(ctx.agent.id, at.session)) ?? lastTurn?.cwd;
     const allowed = (dir: string) => [at.ctx.folder, ...(at.ctx.grants ?? [])].some((root) => isInside(root, dir));
     const moves = !req.cwd && !ctx.delegated && req.permissions?.mode !== "chat";
     if (moves && last && allowed(last) && existsSync(last)) at.cwd = last;
-    const warmTurn = { ...req, runId: "warm", system, conversation: "", prompt: "", mcp: { token: "" } };
+    const turn: BrainTurnRequest = {
+      ...req,
+      voice: undefined,
+      runId: "warm",
+      system,
+      conversation: "",
+      prompt: "",
+      mcp: { token: "" },
+    };
     const adopted = this.adoptReady(
       ctx.agent.id,
       at.session,
-      this.signature(at.cwd, warmTurn, at.ctx),
+      this.signature(at.cwd, turn, at.ctx),
       undefined,
-      () => !this.resumeFor(at.cwd, at.session, warmTurn, at.ctx),
+      () => !this.resumeFor(at.cwd, at.session, turn, at.ctx),
     );
     if (adopted) return { open: true, started: false };
     return this.queue(brainKey(ctx.agent.id, at.session), async (key) => {
-      const turn: BrainTurnRequest = {
-        ...req,
-        runId: "warm",
-        system,
-        conversation: "",
-        prompt: "",
-        mcp: { token: "" },
-      };
       const sig = this.signature(at.cwd, turn, at.ctx);
       const open = this.live.get(key);
       // An earlier warm's guess (the server warms at once, then again with the model its run chose): the turn would
@@ -2928,7 +3020,8 @@ export class BrainManager {
       personal: req.personalMcp === true,
       // Another pick of the owner's servers, or other values of their keys: a new process (resumed).
       local: localSignature(loadsLocalMcp(req) ? req.localMcp : undefined, ctx.localKeys),
-      perm: req.permissions ?? null,
+      // By name: a turn sent through the database (`machine_rpc`, jsonb) has its fields in another order.
+      perm: req.permissions ? Object.entries(req.permissions).sort() : null,
       // Folders allowed or removed on the machine: the process restarts (resumed) with the new `--add-dir`s.
       dirs: ctx.grants ?? [],
       // Another account: a new process (in the other account, a new session); a new key or token too.
@@ -2969,6 +3062,7 @@ export class BrainManager {
     };
     let warm = false;
     let cold: BrainColdCause | undefined;
+    let changed: string[] | undefined;
     /** A warm start's text against this turn's: where they part (`warmMismatchAt`). */
     let mismatchAt: number | undefined;
     let started: Live | undefined;
@@ -2997,7 +3091,12 @@ export class BrainManager {
         thinkingChars: s.thinkingChars,
       };
       const kept = Object.entries(measures).filter(([, v]) => v !== undefined);
-      const timings: BrainTurnTimings = { warm, ...(cold ? { cold } : {}), ...Object.fromEntries(kept) };
+      const timings: BrainTurnTimings = {
+        warm,
+        ...(cold ? { cold } : {}),
+        ...(changed ? { changed } : {}),
+        ...Object.fromEntries(kept),
+      };
       const evidence =
         used.debugFile && debugFrom !== undefined && (final.type === "error" || slowTurn(timings))
           ? turnEvidence(used.debugFile, debugFrom, startedAt)
@@ -3015,6 +3114,9 @@ export class BrainManager {
     // text and folder are its own, and a warm start guessed from them is thrown away by the conversation's turn.
     if (req.keepAlive !== false) {
       this.keepLastTurn(ctx.agent.id, req.account, system, cwd);
+      this.folders.delete(key);
+      this.folders.set(key, cwd);
+      if (this.folders.size > GONE_KEPT) this.folders.delete(this.folders.keys().next().value ?? "");
       if (!ctx.delegated) this.lastLaunch.set(ctx.agent.id, { req: launchOf(req), ctx, cwd, at: Date.now() });
     }
     let live = this.live.get(key);
@@ -3039,6 +3141,10 @@ export class BrainManager {
     const repoChanged =
       live?.repoPrint !== undefined && !live.proc.holdsWork && repoPluginPrint(cwd) !== live.repoPrint;
     if (live && (live.proc.exited || live.sig !== sig || repoChanged || !(await this.switchLive(live, req, ctx)))) {
+      if (!live.proc.exited) {
+        const parts = [...launchChanges(live.sig, sig), ...(repoChanged ? ["repo"] : [])];
+        changed = parts.length > 0 ? parts : ["switch"];
+      }
       this.drop(live, live.proc.exited ? "exited" : warmed ? "warm_settings" : "settings");
       live = undefined;
     }
@@ -3067,6 +3173,14 @@ export class BrainManager {
       });
       // A background turn (a routine's run): nothing stays alive for it afterwards, not even a process it found.
       if (!keepAlive) this.drop(live, "closed");
+      if (out.final?.type === "error" && NO_CONVERSATION.test(out.final.message)) {
+        // Before `drop`, which removes the debug log its evidence reads.
+        const refused = timed(out.final, live);
+        this.drop(live);
+        return (await this.setAside(live, cwd, session, ctx))
+          ? this.oneShot(key, session, cwd, req, ctx, sig, false, false)
+          : refused;
+      }
       if (out.final) return timed(out.final, live);
       // Stalled and stopped: the same turn again, one-shot, resuming the session, told what hung (`stallNote`).
       if (out.stalled) {
@@ -3081,7 +3195,7 @@ export class BrainManager {
       this.log(
         `[${ctx.agent.handle}] brain process for ${session.slice(0, 8)} died mid-turn (${died}); resuming one-shot`,
       );
-      if (endedNotFound(live.proc.stderr, live.proc.exitCode)) return this.cliMissing();
+      if (endedNotFound(live.proc.stderr, live.proc.exitCode)) return cliMissing();
       this.logShellLine(live, ctx, Date.now() - live.proc.startedAt <= FAST_FAIL_MS);
       const resume = this.resumeFor(cwd, session, req, ctx, true);
       return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, line);
@@ -3184,6 +3298,37 @@ export class BrainManager {
     }
   }
 
+  /** Where the turn's Claude Code keeps its sessions. */
+  private claudeHomeOf(ctx: BrainTurnContext) {
+    return (
+      ctx.accountHome ?? this.opts.claudeHome ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
+    );
+  }
+
+  /**
+   * After a refused resume: whatever transcript this folder has under the session's id is renamed beside itself (kept,
+   * not deleted), so the session can start over with that id. False when one is still there: it can't.
+   */
+  private async setAside(refused: Live, cwd: string, session: string, ctx: BrainTurnContext) {
+    // It exits by itself after refusing; Windows renames no file a process still has open.
+    await exitWithin(refused.proc, YIELD_EXIT_MS);
+    const file = claudeSessionFile(this.claudeHomeOf(ctx), cwd, session);
+    const there = () => lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+    try {
+      if (there()) {
+        // Delegated: by the sign-in's user, as `carry` is.
+        if (ctx.delegated) ctx.delegated.setAside(file);
+        else renameSync(file, `${file}.refused`);
+      }
+      if (there()) return false;
+    } catch (err) {
+      this.log(`[${ctx.agent.handle}] session ${session.slice(0, 8)} could not start over: ${String(err)}`);
+      return false;
+    }
+    this.log(`[${ctx.agent.handle}] session ${session.slice(0, 8)} was refused its resume; starting it over`);
+    return true;
+  }
+
   private resumeFor(cwd: string, session: string, req: BrainTurnRequest, ctx: BrainTurnContext, ranBefore = false) {
     // Ours by root's record, and its transcript a plain file: not whatever several agents' shared path may hold.
     if (ctx.delegated && ctx.accountHome) {
@@ -3200,18 +3345,13 @@ export class BrainManager {
       }
       return lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
     }
-    const home =
-      ctx.accountHome ?? this.opts.claudeHome ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
+    const home = this.claudeHomeOf(ctx);
     carryClaudeSession(home, cwd, session);
     const found = claudeSessionExists(home, cwd, session);
     if (found !== null) return found;
     const ran = ranBefore || this.ran.has(ranKeyOf(req, session));
     // An account folder with no sessions yet: the conversation's earlier ones live in another home.
     return ctx.accountHome ? ran : ran || req.session?.resume === true;
-  }
-
-  private cliMissing() {
-    return errorEvent("cli_missing", "Claude Code (claude) is not installed on this computer's PATH.", true);
   }
 
   /** A stall in the log: who, what hung and for how long, and what happens next. */
@@ -3362,6 +3502,11 @@ export class BrainManager {
     // Before `drop`, which removes the debug log its evidence reads.
     const final = out.final && track ? track.timed(out.final, live) : out.final;
     this.drop(live);
+    // A refused resume comes as the turn's result, or only on stderr.
+    const said = final?.type === "error" ? final.message : final ? "" : live.proc.stderr;
+    if (mayRetryFlag && resume && NO_CONVERSATION.test(said) && (await this.setAside(live, cwd, session, ctx))) {
+      return this.oneShot(key, session, cwd, req, ctx, sig, false, false, earlier, stalledBefore, track);
+    }
     if (final) return final;
     if (out.stalled && !stalledBefore) {
       this.logStall(ctx, session, out.stalled, "resuming one-shot");
@@ -3384,25 +3529,14 @@ export class BrainManager {
       this.logStall(ctx, session, out.stalled, "ending the turn (it stalled before too)");
       return errorEvent("brain_stalled", stalledAgainMessage(out.stalled), false);
     }
-    if (endedNotFound(live.proc.stderr, live.proc.exitCode)) return this.cliMissing();
+    if (endedNotFound(live.proc.stderr, live.proc.exitCode)) return cliMissing();
     const fast = Date.now() - live.proc.startedAt <= FAST_FAIL_MS;
     this.logShellLine(live, ctx, fast);
     // Never into `--resume` on a delegated CLI: a transcript it doesn't own is what that answer may mean.
     if (mayRetryFlag && fast && WRONG_SESSION_FLAG.test(live.proc.stderr) && (resume || !ctx.delegated)) {
       return this.oneShot(key, session, cwd, req, ctx, sig, !resume, false, earlier, stalledBefore, track);
     }
-    const said = live.proc.stderr.trim().split("\n").slice(-3).join(" ").trim();
-    if (/not logged in|\/login/i.test(said)) {
-      const tail = ctx.secrets?.redact ? ctx.secrets.redact(said) : said;
-      return errorEvent("not_logged_in", tail || "Claude Code is not logged in on this computer.", true);
-    }
-    // The line that says what went wrong, not the stack frames and the Node.js version a crash ends with.
-    const line = redactedLine(live.proc.stderr, ctx) || earlier;
-    return errorEvent(
-      "claude_failed",
-      `Claude Code ended without an answer (${live.proc.ended()})${line ? `: ${line}` : ""}`,
-      false,
-    );
+    return endedError(live.proc, ctx, earlier);
   }
 
   /**
@@ -3487,10 +3621,11 @@ export class BrainManager {
     // Protocol 40: what holds for the conversation opens the session's first message instead (`turnPrompt`). The
     // checkout's instructions stay at the end of this text, under Claude Code's last cache breakpoint that sessions
     // share: everything after it (the first message) is written again for each new session.
-    const told = withRepo && delegated ? neutralizeFileMentions(await delegated.text(cwd)) : null;
-    const started = this.sessionSystem(keptSystem, resume, () =>
-      withRepo ? system + (told ?? repoInstructions(cwd)) : system,
-    );
+    // Delegated: read by the worker, and only when the session has no text kept (its git may take a while).
+    const started = await this.sessionSystem(keptSystem, resume, async () => {
+      if (!withRepo) return system;
+      return system + (delegated ? neutralizeFileMentions(await delegated.text(cwd)) : repoInstructions(cwd));
+    });
     writeFileSync(systemFile, started.text, { mode: fileMode });
     let mcpConfigFile: string | undefined;
     // A `chat` or `files` turn never holds the agent's secrets (it has no shell to use them), nor loads the plan's
@@ -3576,7 +3711,7 @@ export class BrainManager {
       bridged = { frame, to: delegated };
       // The worker has it before the CLI's relay can dial.
       await delegated.bridge(frame);
-      env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
+      Object.assign(env, CLAUDE_TOOL_TIMEOUT_ENV);
     } else if (this.opts.mcp) {
       const token = newMcpToken();
       const { command: runner, socketPath } = this.opts.mcp;
@@ -3587,7 +3722,7 @@ export class BrainManager {
         socketPath,
         token,
         cwd,
-        folders: [...new Set([cwd, ctx.folder])],
+        folders: [...new Set([cwd, ctx.folder, ...(ctx.grants ?? [])])],
         // Our tools behind Claude Code's ToolSearch, but those it reaches for on its own (`ALWAYS_LOADED`).
         alwaysLoad: false,
         // A plan turn's prompts are answered on the computer (reads only), never asked of anyone. A locked turn's
@@ -3626,8 +3761,8 @@ export class BrainManager {
         ...(ctx.secrets?.redact ? { redact: ctx.secrets.redact } : {}),
         ...(local?.spawns.size ? { local: local.spawns } : {}),
       });
-      // A permission prompt waits for a person (up to PERMISSION_WAIT_MS): our tool call may take that long.
-      env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
+      // A permission prompt waits for a person (PERMISSION_WAIT_MS), a command for its own end (up to an hour).
+      Object.assign(env, CLAUDE_TOOL_TIMEOUT_ENV);
     }
     const settingsFile = path.join(dir, "settings.json");
     const settings = delegated
@@ -3750,6 +3885,7 @@ export class BrainManager {
     // Compacted in an earlier process that closed or crashed before the next turn read the conversation again.
     if (resume && started.kept && existsSync(compactedMark(keptSystem))) proc.parser.compacted = true;
     proc.parser.onCompacted = () => this.keepCompacted(live);
+    proc.onIdleLine = () => this.noteParked();
     if (persistent) this.live.set(key, live);
     // Crashed while idle: forgotten; the next turn starts it again (resumed).
     proc.onExit(() => {
@@ -3779,7 +3915,11 @@ export class BrainManager {
    * prompt from it, so a resume with other bytes would write the whole cached prefix again instead of reading it.
    * Kept per agent, account, session and folder; dropped `SESSION_SYSTEM_KEEP_MS` after its last use (the cache is gone).
    */
-  private sessionSystem(file: string, resume: boolean, fresh: () => string): { text: string; kept: boolean } {
+  private async sessionSystem(
+    file: string,
+    resume: boolean,
+    fresh: () => Promise<string>,
+  ): Promise<{ text: string; kept: boolean }> {
     const dir = path.dirname(file);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const now = Date.now();
@@ -3803,7 +3943,7 @@ export class BrainManager {
         // not kept (a new runner, or past the cache): this text becomes the session's
       }
     }
-    const text = fresh();
+    const text = await fresh();
     writeFileSync(file, text, { mode: 0o600 });
     return { text, kept: false };
   }
@@ -3928,6 +4068,7 @@ export class BrainManager {
     if (this.live.get(live.key) === live) {
       this.live.delete(live.key);
       this.noteGone(live.key, cause);
+      this.noteParked();
     }
     if (live.ready && this.ready.get(live.agentId) === live.key.slice(live.agentId.length + 1))
       this.ready.delete(live.agentId);

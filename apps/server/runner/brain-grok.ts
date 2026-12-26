@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { ARGUMENT_MAX_BYTES } from "@agenteschat/adapters/argument-limit";
 import type { CommandProfile } from "@agenteschat/adapters/command-policy";
 import type { AgentScope, BrainEffort } from "@agenteschat/adapters/machine-protocol";
 import { freshPromptOf, isAccountId } from "@agenteschat/adapters/machine-protocol";
@@ -18,13 +19,20 @@ import {
   withoutSignIns,
 } from "./accounts";
 import { ClaudeStreamParser, LIMIT_TEXT } from "./brain";
-import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
-import { cursorPrompt } from "./brain-cursor";
+import {
+  type CodexBrainEvent,
+  CodexThreads,
+  chatFolder,
+  codexProfileOf,
+  codexThreadKey,
+  forgetAnswer,
+  type SpokenAnswer,
+} from "./brain-codex";
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, GROK_BIN } from "./executors";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
+import { CLI_TOOL_TIMEOUT_MS, CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep, toolLabel } from "./mcp";
 import { resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
@@ -42,7 +50,9 @@ import { turnZoneEnv } from "./turn-zone";
  *   `~/.grok`): refused, our bridge would have to go into the person's own config.
  * - The chat: `system`/`init` names Grok's session (`session_id`); our session → that session lives in
  *   `<runner home>/brain/grok-chats.json` (per account). The first turn of a chat leads its prompt with the engine's
- *   context (`cursorPrompt`); a runner that lost it, or a resume Grok can't find, starts a new chat with it again.
+ *   context, whole; a runner that lost it, or a resume Grok can't find, starts a new chat with it again. Linux
+ *   refuses an argument of 128 KiB or more (`E2BIG`), so a prompt past `ARGUMENT_MAX_BYTES` goes in a file
+ *   (`--prompt-file`), as every prompt does on Windows.
  * - ADR 0053 §3: `work` is `--permission-mode bypassPermissions` inside Grok's `workspace` sandbox (writes in the
  *   turn's folder only); `plan` is `dontAsk` (read-only tools and our bridge) with edits denied. Every turn runs in a
  *   sandbox profile, which also keeps it off Grok's shared leader process.
@@ -51,9 +61,9 @@ import { turnZoneEnv } from "./turn-zone";
  *   commands, and every other command goes through our tools (`run_code`). The prompt goes in a file
  *   (`--prompt-file`): a Windows command line holds 32,767 characters.
  * - `chat` (the team's right hand, ADR 0137 §4): built-in tools down to the MCP meta-tools (`search_tool`, `use_tool`),
- *   every built-in Grok documents also denied, no subagents, web or plan mode, in an empty folder with none of the
- *   agent's secrets. `grokChatBreach` kills the turn on an `init` listing anything else, a server but ours, an answer
- *   before `init`, or a call that isn't to our bridge.
+ *   every built-in Grok documents also denied, no subagents, web or plan mode, nothing read from the computer, in an
+ *   empty folder with none of the agent's secrets. `grokChatBreach` kills the turn on an `init` listing anything else, a
+ *   server but ours, an answer before `init`, or a call that isn't to our bridge.
  * - Our bridge's calls (`use_tool` / `search_tool`) are not repeated as `tool_call`: the engine ran them. Grok's own
  *   tools are, as what the turn tried. Usage is the plan's (`source: "plan"`).
  * - No live steering: `-p` takes nothing mid-turn (`brain.steer` answers `unsupported`).
@@ -123,7 +133,7 @@ export const GROK_CHAT_DENIED = [
 export function grokConfig(input: { command?: string[]; url?: string }): string {
   const q = JSON.stringify;
   const key = `mcp_servers.${CODEX_MCP_SERVER}`;
-  const timeouts = ["startup_timeout_sec = 60", "tool_timeout_sec = 360"];
+  const timeouts = ["startup_timeout_sec = 60", `tool_timeout_sec = ${CLI_TOOL_TIMEOUT_MS / 1000}`];
   if (input.url) {
     return [`[${key}]`, `url = ${q(input.url)}`, `bearer_token_env_var = ${q(CODEX_MCP_ENV[0])}`, ...timeouts, ""].join(
       "\n",
@@ -148,15 +158,32 @@ export function grokConfig(input: { command?: string[]; url?: string }): string 
  * of several agents and Lodi share it) that a later turn would load as trusted, outside every tool and the chat guard:
  * a fleet config with hooks, MCP servers and plugins, the folder-trust store, user LSP servers and auto-trusted user
  * plugins (Grok Build 1.0.34's docs `10-hooks.md`, `26-config-reference.md`, `05-configuration.md`, `09-plugins.md`).
- * Removed before every turn. Its `hooks/` the sandbox itself keeps read-only, and `requirements.toml` only counts signed.
+ * Removed before every turn, except an empty one of `GROK_HELD`. Its `hooks/` the sandbox itself keeps read-only, and
+ * `requirements.toml` only counts signed.
  */
 export const GROK_PLANTED = ["managed_config.toml", "trusted_folders.toml", "lsp.json", "plugins"] as const;
+
+/**
+ * The ones Grok Build (1.0.70, on Linux) creates empty to hold them read-only in its `workspace` sandbox. Removing one
+ * while another turn of the same account is starting stops that turn with a sandbox error; empty, it carries nothing.
+ */
+const GROK_HELD = new Set<string>(["managed_config.toml", "trusted_folders.toml"]);
+
+/** A regular file with nothing in it, without following a link. */
+function isEmptyFile(file: string) {
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  return stat?.isFile() === true && stat.size === 0;
+}
 
 /**
  * Writes `<home>/config.toml` (written whole, then renamed) when it isn't that already, after dropping `GROK_PLANTED`.
  */
 export function writeGrokConfig(home: string, text: string) {
-  for (const name of GROK_PLANTED) rmSync(path.join(home, name), { recursive: true, force: true });
+  for (const name of GROK_PLANTED) {
+    const planted = path.join(home, name);
+    if (GROK_HELD.has(name) && isEmptyFile(planted)) continue;
+    rmSync(planted, { recursive: true, force: true });
+  }
   const file = path.join(home, "config.toml");
   try {
     if (readFileSync(file, "utf8") === text) return;
@@ -185,9 +212,11 @@ export function grokTurnArgs(input: {
   profile?: CommandProfile;
   /** The team's right hand: the meta-tools alone. */
   locked?: boolean;
+  /** Not even our bridge's tools. */
+  mute?: boolean;
   /** On Windows, where Grok's sandbox holds nothing: `work` keeps to Grok's permission rules. */
   windows?: boolean;
-  /** The file the prompt was written to, instead of `-p` (Windows). */
+  /** The file the prompt was written to, instead of `-p` (Windows, and a prompt too long for an argument). */
   promptFile?: string;
 }): string[] {
   const ours = `MCPTool(${CODEX_MCP_SERVER}__*)`;
@@ -210,8 +239,10 @@ export function grokTurnArgs(input: {
           "--no-plan",
           "--permission-mode",
           "dontAsk",
-          "--allow",
-          ours,
+          // `use_tool` also takes a call from a file (`GROK_FILE_FORMS`), which Grok reads under this rule.
+          "--deny",
+          "Read",
+          ...(input.mute ? ["--deny", "MCPTool(*)"] : ["--allow", ours]),
         ]
       : input.profile === "plan"
         ? ["--permission-mode", "dontAsk", "--allow", ours, "--deny", "Edit", "--deny", "Write", "--no-plan"]
@@ -293,6 +324,39 @@ const useToolName = (input: unknown) => {
 };
 const NOT_OURS = new Set([...GROK_CHAT_DENIED, ...GROK_META_TOOLS].map((n) => n.toLowerCase()));
 
+/** `use_tool` taking its call, or the call's arguments, from a file on the computer: never a call to our bridge alone. */
+const GROK_FILE_FORMS = ["file", "tool_input_file"] as const;
+const fromFile = (input: unknown) =>
+  isRecord(input) ? GROK_FILE_FORMS.find((k) => input[k] !== undefined && input[k] !== null) : undefined;
+
+/** Every qualified name among the input's values is ours. */
+const onlyOurNames = (input: Record<string, unknown>) =>
+  Object.values(input).every((v) => typeof v !== "string" || !QUALIFIED.test(v) || isOurName(v));
+/** Our tool called by its qualified name with no `use_tool` around it: Grok runs it on our bridge too. */
+const isOurGrokTool = (name: string) => name.startsWith(`${CODEX_MCP_SERVER}__`);
+const isOurName = (n: string) => isOurGrokTool(n.replace(/^mcp__/, ""));
+
+/**
+ * A `use_tool` that says no name at all: `{}` or its arguments alone. The model wrote it badly, and Grok shows it before
+ * it settles it: it refuses the call, or, of several written as one, makes the first (seen on 1.0.70 and 1.0.92). Its
+ * result says who answered (`answerBreach`).
+ */
+const saysNoName = (input: unknown): input is Record<string, unknown> =>
+  isRecord(input) &&
+  Object.keys(input).every((k) => k === "tool_input" || (k === "tool_name" && input[k] === null)) &&
+  onlyOurNames(input);
+
+/** What a `use_tool` that isn't ours called: the names the model wrote, else the input's keys, never a value. */
+function otherTool(input: unknown): string {
+  const { server, server_name, tool_name, tool, name, ...rest } = isRecord(input) ? input : {};
+  const asked = toolLabel(tool_name ?? tool ?? name);
+  if (asked) return `Grok called another tool (${toolLabel(server ?? server_name, asked)})`;
+  const keys = Object.keys(rest)
+    .slice(0, 8)
+    .map((k) => toolLabel(k));
+  return `Grok called a tool without saying which (use_tool with ${keys.join(", ") || "no name"})`;
+}
+
 /**
  * A `use_tool` call reaches our bridge alone. Its name is ours qualified (Grok may spell it `mcp__<server>__<tool>`), or
  * bare and none of Grok's own: the `init` check proved our bridge is the only MCP server. A server it names, and every
@@ -301,39 +365,76 @@ const NOT_OURS = new Set([...GROK_CHAT_DENIED, ...GROK_META_TOOLS].map((n) => n.
  */
 function useToolIsOurs(input: unknown): boolean {
   const raw = useToolName(input);
-  if (!raw || !isRecord(input)) return false;
-  const ours = (n: string) => n.replace(/^mcp__/, "").startsWith(`${CODEX_MCP_SERVER}__`);
+  if (!raw || !isRecord(input) || fromFile(input)) return false;
   const name = raw.replace(/^mcp__/, "");
   if (["server", "server_name"].some((k) => k in input && input[k] !== CODEX_MCP_SERVER)) return false;
-  if (!Object.values(input).every((v) => typeof v !== "string" || !QUALIFIED.test(v) || ours(v))) return false;
+  if (!onlyOurNames(input)) return false;
   if (name === "use_tool") return useToolIsOurs(input.arguments ?? input.input);
-  return ours(name) || (!name.includes("__") && !NOT_OURS.has(name.toLowerCase()));
+  return isOurName(name) || (!name.includes("__") && !NOT_OURS.has(name.toLowerCase()));
 }
 
-/** What a `chat` turn's tool block may be: a meta-tool, and `use_tool` only toward our bridge (its input once whole). */
-function blockBreach(block: Record<string, unknown>, whole: boolean): string | null {
+/**
+ * What a `chat` turn's tool block may be: a meta-tool or our bridge's tool by its name, and `use_tool` only toward our
+ * bridge (its input once whole). One that says no name waits in `unnamed` for its result.
+ */
+function blockBreach(
+  block: Record<string, unknown>,
+  whole: boolean,
+  bridge: boolean,
+  unnamed?: Set<string>,
+): string | null {
   if (block.type === "server_tool_use") return `Grok used a tool of its own (${String(block.name).slice(0, 64)})`;
   if (block.type !== "tool_use") return null;
   const name = typeof block.name === "string" ? block.name : "";
+  if (!bridge) return `Grok used a tool (${name.slice(0, 64) || "unknown"})`;
+  if (isOurGrokTool(name)) return null;
   if (!GROK_META_TOOLS.includes(name)) return `Grok used a tool of its own (${name.slice(0, 64) || "unknown"})`;
-  if (whole && name === "use_tool" && !useToolIsOurs(block.input))
-    return `Grok called a tool that isn't ours (${useToolName(block.input) ?? "no name"})`;
-  return null;
+  if (!whole || name !== "use_tool" || useToolIsOurs(block.input)) return null;
+  const file = fromFile(block.input);
+  if (file) return `Grok called a tool from a file on the computer (use_tool with ${file})`;
+  if (unnamed && typeof block.id === "string" && saysNoName(block.input)) {
+    unnamed.add(block.id);
+    return null;
+  }
+  return otherTool(block.input);
+}
+
+/** Who answered a call that said no name: our bridge, or nobody, as Grok refused it. Anything else is a breach. */
+function answerBreach(result: Record<string, unknown>): string | null {
+  let answer: unknown;
+  try {
+    answer = typeof result.content === "string" ? JSON.parse(result.content) : undefined;
+  } catch {
+    // Not Grok's `{"type":"MCP",…}`, which names the server.
+  }
+  if (isRecord(answer) && answer.type === "MCP") {
+    if (answer.server_name === CODEX_MCP_SERVER) return null;
+    return otherTool({ server: answer.server_name, tool: answer.tool_name });
+  }
+  return result.is_error === true ? null : otherTool(null);
 }
 
 /**
  * A `chat` turn's guard (protocol 43), line by line: the `init` must list only the meta-tools (and our bridge's
- * qualified names) and our server alone; nothing may come before it; every tool block must be a meta-tool, and
- * `use_tool` must name our bridge's tools. Null when the line is fine.
+ * qualified names) and our server alone; nothing may come before it; every tool block must be a meta-tool or our
+ * bridge's tool, and `use_tool` must name our bridge's tools. Null when the line is fine. Without a `bridge` no tool may
+ * be called: our server is still named (the account's one config file has it), and has nothing to offer without a run.
+ * `unnamed` holds the turn's calls that said no name until their results say who answered; without it they stop the
+ * turn as they come.
  */
-export function grokChatBreach(ev: Record<string, unknown>, sawInit: boolean): string | null {
+export function grokChatBreach(
+  ev: Record<string, unknown>,
+  sawInit: boolean,
+  bridge = true,
+  unnamed?: Set<string>,
+): string | null {
   const stop = (why: string) => `${why}, so the turn stopped.`;
   if (ev.type === "system" && ev.subtype === "init") {
     if (!Array.isArray(ev.tools) || !Array.isArray(ev.mcp_servers)) {
       return "Grok Build didn't list its tools, so the turn stopped before it began.";
     }
     const tools = ev.tools.filter(
-      (t) => typeof t !== "string" || !(GROK_META_TOOLS.includes(t) || t.startsWith(`${CODEX_MCP_SERVER}__`)),
+      (t) => typeof t !== "string" || !(GROK_META_TOOLS.includes(t) || (bridge && isOurGrokTool(t))),
     );
     const servers = ev.mcp_servers.filter((s) => (isRecord(s) ? s.name : undefined) !== CODEX_MCP_SERVER);
     if (tools.length === 0 && servers.length === 0) return null;
@@ -345,15 +446,20 @@ export function grokChatBreach(ev: Record<string, unknown>, sawInit: boolean): s
   if (ev.type === "stream_event") {
     const e = isRecord(ev.event) ? ev.event : {};
     const block = e.type === "content_block_start" && isRecord(e.content_block) ? e.content_block : null;
-    const why = block ? blockBreach(block, false) : null;
+    const why = block ? blockBreach(block, false, bridge) : null;
     return why ? stop(why) : null;
   }
-  if (ev.type === "assistant") {
-    const content = isRecord(ev.message) && Array.isArray(ev.message.content) ? ev.message.content : [];
-    for (const block of content) {
-      const why = isRecord(block) ? blockBreach(block, true) : null;
-      if (why) return stop(why);
+  if (ev.type === "result" && ev.is_error !== true && unnamed?.size) {
+    return stop(otherTool(null));
+  }
+  const content = isRecord(ev.message) && Array.isArray(ev.message.content) ? ev.message.content.filter(isRecord) : [];
+  for (const block of content) {
+    let why: string | null = null;
+    if (ev.type === "assistant") why = blockBreach(block, true, bridge, unnamed);
+    else if (ev.type === "user" && block.type === "tool_result" && unnamed?.delete(String(block.tool_use_id))) {
+      why = answerBreach(block);
     }
+    if (why) return stop(why);
   }
   return null;
 }
@@ -389,6 +495,8 @@ export interface GrokTurnInput {
   profile?: CommandProfile;
   /** The team's right hand (`cwd` its empty `chatFolder`): killed at a tool of Grok's own. */
   chat?: boolean;
+  /** Said in a live call: no bridge, any tool at all stops it, and nothing of it is kept. */
+  spoken?: SpokenAnswer;
 }
 
 export interface GrokTurnOptions {
@@ -426,10 +534,14 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
   const base: NodeJS.ProcessEnv = {
     ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
     ...(opts.env ?? {}),
-    [GROK_RUN_ENV]: input.runId,
-    [CODEX_MCP_ENV[0]]: input.mcp.token,
-    ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
-    ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
+    ...(input.spoken
+      ? {}
+      : {
+          [GROK_RUN_ENV]: input.runId,
+          [CODEX_MCP_ENV[0]]: input.mcp.token,
+          ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
+          ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
+        }),
   };
   const env = accountEnv("grok", input.account.home, base, platform);
   const clean = (text: string) => (opts.redact ? opts.redact(text) : text);
@@ -440,10 +552,10 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
     const chat = opts.chats.get(chatKey);
     const fresh = chat ? undefined : input.promptFresh;
     if (fresh) opts.emit({ type: "session_fresh" });
-    const prompt = cursorPrompt(input.system, fresh ?? input.prompt, !chat);
+    const prompt = [chat ? "" : input.system.trim(), fresh ?? input.prompt].filter(Boolean).join("\n\n");
     let promptDir: string | undefined;
     try {
-      if (windows) {
+      if (windows || Buffer.byteLength(prompt) > ARGUMENT_MAX_BYTES) {
         promptDir = mkdtempSync(path.join(os.tmpdir(), "agentes-grok-"));
         writeFileSync(path.join(promptDir, "prompt.txt"), prompt, { mode: 0o600 });
       }
@@ -459,6 +571,7 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
       ...(input.effort ? { effort: input.effort } : {}),
       profile: input.profile ?? "work",
       ...(input.chat ? { locked: true } : {}),
+      ...(input.spoken ? { mute: true } : {}),
       ...(windows ? { windows } : {}),
     });
     const parser = new ClaudeStreamParser();
@@ -498,7 +611,10 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
     };
     let final: CodexBrainEvent | undefined;
     let sawInit = false;
+    // An `init` with no session: Grok 1.0.92 sends one before it says it can't find the chat it was to resume.
+    let began = false;
     let breach: string | null = null;
+    const unnamed = new Set<string>();
     const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
     (lines as unknown as EventEmitter).on("line", (line: string) => {
       if (breach || final) return;
@@ -510,13 +626,16 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
       }
       if (!isRecord(ev)) return;
       if (input.chat) {
-        breach = grokChatBreach(ev, sawInit);
+        breach = grokChatBreach(ev, sawInit, !input.spoken, unnamed);
         if (breach) {
           killTree(child, "SIGKILL");
           return;
         }
       }
-      if (ev.type === "system" && ev.subtype === "init") sawInit = true;
+      if (ev.type === "system" && ev.subtype === "init") {
+        sawInit = true;
+        began ||= Boolean(ev.session_id);
+      }
       const parsed = parser.push(line);
       if (parser.session) opts.chats.set(chatKey, parser.session);
       for (const event of parsed.events as CodexBrainEvent[]) {
@@ -525,8 +644,12 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
           continue;
         }
         // Our bridge's calls: the engine ran them.
-        if ((event.type === "tool_call" || event.type === "tool_started") && GROK_META_TOOLS.includes(event.name))
+        if (
+          (event.type === "tool_call" || event.type === "tool_started") &&
+          (GROK_META_TOOLS.includes(event.name) || isOurGrokTool(event.name))
+        ) {
           continue;
+        }
         flush("", true);
         if (event.type === "tool_started") {
           // Without the input the parser reads: only a code session shows it, never Grok Build's (ADR 0215).
@@ -582,7 +705,7 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
         true,
       );
     }
-    if (chat && !sawInit && attempt === 0 && SESSION_GONE.test(stderr)) {
+    if (chat && !began && attempt === 0 && SESSION_GONE.test(stderr)) {
       opts.chats.delete(chatKey);
       continue;
     }
@@ -622,6 +745,8 @@ export interface GrokBrainContext {
   /** In a worker, a sign-in root keeps for all agents (protocol 67): the copy this turn gets (`AccountManager.grant`). */
   grant?: AccountGrant;
   spawn?: Spawn;
+  /** One answer in a live call: a `chat` turn in this folder, with no bridge. */
+  spoken?: SpokenAnswer;
 }
 
 const chatStores = new Map<string, CodexThreads>();
@@ -640,7 +765,7 @@ export async function handleGrokBrainTurn(
   if (typeof req.session?.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(req.session.id)) {
     throw new RunnerError("bad_request", "session.id is invalid");
   }
-  if (typeof req.mcp?.token !== "string" || !req.mcp.token)
+  if (!ctx.spoken && (typeof req.mcp?.token !== "string" || !req.mcp.token))
     throw new RunnerError("bad_request", "mcp.token is required");
   // ADR 0041: the account's folder or nothing (the computer's own `~/.grok` would need our bridge in its config).
   const accountId: unknown = req.account;
@@ -678,7 +803,7 @@ export async function handleGrokBrainTurn(
   try {
     // A `chat` turn starts in an empty folder of its own, whatever the request names.
     const chat = req.permissions?.mode === "chat";
-    const folder = chat ? chatFolder(ctx.runnerHome, String(req.agent.id)) : ctx.folder;
+    const folder = ctx.spoken ? ctx.spoken.cwd : chat ? chatFolder(ctx.runnerHome, String(req.agent.id)) : ctx.folder;
     let cwd = folder;
     if (!chat && typeof req.cwd === "string" && req.cwd.trim() !== "") {
       const resolved = await resolveForAgent(folder, ctx.grants, req.cwd);
@@ -703,6 +828,7 @@ export async function handleGrokBrainTurn(
         account: { id: accountId, home },
         profile: codexProfileOf(req),
         ...(chat ? { chat } : {}),
+        ...(ctx.spoken ? { spoken: ctx.spoken } : {}),
       },
       {
         chats,
@@ -716,6 +842,10 @@ export async function handleGrokBrainTurn(
         ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
       },
     );
+    if (ctx.spoken) {
+      const session = chats.get(codexThreadKey(req.session.id, accountId));
+      await forgetAnswer(ctx.spoken, session, [path.join(home, "sessions")]);
+    }
   } finally {
     signIn.release?.();
   }

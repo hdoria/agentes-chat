@@ -346,3 +346,7 @@ whichever way it was sent.
   other agents), a DM the person doesn't have (none is opened for it), the DM where the person asked (the hand-off
   already shows there), and a mention written anywhere but a channel or its threads (a group DM or a task's
   conversation: the person reads it there).
+
+## Addendum (2026-12-20): no pause card and no step limit
+
+By ADR 0089 and ADR 0015 (addenda of 2026-12-20): a wake-up `startOrJoinRun` holds no longer exists (`holdOf`, `continueStretch` and the pause card are gone, so item 9 no longer applies), and a colleague's run has no step limit to be continued from; one found stuck ends with a plain line and its result comes back as any other.

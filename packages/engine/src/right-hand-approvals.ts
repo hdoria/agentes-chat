@@ -13,6 +13,7 @@ import { modelInfoFor } from "./credentials";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import type { ModelGateway } from "./gateway";
+import { cardReplyOf, ownBody } from "./message-origin";
 import { getMessage } from "./messages";
 import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -270,8 +271,9 @@ async function inReach(
     const { card } = item;
     const { draft } = card.params;
     if (card.state !== "pending" || Date.parse(card.expiresAt) <= Date.now()) return null;
-    // No apps, mailboxes or routine (a standing rule), and only open channels: apps are a person's to give.
-    if (draft.access.length > 0 || (draft.mail?.length ?? 0) > 0 || draft.routine) return null;
+    // No apps, mailboxes or routine (a standing rule), and only open channels: apps are a person's to give. The lines
+    // every new agent starts with (`auto`) aren't asked for, and the right hand's agent gets none of them either.
+    if (draft.access.some((a) => !a.auto) || (draft.mail?.length ?? 0) > 0 || draft.routine) return null;
     // Its decider sees none of its other settings (budget, AI account, approvals…): only who talks to it is in reach.
     if (draft.approvals || draft.settings?.some((l) => l.field !== "audience")) return null;
     if (!(await allOpen(db, orgId, draft.channelIds))) return null;
@@ -521,6 +523,9 @@ export async function considerCard(deps: RightHandDeps, orgId: string, messageId
   if (born) return note("outside");
   // Only the person's own words: another person (or their agent) writing into a run of the chain mid-task goes to them.
   if (await steeredByOthers(db, orgId, forUserId, chain.runIds)) return note("outside");
+  // An answer on a card written after reading outside: whose idea it was is not known, so the person decides.
+  const began = chain.rootMessageId ? await getMessage(db, orgId, chain.rootMessageId) : null;
+  if (began?.meta.readOutside === true || cardReplyOf(began?.meta)?.outside) return note("outside");
 
   const item: Card = proposal
     ? { kind: "agent_new", card: proposal }
@@ -584,9 +589,7 @@ export async function considerCard(deps: RightHandDeps, orgId: string, messageId
 
   const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, forUserId));
   const forName = person?.name ?? "the person";
-  const asked = chain.rootMessageId
-    ? ((await getMessage(db, orgId, chain.rootMessageId))?.body.slice(0, 2000) ?? "")
-    : "";
+  const asked = began ? ownBody(began).slice(0, 2000) : "";
   const team = await db
     .select({ name: agents.name, handle: agents.handle, role: agents.role })
     .from(agents)

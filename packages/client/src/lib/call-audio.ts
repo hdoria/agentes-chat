@@ -107,6 +107,14 @@ export const micConstraints = (noise: NoiseSuppression) => ({
   voiceIsolation: noise !== "off",
 });
 
+/** Sound that isn't a person at a microphone (a whole meeting's): sent as it is, or the browser would cut voices from it. */
+export const RAW_SOUND = {
+  echoCancellation: false,
+  autoGainControl: false,
+  noiseSuppression: false,
+  voiceIsolation: false,
+};
+
 /** The quietest a voice's level (0..1) is taken as speech at, and the loudest it ever needs to be. */
 const SPEAKING_MIN = 0.03;
 const SPEAKING_MAX = 0.08;
@@ -159,6 +167,93 @@ export function mutedSpeechStep(s: MutedSpeech, loud: boolean, now: number): { n
   return { next: loud ? { ...MUTED_SPEECH_START, since: now, loud: 1, all: 1 } : MUTED_SPEECH_START, say: false };
 }
 
+/** My microphone is on and nothing comes from it (`silent`), or my speech comes from it too faint to follow (`faint`). */
+export type MicTrouble = "silent" | "faint";
+
+/** Under this RMS (0..1) a reading holds no sound at all: even a quiet room's noise is well over it. */
+const MIC_NOTHING = 1e-5;
+/** No sound at all for this long (ms) is a microphone that doesn't work, not a person who doesn't talk. */
+export const MIC_SILENT_MS = 10_000;
+/** A microphone whose room is heard for this long (ms) between words doesn't cut its own silences out. */
+const MIC_ROOM_MS = 3_000;
+/** A level (0..1) under this is never faint speech. */
+const FAINT_MIN = 0.006;
+/** Stretches of faint speech (`MUTED_SPEECH_MS` each), with not one word at a speaking level, before it is said. */
+const FAINT_TIMES = 6;
+
+/** What my microphone has shown since it opened (`MIC_SENSE_START`), for `micSenseStep`. */
+export type MicSense = {
+  trouble: MicTrouble | null;
+  /** Since when nothing at all comes from it. */
+  nothingSince: number | null;
+  /** Since when it gives sound with nobody speaking: the room's noise. */
+  roomSince: number | null;
+  /** It gave any sound. */
+  heard: boolean;
+  /** It gives the room's noise while nobody speaks (`MIC_ROOM_MS`), so silence from it means it stopped working. */
+  room: boolean;
+  /** Someone spoke into it at a speaking level: a low voice after that is a person being quiet. */
+  spoke: boolean;
+  faint: MutedSpeech;
+  times: number;
+};
+export const MIC_SENSE_START: MicSense = {
+  trouble: null,
+  nothingSince: null,
+  roomSince: null,
+  heard: false,
+  room: false,
+  spoke: false,
+  faint: MUTED_SPEECH_START,
+  times: 0,
+};
+
+/**
+ * One reading of my microphone while it is on: `rms` as it is, its smoothed `level` and its noise `floor` (both from
+ * the raw samples: bytes are too coarse for a faint voice), and whether someone else is talking, whose voice may come
+ * back from my speakers. A person who is only quiet never gets a trouble: a working microphone always brings some
+ * noise, unless something cuts its silences out (a headset's gate, the system's voice isolation), and one that did that
+ * once is never judged by them again.
+ */
+export function micSenseStep(
+  s: MicSense,
+  r: { rms: number; level: number; floor: number; othersTalk: boolean },
+  now: number,
+): MicSense {
+  if (r.rms < MIC_NOTHING) {
+    const since = s.nothingSince ?? now;
+    const dead = (!s.heard || s.room) && now - since >= MIC_SILENT_MS;
+    return { ...s, nothingSince: since, roomSince: null, trouble: dead ? "silent" : s.trouble };
+  }
+  const speaks = r.level > speakingThreshold(r.floor);
+  const roomSince = speaks ? null : (s.roomSince ?? now);
+  const next: MicSense = {
+    ...s,
+    nothingSince: null,
+    roomSince,
+    heard: true,
+    room: s.room || (roomSince !== null && now - roomSince >= MIC_ROOM_MS),
+    spoke: s.spoke || speaks,
+    trouble: speaks || s.trouble === "silent" ? null : s.trouble,
+  };
+  if (next.spoke) return next;
+  if (r.othersTalk) return { ...next, faint: MUTED_SPEECH_START };
+  const step = mutedSpeechStep(s.faint, r.level > Math.max(FAINT_MIN, r.floor * OVER_FLOOR), now);
+  if (!step.say) return { ...next, faint: step.next };
+  const times = s.times + 1;
+  return { ...next, faint: MUTED_SPEECH_START, times, trouble: times >= FAINT_TIMES ? "faint" : next.trouble };
+}
+
+/** The same microphone on again after I muted it: what it proved stays, its silence and its trouble start over. */
+export const micSensePaused = (s: MicSense): MicSense => ({
+  ...s,
+  trouble: null,
+  nothingSince: null,
+  roomSince: null,
+  faint: MUTED_SPEECH_START,
+  times: 0,
+});
+
 /** Packets lost, or a round trip slower than this (ms), over a stretch: a connection the call suffers on. */
 const POOR_LOSS = 0.05;
 const POOR_RTT_MS = 500;
@@ -171,11 +266,15 @@ export type LinkReading = {
   rtt: number | null;
   /** My voice going out: packets sent so far, and lost on the way as the media server reports them. */
   up: { sent: number; lost: number };
-  /** Each voice coming in (by its stats id): packets received and lost so far. */
-  down: Record<string, { received: number; lost: number }>;
+  /** Each voice coming in (by its stats id): packets received and lost so far, and its track's id. */
+  down: Record<string, { received: number; lost: number; track?: string }>;
   /** Bytes sent so far per local track id, and frames decoded so far per remote video track id. */
   sent: Record<string, number>;
   decoded: Record<string, number>;
+  /** Packets received so far per remote voice's track id. */
+  heard: Record<string, number>;
+  /** Everything that reached this device so far, connection checks included: it stands still only when my own link does. */
+  arrived: number;
 };
 
 /** One reading of a peer connection's stats (`RTCStatsReport` values). */
@@ -185,16 +284,29 @@ export function linkReading(stats: Iterable<Record<string, unknown>>): LinkReadi
   for (const s of all)
     if (s.type === "media-source" && typeof s.id === "string" && typeof s.trackIdentifier === "string")
       sources.set(s.id, s.trackIdentifier);
-  const out: LinkReading = { rtt: rttOfStats(all), up: { sent: 0, lost: 0 }, down: {}, sent: {}, decoded: {} };
+  const out: LinkReading = {
+    rtt: rttOfStats(all),
+    up: { sent: 0, lost: 0 },
+    down: {},
+    sent: {},
+    decoded: {},
+    heard: {},
+    arrived: 0,
+  };
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
   for (const s of all) {
     if (s.type === "inbound-rtp" && s.kind === "audio") {
-      out.down[String(s.id ?? s.ssrc)] = { received: num(s.packetsReceived), lost: Math.max(0, num(s.packetsLost)) };
+      const track = typeof s.trackIdentifier === "string" ? s.trackIdentifier : undefined;
+      if (track) out.heard[track] = num(s.packetsReceived);
+      const lost = Math.max(0, num(s.packetsLost));
+      out.down[String(s.id ?? s.ssrc)] = { received: num(s.packetsReceived), lost, ...(track ? { track } : {}) };
     } else if (s.type === "remote-inbound-rtp" && s.kind === "audio") {
       // What the media server says of my own voice reaching it.
       out.up.lost += Math.max(0, num(s.packetsLost));
     } else if (s.type === "outbound-rtp" && s.kind === "audio") {
       out.up.sent += num(s.packetsSent);
+    } else if (s.type === "candidate-pair") {
+      out.arrived += num(s.bytesReceived) + num(s.responsesReceived);
     }
     if (s.type === "outbound-rtp" && typeof s.mediaSourceId === "string") {
       const track = sources.get(s.mediaSourceId);
@@ -206,6 +318,14 @@ export function linkReading(stats: Iterable<Record<string, unknown>>): LinkReadi
   return out;
 }
 
+/** The share of a voice lost on its way here between two readings, null when nothing of it came. */
+function voiceLoss(before: LinkReading["down"][string] | undefined, v: LinkReading["down"][string]): number | null {
+  if (!before) return null;
+  const got = v.received - before.received;
+  const lost = Math.max(0, v.lost - before.lost);
+  return got + lost > 0 ? lost / (got + lost) : null;
+}
+
 /**
  * How much of my own connection loses, between two readings: my voice on its way up, and what comes down. A voice
  * that comes in broken may be broken on its sender's side, so only loss every voice coming in shares (the least of
@@ -215,15 +335,8 @@ function myLoss(prev: LinkReading, now: LinkReading): { up: number; down: number
   const sent = now.up.sent - prev.up.sent;
   const lostUp = now.up.lost - prev.up.lost;
   const up = sent > 0 ? Math.min(1, Math.max(0, lostUp) / sent) : 0;
-  const voices: number[] = [];
-  for (const [id, v] of Object.entries(now.down)) {
-    const before = prev.down[id];
-    if (!before) continue;
-    const got = v.received - before.received;
-    const lost = Math.max(0, v.lost - before.lost);
-    if (got + lost > 0) voices.push(lost / (got + lost));
-  }
-  // ponytail: with one voice coming in, its loss can't be told from its sender's; it counts for nobody's warning.
+  const voices = Object.entries(now.down).flatMap(([id, v]) => voiceLoss(prev.down[id], v) ?? []);
+  // ponytail: with one voice coming in, its loss can't be told from its sender's; it never warns of my own link.
   return { up, down: voices.length >= 2 ? Math.min(...voices) : 0 };
 }
 
@@ -231,18 +344,54 @@ function myLoss(prev: LinkReading, now: LinkReading): { up: number; down: number
 export type LinkWarning = { poor: boolean; streak: number };
 export const LINK_WARNING_START: LinkWarning = { poor: false, streak: 0 };
 
-/**
- * The warning after one more reading: shown after `LINK_STREAK` poor readings in a row (my own connection losing over
- * 5% up or down, `myLoss`, or a round trip over half a second), gone after as many good ones. A single bad moment never
- * shows it, and someone else's bad connection never shows it on mine.
- */
-export function linkWarningStep(w: LinkWarning, prev: LinkReading | null, now: LinkReading): LinkWarning {
-  if (!prev) return w;
+/** My own connection over one stretch: losing over 5% up or down (`myLoss`), or a round trip over half a second. */
+function linkBad(prev: LinkReading, now: LinkReading): boolean {
   const loss = myLoss(prev, now);
-  const bad = loss.up >= POOR_LOSS || loss.down >= POOR_LOSS || (now.rtt !== null && now.rtt >= POOR_RTT_MS);
+  return loss.up >= POOR_LOSS || loss.down >= POOR_LOSS || (now.rtt !== null && now.rtt >= POOR_RTT_MS);
+}
+
+/** The warning after one more reading, `bad` or not: it turns only after `LINK_STREAK` in a row. */
+function streakStep(w: LinkWarning, bad: boolean): LinkWarning {
   if (bad === w.poor) return { poor: w.poor, streak: 0 };
   const streak = w.streak + 1;
   return streak >= LINK_STREAK ? { poor: bad, streak: 0 } : { poor: w.poor, streak };
+}
+
+/**
+ * The warning after one more reading: shown after `LINK_STREAK` poor readings in a row (`linkBad`), gone after as many good
+ * ones. A single bad moment never shows it, and someone else's bad connection never shows it on mine.
+ */
+export function linkWarningStep(w: LinkWarning, prev: LinkReading | null, now: LinkReading): LinkWarning {
+  return prev ? streakStep(w, linkBad(prev, now)) : w;
+}
+
+/** A voice that loses this much of itself on the way here breaks audibly. */
+const WEAK_VOICE_LOSS = 0.1;
+
+/** Each voice coming in broken, by its track's id: `poor` once it lasted. */
+export type WeakVoices = Record<string, LinkWarning>;
+
+/**
+ * Whose voices come in broken after one more reading: their connection, as far as this device can tell, shown and gone
+ * after as many readings in a row as my own warning (`mine`). While mine shows nobody else is blamed, and a bad moment
+ * of my own link counts for no one. A voice that brings nothing at all is no loss: silence never marks anyone.
+ */
+export function weakVoicesStep(
+  s: WeakVoices,
+  prev: LinkReading | null,
+  now: LinkReading,
+  mine: LinkWarning,
+): WeakVoices {
+  if (mine.poor) return {};
+  if (!prev || linkBad(prev, now)) return s;
+  const out: WeakVoices = {};
+  for (const [id, v] of Object.entries(now.down)) {
+    if (!v.track) continue;
+    const was = s[v.track] ?? LINK_WARNING_START;
+    const loss = voiceLoss(prev.down[id], v);
+    out[v.track] = loss === null ? was : streakStep(was, loss >= WEAK_VOICE_LOSS);
+  }
+  return out;
 }
 
 /** Readings in a row with no bytes out of a track (or no frames into one) before it counts as stuck. */
@@ -250,13 +399,13 @@ export const STUCK_READINGS = 3;
 
 /**
  * Tracks that moved nothing since the last reading: my own tracks that sent no bytes (`sent`), others' videos that
- * decoded no frames (`decoded`). Counted per track id; a track that moves again starts over.
+ * decoded no frames (`decoded`), others' voices that brought no packets (`heard`). Counted per track id; a track that moves again starts over.
  */
 export function stuckStep(
   counts: Record<string, number>,
   prev: LinkReading | null,
   now: LinkReading,
-  key: "sent" | "decoded",
+  key: "sent" | "decoded" | "heard",
 ): Record<string, number> {
   const out: Record<string, number> = {};
   if (!prev) return out;
@@ -266,3 +415,44 @@ export function stuckStep(
   }
   return out;
 }
+
+/**
+ * People whose voice stopped coming though the room still lists it: their connection dropped, and is coming back or
+ * leaving. A browser's microphone sends packets muted too and an Android phone's sends none, so one that never did in
+ * the state it is in now isn't judged by it. `off`: each one's state at the last reading, as the packets of a reading in
+ * which it changed may be from before.
+ */
+export type VoicesGone = {
+  counts: Record<string, number>;
+  flowed: Record<string, boolean>;
+  off: Readonly<Record<string, boolean>>;
+};
+export const VOICES_GONE_START: VoicesGone = { counts: {}, flowed: {}, off: {} };
+/** Readings in a row with nothing from someone before they show as reconnecting. */
+const GONE_READINGS = 2;
+
+/**
+ * One more reading of the voices (`muted`: each one's track id and whether its microphone is off). A stretch in which
+ * nothing at all reached this device is my own drop: it says nothing of anyone else.
+ */
+export function voicesGoneStep(
+  s: VoicesGone,
+  prev: LinkReading | null,
+  now: LinkReading,
+  muted: Readonly<Record<string, boolean>>,
+): VoicesGone {
+  if (!prev) return { ...s, off: muted };
+  if (now.arrived <= prev.arrived) return s;
+  const counts = stuckStep(s.counts, prev, now, "heard");
+  const flowed: Record<string, boolean> = {};
+  for (const [id, off] of Object.entries(muted)) {
+    const came = s.off[id] === off && (now.heard[id] ?? 0) > (prev.heard[id] ?? Number.POSITIVE_INFINITY);
+    if (came || s.flowed[id] === off) flowed[id] = off;
+    else counts[id] = 0;
+  }
+  return { counts, flowed, off: muted };
+}
+
+/** Whether the voice of this track stopped coming (`voicesGoneStep`). */
+export const voiceGone = (s: VoicesGone, trackId: string) =>
+  trackId in s.flowed && (s.counts[trackId] ?? 0) >= GONE_READINGS;

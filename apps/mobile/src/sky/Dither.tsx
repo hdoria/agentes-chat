@@ -4,7 +4,7 @@ import { type LayoutChangeEvent, type StyleProp, View, type ViewStyle } from "re
 import { type SharedValue, useDerivedValue } from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
 import { useReducedMotion } from "@/ui/theme";
-import { drawingFps, useDrawingClock } from "./clock";
+import { drawingFps, drawingRests, useDrawingClock } from "./clock";
 import { paletteUniform } from "./math";
 import { type DitherKind, shaderSource } from "./shaders";
 
@@ -45,7 +45,7 @@ export interface DitherProps {
   clear?: boolean;
   /** The drawing's width, from the UI thread, when it changes faster than a layout should (the canvas stays). */
   liveWidth?: SharedValue<number>;
-  /** The `pill` drawing's `work` uniform, from the UI thread: 0 at rest, 1 working. */
+  /** The `pill` and `ripples` drawings' `work` uniform, from the UI thread: 0 at rest, 1 working (speaking). */
   liveWork?: SharedValue<number>;
   style?: StyleProp<ViewStyle>;
 }
@@ -94,7 +94,7 @@ export function Dither({
   const leftFrom = fadeLeft?.[0] ?? 0;
   const leftTo = fadeLeft?.[1] ?? 0;
   const timed = animated && !reduced;
-  const clock = useDrawingClock(timed && !paused, drawingFps(kind));
+  const clock = useDrawingClock(timed && !paused, drawingFps(kind), drawingRests(kind));
   const base = useMemo(
     () => ({
       size: [size.width, size.height],

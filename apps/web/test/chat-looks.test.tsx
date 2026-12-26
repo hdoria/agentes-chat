@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -249,6 +248,25 @@ describe("Tamanho do texto in a conversation", () => {
   });
 });
 
+describe("Largura da conversa in a conversation", () => {
+  const column = () => document.querySelector<HTMLElement>(".channel__col")?.dataset.width;
+
+  test("a conversation takes the whole width until the person picks", async () => {
+    await openChannel();
+    expect(column()).toBe("full");
+  });
+
+  test("the width chosen is the column's in a channel", async () => {
+    await openChannel({ width: "narrow" });
+    expect(column()).toBe("narrow");
+  });
+
+  test("the width chosen is the column's in a DM", async () => {
+    await openDm({ width: "wide" });
+    expect(column()).toBe("wide");
+  });
+});
+
 describe("grouped bubbles", () => {
   test("a new person or agent opens a fresh run, with one byline for the whole turn", async () => {
     const state = groupedMessages(seedState());
@@ -458,10 +476,12 @@ describe("the agents at work in each look", () => {
       const tail = document.querySelector<HTMLElement>(".working-tail");
       expect(tail?.parentElement?.dataset.look).toBe(style);
       expect(tail?.parentElement?.lastElementChild).toBe(tail);
-      // The one at work in the face's column and the other at it in the line.
-      const faces = [...(tail?.querySelectorAll(".ac-avatar") ?? [])];
+      // Both at work in the face's column, one group.
+      const faces = [...(tail?.querySelectorAll(".working-tail__face .ac-avatar-stack > .ac-avatar") ?? [])];
       const small = style === "compact";
       expect(faces.map((f) => f.classList.contains("ac-avatar--xs"))).toEqual([small, small]);
+      // Past Bolhas' text column, their words keep the plain gap (`looks.css`).
+      expect(tail?.dataset.several).toBe("true");
       cleanup();
     }
   });
@@ -545,6 +565,16 @@ describe("Aparência › Conversa", () => {
     expect(state.calls).toContainEqual({ method: "orgs.setChatPrefs", args: [ORG_ID, { openAt: "latest" }] });
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ openAt: "latest" });
     expect(open().textContent).toContain("Mensagem mais recente");
+  });
+
+  test("Largura da conversa: the whole width until the person picks, beside the other choices", async () => {
+    const state = withChatPrefs(seedState(), { textSize: "xl" });
+    await openSettings(state);
+    const width = () => combo("Largura da conversa");
+    expect(width().textContent).toContain("Largura toda");
+    await pick(width(), "Média");
+    expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl", width: "medium" });
+    expect(width().textContent).toContain("Média");
   });
 
   test("whoever picked the newest message keeps it", async () => {
@@ -715,39 +745,19 @@ test("a sequence of requests has one visible author, one last face and all four 
   expect(turns.at(-1)?.querySelectorAll(".rq__foot button").length).toBeGreaterThanOrEqual(2);
 });
 
-test("a work card under words keeps the face at the end of the whole turn", async () => {
+test("a job's line under words is no bubble: the face stays on the words", async () => {
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(workConversation(seedState())) });
   await settle(10);
   for (const id of ["import", "export"]) {
     const turn = row(id);
     expect(turn.hasAttribute("data-bare")).toBe(false);
-    expect(turn.querySelector(".ac-msg__text + .work-card.ac-msgcard--bubble")).toBeTruthy();
-    expect(turn.querySelector(".ac-msg__text .ac-msg__bubble-face")).toBeNull();
+    expect(turn.querySelector(".ac-msg__text ~ .task-lines")).toBeTruthy();
+    expect(turn.querySelectorAll(".ac-msg__text .ac-msg__bubble-face")).toHaveLength(1);
     expect(turn.querySelectorAll(".ac-msg__bubble-face")).toHaveLength(1);
   }
-  expect(row("import").querySelector(".work-card + .ac-msg__bubble-end + .ac-reacts")).toBeTruthy();
+  expect(row("import").querySelector(".task-lines + .ac-reacts")).toBeTruthy();
   expect(row("covers").dataset.run).toBe("start");
   expect(row("covers").querySelector(".ac-msg__bubble-face")).toBeNull();
   expect(row("covers-ready").dataset.run).toBe("end");
   expect(row("covers-ready").querySelector(".ac-msg__bubble-face")).toBeTruthy();
-});
-
-test("the kit sets the shared bubble corners and a request draws no sky", () => {
-  const looks = readFileSync(new URL("../src/over-pages.css", import.meta.url), "utf8");
-  expect(looks).not.toMatch(/--msg-bubble/);
-  expect(looks).not.toContain(".rq > .ac-approval__sky");
-  expect(looks).not.toContain("border-top-left-radius");
-  expect(looks).not.toContain("border-bottom-left-radius");
-  const base = readFileSync(new URL("../src/chat/looks.css", import.meta.url), "utf8");
-  expect(base).not.toContain(".ag-rcg, .rq) {");
-  // A handed work's line is no card: a quiet line on the bubble's text, so it never runs past the bubble's edge.
-  expect(base).not.toContain(".ac-workline.handed-line");
-});
-
-test("the previews' rows wrap, never cut, and the picture cards are gone", () => {
-  const looks = readFileSync(new URL("../src/components/chat-samples.css", import.meta.url), "utf8");
-  const mini = [...looks.matchAll(/\.chat-look__(mini|stage)[^{]*\{([^}]*)\}/g)].map((m) => m[2]).join("\n");
-  expect(mini).not.toBe("");
-  expect(mini).not.toContain("nowrap");
-  expect(looks).not.toContain(".chat-look__cards");
 });

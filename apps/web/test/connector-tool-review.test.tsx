@@ -144,10 +144,11 @@ describe("readable names, subjects and search", () => {
     const tools = reviewToolsOf(pt, SERVER);
     const body = reviewDecisions(tools, { campaign_list: "off", pixel_track: "approval" }, new Set(["pixel_track"]));
     const by = Object.fromEntries(body.map((b) => [b.name, b]));
-    expect(by.campaign_list).toMatchObject({ access: "off", confirmed: true });
+    expect(by.campaign_list).toMatchObject({ access: "off", confirmed: false });
     expect(by.pixel_track).toMatchObject({ access: "approval", confirmed: true });
     expect(by.report_task_run).toMatchObject({ access: "approval", confirmed: false });
-    expect(by.campaign_delete).toMatchObject({ access: "approval", confirmed: true });
+    // Nobody touched it: sent as it is, never as someone's decision.
+    expect(by.campaign_delete).toMatchObject({ access: "approval", confirmed: false });
   });
 });
 
@@ -245,6 +246,6 @@ describe("the tools step", () => {
     await type(search, "budget_update");
     expect(row("campaign_budget_update")?.textContent).toContain("campaign_budget_update");
     await type(search, "zzz");
-    expect(document.body.textContent).toContain("Nada encontrado para “zzz”.");
+    expect(document.body.textContent).toContain("Nada encontrado com “zzz”.");
   });
 });

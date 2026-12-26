@@ -6,8 +6,8 @@
  * another device": the phone's QR code, another computer's code (each a one-time sign-in made with the window's own
  * session, made again before it runs out while it shows) and how someone from the team gets in, each on its tab. Its
  * backups (every night, with Back up now, Restore and Show in Finder in their ⋯; a copy outside this computer). What is
- * done rarely and stops something (Restart, Stop, Turn off access, Stop running it here, Erase and start over) is in the
- * page's ⋯, each asking first. Its versions and Jev's key live in App settings › About.
+ * done rarely and stops something (Restart, Stop, Turn off access, Don't start it with the app, Erase and start over) is
+ * in the page's ⋯, each asking first. Jev's key lives in App settings, its versions in its Copy details.
  */
 
 import { heldWhole } from "@agenteschat/client/lib/format";
@@ -39,18 +39,97 @@ import { Trans, useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import type { LocalServerStatus, PhoneLink } from "../../control/local-server";
 import { useLocalServer, useNoPassword, usePending } from "../../hooks";
+import { useThisComputerShape } from "../../ui/bits";
 import { CopyDetails } from "../../ui/here";
 import { PageHead } from "../../ui/settings";
-import { useToast } from "../../ui/Toast";
-import { backupsFolder, clock, elapsedClock, folderLabel, nightAt, shortPath } from "../../ui/time";
+import { useFailed, useToast } from "../../ui/Toast";
+import { backupsFolder, clock, elapsedClock, folderLabel, logsFolder, nightAt, shortPath } from "../../ui/time";
 import { essentialLine, FixButton, type FixContext, ReachChooser, ReachRows, useReach } from "./fixes";
 import type { SettingsContext } from "./Settings";
 
 export function ServerHere({ ctx }: { ctx: SettingsContext }) {
   const local = useLocalServer();
+  if (local.run && local.phase === "foreign") return <OthersData local={local} />;
   if (local.run) return <Running local={local} ctx={ctx} />;
   if (local.installed === "app" && local.owner) return <StoppedHere local={local} />;
   return null;
+}
+
+/**
+ * Its folder isn't this app's to open: the choice the main window's cover gives (cover/main.ts), and nothing that works
+ * on that folder (its backups, Start). Linux draws no cover, so there the app opens here (cover.rs).
+ */
+function OthersData({ local }: { local: LocalServerStatus }) {
+  const { t } = useTranslation();
+  const host = useHost();
+  const failed = useFailed();
+  const [busy, run] = usePending<"keep" | "new">();
+  return (
+    <>
+      <PageHead
+        action={
+          <MoreMenu>
+            <CopyDetails as="item" />
+          </MoreMenu>
+        }
+      />
+      <div className="dk-group">
+        <ServerHead
+          screen="offline"
+          title={t("desktop.server.failing")}
+          line={t(local.keepable ? "desktop.here.otherApp" : "desktop.here.foreign", { folder: shortPath(local.dir) })}
+          actions={
+            <>
+              {local.keepable && (
+                <Button
+                  size="sm"
+                  loading={busy === "keep"}
+                  disabled={busy !== null}
+                  onClick={() => void run("keep", () => host.keepLocalFolder().catch(failed))}
+                >
+                  {t("desktop.here.keepData")}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="primary"
+                loading={busy === "new"}
+                disabled={busy !== null}
+                onClick={() =>
+                  void run("new", async () => {
+                    try {
+                      await host.newLocalFolder();
+                      await host.showLayer({ screen: "firstRun", mode: "owner" });
+                    } catch {
+                      failed();
+                    }
+                  })
+                }
+              >
+                {t("desktop.here.newDatabase")}
+              </Button>
+            </>
+          }
+        />
+      </div>
+    </>
+  );
+}
+
+/** The way on when this computer can't run the server: the first run, to pick another. */
+function OtherServer() {
+  const { t } = useTranslation();
+  const host = useHost();
+  const failed = useFailed();
+  return (
+    <Button
+      size="sm"
+      variant="primary"
+      onClick={() => void host.showLayer({ screen: "firstRun", mode: "servers" }).catch(failed)}
+    >
+      {t("desktop.cover.otherServer")}
+    </Button>
+  );
 }
 
 /**
@@ -60,6 +139,7 @@ export function ServerHere({ ctx }: { ctx: SettingsContext }) {
 type HeadKind = "ok" | "local" | "stuck" | "busy" | "stopped" | "failing";
 
 function headKind(local: LocalServerStatus, stuck: boolean): HeadKind {
+  if (local.oldProcessor) return "failing";
   switch (local.phase) {
     case "running":
       return !local.reach ? "local" : stuck ? "stuck" : "ok";
@@ -68,6 +148,7 @@ function headKind(local: LocalServerStatus, stuck: boolean): HeadKind {
     case "restarting":
       return "busy";
     case "failing":
+    case "foreign":
       return "failing";
     default:
       return "stopped";
@@ -94,8 +175,9 @@ function headTitle(t: ReturnType<typeof useTranslation>["t"], kind: HeadKind, lo
     case "stuck":
       return t("desktop.settings.server.headStuck");
     case "busy":
+      return t(`desktop.server.${local.phase as "starting" | "updating" | "restarting"}`);
     case "failing":
-      return t(`desktop.server.${local.phase as "starting" | "updating" | "restarting" | "failing"}`);
+      return t(local.oldProcessor ? "desktop.oldProcessor.title" : "desktop.server.failing");
     default:
       if (!local.held) return t("desktop.server.stopped");
       return local.heldUntil
@@ -114,6 +196,7 @@ const HEALTH_LINE = {
 function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContext }) {
   const { t, i18n } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const toast = useToast();
   const reach = useReach();
   const [busy, run] = usePending<"restart" | "stop" | "start" | "backup" | "restore">();
@@ -201,7 +284,7 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
     ),
     busy: null,
     stopped: t("desktop.server.stoppedBody"),
-    failing: t("desktop.settings.server.failingLine"),
+    failing: t(local.oldProcessor ? "desktop.oldProcessor.server" : "desktop.settings.server.failingLine"),
   }[kind];
   const start = (
     <Button
@@ -224,13 +307,15 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
     stuck: trouble?.fix && <FixButton fix={trouble.fix} ctx={fixCtx} primary />,
     busy: null,
     stopped: start,
-    failing: (
+    failing: local.oldProcessor ? (
+      <OtherServer />
+    ) : (
       <>
-        {start}
         {/* Why it didn't start is in its logs. */}
-        <Button size="sm" icon="drive" onClick={() => void host.revealFolder(logsFolder(local.dir)).catch(() => {})}>
+        <Button size="sm" icon="drive" onClick={() => void host.revealFolder(logsFolder(local.dir)).catch(failed)}>
           {t("desktop.server.showLogs")}
         </Button>
+        {start}
       </>
     ),
   }[kind];
@@ -267,12 +352,12 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
             )}
             <CopyDetails as="item" />
             {local.reach && (
-              <MenuItem icon="power" danger disabled={reach.reaching} onSelect={reach.askOff}>
+              <MenuItem icon="globe" danger disabled={reach.reaching} onSelect={reach.askOff}>
                 {t("desktop.settings.server.reachOffItem")}
               </MenuItem>
             )}
             <MenuItem icon="power" danger onSelect={() => setStopping(true)}>
-              {t("desktop.server.stopHere")}
+              {t("desktop.server.stopForget")}
             </MenuItem>
             {erase.item}
           </MoreMenu>
@@ -304,7 +389,14 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
       )}
 
       <div className="dk-group" data-focus="backups">
-        <Backups local={local} up={up} busy={busy} act={act} onRestore={setRestoring} />
+        <Backups
+          local={local}
+          up={up}
+          busy={busy}
+          act={act}
+          onRestore={setRestoring}
+          first={!chooser && kind !== "failing" && !(kind === "stuck" && trouble?.fix)}
+        />
       </div>
 
       {reach.dialog}
@@ -443,11 +535,11 @@ function ServerHead({
   line?: ReactNode;
   actions?: ReactNode;
 }) {
-  const host = useHost();
+  const shape = useThisComputerShape();
   return (
     <div className="dk-sx__top">
       <div className="dk-sx__head">
-        <ComputerPortrait className="dk-sx__portrait" kind={host.platform} state={screen} size={96} />
+        <ComputerPortrait className="dk-sx__portrait" kind={shape} state={screen} size={96} />
         <div className="dk-sx__headtext">
           <h2>
             <span>{title}</span>
@@ -640,6 +732,7 @@ function SignInProblemLine({ signIn }: { signIn: ShownSignIn }) {
 function PhonePanel({ signIn, tailscale }: { signIn: ShownSignIn; tailscale: boolean }) {
   const { t } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const now = useSecond(signIn.link !== null);
   const stores = phoneStores(false);
   const left = elapsedClock(signIn.endsAt - now);
@@ -663,11 +756,11 @@ function PhonePanel({ signIn, tailscale }: { signIn: ShownSignIn; tailscale: boo
                 <Button size="sm" disabled>
                   <ProviderLogo id="apple" size="xs" />
                   {t("desktop.settings.server.appStore")}
-                  <Chip icon="lock">{t("common.soon")}</Chip>
+                  <Chip>{t("common.soon")}</Chip>
                 </Button>
               )}
               {stores.map((s) => (
-                <Button key={s.id} size="sm" onClick={() => void host.openExternal(s.href).catch(() => {})}>
+                <Button key={s.id} size="sm" onClick={() => void host.openExternal(s.href).catch(failed)}>
                   <ProviderLogo id={s.mark} size="xs" />
                   {t(s.mark === "apple" ? "desktop.settings.server.appStore" : "desktop.settings.server.googlePlay")}
                 </Button>
@@ -788,6 +881,7 @@ function TeamPanel({
 }) {
   const { t } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   return (
     <>
       <SettingRow
@@ -802,7 +896,7 @@ function TeamPanel({
       </SettingRow>
       {tailscale && (
         <SettingRow title={t("desktop.settings.server.teamShare")} status={t("desktop.settings.server.teamShareSub")}>
-          <Button size="sm" icon="external" onClick={() => void host.openTailscale("admin").catch(() => {})}>
+          <Button size="sm" icon="external" onClick={() => void host.openTailscale("admin").catch(failed)}>
             {t("desktop.settings.server.share")}
           </Button>
         </SettingRow>
@@ -821,15 +915,19 @@ function Backups({
   busy,
   act,
   onRestore,
+  first,
 }: {
   local: LocalServerStatus;
   up: boolean;
   busy: string | null;
   act: (what: "backup", action: () => Promise<unknown>) => unknown;
   onRestore: (file: string | null) => void;
+  /** Nothing above it needs the person: Back up again is the page's one filled button. */
+  first: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const toast = useToast();
   const { backups } = local;
   const lastBackup = backups.files[0];
@@ -870,7 +968,7 @@ function Backups({
         {backups.problem === "backup" && (
           <Button
             size="sm"
-            variant="primary"
+            variant={first ? "primary" : "default"}
             icon="refresh"
             loading={busy === "backup"}
             disabled={!up || busy !== null}
@@ -894,7 +992,7 @@ function Backups({
           </MenuItem>
           <MenuItem
             icon="drive"
-            onSelect={() => void host.revealFolder(lastBackup ? backupsFolder(local.dir) : local.dir).catch(() => {})}
+            onSelect={() => void host.revealFolder(lastBackup ? backupsFolder(local.dir) : local.dir).catch(failed)}
           >
             {host.platform === "mac" ? t("desktop.server.reveal") : t("desktop.server.revealFiles")}
           </MenuItem>
@@ -931,7 +1029,7 @@ function Backups({
   );
 }
 
-/** agentes.chat on this computer, stopped running here ("Stop running it here"): its data stays, Start brings it. */
+/** agentes.chat on this computer, no longer starting with the app: its data stays, Start brings it back. */
 function StoppedHere({ local }: { local: LocalServerStatus }) {
   const { t } = useTranslation();
   const host = useHost();
@@ -943,24 +1041,32 @@ function StoppedHere({ local }: { local: LocalServerStatus }) {
       <PageHead action={<MoreMenu>{erase.item}</MoreMenu>} />
       <ServerHead
         screen="offline"
-        title={t("desktop.server.stopped")}
-        line={t("desktop.server.notHere", { path: shortPath(local.dir) })}
+        title={t(local.oldProcessor ? "desktop.oldProcessor.title" : "desktop.server.stopped")}
+        line={
+          local.oldProcessor
+            ? t("desktop.oldProcessor.server")
+            : t("desktop.server.notHere", { path: shortPath(local.dir) })
+        }
         actions={
-          <Button
-            size="sm"
-            variant="primary"
-            icon="play"
-            loading={busy}
-            onClick={() => {
-              setBusy(true);
-              void host
-                .startLocalServer()
-                .catch(() => toast(t("desktop.common.error"), "alert"))
-                .finally(() => setBusy(false));
-            }}
-          >
-            {t("desktop.server.startHere")}
-          </Button>
+          local.oldProcessor ? (
+            <OtherServer />
+          ) : (
+            <Button
+              size="sm"
+              variant="primary"
+              icon="play"
+              loading={busy}
+              onClick={() => {
+                setBusy(true);
+                void host
+                  .startLocalServer()
+                  .catch(() => toast(t("desktop.common.error"), "alert"))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {t("desktop.server.start")}
+            </Button>
+          )
         }
       />
       {erase.dialog}
@@ -1049,6 +1155,3 @@ function hostOf(url: string): string {
     return url;
   }
 }
-
-/** Where the server here writes its log (`logs/server.log` in its folder), with the folder's own separator. */
-const logsFolder = (dir: string) => `${dir}${dir.includes("\\") ? "\\" : "/"}logs`;

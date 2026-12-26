@@ -314,7 +314,7 @@ function connectedRunner(hub: MachineHub, token: string) {
   };
 }
 
-test("hello.accounts: new accounts are added as the pairer's, known ones refreshed, missing ones removed (their agents released)", async () => {
+test("hello.accounts: new accounts are added as the pairer's, known ones refreshed, missing ones kept a while, then removed (their agents released)", async () => {
   f = await setup();
   const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
   hubs.push(hub);
@@ -339,12 +339,25 @@ test("hello.accounts: new accounts are added as the pairer's, known ones refresh
     .where(eq(schema.agents.id, f.agent.id));
   expect((await listMachineAccounts({ db: f.db }, f.org.id, machineId, f.owner.id))[0]?.usedBy).toEqual(["Dev"]);
   await renameMachineAccount({ db: f.db }, f.owner.id, f.org.id, machineId, CODEX_ID, "Pessoal");
-  await runner.hello([{ id: CODEX_ID, kind: "codex", loggedIn: true, email: "ana@example.com", plan: "plus" }]);
+  const codex: RunnerAccountInfo = {
+    id: CODEX_ID,
+    kind: "codex",
+    loggedIn: true,
+    email: "ana@example.com",
+    plan: "plus",
+  };
+  await runner.hello([codex]);
   rows = await accountRows(machineId);
-  // The name people gave it stays; what the CLI says is refreshed.
-  expect(rows.map((r) => [r.id, r.label, r.email, r.plan, r.status])).toEqual([
-    [CODEX_ID, "Pessoal", "ana@example.com", "plus", "active"],
+  // The name people gave it stays; what the CLI says is refreshed. A hello that leaves Claude out may come from a
+  // runner still starting: it waits (`ACCOUNT_MISSING_GRACE_MS`), and its agent keeps it.
+  expect(rows.map((r) => [r.id, r.label, r.email, r.plan, r.status, r.missingSince instanceof Date])).toEqual([
+    [CLAUDE_ID, "Claude", "ana@example.com", "max", "active", true],
+    [CODEX_ID, "Pessoal", "ana@example.com", "plus", "active", false],
   ]);
+  expect((await agentRow()).brainAccountId).toBe(CLAUDE_ID);
+  // The runner's next list still without it: gone, and its agent released.
+  await runner.changed([codex]);
+  expect((await accountRows(machineId)).map((r) => r.id)).toEqual([CODEX_ID]);
   expect((await agentRow()).brainAccountId).toBeNull();
 
   // A runner that says nothing about accounts (an older one) changes nothing.
@@ -1802,6 +1815,39 @@ test("plan usage: stored with the account, kept when the runner doesn't know it 
   expect(view?.usage).toEqual(usage(41, "2030-01-01T10:06:00.000Z"));
 });
 
+test("plan usage: a computer's own sign-in found almost at its limit as it connects is told, once", async () => {
+  f = await setup();
+  const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
+  hubs.push(hub);
+  const { token } = await ownedMachine(PLAN_USAGE_PROTOCOL);
+  const runner = connectedRunner(hub, token);
+  const resetsAt = new Date(Date.now() + 3 * 86_400_000).toISOString();
+  const own = (used: number): OwnPlanUsage => ({
+    claude_code: { ...usage(0), windows: [{ kind: "seven_day", usedPercent: used, resetsAt }] },
+  });
+  await runner.hello([], PLAN_USAGE_PROTOCOL, { ownUsage: own(92) });
+  await runner.changed([], own(94));
+  const told = await f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "plan_near_limit"));
+  expect(told.map((n) => [n.userId, n.latest.plan, n.latest.percent])).toEqual([[f.owner.id, "Claude", 92]]);
+});
+
+test("plan usage: an account almost at its limit as its sign-in ends is told, once", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  const windows = [
+    { kind: "seven_day" as const, usedPercent: 92, resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
+  ];
+  const runner = signingRunner(machineId, () => ({
+    loggedIn: true,
+    email: "ana@example.com",
+    usage: { ...usage(0), windows },
+  }));
+  const { login } = await signIn(runner, f.owner.id, machineId);
+  await accountLoginStatus(runner.deps, f.owner.id, f.org.id, machineId, login.loginId);
+  const told = await f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "plan_near_limit"));
+  expect(told.map((n) => [n.userId, n.latest.percent])).toEqual([[f.owner.id, 92]]);
+});
+
 test("plan usage: another plan or key on the account drops the old plan's reading until the runner reads the new one", async () => {
   f = await setup();
   const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
@@ -1939,6 +1985,22 @@ test("refreshing usage: the caller's own accounts, and their computers' own sign
   // Only members ask.
   const stranger = await addUser(f.db, "zed");
   expect(await refreshAiAccounts(live.deps, stranger.id, f.org.id).catch((e) => e)).toBeInstanceOf(ForbiddenError);
+});
+
+test("a sign-in that ends has its account's limits read at once, on a runner that knows usage", async () => {
+  f = await setup();
+  const account = () => ({ loggedIn: true, email: "ana@example.com", plan: "max" });
+  const asked = async (protocol: number) => {
+    const { machineId } = await ownedMachine(protocol);
+    const runner = signingRunner(machineId, account, { protocol });
+    const { login, status } = await signIn(runner, f.owner.id, machineId);
+    expect(status.state).toBe("done");
+    await settle();
+    return { id: login.loginId, lists: runner.calls.filter((c) => c.action === "list") };
+  };
+  const live = await asked(PLAN_USAGE_PROTOCOL);
+  expect(live.lists).toEqual([{ op: "account", action: "list", fresh: [live.id] }]);
+  expect((await asked(PLAN_USAGE_PROTOCOL - 1)).lists).toEqual([]);
 });
 
 test("a Grok sign-in is asked for all agents only from protocol 67 (issue #319)", async () => {
@@ -2645,6 +2707,57 @@ test("Claude's own login the computer can't run: still settling, or off for a ne
   }
 });
 
+test("a CLI the computer doesn't have, couldn't fetch or got no link from: the refusal says which, and no sign-in stays", async () => {
+  f = await setup();
+  const fetchFailed = (why: string) => `Couldn't get Codex ready on this computer: ${why}.`;
+  for (const [said, message, code] of [
+    // Runners say `internal` for a missing CLI up to 0.1.34, `tool_missing` after it.
+    ["internal", "Codex is not installed on this computer.", "account.cli_missing"],
+    ["tool_missing", "Codex is not installed on this computer.", "account.cli_missing"],
+    ["internal", "Codex didn't show a sign-in link. Update it, or add the account from there.", "account.cli_no_link"],
+    ["internal", fetchFailed("this computer couldn't reach the download"), "account.cli_offline"],
+    ["internal", fetchFailed("the disk is full"), "account.cli_disk_full"],
+    ["internal", fetchFailed("the download didn't finish"), "account.cli_not_fetched"],
+    [
+      "not_found",
+      "Codex isn't on this computer, and there is no build of it for this computer's system.",
+      "account.cli_no_build",
+    ],
+  ] as const) {
+    const { machineId } = await ownedMachine(CLAUDE_AUTH_PROTOCOL);
+    const runner = fakeHub(
+      machineId,
+      (req) => {
+        if (req.action === "begin") throw new MachineRequestError(said, message);
+        return {};
+      },
+      { protocol: CLAUDE_AUTH_PROTOCOL },
+    );
+    await expect(beginAccountLogin(runner.deps, f.owner.id, f.org.id, machineId, "codex")).rejects.toMatchObject({
+      code,
+      params: { program: "Codex", computer: expect.any(String) },
+    });
+    const left = await f.db
+      .select()
+      .from(schema.machineAccounts)
+      .where(eq(schema.machineAccounts.machineId, machineId));
+    expect(left).toHaveLength(0);
+  }
+  // Anything else stays the computer's own error.
+  const { machineId } = await ownedMachine(CLAUDE_AUTH_PROTOCOL);
+  const runner = fakeHub(
+    machineId,
+    (req) => {
+      if (req.action === "begin") throw new MachineRequestError("internal", "The runner is stopping");
+      return {};
+    },
+    { protocol: CLAUDE_AUTH_PROTOCOL },
+  );
+  await expect(beginAccountLogin(runner.deps, f.owner.id, f.org.id, machineId, "codex")).rejects.toBeInstanceOf(
+    MachineRequestError,
+  );
+});
+
 test("a runner that says it signs in for all agents with a token alone is in system mode, whatever the hub kept", async () => {
   f = await setup();
   const { machineId } = await ownedMachine(CLAUDE_AUTH_PROTOCOL);
@@ -2807,7 +2920,19 @@ test("a name is the automatic one only as the server gives it; any other is its 
   expect(isDefaultAccountLabel("claude_code", "ana@acme.com")).toBe(false);
 });
 
-test("an account that signs out has its people looked at once, at once; signing in again dates it", async () => {
+test("a name a person typed is theirs even where it reads like an automatic one, and saving a hidden one again shows it", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  await addAccount(machineId, CLAUDE_ID, "claude_code", { label: "Claude Max" });
+  const named = async () =>
+    (await listMachineAccounts({ db: f.db }, f.org.id, machineId, f.owner.id)).map((a) => [a.label, a.named]);
+  expect(await named()).toEqual([["Claude Max", false]]);
+  const saved = await renameMachineAccount({ db: f.db }, f.owner.id, f.org.id, machineId, CLAUDE_ID, "Claude Max");
+  expect([saved.label, saved.named]).toEqual(["Claude Max", true]);
+  expect(await named()).toEqual([["Claude Max", true]]);
+});
+
+test("an account that signs out has its people told at once; signing in again dates it and takes the notice away at once", async () => {
   f = await setup();
   const { machineId } = await ownedMachine();
   await addAccount(machineId, CLAUDE_ID, "claude_code");
@@ -2824,5 +2949,8 @@ test("an account that signs out has its people looked at once, at once; signing 
   expect((await accountRow(CLAUDE_ID))?.signedInAt).toBeNull();
   await report(true);
   expect((await accountRow(CLAUDE_ID))?.signedInAt).toBeInstanceOf(Date);
-  expect(await looks()).toBe(1);
+  expect(await looks()).toBe(2);
+  // Still signed in: nothing to look at.
+  await report(true);
+  expect(await looks()).toBe(2);
 });

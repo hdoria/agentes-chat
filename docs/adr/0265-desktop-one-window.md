@@ -143,8 +143,8 @@ server's pin list (ADR 0228 §6).
 
 ### 7. The essentials stay on, and say when they fall
 
-- Open at login, the macOS permissions agents need, reach, the nightly backup, installing updates at night and staying
-  awake while serving are on by default; starting after a power failure and signing in by itself after a restart are
+- Open at login, the macOS permissions agents need, reach, the nightly backup, installing updates by itself (ADR 0036
+  §9) and staying awake while serving are on by default; starting after a power failure and signing in by itself after a restart are
   macOS's own settings, a button away.
 - They are read when the app opens and whenever its window comes back. One that fell is "1 thing needs you" in the
   popover and beside Overview, and a system notification, each with the one action that fixes it.
@@ -192,3 +192,111 @@ showed only the phone's QR code.
   that says `locale` and only as one of the app's languages (`APP_LOCALES` in `main_window.rs`); the popover keeps it
   for every window (`agentes.desktop.siteLocale`), and each window follows it while no language is picked in the app's
   settings (`systemLocale`: the pick, else the site's, else the system's).
+
+## Addendum 2026-12-22: Accessibility in Prepare
+
+- Prepare asks four things: notifications, Screen Recording, Full Disk Access and Accessibility (for the person's apps, ADR 0258). Accessibility is read without a prompt (`accessibility_access`, `AXIsProcessTrusted`) and, like Full Disk Access, its Allow opens its System Settings pane; it applies without Quit & Reopen. It isn't one of the essentials Overview watches.
+- The pairing card names five things agents get: their own browser (and that the person can connect their own Chrome in Devices), the person's apps, commands and coding tools, folders with the person's OK, and opening at login.
+
+## Addendum 2026-12-24: started at login, the page runs hidden
+
+Started at login, the app made no main window until the person opened it, so no page ran: no notification, no sound
+and no ring, while the tray icon made it look like the app was listening.
+
+- Started at login, the app makes the main window on the server open now, hidden (`main_window::load_hidden`, `launch`
+  in `lib.rs`). Its page runs as it does closed to the tray: conversations live, notifications, the badge, the other
+  servers' news. The popover and the tray are as before, a Mac keeps the app out of the Dock, and the window takes no
+  focus as it is made. Opening the app shows the page already loaded.
+- At login the network is often not up yet. Until the page is there, the server is asked every 5 s and the page loads
+  again (`load_until_there`): at once when the server answers after it didn't, else after 15 s, then twice as long each
+  time. The server here says itself when it is up. A click on a notification of a page that runs out of sight goes to
+  its conversation in the page, without loading it again: a call it rings goes on.
+- Out of sight nothing is read: the site marks the open conversation or thread read only when the window can be seen
+  (`onInView`). On Windows the page of a hidden window says it is visible, so there it counts as out of sight until the
+  app says otherwise (`followWindowSeen`, ADR 0228), from the page's first moment.
+- A call's notification skips the 3 s gap between notifications, and counts toward the 60 an hour.
+- A window made hidden marks its opening (`cover::opening`) when it first shows, unless its page painted before: out of
+  sight a page may never paint (macOS and Linux draw nothing for a window that isn't on screen), and the mark would
+  have the next opening clear the web cache and, on Linux, give up the graphics card. On Linux, a page that arrived
+  from its server on the graphics card before the window showed is marked arrived (`cover::window_shown`), so a window
+  that then stays black still falls back at the next opening. Not with the app's settings over it, where it can't paint.
+- Out of sight the page's lost connection comes back as fast as in sight (`reconnectsSlowly`). A browser's background
+  tab waits up to a minute, so that old tabs don't all dial at once after a restart, and a ring is over in 45 s.
+- Memory: from login on, the app holds the site's web view processes (WebKit's web content process on macOS and Linux,
+  WebView2's renderers on Windows), the same as a window opened once and closed to the tray. Before, that memory was
+  spent only from the first opening. The window's vitals report it (`webview_bytes`); it was not measured for this change.
+
+## Addendum 2026-12-24: a ringing call brings the window in front, without the keyboard
+
+A call ringing someone whose window was closed to the tray, minimized or behind other windows had a sound, a
+notification gone in seconds and a bouncing icon: Answer was in a window nobody saw.
+
+- **The rule: the window may come in front by itself for a ringing call, and for nothing else. It never takes the
+  keyboard.** What the person types goes on to the app they type in, until they click in the window or open it.
+- The page tells the app of its ring (`this_mac` `ring`: `on`, then `over`, `declined` or `answered`), and the app moves
+  its main window (`ring.rs`): shown on the desktop in use, in front of the ordinary windows, not above them for good.
+  The page's own dialog rings, so there is no other window, page or permission.
+- A ring that ends without an answer here puts the window back: closed to the tray, minimized, or behind the same
+  windows. A press on Decline gives the window the keyboard, and gives it back to the app it came from. Answered, or
+  opened or clicked by the person meanwhile, the window stays, also when they are back in another app by then. A page
+  that loads again in a ring ends it, and one that dies is put back after 75 s. Another call in the ring's place moves
+  nothing.
+- **A click meant for the app in use is no answer.** The window can appear under the pointer of someone clicking. When
+  the page didn't have the focus as the call began to ring, it takes no press for the half second after the window came,
+  and a press beside the ring dialog never silences the ring (`ringCameToThem`), as it does for someone who was there.
+  On a Mac a minimized window grows out of the Dock for about half a second, and a click could take hold of an edge on
+  its way and resize it: for its first 800 ms clicks go to what is under it, however the ring goes on. A click that
+  brings the app in use over it then doesn't leave it there: it comes in front once more as that time ends.
+- **How each system does it.** macOS: `orderFrontRegardless`, which also brings a minimized window out of the Dock and
+  leaves the app in use active. A Mac spends the first click on another app's window on activating it, so while it rings,
+  and only then, the site's web view takes that click too: one click on Answer is enough. Windows: the "no activate"
+  forms of `ShowWindow` and `SetWindowPos`. A process that isn't in use may not go over the window in use by
+  `HWND_TOP`, so the window is put on top of all and off it at once. Linux: on X11 the window appears asking for no focus,
+  and the window manager may leave it behind. On Wayland a window can ask for neither, and one that appears may be handed
+  the keyboard, so it stays where it is. On X11 the order of the windows isn't kept: a window that was behind others goes
+  below them all when the ring ends, and stays in front after Decline.
+- **When it doesn't come,** and the ring keeps its sound, notification and icon: the app's notifications are off, its
+  settings cover the page, the window is full screen on another desktop or floats for another call, or the system says
+  not to interrupt. On Windows that is `SHQueryUserNotificationState` (a full-screen app, a presentation) and Do Not
+  Disturb; on Linux, GNOME's and Plasma's Do Not Disturb. On a Mac another app's full screen shows no window of ours,
+  and the app doesn't ask to, so a window that didn't reach the desktop in use isn't moved at the end either. A
+  minimized one would still fly over that full screen out of the Dock, and again at the end, so it stays in the Dock:
+  the app first orders in a window that nobody sees, and asks whether it got there. It asks in its own window's place:
+  with two screens each has a desktop of its own, and only a full screen on the window's own one keeps it in the Dock.
+  macOS doesn't tell an app that a Focus is on and holds back notifications alone, so there the window comes, as the
+  ring sounds.
+- Out in front for a ring is not read: until the window has the focus, the open conversation keeps its unread mark
+  (`onInView`).
+- An older app refuses `ring`, and an older page never says it: both keep the notification and the bouncing icon.
+- Not done: a window that was on another desktop of a Mac goes behind the windows of the one in use, since macOS has no
+  public call to send it back.
+
+## Addendum 2026-12-25: a Mac's notifications go through the centre their permission is in
+
+On a Mac none of the app's notifications showed. The app asks and reads their permission through
+`UNUserNotificationCenter`, which it does at every start, and sent them through the notification plugin, which uses the
+older `NSUserNotificationCenter`. macOS takes nothing the old way from an app that has used the new one since it
+started: it writes "You can't mix modern clients with legacy clients" in its own log and drops the notification, while
+the app hears that it was sent.
+
+- **One function shows a notification, whoever sends it** (`notices::show`): the site's, a call's, the server here's, a
+  finished download, the first close, a permission that fell. On a Mac it uses `UNUserNotificationCenter`, on Windows
+  and Linux the plugin, as before. Nothing else in the app may use the plugin: on a Mac it would show nothing.
+- Its click opens the page it was sent with and brings the window, also from behind another app's full screen, and Stop
+  stops the phone's use without bringing the window. What a click needs is in the notification itself, so one clicked
+  after the app quit or updated opens the app on its page. The app hears clicks before it finishes launching
+  (`notices::listen`), or macOS would drop the one that opened it. One of the server here opens the popover, however
+  macOS tells the click (the window's focus and the app reopened, in either order). When the window comes for something
+  else in those seconds (a message's click, a link, the menu), it comes alone, with no popover over it.
+- **The first notification asks.** While macOS was never asked for this app, it asks as the first one comes, and shows
+  that one once the person allows it, if they do within a minute: what waited longer (a call that rang) is no news.
+  Someone who said no, or closed the question, which macOS takes as a no, isn't asked again, by the app or by macOS.
+  Prepare and the settings ask as before.
+- **An update keeps the answer**, a no as well as a yes: macOS keeps it by the app's identifier, also for builds with no
+  Developer ID, whose signature is another with each version. Should it forget, the next notification asks again.
+- macOS shows nothing of an app in use unless the app says so, and it is in use with its window closed too. It says so.
+  The site's notifications still don't show while the window has the focus.
+- They are silent, as before. One that isn't shown leaves its reason in the app's log (`window.log`), once until the
+  reason changes, with the permission as it reads: "not allowed" beside `Granted` is macOS refusing the app itself,
+  beside `Denied` the person's own no.
+- A development build outside a bundle has no `UNUserNotificationCenter`: there the plugin sends, in the terminal's name.

@@ -1,13 +1,14 @@
 # 0296. Usage overview: will the AI last, and how much was used
 
-- Status: Proposed
+- Status: Proposed. Amended 2026-12-21 (AI and usage opens on the accounts; usage is its third tab) and 2026-12-25 (an
+  amount is what the API keys were charged; usage by department)
 - Date: 2026-12-11
 - Amends: 0063 (Settings › AI and usage opens on Usage, which gains an overview of its own)
 - Code: `packages/engine/src/usage-overview.ts` (`orgUsageOverview`, `overviewSpan`, `forecastOf`), what it reads the
   way the usage views do from `plan-usage.ts`; route `GET /api/app/organizations/{orgId}/usage/overview?period=`
   (`apps/server/src/routes/app/plan-usage.ts`); words and chart data shared by the apps in
-  `packages/client/src/lib/usage-overview.ts`; web `apps/web/src/components/usage/UsageOverview.tsx` (first tab of
-  `UsageTabs`); phone `apps/mobile/src/features/usage/overview.tsx` (Resumo of `UsageScreen`)
+  `packages/client/src/lib/usage-overview.ts`; web `apps/web/src/components/usage/UsageOverview.tsx` (a tab of
+  `UsageTabs`); phone `apps/mobile/src/features/usage/overview.tsx` (Consumo, `UsageTab` of `UsageScreen`)
 
 ## Context
 
@@ -136,3 +137,93 @@ answers and cost) and each day's tokens by source (`days[].sources`); the apps' 
    every account.
 6. **Older apps.** Every account's view still sends `outlook`, `accounts` and `api` as before, and one account's view
    sends neither list. A phone app reading a server that lists no `sources` shows the overview as it was.
+
+## Addendum (2026-12-21): AI and usage, four tabs
+
+Code: web `pages/SettingsPage.tsx`, `components/PeopleUsage.tsx` (`UsageTabs`), `components/ai/AiHub.tsx`,
+`components/ai/AgentsAiTab.tsx`; phone `features/usage/UsageScreen.tsx`, `features/ai/AccountsTab.tsx`,
+`features/ai/AgentsAiTab.tsx`; the rules both share `packages/client/src/lib/ai-hub.ts`.
+
+People come to AI and usage to do something: add an account, put agents on it, see which one is at its limit. Opened on
+Usage, the screen led with a report and kept what they came for a tab away, and nothing on it listed the agents with the
+AI each one thinks with. This supersedes "Usage is the first tab of AI and usage".
+
+1. **Accounts** (Contas), where it opens. Every AI the agents think with in one list: the person's accounts, the team's,
+   the computers' own sign-ins, the API keys. A row has its limits as the compact meter and a button that says how many
+   agents use it, which opens "Who uses it?" (ADR 0061, addendum of the same day). The row itself opens the account:
+   its limits, its agents, its use and its three permissions (ADR 0059 §3). At the list's end, the person's agents with
+   no AI and one button to choose theirs, without the ones that only wait for the person to sign in again to their
+   account. On top, only what needs a press: an account signed out with agents waiting for it ("Sign in again"), and one
+   at its limit, with its agents offered to the person's account on that computer that has the most room. Below, what
+   happens when an account reaches its limit: the order of use and the API key's switch.
+2. **Agents** (Agentes): each agent with what it thinks with, which opens where that changes. Checked, one by one or all
+   at once, they change together ("Change AI", ADR 0094).
+3. **Usage** (Consumo): this record's overview. Who uses an account now counts as the accounts' tab does: the team's
+   right hand is among them where a person's own AI for it is that account (ADR 0137 §11), though one person's
+   conversation never makes an account the answer. The API is a source only when an agent has a key to call it with, or
+   something was spent on it.
+4. **People** (Pessoas), or one's own month for whoever doesn't see money, as before.
+
+"Add AI" is on every tab, for whoever has one to add, and once on the screen: on the page's bar, or, with no AI at all
+(no account, no computer's own sign-in, no key), as the one button of the accounts' empty state. The phone has the same
+four, in a segmented control over the page. Each has its address: `?tab=` on the web (`accounts`, `agents`, `usage`,
+`people`), kept as the person moves between them, so a reload stays; on the phone `/ai-accounts` opens the accounts and
+`/usage` the usage, or `?view=agents` and `?view=people`. A link names the tab it is about: a sign-in or a plan's limit
+the accounts, a budget or Composio's calls the usage, a person's limit the people.
+
+## Addendum (2026-12-23): Usage as one page, and the pictures people share of it
+
+Code: `UsagePart` in `packages/engine/src/usage-overview.ts` (`runHours`, `savedNano`; `days[].agents`,
+`models[].agents`; `GET …/usage/overview?zone=`); the page's parts, readings and words in
+`packages/client/src/lib/usage-parts.ts`; the drawing both apps share in `packages/ui/src/usage/*` (`days.ts` the
+columns, `tones.ts`, `posters.ts` and `city.ts` the pictures, `pen.ts` what they draw with); web
+`apps/web/src/components/usage/*`, phone `apps/mobile/src/features/usage/*` (`Period.tsx`, `UsageShare.tsx`,
+`UsageRecap.tsx`, `poster-pen.ts`; route `/usage-recap`). Tests: `packages/client/test/usage-parts-lib.test.ts`,
+`packages/ui/test/usage-pictures.test.ts`, `apps/web/test/usage-overview.test.tsx`,
+`apps/mobile/test/features/usage-page.test.tsx`.
+
+1. **Why.** Usage answered with a report: an outlook chart, a chart by model, three lists and the kinds of token, each a
+   card of its own to read alone. Nothing on it said who did the work, nothing changed when it was pressed, and nobody
+   had a reason to show it to anyone.
+2. **One page.** Whether the AI lasts is one line on top. Then the period's number, its days as columns of squares (each
+   a round number of tokens) across the whole width, and under them who used them, by agent, model or account, each with
+   its part of the period in the same squares where there is room. Beside the chart the list left both of them narrow on
+   a laptop. One of them pressed is left alone on the page: the number, the columns, the facts, the hours and the kinds
+   are then its own, with no request (`UsagePart`: every part carries its runs, kinds, hours and savings). Under the
+   finger a day reads in the number's place, and under a pointer in the chart's tip. The outlook's chart opens from its
+   line; every account's limits stay in the list by account.
+3. **Ink first.** The page is ink on the page's own ground, and colour means someone: an agent keeps its colour, and
+   models and accounts, which have none, are steps of the ink. Only the status line takes the danger tone.
+4. **New numbers.** The week's hours, on the reader's clock, count each run once, at its first model call. What the
+   cache spared is the API's price of everything read as if nothing had been cached, less what it cost with the cache,
+   for who sees money. A member still gets only the agents whose details they see, by day too: the rest is one gray part.
+5. **Pictures.** The period as a city (a building a day), as the team (who carried it), as the night's answers and as a
+   receipt, in three formats, by day or at night. They are drawn on the person's own device from numbers already on the
+   screen: no server renders one, none is stored and none has an address. The person chooses whether the workspace, the
+   agents' names and the cost are on it (the cost starts off), then saves it, hands it to the system's share sheet or
+   sends it to a conversation as any file of theirs.
+6. **The recap** plays those pictures one after the other, where a story's gestures work: the picture alone over the
+   page on a large screen, the whole screen on a phone. With reduced motion they stand still and wait for a press. One
+   account's view has neither pictures nor recap: they tell the team's story.
+7. **Older servers.** Without `days[].agents`, `hours` or `savedUsd` the page leaves out what it can't say: the columns
+   are one tone, and the hours and those facts don't show. With no `sources` there is no account to pick. This replaces
+   point 6 of the addendum of 2026-12-14 for the phone, which no longer keeps the older page.
+
+## Addendum (2026-12-25): dollars are what was paid, and usage by department
+
+Code: `add` in `packages/engine/src/usage-overview.ts`; `departmentCuts` and `usageFacts` in
+`packages/client/src/lib/usage-parts.ts`; web `apps/web/src/components/usage/*`. Tests: the ones above.
+
+1. **An amount is a real charge.** A plan is paid whole, so what its use would have cost through the API is money
+   nobody spent, and "≈" beside it still read as a bill. `usd` now sums only what the API keys were charged, `null` where
+   nothing went through one, and `savedUsd` what the cache spared of that. The page's fact is "Paid through the key", and
+   absent on plans alone; the full lists and the receipt follow. Plans show tokens and shares. The API's price of a
+   plan's use stays inside, where it weighs each agent's part of a window. This supersedes "everything at the API's
+   price" above and in the addendum of 2026-12-23.
+2. **Older apps and servers.** `usd` keeps its place and `estimate` is always false, so an installed app shows the same
+   without an update. An app reading an older server leaves out an amount marked as an estimate.
+3. **By department**, between agents and models, only where a department holds an agent who used something, for
+   whoever sees the page: each department in its own colour and mark, biggest first, then the agents in none, then what agents out of sight
+   used, so it adds up to the period. Tokens and shares only: on plans a department's money would read zero. The app
+   adds up what it already has of each agent (`UsagePart`), with no other read. An agent counts, with all its past, in
+   the department it is in now. The phone doesn't offer it yet.

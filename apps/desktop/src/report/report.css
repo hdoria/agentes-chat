@@ -18,7 +18,7 @@
 }
 .dk-report__title {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--text-h3);
   font-weight: 600;
 }
 .dk-report__lead,
@@ -80,22 +80,21 @@
   gap: 8px;
   margin-top: 16px;
 }
-/* The cover's own buttons: in Settings they are the app's (`.ac-btn`). */
+/* The cover loads no kit: the app's button (`.ac-btn`), its values here. In Settings they are the app's own. */
 :is(.dk-report__acts, .dk-report__all) button:not(.ac-btn) {
   font: inherit;
   font-weight: 600;
   height: 40px;
   padding: 0 16px;
-  border: 1px solid color-mix(in srgb, var(--shade) 12%, transparent);
+  border: 0;
   border-radius: 12px;
-  background: #fff;
+  background: #ededed;
   color: #151514;
   cursor: pointer;
 }
 :is(.dk-report__acts, .dk-report__all) button.is-primary:not(.ac-btn) {
-  border-color: #0063d1;
-  background: #0063d1;
-  color: var(--on-dark);
+  background: #151514;
+  color: #fff;
 }
 :is(.dk-report__acts, .dk-report__all) button:not(.ac-btn):disabled {
   opacity: 0.5;
@@ -103,7 +102,7 @@
 }
 :is(.dk-report__acts, .dk-report__all) button:not(.ac-btn):focus-visible,
 .dk-report__input:focus-visible {
-  outline: 2px solid #0063d1;
+  outline: 2px solid #8a8a85;
   outline-offset: 2px;
 }
 @media (prefers-color-scheme: dark) {
@@ -122,11 +121,16 @@
     background: var(--sunken);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shine) 14%, transparent);
   }
-  .dk-report__input,
-  :is(.dk-report__acts, .dk-report__all) button:not(.ac-btn) {
+  .dk-report__input {
     background: var(--raised-2);
+  }
+  :is(.dk-report__acts, .dk-report__all) button:not(.ac-btn) {
+    background: #2c2c2b;
     color: inherit;
-    border-color: color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+  :is(.dk-report__acts, .dk-report__all) button.is-primary:not(.ac-btn) {
+    background: #efefec;
+    color: #151514;
   }
   /* The cover loads without the kit. Match the field's rim and the light along its top. */
   .dk-report__input {

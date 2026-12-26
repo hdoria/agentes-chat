@@ -1,9 +1,10 @@
+import { maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
 import { outageKey } from "@agenteschat/client/lib/outages";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
-import { Button, IconButton, LineIcon, Text, textLineOf } from "@/ui";
+import { Button, IconButton, LineIcon, PAGE_X, Text, textLineOf } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFontScale } from "@/ui/text-scale";
 import { ReportProblemButton } from "../report/ReportProblemButton";
@@ -26,7 +27,9 @@ export const openSwitchComputer = (machineId: string) => router.push(`/switch-co
 export function OutageNotices() {
   const { outages, data } = useMachineOutages();
   const { dismissed, dismiss } = useDismissedOutages(outages, Boolean(data));
-  const shown = outages.filter((o) => !dismissed.includes(outageKey(o)));
+  // Work we do on a computer (an update, a restart, a move) has no notice, as on the web: it comes back by itself, and
+  // its agents' rows and held tasks already say they wait for it.
+  const shown = outages.filter((o) => !maintenanceOf(o) && !dismissed.includes(outageKey(o)));
   if (shown.length === 0) return null;
   return (
     <View style={styles.list}>
@@ -113,7 +116,7 @@ function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismi
 const CLOSE = 40;
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, gap: 10 },
+  list: { paddingHorizontal: PAGE_X, paddingTop: 4, paddingBottom: 8, gap: 10 },
   card: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   top: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
   line: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 10 },

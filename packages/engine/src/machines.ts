@@ -13,6 +13,7 @@ import {
   MIN_RUNNER_PROTOCOL,
   type PubSub,
   REMOTE_PAUSE_PROTOCOL,
+  type ReportedDevice,
   RUNNER_STOPPED_CLOSE,
   type TaskRoomReport,
 } from "@agenteschat/adapters";
@@ -27,11 +28,12 @@ import {
   isNotNull,
   isNull,
   or,
+  type SQL,
   schema,
   sql,
 } from "@agenteschat/db";
 import { appLocale } from "@agenteschat/i18n/locale";
-import { getAgent, workspaceHomeId } from "./agents";
+import { type Agent, getAgent, workspaceHomeId } from "./agents";
 import { agentOwnerIds, listsAgentSql, managesAgent, managesAgentSql, ownsAgent, REACH_COLUMNS } from "./audience";
 import { type AuditEntry, recordAudit } from "./audit";
 import { isComputerBrain, isSandboxedBrain } from "./brains/types";
@@ -39,7 +41,8 @@ import { caches } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { untilClock } from "./format";
-import { can, requireActiveMembership, requirePermission } from "./organizations";
+import { knownModel } from "./machine-names";
+import { can, type Membership, requireActiveMembership, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
 import {
@@ -74,7 +77,11 @@ export const MACHINE_STALE_MS = 3 * HEARTBEAT_MS;
  */
 export const TASK_OFFLINE_GRACE_MS = 2 * 60_000;
 
-export const MACHINE_LIMITS = { nameChars: 80 };
+/**
+ * `descriptionChars`: a device's description (`machines.description`, `machine_phones.description`), kept short
+ * because the prompt of every agent in the workspace names it, and `promptDescriptionChars` of it does there.
+ */
+export const MACHINE_LIMITS = { nameChars: 80, descriptionChars: 280, promptDescriptionChars: 140 };
 
 /**
  * Server-side signals (never forwarded to clients), for whichever replica
@@ -219,6 +226,11 @@ export const MAINTENANCE_LONGEST_MS = 24 * 60 * 60_000;
 
 /** How a computer's socket closes when our own server stops (a deploy, a restart): never the computer's doing. */
 export const SERVER_STOP_CLOSE = { code: 1001, reason: "server stopping" } as const;
+/**
+ * How it closes when our server hands the computer to another of its processes: any code but 1001, which every runner
+ * waits up to 30 s after, so it dials again within a second.
+ */
+export const SERVER_HANDOVER_CLOSE = { code: 1012, reason: "handed over" } as const;
 
 let serverStartedAt: number | null = null;
 /** The longest our own stop (a deploy) keeps a computer cut off by it reconnecting: one gone longer is just offline. */
@@ -280,7 +292,7 @@ export function shownReconnecting(row: ReconnectRow, now = new Date()): ShownMai
   const closed = last && Date.parse(last.at) >= seen ? last : undefined;
   if (closed?.code === RUNNER_STOPPED_CLOSE && row.kind !== "managed") return null;
   const ourStop =
-    closed?.code === SERVER_STOP_CLOSE.code &&
+    (closed?.code === SERVER_STOP_CLOSE.code || closed?.code === SERVER_HANDOVER_CLOSE.code) &&
     serverStartedAt !== null &&
     serverStartedAt > seen &&
     serverStartedAt - Date.parse(closed.at) < SERVER_DOWN_LONGEST_MS;
@@ -488,6 +500,21 @@ export const cleanMachineName = (name: string | undefined | null) =>
     .replace(/[\p{Cc}]/gu, " ")
     .trim()
     .slice(0, MACHINE_LIMITS.nameChars);
+
+/**
+ * A device's description as it is kept: one line (it is named on one line of the prompt), with no control characters,
+ * within `MACHINE_LIMITS.descriptionChars` (`device.description_too_long` past it). Empty clears it.
+ */
+export function cleanDeviceDescription(text: string) {
+  const clean = text.replace(/[\p{Cc}\s]+/gu, " ").trim();
+  if (clean.length > MACHINE_LIMITS.descriptionChars) {
+    throw new ValidationError(
+      `Keep the description to ${MACHINE_LIMITS.descriptionChars} characters`,
+      "device.description_too_long",
+    );
+  }
+  return clean;
+}
 
 /** `machine.status { machineId, online }` to every member of the org. */
 export async function publishMachineStatus(
@@ -862,8 +889,28 @@ export function egressOnRoute(m: Pick<MachineRow, "egress" | "egressVia">, lende
 }
 
 /**
+ * What each agent keeps on a computer's disk as one person may see it: only the agents shown to them there, and the
+ * right hand's seats added up under its own id, so no seat's (one person's) figure goes out.
+ */
+function diskByAgent(
+  gb: Record<string, number>,
+  shown: ReadonlySet<string>,
+  seats: ReadonlySet<string>,
+  rightHandId: string | undefined,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(gb)) {
+    const as = seats.has(id) || id === rightHandId ? rightHandId : shown.has(id) ? id : undefined;
+    if (as) out[as] = Math.round(((out[as] ?? 0) + n) * 10) / 10;
+  }
+  return out;
+}
+
+/**
  * The machines of an org as one person sees them: every member sees them;
- * the workspace path and the access report only admins and the pairer.
+ * the workspace path, the access report and a connected computer's details (host name, model, versions, when it was
+ * last seen) only admins and the pairer. How a program's fetch stands (`cliFetch`, `cliFetchable`) is everyone's: it
+ * is what an agent's owner waits on or asks for there, and `machine.updated` says it to every member.
  */
 async function machineViews(db: Database, actorId: string, orgId: string, only?: string, now = new Date()) {
   const membership = await requirePermission(db, actorId, orgId, "read");
@@ -901,8 +948,19 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
   const homeRow = rows.find((r) => r.machine.id === home)?.machine;
   const placeId = (await seatPlaceOf(db, orgId, actorId)).machineId;
   const placeRow = rows.find((r) => r.machine.id === placeId)?.machine;
+  // A seat's home is measured under the seat's id (`diskAgents`): the disk counts it as the right hand's.
+  const seatIds = new Set(
+    rows.some(({ machine: m }) => m.load?.diskAgents)
+      ? (
+          await db
+            .select({ id: schema.rightHandSeats.id })
+            .from(schema.rightHandSeats)
+            .where(eq(schema.rightHandSeats.orgId, orgId))
+        ).map((s) => s.id)
+      : [],
+  );
   const [rightHand] =
-    homeRow || placeRow
+    homeRow || placeRow || seatIds.size > 0
       ? await db
           .select({ id: agents.id, name: agents.name, handle: agents.handle, owner: agents.ownerUserId })
           .from(agents)
@@ -935,9 +993,12 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
     const pause = machinePause(m, now);
     // The workspace's own computer (ADR 0056 §10) is a service people use, not a box they look into.
     const managed = m.kind === "managed";
+    const details = admin || mine || managed;
     const online = shownOnline(m, now);
     const viaId = egressViaNow(m.egressVia, now);
     const via = viaId ? rows.find((r) => r.machine.id === viaId) : undefined;
+    // A private agent stays out for whom it is unlisted (`listsAgentTo`), but not on the computer of who paired it.
+    const shown = using.filter((a) => a.machineId === m.id && (a.listed || mine));
     return {
       id: m.id,
       name: m.name,
@@ -976,13 +1037,16 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
           : null,
       /** Its agents wait for its own internet (`agentsReach` `own`, or `ours` on the workspace's computer). */
       noInternet: noInternetOf(cutOff.get(m.id)?.cause),
-      lastSeenAt: m.lastSeenAt?.toISOString() ?? null,
-      hostname: managed ? "" : m.hostname,
+      lastSeenAt: details ? (m.lastSeenAt?.toISOString() ?? null) : null,
+      hostname: managed || !details ? "" : m.hostname,
       os: managed ? "other" : m.os,
-      arch: managed ? "" : m.arch,
+      arch: managed || !details ? "" : m.arch,
+      /** Its model and kind of box, which the apps draw it by; null: unknown, or the workspace's own. */
+      model: managed || !details ? null : knownModel({ hostname: m.hostname, model: m.size?.model }) || null,
+      formFactor: managed ? null : (m.size?.formFactor ?? null),
       /** `system`: each agent works as its own OS user (ADR 0057); `single`: all as the runner's user. */
       mode: m.executors?.mode === "system" ? ("system" as const) : ("single" as const),
-      runnerVersion: m.runnerVersion,
+      runnerVersion: details ? m.runnerVersion : "",
       /** The runner's machine protocol (9+: pause; 10+: access on the machine). */
       protocol: m.protocol,
       /** Its runner is behind this server and how its owner updates it (`runnerUpdateOf`); null: nothing to do. */
@@ -1026,12 +1090,9 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
           : (m.executors?.copies?.fetchable ?? []),
       cliFetch: managed ? null : (m.executors?.copies?.fetch ?? null),
       /** What holds Codex's commands on a Windows computer (`CODEX_UNELEVATED_PROTOCOL`); null elsewhere or unknown. */
-      codexSandbox: m.os === "windows" ? (m.executors?.codex?.sandbox ?? null) : null,
+      codexSandbox: details && m.os === "windows" ? (m.executors?.codex?.sandbox ?? null) : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,
-      // A private agent stays out for whom it is unlisted (`listsAgentTo`), but not on the computer of who paired it.
-      agents: using
-        .filter((a) => a.machineId === m.id && (a.listed || mine))
-        .map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
+      agents: shown.map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
       /**
        * The right hand's id where this computer holds its shared seat (ADR 0175) and this person may open it, as they
        * may any agent's computer here; null otherwise.
@@ -1053,14 +1114,17 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
               sharedGb: m.load.sharedGb ?? null,
               sizeGb: m.load.diskGb ?? null,
               parts: m.load.diskParts ?? null,
+              agents: m.load.diskAgents
+                ? diskByAgent(m.load.diskAgents, new Set(shown.map((a) => a.id)), seatIds, rightHand?.id)
+                : null,
             }
           : null,
       /** Whether the agent browser can run there (protocol 12, ADR 0040); null when its runner doesn't say. */
       browser: m.executors?.browser
         ? {
             available: m.executors.browser.available,
-            version: m.executors.browser.version ?? null,
-            chrome: m.executors.browser.chrome ?? null,
+            version: details ? (m.executors.browser.version ?? null) : null,
+            chrome: details ? (m.executors.browser.chrome ?? null) : null,
             reason: m.executors.browser.reason ?? null,
             code: m.executors.browser.code ?? null,
             /** No Google Chrome there, nor the runner's Chrome for Testing: its agents' browsers fail (ADR 0133). */
@@ -1114,6 +1178,10 @@ export const withTaskLimit = (maxTasks: number, room?: TaskRoomReport) => {
   const limit = sql`jsonb_set(${machines.size}, '{maxTasks}', to_jsonb(${maxTasks}::int))`;
   return room ? sql`jsonb_set(${limit}, '{room}', ${JSON.stringify(room)}::jsonb)` : limit;
 };
+
+/** `size` (the column, or it with a new task limit) with the model and kind of box its runner read after `hello`. */
+export const withDevice = (device: ReportedDevice, size: SQL | typeof machines.size = machines.size) =>
+  sql`${size} || ${JSON.stringify(device)}::jsonb`;
 
 /** `machine.updated` to every member: what changed (no access details: those are for admins and the pairer). */
 
@@ -1464,6 +1532,11 @@ export async function detachMachine(tx: Executor, machine: Pick<MachineRow, "id"
     .set({ machineId: null, brainAccountId: null, updatedAt: now })
     .where(and(eq(agents.orgId, machine.orgId), eq(agents.machineId, machine.id)))
     .returning({ id: agents.id });
+  // Agents of other computers too: a mission or a run may have taken their browser to this one.
+  await tx
+    .update(agents)
+    .set({ browserMachineId: null })
+    .where(and(eq(agents.orgId, machine.orgId), eq(agents.browserMachineId, machine.id)));
   const ids = rows.map((r) => r.id);
   // Remembered so reconnecting this computer gives them back (`confirmDeviceCode`). A connected
   // computer's token hash stays too: a removed row never authenticates (`authenticateMachine`), and
@@ -1621,6 +1694,38 @@ export function setWorkspaceComputers(on: boolean) {
 export const mayBeHome = (m: Pick<MachineRow, "kind">) => !workspaceComputers || m.kind !== "connected";
 
 /**
+ * Why the person can't point the agent at a computer (null: at none), as the error that says so; null: they can. Who
+ * manages the agent may give it any; its owner one they connected, or the workspace's own.
+ */
+export function computerTargetRefusal(
+  agent: Agent,
+  machine: MachineRow | null,
+  actorId: string,
+  membership: Membership,
+): ForbiddenError | null {
+  if (machine && isRightHand(agent))
+    return new ForbiddenError(
+      "Each person picks where their own right hand works, on its page (PUT …/me/right-hand-place), not here.",
+      "agent.right_hand_computer",
+    );
+  if (machine && !mayBeHome(machine))
+    return new ForbiddenError(
+      `${machine.name} can't be an agent's computer here: agents live on the workspace computer and use ${machine.name} when they name it.`,
+      "device.not_home",
+    );
+  if (managesAgent(agent, actorId, membership)) return null;
+  if (!ownsAgent(agent, actorId, membership.roleIds))
+    return new ForbiddenError("Only an admin or the agent's owner can choose its computer", "machine.forbidden");
+  // The workspace's own computers (managed, host) are nobody's: any agent of the workspace may use them.
+  if (machine && machine.kind === "connected" && machine.pairedByUserId !== actorId)
+    return new ForbiddenError(
+      "You can only give your agent a computer you connected yourself. Ask an admin for this one.",
+      "machine.forbidden",
+    );
+  return null;
+}
+
+/**
  * Points an agent at a connected machine, or at none with null. Who manages it (`managesAgent`, ADR 0085 addendum of
  * 2026-11-17) may; so may the agent's owner when they paired that machine or it is the workspace's own (leaving it with
  * none only needs the owner). Never at a brought computer where workspaces have their own (`mayBeHome`).
@@ -1637,33 +1742,10 @@ export async function setAgentComputerTarget(
   const membership = await requirePermission(deps.db, actorId, orgId, "read");
   const agent = await getAgent(deps.db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (machineId && isRightHand(agent)) {
-    throw new ForbiddenError(
-      "Each person picks where their own right hand works, on its page (PUT …/me/right-hand-place), not here.",
-      "agent.right_hand_computer",
-    );
-  }
-  const admin = managesAgent(agent, actorId, membership);
   const machine = machineId ? await getMachine(deps.db, orgId, machineId) : null;
   if (machineId && !machine) throw new NotFoundError("Computer not found", "machine.not_found");
-  if (machine && !mayBeHome(machine)) {
-    throw new ForbiddenError(
-      `${machine.name} can't be an agent's computer here: agents live on the workspace computer and use ${machine.name} when they name it.`,
-      "device.not_home",
-    );
-  }
-  if (!admin) {
-    if (!ownsAgent(agent, actorId, membership.roleIds)) {
-      throw new ForbiddenError("Only an admin or the agent's owner can choose its computer", "machine.forbidden");
-    }
-    // The workspace's own computers (managed, host) are nobody's: any agent of the workspace may use them.
-    if (machine && machine.kind === "connected" && machine.pairedByUserId !== actorId) {
-      throw new ForbiddenError(
-        "You can only give your agent a computer you connected yourself. Ask an admin for this one.",
-        "machine.forbidden",
-      );
-    }
-  }
+  const refused = computerTargetRefusal(agent, machine, actorId, membership);
+  if (refused) throw refused;
   const moved = (machine?.id ?? null) !== agent.machineId;
   // An account is a folder on one computer (ADR 0041): on another computer the agent takes the same person's sign-in
   // of the same plan there, else none, and the move says the plan stayed behind.

@@ -2,11 +2,11 @@ import type { ApiClient, RoutineRun, RoutineScript } from "@agenteschat/client";
 import { fakeRoutineHabit, routineRun } from "../../test/fakes/planning";
 
 /*
- * A routine its script took over (ADR 0317), for the web's stories and the phone's pictures alike: the fake's
- * "Today's Sentry errors", which fires every weekday, the kind of routine a script does.
+ * A routine its script took over (ADR 0317): the fake's "Today's Sentry errors", which fires every weekday, the kind of
+ * routine a script does.
  */
 
-/** The routine's name as the stories and pictures show it (`englishAnswers`). */
+/** The routine's name as the stories show it (`englishAnswers`). */
 export const SCRIPTED = "Today's Sentry errors";
 const prompt = "Check Sentry for new errors today and share a short summary in #eng.";
 

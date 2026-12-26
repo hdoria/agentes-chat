@@ -97,6 +97,50 @@ describe("the page", () => {
     expect(said).toEqual(["O deploy caiu de novo", "Estou olhando os logs agora"]);
   });
 
+  test("answers to my own AI app never push a teammate's unread message out", async () => {
+    const state = withUnreadEng();
+    for (const c of state.channels) if (c.id === ENG_ID) c.unreadCount = 1;
+    const [old, teammate, ada] = state.messages as [State["messages"][number], ...State["messages"]];
+    const answers = Array.from({ length: 6 }, (_, i) => ({
+      ...(ada as State["messages"][number]),
+      id: `m-app-${i}`,
+      body: `Resposta ${i}`,
+      createdAt: ago(10 - i),
+      meta: { answersAppOf: state.me?.user.id },
+    }));
+    state.messages = [old, teammate as State["messages"][number], ...answers];
+    await go(state, "unreads");
+    const eng = screen().getByRole("article", { name: "#eng" });
+    expect([...eng.querySelectorAll(".unreads__msg-body")].map((m) => m.textContent)).toEqual([
+      "O deploy caiu de novo",
+    ]);
+  });
+
+  test("a missed call's line is no message of the caller's, and pushes none out", async () => {
+    const state = withUnreadEng();
+    const channelId = seedDm(state, { type: "person", id: "u-joao" }, { ago: 300, unread: 6, body: "Nota 0" });
+    const joao = { type: "person" as const, id: "u-joao" };
+    const base = { ...(state.messages[0] as State["messages"][number]), channelId, author: joao };
+    for (let i = 1; i <= 5; i++)
+      state.messages.push({ ...base, id: `m-note-${i}`, body: `Nota ${i}`, createdAt: ago(20 - i) });
+    state.messages.push({
+      ...base,
+      id: "m-missed",
+      body: "Chamada perdida",
+      createdAt: ago(1),
+      meta: { bodyCode: "call_missed", notice: { kind: "call_missed" } } as State["messages"][number]["meta"],
+    });
+    await go(state, "unreads");
+    const dm = document.querySelector(`.unreads__conv[aria-label^="João"]`);
+    expect([...(dm?.querySelectorAll(".unreads__msg-body") ?? [])].map((m) => m.textContent)).toEqual([
+      "Nota 1",
+      "Nota 2",
+      "Nota 3",
+      "Nota 4",
+      "Nota 5",
+    ]);
+  });
+
   test("a mention or a DM comes before a channel that only has news; Marcar como lida and Marcar tudo como lido", async () => {
     const state = withUnreadEng();
     seedDm(state, { type: "agent", id: ADA_ID }, { ago: 300, unread: 1, body: "Terminei o relatório" });

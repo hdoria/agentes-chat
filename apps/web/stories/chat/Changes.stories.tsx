@@ -93,7 +93,7 @@ const lodiChanged =
       said(
         "m-change",
         { type: "agent", id: LODI_ID },
-        // A card says the reply itself: only a reply with no card shows its words (`cardKeepsWords`).
+        // A card says the reply itself: only a reply with no card shows its words.
         card ? "" : "Done, Ada can edit the launch videos now.",
         1,
         {
@@ -225,3 +225,35 @@ export const SkillAudience: StoryObj = {
   }),
   tags: ["narrow", "long-text"],
 };
+
+/** A routine its agent ended once what it waited for happened: said under its last report, with Undo. */
+export const RoutineEnded: StoryObj = screen(DM, {
+  state: (s) => {
+    withRightHand(s);
+    const dm = seedDm(s, { type: "agent", id: LODI_ID }, { ago: 10, body: "Hi Lodi" });
+    const name = "Watch the domain transfer";
+    s.messages.push(
+      said(
+        "m-ended",
+        { type: "agent", id: LODI_ID },
+        "The transfer of shop.example.com finished and the site opens normally.",
+        1,
+        {
+          meta: { routine: { id: "rt-transfer", name, runId: "rr-transfer" } },
+          actions: [
+            {
+              ...receipt(s.me?.user.id ?? ""),
+              id: "act-ended",
+              kind: "routine.updated",
+              messageId: "m-ended",
+              target: { type: "routine", id: "rt-transfer", title: name },
+              params: { name, fields: ["active"], active: false, ended: true },
+            },
+          ],
+        },
+        dm,
+      ),
+    );
+    return s;
+  },
+});

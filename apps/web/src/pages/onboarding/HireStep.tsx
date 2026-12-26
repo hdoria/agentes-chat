@@ -1,4 +1,4 @@
-import type { PlanDiscount, PlanOffer } from "@agenteschat/client/lib/billing";
+import { type PlanDiscount, type PlanOffer, planLine } from "@agenteschat/client/lib/billing";
 import { type FirstArea, nextAreas } from "@agenteschat/client/lib/first-areas";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
@@ -19,17 +19,18 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenBilling } from "@/components/BillingLinkButton";
 import { analytics } from "@/lib/analytics";
 import { AREA_ICON } from "./areas";
-import { Box, type ShellFace } from "./Shell";
+import { Box, type ShellFace, WayOut } from "./Shell";
 import "./hire-step.css";
 
 /*
  * The plan step (ADR 0162, amended by ADR 0264's addendum of 2026-11-27) of a workspace waiting for its first plan
  * (agentes.chat Cloud, ADR 0079): the first agent asleep at night in the middle of the places the next ones can take,
- * one line of what it delivers today (the plan's own line says agents have no limit), then the plan the billing
- * service recommends: its name and price on one line, what the billing service takes off it for this workspace (the
- * plan's own price struck before the lowered one, a green chip after the name says how much off and for how long, and
- * the fine line that Checkout applies it, as the site and the billing service's own pages show it), what it includes,
- * and the way to every plan. "Not now" asks first (without a plan the agent
+ * one line of what it delivers today (the plan's own line says agents have no limit), then the plan picked before
+ * signing up, on its period, else the one the billing service recommends: its name and price on one line, what a year
+ * is billed when it is yearly, what the billing service takes off it for this workspace (the plan's own price struck
+ * before the lowered one, a green chip after the name says how much off and for how long, and the fine line that
+ * Checkout applies it, as the site and the billing service's own pages show it), what it includes, and the way to every
+ * plan. "Not now" asks first (without a plan the agent
  * doesn't start), then leaves the plan for later; the button, there and on the step, opens the plan's Checkout. Back
  * from paying (`confirming`), the payment said as received until the hold lifts. The plan's facts are the billing
  * service's list, never this server's.
@@ -41,7 +42,7 @@ import "./hire-step.css";
  * Decorative: no words on the sky.
  */
 function HireBand({ who, next }: { who: ShellFace; next: readonly FirstArea[] }) {
-  const options = useMemo(() => teamSky(0, 0), []);
+  const options = useMemo(() => teamSky(0), []);
   const place = (area: FirstArea | undefined, far: boolean) =>
     area && (
       <span className="team-scene__mark team-scene__mark--slot onb-place" data-far={far ? "" : undefined}>
@@ -51,7 +52,7 @@ function HireBand({ who, next }: { who: ShellFace; next: readonly FirstArea[] })
   const dots = <span className="onb-dots" />;
   return (
     <div className="onb-pass" aria-hidden="true">
-      <div className="team-scene team-scene--band onb-pass__sky">
+      <div className="team-scene onb-pass__sky">
         <PixelSky options={options} />
         <div className="team-scene__row onb-grow">
           {place(next[0], true)}
@@ -110,7 +111,7 @@ export function HireTeam({
   eyebrow?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const hire = useOpenBilling(orgId, "onboarding", offer?.key);
+  const hire = useOpenBilling(orgId, "onboarding", offer?.key, offer?.period);
   const allPlans = useOpenBilling(orgId, "onboarding");
   const checkout = () => {
     analytics.track("onboarding_checkout_opened", { plan: offer?.key ?? "any" });
@@ -149,16 +150,7 @@ export function HireTeam({
         ) : undefined
       }
       wayOut={
-        confirming ? undefined : (
-          <button
-            type="button"
-            className="onbx__back onbx__back--text"
-            disabled={skipping || hire.isPending}
-            onClick={() => setSkipAsk(true)}
-          >
-            {t("onboarding.hire.later")}
-          </button>
-        )
+        confirming ? undefined : <WayOut disabled={skipping || hire.isPending} onClick={() => setSkipAsk(true)} />
       }
       acts={
         !confirming && (
@@ -204,7 +196,13 @@ export function HireTeam({
           <span className="onb-offer__name">
             {/* Why the Cloud costs, beside the plan's name: one's own server is free, said here and nowhere louder. */}
             <HintLine name={t("hosting.whyPaid")} hint={t("hosting.whyPaidText")}>
-              <b>{offer ? t("onboarding.hire.plan", { name: offer.name }) : t("onboarding.flow.plan.generic")}</b>
+              <b>
+                {offer?.period
+                  ? planLine(t, offer.name, offer.period)
+                  : offer
+                    ? t("onboarding.hire.plan", { name: offer.name })
+                    : t("onboarding.flow.plan.generic")}
+              </b>
             </HintLine>
             {cut && (
               <Chip tone="saving">{t("onboarding.hire.discount", { percent: cut.percent, count: cut.months })}</Chip>
@@ -225,10 +223,13 @@ export function HireTeam({
             </span>
           )}
         </div>
+        {offer?.billed && <p className="onb-offer__fine">{offer.billed}</p>}
         {/* In the fine line, not a row of its own: the step keeps its height on a phone. */}
         <p className="onb-offer__fine">
           {cut ? t("common.joinSentences", { a: fine, b: t("onboarding.hire.discountAtCheckout") }) : fine}
         </p>
+        {/* The plan is not the AI: a key or an AI plan comes on the next step. */}
+        <p className="onb-offer__fine">{t("onboarding.hire.ai")}</p>
         {offer && (
           <button
             type="button"

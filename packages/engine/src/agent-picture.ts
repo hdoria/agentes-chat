@@ -225,12 +225,12 @@ export function agentPicturePrompt(description: string) {
 /**
  * The image models an agent's picture is made with, in the order one is picked (ADR 0314): for each provider that
  * makes pictures, its established model with a low, fixed price for one square picture of about a thousand pixels
- * (Gemini's Nano Banana 2.1 at $0.034, OpenAI's GPT Image 1 Mini at $0.064 at worst, Gemini 2.5 Flash Image through
+ * (Gemini's Nano Banana 2.1 at $0.034, OpenAI's GPT Image 2.5 Flare at $0.24 at worst, Gemini 2.5 Flash Image through
  * OpenRouter at $0.06 at worst). A workspace with none of them makes it with its first image model (its own endpoint's).
  */
 export const AGENT_PICTURE_MODELS = [
   "gemini-nano-banana-2.1",
-  "gpt-image-1-mini",
+  "gpt-image-2.5-flare",
   "openrouter:google/gemini-2.5-flash-image",
 ] as const;
 

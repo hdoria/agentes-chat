@@ -15,8 +15,8 @@ import {
   cancelRun,
   canTalkTo,
   canViewCost,
-  continuePausedRuns,
   continueRun,
+  continueTasks,
   editorsOf,
   GIF_RATINGS,
   getMembership,
@@ -55,16 +55,19 @@ import {
   NotFoundError,
   orgOverview,
   orgSettingsFor,
+  pauseAgents,
   pickerEndpoint,
   pickerModels,
   publishWorkspaceMode,
   queueInvitationEmail,
   requirePermission,
   resendInvitation,
+  resumeAgents,
   rotateCredential,
   runErrorDetail,
   SIDEBAR_DM_SHOWS,
   SIDEBAR_FAVORITE_LIMIT,
+  SIDEBAR_HIDDEN_LIMIT,
   SIDEBAR_ITEMS,
   SIDEBAR_PIN_LIMIT,
   SIDEBAR_PLACES,
@@ -108,8 +111,10 @@ import {
 } from "@agenteschat/engine";
 import { contextWindowOf, nanoUsdToUsd, PROVIDERS, pricesAt, usdToNanoUsd } from "@agenteschat/providers";
 import { createRoute, z } from "@hono/zod-openapi";
+import { CallPace } from "./call-schemas";
 import {
   type AppDeps,
+  aiStatusDeps,
   body,
   createAppRouter,
   errors,
@@ -268,7 +273,7 @@ const Settings = z
     }),
     approvalsLevel: ApprovalsLevel.openapi({
       description:
-        "What every agent without its own choice asks before acting (ADR 0173). `risky` by default. Set with `PUT …/approvals-level`.",
+        "What every agent without its own choice asks before acting (ADR 0173). A new workspace starts at `never`. Set with `PUT …/approvals-level`.",
     }),
     voiceAvailable: z.boolean().openapi({
       description: "Read only: this server has a speech engine now, from its environment or from its owner's Settings.",
@@ -440,6 +445,7 @@ const AgentDetail = z
     callLook: z.enum(["calm", "natural", "expressive"]).openapi({
       description: "How lively its face is in calls: how often it nods and glances.",
     }),
+    callPace: CallPace.openapi({ description: "How fast it speaks in calls." }),
     cameraScene: z.string().nullable().openapi({
       description: "The room its camera shows in calls: the one in use (its default when nobody chose one).",
     }),
@@ -454,6 +460,9 @@ const Run = z
     threadId: z.uuid(),
     trigger: z.string(),
     status: z.string(),
+    paused: z.boolean().openapi({
+      description: "`waiting_input` because an admin paused every agent (ADR 0340): it waits on nobody's answer.",
+    }),
     error: z.string().nullable(),
     errorCode: z.string().optional().openapi({ description: "Stable code of `error` (translate with `errorParams`)." }),
     errorParams: z.record(z.string(), z.string()).optional(),
@@ -651,13 +660,31 @@ const EndedTask = z
         agentId: z.string().optional().openapi({ description: "The agent that stopped it at their word." }),
       })
       .nullable(),
+    stopped: z.enum(["credit"]).nullable().openapi({ description: "`credit`: it stopped for lack of credit." }),
+    canContinue: z.boolean().openapi({
+      description:
+        "You may continue it (`POST …/task-manager/continue`). False too for one it can't take on: already made up for, its message deleted, its agent archived, its task finished, asked by another agent, or a routine's run that had acted.",
+    }),
   })
   .openapi("EndedTask");
 
+const AgentsPause = z
+  .object({
+    at: z.string(),
+    by: z.object({ userId: z.string(), name: z.string() }).nullable(),
+  })
+  .nullable()
+  .openapi({ description: "An admin paused every agent and routine: since when and who. Null while they work." });
+
 const TaskManagerView = z
   .object({
+    paused: AgentsPause,
     tasks: z.array(ManagedTask),
     ended: z.array(EndedTask),
+    stoppedEarlier: z.array(EndedTask).openapi({
+      description:
+        "What stopped for lack of credit in the last 7 days that you may continue and `ended` leaves out: before `since`, or past its maximum.",
+    }),
     hidden: z
       .object({
         total: z.number().int(),
@@ -1283,11 +1310,18 @@ export function managementRoutes(deps: AppDeps) {
         .optional()
         .openapi({
           description:
-            "Your own channel sections, in order, each with its channels in order (a channel in one at most). A section with no channel or no name is dropped. Left out: kept as stored.",
+            "Your own sections, in order, each with its channels and agents in order (each in one at most): in `channelIds`, a channel's id or `agent:<id>`. A section holding nothing or with no name is dropped. Left out: kept as stored.",
         }),
       dms: z.enum(SIDEBAR_DM_SHOWS).optional().openapi({
         description: "Mensagens diretas lists everyone (`all`) or only who you talked to (`recent`). Left out: kept.",
       }),
+      hiddenAgents: z
+        .array(z.string().min(1).max(64))
+        .max(SIDEBAR_HIDDEN_LIMIT)
+        .optional()
+        .openapi({
+          description: `Ids of the agents you took off your own list, at most ${SIDEBAR_HIDDEN_LIMIT}. They keep working, and stay in Team and in search. Left out: kept as stored.`,
+        }),
     })
     .openapi("SidebarView");
 
@@ -1297,7 +1331,7 @@ export function managementRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/me/sidebar/view",
       tags: ["Members"],
       security,
-      summary: "How your sidebar shows the agents, your Favoritos and your channel sections, in this workspace",
+      summary: "How your sidebar shows the agents, your Favoritos and your sections, in this workspace",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ view: SidebarView })), ...errors },
     }),
@@ -1313,7 +1347,7 @@ export function managementRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/me/sidebar/view",
       tags: ["Members"],
       security,
-      summary: "Keep how your sidebar shows the agents, your Favoritos and your channel sections, in this workspace",
+      summary: "Keep how your sidebar shows the agents, your Favoritos and your sections, in this workspace",
       description:
         "Yours alone, on every device. Replaces the fields given; a field left out, the tools' places and the orders stay.",
       request: { params: OrgParams, body: body(z.object({ view: SidebarView })) },
@@ -1769,6 +1803,7 @@ export function managementRoutes(deps: AppDeps) {
           mediaReplies: v.mediaReplies,
           voiceId: v.voiceId,
           callLook: v.callLook,
+          callPace: v.callPace,
           cameraScene: camera?.scene ?? null,
           channels: d.channels,
           createdAt: v.createdAt.toISOString(),
@@ -2024,12 +2059,49 @@ export function managementRoutes(deps: AppDeps) {
   app.openapi(
     createRoute({
       method: "post",
+      path: "/organizations/{orgId}/agents-pause",
+      tags: ["Usage"],
+      security,
+      summary: "Pause every agent and routine of the workspace (ADR 0340)",
+      description:
+        "Administrators only. What is at work stops at its last step and waits; routines skip their slots; a person's message is answered with `run.org_agents_paused`. Already paused, it keeps who did and since when.",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ paused: AgentsPause })), ...errors },
+    }),
+    async (c) => {
+      const pause = await pauseAgents({ db, pubsub: adapters.pubsub }, c.get("user").id, c.req.valid("param").orgId);
+      return c.json({ paused: pause && { at: pause.at.toISOString(), by: pause.by } }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/agents-pause",
+      tags: ["Usage"],
+      security,
+      summary: "Let every agent and routine go on (ADR 0340)",
+      description:
+        "Administrators only. What the pause stopped goes on, the oldest first and spaced; anything it held for more than 7 days ends instead, and a routine paused on its own stays paused. 403 `org.paused` while whoever runs the server holds the workspace: that isn't lifted here.",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ resumed: z.number().int() })), ...errors },
+    }),
+    async (c) => {
+      const out = await resumeAgents({ db, pubsub: adapters.pubsub }, c.get("user").id, c.req.valid("param").orgId);
+      if (out.resumed > 0) deps.wakeWorkers?.();
+      return c.json(out, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
       path: "/organizations/{orgId}/task-manager/continue",
       tags: ["Usage"],
       security,
-      summary: "Continuar agora on several runs paused near a limit (ADR 0118): each goes on until that window resets",
+      summary: "Continue several tasks: paused near a limit (ADR 0118), or stopped for lack of credit",
       description:
-        "For who may press it on each run's card or routine (`wait.canContinue`). Runs that moved on are skipped. Refused for every run, the first refusal comes back: 403 `run.answer_forbidden`, or 409 `run.continue_extra_off` / `run.continue_extra_used_up` when going on would pass the plan without paid extra usage.",
+        "For who may press it on each run's card or routine (`wait.canContinue`, or `canContinue` of one that ended). A paused run goes on until its window resets; one that stopped for lack of credit starts again on the message that asked, or goes on from what it had done, and a routine's that had done nothing runs again now. 403 `org.paused` while the workspace is still on hold. Runs that moved on are skipped. Refused for every run, the first refusal comes back: 403 `run.answer_forbidden`, or 409 `run.continue_extra_off` / `run.continue_extra_used_up` when going on would pass the plan without paid extra usage.",
       request: {
         params: OrgParams,
         body: {
@@ -2042,7 +2114,12 @@ export function managementRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { runIds } = c.req.valid("json");
-      const out = await continuePausedRuns({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, runIds);
+      const out = await continueTasks(
+        { ...aiStatusDeps(deps), db, pubsub: adapters.pubsub },
+        c.get("user").id,
+        orgId,
+        runIds,
+      );
       if (out.continued > 0) deps.wakeWorkers?.();
       return c.json(out, 200);
     },
@@ -2086,9 +2163,9 @@ export function managementRoutes(deps: AppDeps) {
       tags: ["Usage"],
       security,
       summary:
-        "Continue a run a person stopped, or one that reached its step limit or stopped because it got stuck (same people as stopping it): a new run of the agent picks up where it stopped",
+        "Continue a run a person stopped, long work its AI provider cut off, or an answer cut off midway (same people as stopping it): a new run of the agent picks up where it stopped",
       description:
-        "Only for a run stopped by a person while it worked, one that ended at its step limit (its reply has `meta.stepLimit`, with `stuck: true` when it stopped because it went in circles), or a catch-up skipped as already handled (\"Responder mesmo assim\" on its note, `meta.usageWait.closed`, ADR 0136: also anyone who asked in it, for 7 days; the new run reads the catch-up and can't pass, and that conversation isn't skipped again for 7 days); once per reply (`meta.canceled.continuedRunId`, `meta.stepLimit.continuedRunId`, `meta.usageWait.continuedRunId`). 409 `run.not_continuable` otherwise, 409 `run.agent_busy` while the agent already works in that conversation. The channel hears `run.continued`.",
+        "Only for a run stopped by a person while it worked, long work its AI provider cut off (its end home has `meta.workEnd`), an answer its AI's program or a server restart cut off midway (`continuable` in its `meta.brainInterrupted` or `meta.interrupted`), or a catch-up skipped as already handled (\"Responder mesmo assim\" on its note, `meta.usageWait.closed`, ADR 0136: also anyone who asked in it, for 7 days; the new run reads the catch-up and can't pass, and that conversation isn't skipped again for 7 days); once per reply (`meta.canceled.continuedRunId`, `meta.workEnd.continuedRunId`, `meta.usageWait.continuedRunId`, `meta.brainInterrupted.continuedRunId`, `meta.interrupted.continuedRunId`). 409 `run.not_continuable` otherwise, 409 `run.agent_busy` while the agent already works in that conversation. The channel hears `run.continued`.",
       request: { params: OrgParams.extend({ runId: z.uuid() }) },
       responses: { 200: json(z.object({ runId: z.uuid() })), ...errors },
     }),

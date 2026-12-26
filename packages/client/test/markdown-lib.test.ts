@@ -4,10 +4,12 @@ import {
   detailsAt,
   firstMentioned,
   headingOf,
+  INLINE,
   internalIds,
   parseMarkdown,
   readsAsPageTitle,
   tableAt,
+  taskLines,
 } from "../src/lib/markdown";
 
 describe("mentions", () => {
@@ -17,6 +19,14 @@ describe("mentions", () => {
     expect(firstMentioned("@theo!", team)).toBe(team[0]);
     expect(firstMentioned("mande para lia@acme.com.br", team)).toBeUndefined();
     expect(firstMentioned("bom dia, time", team)).toBeUndefined();
+  });
+
+  test("an accented name mentions nobody by its first letters; a word in another script right after a handle does", () => {
+    const team = [{ handle: "jo" }];
+    for (const text of ["@João, pode ver?", "@João".normalize("NFD"), "@Joệ viu"])
+      expect(firstMentioned(text, team)).toBeUndefined();
+    for (const text of ["@joさん", "@jo你好", "@jo님", "@jo — viu", "“@jo”"])
+      expect(firstMentioned(text, team)).toBe(team[0]);
   });
 });
 
@@ -43,6 +53,14 @@ describe("tables", () => {
     const marked = tableAt(["| a | b | c |", "|:---:|:---|---:|", "| x | 1 | y |"], 0);
     expect(marked?.table.align).toEqual(["center", "left", "right"]);
     expect(marked?.next).toBe(3);
+  });
+
+  test("an escaped pipe stays in its cell, also at the row's end", () => {
+    const table = tableAt(["| Command | Does |", "|---|---|", "| `ls \\| wc` | counts |", "| a | b \\|"], 0)?.table;
+    expect(table?.rows).toEqual([
+      ["`ls | wc`", "counts"],
+      ["a", "b |"],
+    ]);
   });
 
   test("a line with pipes but no rule under it is text", () => {
@@ -144,6 +162,11 @@ test("a title's `code` and **bold**, the rest as typed: no link or mention, noth
     { text: "CI", mark: "bold" },
     { text: " de https://example.com @ana" },
   ]);
+  expect(codeAndBoldParts("**Run `bun test`, see [docs](https://example.com)**")).toEqual([
+    { text: "Run ", mark: "bold" },
+    { text: "bun test", mark: "code" },
+    { text: ", see [docs](https://example.com)", mark: "bold" },
+  ]);
   expect(codeAndBoldParts("um ` sozinho e **meio")).toEqual([{ text: "um ` sozinho e **meio" }]);
   expect(codeAndBoldParts("vazio: ``")).toEqual([{ text: "vazio: ``" }]);
   expect(codeAndBoldParts("")).toEqual([]);
@@ -219,11 +242,56 @@ describe("numbered lists", () => {
   });
 });
 
+describe("nested lists", () => {
+  test("an item indented under another nests in it, whatever its marker; back out at the margin", () => {
+    const [list] = parseMarkdown("- a\n  - b\n    1. c\n  - d\n- e");
+    expect(list).toEqual({
+      type: "list",
+      ordered: false,
+      items: ["a", "b", "c", "d", "e"],
+      nest: [
+        { level: 0, ordered: false },
+        { level: 1, ordered: false },
+        { level: 2, ordered: true },
+        { level: 1, ordered: false },
+        { level: 0, ordered: false },
+      ],
+    });
+    // Under a number, its own width ("1. ") in: three columns.
+    const [steps] = parseMarkdown("1. Step\n   - [ ] part\n2. Next");
+    expect(steps?.type === "list" && steps.nest?.map((n) => n.level)).toEqual([0, 1, 0]);
+    // A flat list stays as it always was, with no `nest`.
+    expect(parseMarkdown("- a\n- b")).toEqual([{ type: "list", ordered: false, items: ["a", "b"] }]);
+  });
+
+  test("each task box's line, in the order the text draws them, checklists anywhere", () => {
+    const text = [
+      "## Design", // 0
+      "- [ ] sketch", // 1
+      "- [x] review", // 2
+      "  - [ ] nested", // 3
+      "", // 4
+      "Copy:", // 5
+      "1. [ ] draft", // 6
+      "```", // 7
+      "- [ ] in code", // 8
+      "```", // 9
+      "<details><summary>More</summary>", // 10
+      "- [ ] hidden", // 11
+      "</details>", // 12
+    ].join("\n");
+    expect(taskLines(text)).toEqual([1, 2, 3, 6]);
+  });
+});
+
 describe("long lines", () => {
   test("a heading's level and title, without the marks that close it", () => {
     expect(headingOf("## Notes ##")).toEqual({ level: 2, title: "Notes" });
     expect(headingOf("### Plan #")).toEqual({ level: 3, title: "Plan" });
     expect(headingOf("# Título  ")).toEqual({ level: 1, title: "Título" });
+    // A word's own mark stays.
+    expect(headingOf("## Notes on C#")).toEqual({ level: 2, title: "Notes on C#" });
+    expect(headingOf("## C# ##")).toEqual({ level: 2, title: "C#" });
     expect(headingOf("#NoSpace")).toBeNull();
     expect(headingOf("####### seven")).toBeNull();
   });
@@ -235,6 +303,16 @@ describe("long lines", () => {
     expect(tableAt(["a | b", `${blank}x`], 0)).toBeNull();
     expect(tableAt(["a | b", "--- | ---", `+${blank}x | 1`], 0)?.table.align).toEqual(["left", "right"]);
     parseMarkdown(`<details>\n<summary></summary>${"</summary>x".repeat(10_000)}\r`);
+    // Brackets and addresses nothing closes.
+    expect("[".repeat(100_000).match(INLINE)).toBeNull();
+    expect("[a](".repeat(25_000).match(INLINE)).toBeNull();
+    // An embedded picture's address is a link's whole, however long; many that nothing closes cost their length.
+    const picture = `[Logo](data:image/png;base64,${"iVBORw0KGgo".repeat(2_000)}==)`;
+    expect(`!${picture} of the orchard`.match(INLINE)?.[4]).toBe(picture);
+    expect("[a](data:image/png;base64,".repeat(4_000).match(INLINE)).toBeNull();
+    expect(`${"[".repeat(1_000)}a](data:image/png;base64,${"A".repeat(400_000)}`.match(INLINE)).toBeNull();
+    // A line separator, as documents paste it, ends no line here.
+    expect(parseMarkdown(`<details>${blank}x\u2028y`, { details: true })[0]?.type).toBe("details");
     expect(internalIds(`id${blank}x`)).toEqual([]);
     expect(performance.now() - started).toBeLessThan(1000);
   });

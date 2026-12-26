@@ -63,6 +63,15 @@ export const ICONS = {
   target: [c(12, 12, 8), c(12, 12, 4), c(12, 12, 0.8, true)],
   list: [p("M9 6.5h11M9 12h11M9 17.5h11"), p("M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01", 2.6)],
   filter: [p("M4 7h16M7 12h10M10 17h4")],
+  /** The menu at the screen's left: two lines from that side, the lower one shorter. */
+  menu: [p("M4 8.5h16M4 15.5h10", 2)],
+  /** Settings: the web's gear (kit `settings`) on this grid. */
+  gear: [
+    p(
+      "M18.31 10.07L20.77 10.61L20.77 13.39L18.31 13.93L17.83 15.1L19.19 17.22L17.22 19.19L15.1 17.83L13.93 18.31L13.39 20.77L10.61 20.77L10.07 18.31L8.9 17.83L6.78 19.19L4.81 17.22L6.17 15.1L5.69 13.93L3.23 13.39L3.23 10.61L5.69 10.07L6.17 8.9L4.81 6.78L6.78 4.81L8.9 6.17L10.07 5.69L10.61 3.23L13.39 3.23L13.93 5.69L15.1 6.17L17.22 4.81L19.19 6.78L17.83 8.9Z",
+    ),
+    c(12, 12, 2.9),
+  ],
   reply: [p("M4 5h16v9H11l-4 3.5V14H4Z"), p("M9 9h6")],
   copy: [r(8, 8, 11.5, 11.5, 2.5), p("M5 15.5V6.5A1.5 1.5 0 0 1 6.5 5h9")],
   link: [
@@ -136,6 +145,10 @@ export const ICONS = {
     r(8.2, 10.6, 3.3, 2.6, 0.4),
     r(12.5, 10.6, 3.3, 2.6, 0.4),
   ],
+  computerMacMini: [r(3, 7.5, 18, 10, 3), p("M3 13.5h18")],
+  computerMacStudio: [r(5, 5, 14, 14, 3), p("M5 10.5h14"), p("M8.4 15.5h2M12.5 15.5h3")],
+  computerImac: [r(3.5, 3, 17, 13, 2), p("M3.5 12.5h17"), p("M10.5 16 10 20.5h4L13.5 16")],
+  computerLaptop: [r(4, 4.5, 16, 11, 2), p("M2.5 18.2h19l-.9 1.1a1.6 1.6 0 0 1-1.2.6H4.6a1.6 1.6 0 0 1-1.2-.6Z")],
   computerLinux: [r(3, 4.5, 18, 15, 2.5), p("M3 8.6h18"), p("m7.2 12 2.6 2.1-2.6 2.1M12 16.3h4.6")],
   archive: [r(3.5, 5, 17, 4, 1.2), p("M5 9v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9M10 13h4")],
   circle: [c(12, 12, 7)],
@@ -163,6 +176,18 @@ export const ICONS = {
   ],
   photos: [r(3.5, 5, 17, 14, 3), c(9, 10, 1.6), p("m4 17 5-4.5 4 3.5 3-2.5 4 3.5")],
   drive: [p("M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z")],
+  // Caixa: a tray, what arrives resting in it (the web's `inbox` on this grid).
+  inbox: [
+    p("M3.6 13.8 6.24 5.4h11.52l2.64 8.4V18a1.2 1.2 0 0 1-1.2 1.2H4.8A1.2 1.2 0 0 1 3.6 18Z"),
+    p("M3.6 13.8h4.8a3.6 3.6 0 0 0 7.2 0h4.8"),
+  ],
+  // Settings: the web's `cog` on this grid.
+  cog: [
+    p(
+      "M18.3 10.1L20.8 10.6L20.8 13.4L18.3 13.9L17.8 15.1L19.2 17.2L17.2 19.2L15.1 17.8L13.9 18.3L13.4 20.8L10.6 20.8L10.1 18.3L8.9 17.8L6.8 19.2L4.8 17.2L6.2 15.1L5.7 13.9L3.2 13.4L3.2 10.6L5.7 10.1L6.2 8.9L4.8 6.8L6.8 4.8L8.9 6.2L10.1 5.7L10.6 3.2L13.4 3.2L13.9 5.7L15.1 6.2L17.2 4.8L19.2 6.8L17.8 8.9Z",
+    ),
+    c(12, 12, 2.9),
+  ],
   // Recording a call: a ring round a filled dot, bigger than an issue's.
   record: [c(12, 12, 8.5), c(12, 12, 4.5, true)],
   // The receipts of what an agent did (Desfazer, issue, memory).
@@ -203,6 +228,8 @@ export const ICONS = {
   person: [c(12, 8.4, 3.8), p("M5 20.4c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5")],
   // The web's reply arrow on this grid. `reply` here is the web's thread drawing.
   replyTo: [p("M9.6 6 4.8 10.8l4.8 4.8M4.8 10.8h8.4a6 6 0 0 1 6 6v1.8")],
+  // The reply arrow the other way round, as the web's.
+  forward: [p("m14.4 6 4.8 4.8-4.8 4.8M19.2 10.8h-8.4a6 6 0 0 0-6 6v1.8")],
   // The web's swap arrows on this grid: one agent asking another, between their faces.
   swap: [p("M4.8 8.4h13.8M15.6 5.4l3 3-3 3M19.2 15.6H5.4M8.4 12.6l-3 3 3 3")],
   // A menu's mark after a row's value (the system's pop-up button): a chevron up over a chevron down.
@@ -220,12 +247,23 @@ export const ICONS = {
     ),
   ],
   bulb: [p("M9 18h6M9.96 21h4.08M12 3a6 6 0 0 0-3.48 10.92v2.04h6.96v-2.04A6 6 0 0 0 12 3z")],
-  pullRequest: [p("M7.2 3.6v16.8M16.8 10.8v9.6M7.2 8.4a3.6 3.6 0 0 0 3.6 3.6h2.4a3.6 3.6 0 0 1 3.6 3.6")],
+  pullRequest: [
+    c(6.6, 5.4, 2.3),
+    c(6.6, 18.6, 2.3),
+    c(17.4, 18.6, 2.3),
+    p("M6.6 7.7v8.6M6.6 9.6a3.6 3.6 0 0 0 3.6 3.6h3.6a3.6 3.6 0 0 1 3.6 3.1"),
+  ],
   calendar: [
     p("M7.2 4.2h9.6a3.6 3.6 0 0 1 3.6 3.6v9a3.6 3.6 0 0 1-3.6 3.6H3.6V7.8a3.6 3.6 0 0 1 3.6-3.6z"),
     p("M3.6 9.6h16.8M8.4 2.4V6M15.6 2.4V6"),
   ],
   message: [p("M7.8 4.8h9a3.6 3.6 0 0 1 3.6 3.6v4.8a3.6 3.6 0 0 1-3.6 3.6H3.6V9a4.2 4.2 0 0 1 4.2-4.2z")],
+  // A conversation marked as read, and as not read: the message with a check, and with the dot of what is new.
+  read: [
+    p("M7.8 4.8h9a3.6 3.6 0 0 1 3.6 3.6v4.8a3.6 3.6 0 0 1-3.6 3.6H3.6V9a4.2 4.2 0 0 1 4.2-4.2z"),
+    p("m8.8 10.9 2.2 2.2 4.2-4.3"),
+  ],
+  unread: [p("M13.8 4.8h-6A4.2 4.2 0 0 0 3.6 9v7.8h13.2a3.6 3.6 0 0 0 3.6-3.6v-2.4"), c(18.6, 6, 2.4, true)],
   plug: [p("M9 3.6v4.8M15 3.6v4.8M6 8.4h12v3a6 6 0 0 1-12 0zM12 17.4v3")],
   // The web's app store on this grid: three apps and the place of one more (a plus).
   apps: [
@@ -299,6 +337,9 @@ export const ICONS = {
   video: [r(3, 6.5, 12.5, 11, 2.5), p("M15.5 10.5 21 7.5v9l-5.5-3")],
   videoOff: [r(3, 6.5, 12.5, 11, 2.5), p("M15.5 10.5 21 7.5v9l-5.5-3"), p("M3 3.5l18 17")],
   captions: [r(3, 5.5, 18, 13, 2.5), p("M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6")],
+  // Where a call sounds: the loudspeaker (the phone sending its sound out), and headphones or earbuds.
+  speakerphone: [r(7.5, 3, 9, 18, 2.2), p("M11 17.8h2"), p("M4.4 8.6a6 6 0 0 0 0 6.8M19.6 8.6a6 6 0 0 1 0 6.8")],
+  headphones: [p("M4 16V12a8 8 0 0 1 16 0v4"), r(4, 14, 4, 6, 1.6), r(16, 14, 4, 6, 1.6)],
   // A raised hand in a call: the web's (kit `hand`) on this grid.
   hand: [
     p(

@@ -165,6 +165,23 @@ describe("relay sending", () => {
     ).rejects.toMatchObject({ code: "invalid_request" });
   });
 
+  test("how long a message is kept goes on to both phones, a day at most; one from an older server says nothing", async () => {
+    const { instance } = await registered();
+    const sender = createFakePushSender();
+    const deps = { db, sender, rateLimiter: createMemoryRateLimiter() };
+    await relaySend(deps, instance, [msg(1, { ring: true, ttlSeconds: 45 }), iphone(2, { ttlSeconds: 40 }), msg(3)]);
+    expect(sender.sent).toEqual([msg(1, { ring: true, ttlSeconds: 45 }), iphone(2, { ttlSeconds: 40 }), msg(3)]);
+    // The end of a ring shows nothing: all it says is in its data.
+    const over = msg(5, { title: "", body: "", data: { kind: "call_ring_over", ringId: "r1" }, ttlSeconds: 1 });
+    await relaySend(deps, instance, [over]);
+    expect(sender.sent.at(-1)).toEqual(over);
+    for (const ttlSeconds of [0, 1.5, 86_401, "45" as unknown as number]) {
+      await expect(relaySend(deps, instance, [msg(4, { ttlSeconds })])).rejects.toMatchObject({
+        code: "invalid_request",
+      });
+    }
+  });
+
   test("who a push is from goes on to both phones; one that doesn't check out or doesn't fit is dropped, never the push", async () => {
     const { instance } = await registered();
     const sender = createFakePushSender();
@@ -193,6 +210,25 @@ describe("relay sending", () => {
     expect(sent.get(iphoneToken(4))).toEqual(iphone(4));
     expect(sent.get(token(5))).not.toHaveProperty("from");
     expect(sent.get(token(5))?.data).toEqual(data);
+  });
+
+  test("the workspace's name goes on to both phones; one that doesn't check out is dropped, never the push", async () => {
+    const { instance } = await registered();
+    const sender = createFakePushSender();
+    const deps = { db, sender, rateLimiter: createMemoryRateLimiter() };
+    const odd = msg(3, { workspace: { name: "Acme" } as unknown as string });
+    const results = await relaySend(deps, instance, [
+      msg(1, { workspace: "Acme" }),
+      iphone(2, { workspace: "Acme" }),
+      odd,
+      msg(4, { workspace: "x".repeat(200) }),
+    ]);
+    expect(results.map((r) => r.ok)).toEqual([true, true, true, true]);
+    const sent = new Map(sender.sent.map((m) => [m.to, m]));
+    expect(sent.get(token(1))?.workspace).toBe("Acme");
+    expect(sent.get(iphoneToken(2))?.workspace).toBe("Acme");
+    expect(sent.get(token(3))).toEqual(msg(3));
+    expect(sent.get(token(4))).toEqual(msg(4));
   });
 
   test("a platform the relay sends nothing to comes back skipped", async () => {

@@ -1,5 +1,14 @@
 import { and, asc, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import {
+  validateWidgetLook,
+  WIDGET_GROUNDS,
+  WIDGET_READING_LAYOUTS,
+  WIDGET_TEXTURES,
+  WIDGET_VOICES,
+  type WidgetLook,
+  type WidgetLookInput,
+} from "@agenteschat/ui/widgets/look";
+import {
   defaultSize,
   isWidgetFormat,
   isWidgetKind,
@@ -66,20 +75,21 @@ const { dashboards, dashboardWidgets, messages, orgRoles, users, agents, agentRu
  * - `list_dashboards`: the boards the person behind the run edits (and their home), with their widgets' titles.
  * - `create_dashboard` `{ title, about?, audience?, roles?, why?, edit?, edit_roles? }`: a board for the person behind
  *   the run (else the accountable person), private; a wider `audience` becomes a proposal to them.
- * - `create_widget` `{ dashboard_id?, title, prompt, kind?, schedule, alert?, size?, data?, sources? }`: on a board
- *   that person edits (default: their home); `data` (a `WidgetSpec`) shows at once, else the first build is queued.
+ * - `create_widget` `{ dashboard_id?, title, prompt, kind?, schedule, alert?, size?, look?, data?, sources? }`: on a
+ *   board that person edits (default: their home); `data` (a `WidgetSpec`) shows at once, else the first build is
+ *   queued. `look` draws it in a ground, a layout, a voice and a texture of the palette (ADR 0324).
  * - `share_dashboard` `{ dashboard_id, audience?, roles?, why?, edit?, edit_roles? }`: narrower applies (on a board
  *   the agent made or the person manages), wider is a proposal; a routine's or unattended run only ever proposes.
  *   Who edits (`edit`, `edit_roles`) applies at once: editing isn't seeing (ADR 0135 §8).
  * - `read_widget` `{ widget_id }`: one widget as its person sees it: its instructions, schedule, alert, agent, state,
  *   data and latest updates.
- * - `edit_widget` `{ widget_id, title?, prompt?, schedule?, alert?, take_over? }`: changes it as the person who asked
+ * - `edit_widget` `{ widget_id, title?, prompt?, schedule?, alert?, look?, take_over? }`: changes it as the person who asked
  *   (on a board they edit); `take_over` hands it to this agent (its routine follows, `updateWidget`'s `agentId`), how a
  *   widget whose agent was archived is kept going. Then it is built again.
  * - `refresh_widget` `{ widget_id }`: "Update now", as the person who asked.
  *   The last two only on a run a person asked for: a routine's or unattended run changes no one's widget.
- * - `update_widget` `{ data?, summary, sources?, title?, prompt?, alert?, failed? }`: listed only on a widget's refresh
- *   run (its brief's `widget`), once per run.
+ * - `update_widget` `{ data?, summary, sources?, title?, look?, prompt?, alert?, failed?, needs_person? }`: listed only
+ *   on a widget's refresh run (its brief's `widget`), once per run.
  */
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -243,7 +253,7 @@ function failingWords(w: { failureCode: string | null; failureDetail: string | n
   const stopped = w.failureCode === "failing";
   const code = stopped ? null : w.failureCode;
   const why = w.failureDetail ? `: «${w.failureDetail.slice(0, 200)}»` : code ? ` (${code})` : "";
-  return `, failing${why}${stopped ? "; stopped after failing in a row, until a person clicks Resolve" : ""}`;
+  return `, failing${why}${stopped ? "; stopped after failing in a row: Resolve starts it again" : ""}`;
 }
 
 const SCHEDULE_WORDS: Record<WidgetSchedule, string> = {
@@ -253,6 +263,26 @@ const SCHEDULE_WORDS: Record<WidgetSchedule, string> = {
   week: "every Monday at 08:00",
   manual: "only when someone asks",
 };
+
+/** A widget's `look` as the tools take it (ADR 0324 §1): words of the palette, never colours. */
+const lookSchema = (description: string) => ({
+  type: ["object", "null"],
+  description: `${description} A ground (${WIDGET_GROUNDS.join(", ")}), a voice for its big numbers and words (sans, the app's own; display, large and round; mono; dots, a dot-matrix face) and a texture (plain; dots, a fine dither from a corner). For a single number or countdown, choose an optional layout (${WIDGET_READING_LAYOUTS.join(", ")}). Use agent for a large portrait and note, score for a scoreboard or simple for plain type. Two stats without trend lines also support score and simple. null is the standard look.`,
+  properties: {
+    ground: { type: "string", enum: [...WIDGET_GROUNDS] },
+    layout: { type: "string", enum: [...WIDGET_READING_LAYOUTS] },
+    voice: { type: "string", enum: [...WIDGET_VOICES] },
+    texture: { type: "string", enum: [...WIDGET_TEXTURES] },
+  },
+  required: ["ground"],
+  additionalProperties: false,
+});
+
+/** A look in words for the agent. */
+const lookWords = (look: WidgetLook | null) =>
+  look
+    ? `${look.ground} ground, ${look.voice} voice, ${look.texture} texture${look.layout ? `, ${look.layout} layout` : ""}`
+    : "standard";
 
 /** Why the agent can't build its widget (the hold's reason, `holdWidgetForAi`) and who fixes it, in its own words. */
 const noAiForBuild = (reason: string | null, person: string) =>
@@ -445,7 +475,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
 
   const createWidget: ToolDefinition = {
     name: "create_widget",
-    description: `Add a widget: one number, a few numbers side by side, a goal, a chart, a ranking, days, services' health, a funnel, parts of a whole, a list or a short summary that you keep up to date on a dashboard (or the person's Home), redone in place on a schedule by your own background run, which posts nothing in the chat. Use it when someone asks to "keep this updated", "pin this chart", "put it on my Home", "add to the dashboard", "acompanhar", "fixar", or for a number they want to look at every day. \`prompt\` is what to show, in their words (it is your instructions on every update). \`schedule\`: half (every 30 min, the most often), hour, day (08:00), week (Monday 08:00) or manual (only when asked). \`alert\`: a condition in their words ("drops 20% below yesterday"; "" = when something is off) when they want to hear it: you judge it on each update and it goes to their Waiting on you, never the chat. Give \`data\` when you already have the numbers (it shows at once), else your first update builds it soon. Without \`dashboard_id\` it goes on their Home.`,
+    description: `Add a widget: one number, a few numbers side by side, a goal, a chart, a ranking, days, services' health, a funnel, parts of a whole, a list, a short summary, or a custom one of its own parts and buttons (a countdown, a counter people press, a checklist, who picks lunch: kind custom) that you keep up to date on a dashboard (or the person's Home), redone in place on a schedule by your own background run, which posts nothing in the chat. Use it when someone asks to "keep this updated", "pin this chart", "put it on my Home", "add to the dashboard", "acompanhar", "fixar", or for a number they want to look at every day. \`prompt\` is what to show, in their words (it is your instructions on every update). \`schedule\`: half (every 30 min, the most often), hour, day (08:00), week (Monday 08:00) or manual (only when asked). \`alert\`: a condition in their words ("drops 20% below yesterday"; "" = when something is off) when they want to hear it: you judge it on each update and it goes to their Waiting on you, never the chat. Give \`data\` when you already have the numbers (it shows at once), else your first update builds it soon. A custom widget is yours to design: give it a \`look\` that suits it; any other keeps the standard look unless they ask for colours. Without \`dashboard_id\` it goes on their Home.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -470,6 +500,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
           enum: [...WIDGET_SIZES],
           description: `Width x height in the board's cells (4x3: 4 wide, 3 rows tall). 2 wide is a quarter of the board, 4 half of it, 8 all of it; 2 to 4 rows tall. Default by kind: 2x2 for a kpi or goal, 4x3 for ${TALL_KINDS.join(", ")}, 4x2 for the rest`,
         },
+        look: lookSchema("How it looks: give one for a custom widget, or when they ask for colours."),
         data: dataSchema,
         sources: { type: "array", items: { type: "string", maxLength: 80 }, maxItems: 12 },
       },
@@ -497,6 +528,8 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         }
         const format: WidgetFormat = isWidgetFormat(input.kind) ? input.kind : "auto";
         const schedule: WidgetSchedule = isWidgetSchedule(input.schedule) ? input.schedule : "manual";
+        const look = validateWidgetLook(input.look);
+        if (!look.ok) return refusal(`The look isn't one: ${look.error} Fix it and call create_widget again.`);
         let spec: WidgetSpec | null = null;
         if (input.data !== undefined) {
           // The note is one line of the card's foot: its width (the size asked, else the kind's) sets how long.
@@ -526,6 +559,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
           ...(isWidgetSize(input.size) ? { size: input.size } : {}),
           alert: { enabled: alertOn, condition: str(input.alert), userId: alertOn ? person.userId : null },
           spec,
+          look: look.look,
           sources: strings(input.sources),
           // The person behind the run, when one is: whose widget it is (an agent stays its author, `createdByRunId`).
           createdByUserId: maker.personId,
@@ -547,7 +581,11 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
           : "";
         return {
           content: `Added widget ${row.id} «${row.title}» to ${where}, updated ${SCHEDULE_WORDS[schedule]}. ${shows}${alertText}${unattended} Tell ${person.name} where it is.`,
-          data: { widget: { id: row.id, dashboardId: board.id } },
+          // The reply draws it (`meta.widgets`, ADR 0324 §6) for whoever sees its board.
+          data: {
+            widget: { id: row.id, dashboardId: board.id },
+            madeWidget: { id: row.id, dashboardId: board.id, w: row.w, h: row.h },
+          },
         };
       } catch (error) {
         if (explained(error)) return failed(error);
@@ -647,7 +685,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
   const updateWidget: ToolDefinition = {
     name: UPDATE_WIDGET_TOOL,
     description:
-      "Redo the widget this run keeps up to date, in place: its new `data` (one kind's shape, as this run's instructions say; every `note` one short sentence on one line, as long as this run's instructions allow for the widget's width; a chart's or ranking's unit, like \"runs per day\", goes once in its `unit`, never in each value or label), a one-line `summary` of what changed for its history, and the `sources` you read. Set `alert` (one sentence for the person) only when its alert condition is met. `title` is required on its first build (a short name of at most 40 characters, sentence case, in the person's language, no period at the end, never the ask itself) and allowed only then or when a person asked for a change, never over a title a person gave it; `prompt` only on a change. If you couldn't get the data, give `failed` instead of `data`: why, in the person's language and your own words (never a tool's error as-is), with the one step that fixes it. Call it once; nothing goes to any chat.",
+      "Redo the widget this run keeps up to date, in place: its new `data` (one kind's shape, as this run's instructions say; every `note` one short sentence on one line, as long as this run's instructions allow for the widget's width; a chart's or ranking's unit, like \"runs per day\", goes once in its `unit`, never in each value or label), a one-line `summary` of what changed for its history, and the `sources` you read. Set `alert` (one sentence for the person) only when its alert condition is met. `title` is required on its first build (a short name of at most 40 characters, sentence case, in the person's language, no period at the end, never the ask itself) and allowed only then or when a person asked for a change, never over a title a person gave it; `look` likewise, never over a look a person chose; `prompt` only on a change. If you couldn't get the data, give `failed` instead of `data`: why, in the person's language and your own words (never a tool's error as-is), with the one step that fixes it. Call it once; nothing goes to any chat.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -657,9 +695,15 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         recipe: recipeSchema,
         sources: { type: "array", items: { type: "string", maxLength: 80 }, maxItems: 12 },
         title: { type: "string", minLength: 1, maxLength: WIDGET_AGENT_TITLE_MAX },
+        look: lookSchema("How it looks, only as this run's instructions allow."),
         prompt: { type: "string", minLength: 1, maxLength: WIDGET_PROMPT_MAX },
         alert: { type: "string", maxLength: 280 },
         failed: { type: "string", minLength: 1, maxLength: 500 },
+        needs_person: {
+          type: "boolean",
+          description:
+            "With `failed`: true when it fails until a person does something (connects an app, gives access, renews a key), never for a source that is down or a computer that is away.",
+        },
       },
       additionalProperties: false,
     },
@@ -693,6 +737,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
             summary: str(input.summary),
             ...(input.sources !== undefined ? { sources: strings(input.sources) } : {}),
             ...(str(input.title).trim() ? { title: str(input.title) } : {}),
+            ...(input.look !== undefined ? { look: input.look } : {}),
             ...(str(input.prompt).trim() ? { prompt: str(input.prompt) } : {}),
             ...(str(input.alert).trim() ? { alert: str(input.alert) } : {}),
             ...(input.failed !== undefined ? { failed: str(input.failed) } : {}),
@@ -701,7 +746,10 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         if (view.status === "failed") {
           return {
             content: "Recorded: the widget says it couldn't update, with your words. Finish now; nothing is posted.",
-            data: { widget: { id: view.id, status: view.status } },
+            data: {
+              widget: { id: view.id, status: view.status },
+              ...(input.needs_person === true ? { needsPerson: true } : {}),
+            },
           };
         }
         return {
@@ -738,7 +786,11 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
       );
     }
     const id = str(input.widget_id).trim();
-    const missing = refusal(`No widget ${id} that ${person.name} sees: use list_dashboards for the ids.`);
+    // One answer for a widget removed since and one on a board the person doesn't see, so the agent learns neither,
+    // and no story of why: an agent told only "not seen" once said its earlier board had gone invisible.
+    const missing = refusal(
+      `No widget ${id} that ${person.name} sees: it may have been removed since. Don't guess why; use list_dashboards for the ids.`,
+    );
     if (!UUID_RE.test(id)) return missing;
     try {
       const widget = await getWidget(depsOf(ctx), person.userId, ctx.orgId, id);
@@ -771,7 +823,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
     const lines = [
       `Widget ${w.id} «${w.title}» on ${where}, kept by ${keeper}.`,
       `Updated ${SCHEDULE_WORDS[w.schedule] ?? w.schedule}${w.refreshedAt ? `; last updated ${w.refreshedAt}` : "; never built yet"}${w.nextRunAt ? `; next ${w.nextRunAt}` : ""}.`,
-      `State: ${state}. Kind: ${w.format === "auto" ? `auto${w.kind ? ` (now ${w.kind})` : ""}` : w.format}.`,
+      `State: ${state}. Kind: ${w.format === "auto" ? `auto${w.kind ? ` (now ${w.kind})` : ""}` : w.format}. Look: ${lookWords(w.look)}.`,
       `Alert: ${w.alert.enabled ? w.alert.condition.trim() || "when something is off" : "off"}.`,
       `Instructions (its prompt): «${w.prompt}»`,
     ];
@@ -809,7 +861,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
   const editWidget: ToolDefinition = {
     name: "edit_widget",
     description:
-      'Change a widget when the person you work for asks, on a dashboard they edit: its `title`, its instructions (`prompt`, the whole new text), `schedule`, `alert` (a condition in their words; "" = when something is off; null turns it off). `take_over: true` makes you the agent that keeps it, with its routine (when they ask you to take over widgets another agent kept, or one whose agent was archived): it keeps its id, its place and its history, and it is built again by you. You need the connections its instructions read. Read it first with read_widget.',
+      'Change a widget when the person you work for asks, on a dashboard they edit: its `title`, its instructions (`prompt`, the whole new text), `schedule`, `alert` (a condition in their words; "" = when something is off; null turns it off), its `look` (null brings the standard look back; it stays theirs). `take_over: true` makes you the agent that keeps it, with its routine (when they ask you to take over widgets another agent kept, or one whose agent was archived): it keeps its id, its place and its history, and it is built again by you. You need the connections its instructions read. Read it first with read_widget.',
     scope: "",
     inputSchema: {
       type: "object",
@@ -819,6 +871,7 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         prompt: { type: "string", minLength: 1, maxLength: WIDGET_PROMPT_MAX },
         schedule: { type: "string", enum: [...WIDGET_SCHEDULES] },
         alert: { type: ["string", "null"], maxLength: WIDGET_ALERT_CONDITION_MAX },
+        look: lookSchema("How it looks, as they asked."),
         take_over: { type: "boolean", description: "Make you the agent that keeps it" },
       },
       required: ["widget_id"],
@@ -840,13 +893,14 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
           : typeof input.alert === "string"
             ? { alert: { enabled: true, condition: input.alert } }
             : {}),
+        ...(input.look !== undefined ? { look: input.look as WidgetLookInput | null } : {}),
         ...(takeOver ? { agentId: ctx.agentId } : {}),
       };
       if (Object.keys(patch).length === 0) {
         return refusal(
           input.take_over === true
             ? "You already keep it. Give what to change, or use refresh_widget to build it again."
-            : "Give what to change: title, prompt, schedule, alert or take_over.",
+            : "Give what to change: title, prompt, schedule, alert, look or take_over.",
         );
       }
       try {

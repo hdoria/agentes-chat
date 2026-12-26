@@ -4,7 +4,7 @@
 // $ANTHROPIC_AUTH_TOKEN, the OAuth token it holds (`oauthToken`: read where
 // $CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR says, as Claude Code does, or $CLAUDE_CODE_OAUTH_TOKEN),
 // $CLAUDE_CODE_OAUTH_TOKEN itself (`oauthEnv`), the descriptor (`oauthFd`) and its `--settings`
-// file's `env` and its `--append-system-prompt-file`'s text (`system`) to $FAKE_CLAUDE_LOG (one JSON line).
+// file's `env` and its `--append-system-prompt-file` or `--system-prompt-file`'s text (`system`) to $FAKE_CLAUDE_LOG (one JSON line).
 // Prompts drive it: "CRASH" exits mid-turn once (marker file in the log's
 // folder), "SLOW" answers after 300 ms, "TOOL" calls one of our tools and one
 // of its own, "LIMIT" hits the plan limit, "AUTH" fails to authenticate,
@@ -75,7 +75,7 @@ if (log) {
     settingsEnv = settings.env ?? null;
     cleanupDays = settings.cleanupPeriodDays ?? null;
   } catch {}
-  const sysAt = args.indexOf("--append-system-prompt-file");
+  const sysAt = args.findIndex((a) => a === "--append-system-prompt-file" || a === "--system-prompt-file");
   let system = null;
   try {
     system = sysAt >= 0 ? readFileSync(args[sysAt + 1], "utf8") : null;
@@ -94,6 +94,10 @@ if (flag("--json-schema") !== undefined) {
   process.exit(0);
 }
 if (flag("--input-format") === undefined) await task();
+if (args.includes("--system-prompt-file")) {
+  (await import("./fake-claude-voice.mjs")).speak();
+  await new Promise(() => {});
+}
 
 async function task() {
   let prompt = "";
@@ -157,6 +161,20 @@ if (flag("--session-id") && process.env.FAKE_CLAUDE_SESSION_TAKEN) {
   process.exit(1);
 }
 const out = (o) => process.stdout.write(`${JSON.stringify({ ...o, session_id: session })}\n`);
+// $FAKE_CLAUDE_EMPTY_TRANSCRIPT: a transcript file that holds no conversation while it is empty. As Claude Code 2.1.354
+// then: `--resume` is refused as the turn's result, and `--session-id` refuses the id while the file is there.
+const emptyTranscript = process.env.FAKE_CLAUDE_EMPTY_TRANSCRIPT;
+if (emptyTranscript && existsSync(emptyTranscript) && readFileSync(emptyTranscript, "utf8") === "") {
+  if (flag("--session-id")) {
+    process.stderr.write(`Session ID ${session} is already in use.\n`);
+    process.exit(1);
+  }
+  await new Promise((resolve) => process.stdin.once("data", resolve));
+  const why = `No conversation found with session ID: ${session}`;
+  process.stderr.write(`${why}\n`);
+  out({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, errors: [why] });
+  process.exit(1);
+}
 // $FAKE_CLAUDE_VERSION: the version its init line says (logs only).
 const version = process.env.FAKE_CLAUDE_VERSION;
 // $FAKE_CLAUDE_CAPS: its init `capabilities`, comma-separated (unset: none, an old CLI that can't be steered).

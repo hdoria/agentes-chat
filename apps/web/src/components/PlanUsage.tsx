@@ -183,7 +183,7 @@ export function ApiCard() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const { org } = useOrg();
-  const data = usePlanUsage(org.id).data;
+  const data = usePlanUsage(org.id, true, true).data;
   const dir = useDirectory(org.id);
   const provider = apiProviderOf(AUTO, useModels().data?.models ?? []);
   if (!data || data.api.length === 0) return null;
@@ -283,7 +283,7 @@ export function RemoveGrokLogins({ logins }: { logins: AiAccounts["accounts"] })
             </Button>
             {/* The title says what and how many: the button says the act alone. */}
             <Button variant="danger" loading={busy} disabled={busy} onClick={() => void remove()}>
-              {t("aiAccounts.page.removeCopies")}
+              {t("aiAccounts.page.disconnect")}
             </Button>
           </DialogFooter>
         </Dialog>

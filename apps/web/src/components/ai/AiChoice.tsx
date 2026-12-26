@@ -6,6 +6,8 @@ import {
   type AiChoiceGroup,
   type AiChoiceRow,
   type AiChoiceTarget,
+  accountFacts,
+  accountShortInLine,
   accountShortName,
   aiChoiceOf,
   keyChosen,
@@ -19,25 +21,14 @@ import {
   effortWithModel,
 } from "@agenteschat/client/lib/brain-advanced";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { firstName } from "@agenteschat/client/lib/format";
-import { planMeterText } from "@agenteschat/client/lib/plan-usage";
-import { planModelById, planName } from "@agenteschat/client/lib/plans";
-import { AUTO, isAuto, providerLabel } from "@agenteschat/client/lib/providers";
-import {
-  cx,
-  Field,
-  Icon,
-  matchesWords,
-  ProviderLogo,
-  planLine,
-  SearchSelect,
-  Select,
-  type SelectOption,
-} from "@agenteschat/ui";
+import { planModelById } from "@agenteschat/client/lib/plans";
+import { AUTO, isAuto, keySource, providerLabel } from "@agenteschat/client/lib/providers";
+import { cx, Field, Icon, matchesWords, ProviderLogo, SearchSelect, Select, type SelectOption } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
+import { PlanRoom } from "./PlanRoom";
 import "./ai-choice.css";
 
 /*
@@ -46,7 +37,7 @@ import "./ai-choice.css";
  * this only draws them. Conta is a searchable select: closed, one line (the name, its plan muted, its room); open, each
  * account on two lines (the name over its plan and whose it is), its room at the end and a check on the chosen one. An
  * account that can't think here stays in the list, dimmed, with why; one of the viewer's that signed out offers to sign
- * in again where the caller can. "Adicionar conta" and "Gerenciar contas" stay at the list's foot, whatever is typed.
+ * in again where the caller can. "Adicionar IA" and "Gerenciar contas" stay at the list's foot, whatever is typed.
  */
 
 export type AiChoicePart = "account" | "model" | "effort";
@@ -72,6 +63,10 @@ export function rowName(t: TFunction, row: AiChoiceRow): string {
   return row.brain === "model" ? t("aiHub.apiKey") : t(`aiAccounts.connect.${row.brain}`);
 }
 
+/** Its name inside a sentence ("11 agentes agora pensam com ChatGPT"): an account with no name goes by its maker. */
+export const rowInLine = (t: TFunction, row: AiChoiceRow) =>
+  row.account ? accountShortInLine(t, row.account) : rowName(t, row);
+
 /** The maker's mark of a row. */
 export function rowMark(row: AiChoiceRow | undefined, size: "xs" | "sm" = "xs"): ReactNode {
   if (!row) return null;
@@ -85,16 +80,11 @@ export function rowMark(row: AiChoiceRow | undefined, size: "xs" | "sm" = "xs"):
 function rowMeta(t: TFunction, row: AiChoiceRow, withOwner: boolean): string {
   if (row.account) {
     const a = row.account;
-    return [
-      a.plan ? planName(a.plan) : null,
-      withOwner && !a.mine && a.ownerName ? t("aiHub.of", { name: firstName(a.ownerName) }) : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    return accountFacts(t, withOwner ? a : { ...a, ownerName: null });
   }
   // "A do workspace": which key it is.
   if (row.type === "workspace") return row.apiKey?.label ?? t("aiHub.apiKey");
-  if (row.apiKey) return row.apiKey.endpoint ? row.apiKey.endpoint.baseURL : t("aiHub.apiKey");
+  if (row.apiKey) return row.apiKey.endpoint ? keySource(row.apiKey) : t("aiHub.apiKey");
   // A plan through its computer's own sign-in.
   if (row.type === "brain" && row.brain !== "model") return t("brain.picker.ownSignIn");
   return "";
@@ -104,29 +94,7 @@ function rowMeta(t: TFunction, row: AiChoiceRow, withOwner: boolean): string {
 function RowEnd({ row }: { row: AiChoiceRow }) {
   const { t } = useTranslation();
   if (!row.usable) return <span className="aa-room">{reasonText(t, row)}</span>;
-  return <Room usage={row.account?.usage} />;
-}
-
-/** A plan's room: the window closest to its limit, as a short bar and its percent; at the limit, until when. */
-function Room({ usage }: { usage: PlanUsage | null | undefined }) {
-  const { t, i18n } = useTranslation();
-  const line = usage ? planLine(usage, planMeterText(t, i18n.language)) : null;
-  if (!line) return null;
-  if (line.state === "limited")
-    return (
-      <span className="aa-room" data-level="limited">
-        {line.alert}
-      </span>
-    );
-  if (!line.top) return null;
-  return (
-    <span className="aa-room" data-level={line.level} title={line.title}>
-      <span className="aa-room__bar" aria-hidden="true">
-        <i style={{ width: `${Math.max(line.top.used, 4)}%` }} />
-      </span>
-      {`${line.top.used}%`}
-    </span>
-  );
+  return <PlanRoom usage={row.account?.usage} />;
 }
 
 /** The closed field: the mark, the name, then its plan muted, the room at the end; one line. */
@@ -217,7 +185,7 @@ function ExtraOption({ extra }: { extra: AiChoiceExtra }) {
         )}
       </span>
       <span className="aa-row__end">
-        {extra.off ? <span className="aa-room">{extra.off}</span> : <Room usage={extra.usage} />}
+        {extra.off ? <span className="aa-room">{extra.off}</span> : <PlanRoom usage={extra.usage} />}
         <span className="ac-tz__check" aria-hidden="true" />
       </span>
     </>
@@ -269,14 +237,20 @@ export function useAiChoicePick(
     );
   };
 
-  const models = row ? state.models(row, t) : [];
+  // Until the list that names its models is here, Modelo says it is loading, never the model's id.
+  const naming = !!row && state.naming(row);
+  const models = row && !naming ? state.models(row, t) : [];
   const checked = models.find((m) => m.checked)?.value;
   // What was just picked while it is a choice of this list; else the one the list checks (a model kept by its id reads
   // as the list's own value).
   const known = (v: string | null | undefined) => !!v && models.some((m) => m.value === v);
   // The model in use stays a choice when the list doesn't have it (a typed one, one the list dropped), by its name.
   const kept =
-    shown?.model && !known(shown.model) && !isAuto(shown.model) && (!known(checked) || planModelById(shown.model))
+    !naming &&
+    shown?.model &&
+    !known(shown.model) &&
+    !isAuto(shown.model) &&
+    (!known(checked) || planModelById(shown.model))
       ? shown.model
       : null;
   const model = known(shown?.model) ? (shown?.model as string) : (kept ?? checked ?? AUTO);
@@ -315,6 +289,7 @@ export function useAiChoicePick(
     commit,
     /** Modelo's list as the row gives it (empty: a model of its own on a plan without a list, or nothing picked). */
     models,
+    naming,
     model,
     modelOptions,
     pickModel,
@@ -333,7 +308,7 @@ export function useAiChoicePick(
  * The selects of a choice, drawn from its state. `value`/`onChange`: the caller keeps the choice (a new agent, several
  * agents) and nothing saves here; else each change saves at once. `onAccount`: an account picked, for a caller with its
  * own way to switch (an agent's "Quem pensa": who else moves with it, signing in, undoing). `onAdd`, `onManage`: the
- * list's foot ("Adicionar conta", "Gerenciar contas"). `onAgain`: one of the viewer's signed-out accounts picked, to
+ * list's foot ("Adicionar IA", "Gerenciar contas"). `onAgain`: one of the viewer's signed-out accounts picked, to
  * sign in again (without it such a row stays dimmed).
  */
 export function AiChoiceFields({
@@ -348,6 +323,7 @@ export function AiChoiceFields({
   onManage,
   onAgain,
   extra = [],
+  accountNote,
   open = false,
   disabled = false,
   className,
@@ -361,7 +337,7 @@ export function AiChoiceFields({
   onSaved?: (choice: AiChoice) => void;
   /** What the Modelo field's ⓘ says (a mission's: when it can change). */
   modelHint?: string;
-  /** "Adicionar conta" at the foot of the Conta list. */
+  /** "Adicionar IA" at the foot of the Conta list. */
   onAdd?: () => void;
   /** "Gerenciar contas" at the foot of the Conta list. */
   onManage?: () => void;
@@ -369,6 +345,8 @@ export function AiChoiceFields({
   onAgain?: (row: AiChoiceRow) => void;
   /** Ways to think the accounts don't list, each in its group (`AiChoiceExtra`). */
   extra?: readonly AiChoiceExtra[];
+  /** Under Conta: what stops the account in use, with its way out. */
+  accountNote?: ReactNode;
   /** The Conta list opens shown (a link that leads to the choice). */
   open?: boolean;
   disabled?: boolean;
@@ -382,6 +360,7 @@ export function AiChoiceFields({
     locked,
     commit,
     models,
+    naming,
     model,
     modelOptions,
     pickModel,
@@ -431,7 +410,7 @@ export function AiChoiceFields({
   const showAccount = parts.includes("account");
   // While the accounts load or before one is picked, Modelo and Esforço hold their place (read-only), so the dialog never
   // grows under the pointer.
-  const showModel = parts.includes("model") && (models.length > 0 || !row);
+  const showModel = parts.includes("model") && (models.length > 0 || naming || !row);
   // Esforço stays beside Modelo whatever the model takes, so switching models never moves the fields.
   const showEffort = parts.includes("effort") && (showModel || levels.length > 0);
   // Nothing to show (a model of its own on a plan without a list, no levels): no empty block in the dialog's rhythm.
@@ -462,7 +441,6 @@ export function AiChoiceFields({
             labels={{
               search: t("aiHub.choice.search"),
               searchPlaceholder: t("aiHub.choice.search"),
-              noResults: t("aiHub.choice.noMatch"),
               empty: t("aiHub.choice.empty"),
               list: t("agentPage.work.brain.account"),
             }}
@@ -492,7 +470,7 @@ export function AiChoiceFields({
                         >
                           <Icon name="plus" />
                           <span className="ac-menu__label">
-                            <span>{t("aiHub.choice.add")}</span>
+                            <span>{t("aiFlow.title")}</span>
                             <span className="ac-menu__desc">{t("aiHub.choice.addLine")}</span>
                           </span>
                         </button>
@@ -529,6 +507,7 @@ export function AiChoiceFields({
           />
         </Field>
       )}
+      {accountNote}
       {(showModel || showEffort) && (
         <div className={cx("aa-pair", !(showModel && showEffort) && "aa-pair--one")}>
           {showModel && (
@@ -544,11 +523,10 @@ export function AiChoiceFields({
                 onValueChange={pickModel}
                 options={modelOptions}
                 disabled={locked || models.length === 0}
-                placeholder={state.loading ? t("common.loading") : t("brain.auto.label")}
+                placeholder={state.loading || naming ? t("common.loading") : t("brain.auto.label")}
                 labels={{
                   search: t("models.search"),
                   searchPlaceholder: t("models.search"),
-                  noResults: t("aiHub.choice.noModel"),
                   list: t("agentPage.work.brain.planModel"),
                 }}
               />

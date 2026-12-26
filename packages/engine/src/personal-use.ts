@@ -1,8 +1,9 @@
-import { and, type Database, eq, inArray, isNull, like, ne, not, schema } from "@agenteschat/db";
+import { and, type Database, eq, inArray, isNotNull, isNull, like, ne, not, schema } from "@agenteschat/db";
 import { getAgent } from "./agents";
 import { namesLabel, namesOf } from "./approvals";
 import { canTalkTo, speakerFor } from "./audience";
 import { accountablePerson, fedByWebhook, type RunAuthority, runChain, steeredByOthers } from "./authority";
+import { exposedToolName } from "./connectors/catalog";
 import { auditLabel } from "./connectors/personal";
 import { getMembership } from "./organizations";
 import { routineCreatorOf } from "./requester";
@@ -70,7 +71,7 @@ async function ownerOnlyUse(ctx: RunRef): Promise<{ person: string | null; joine
  * Whether someone else's words reached a run of the chain `runId` is the end of (an agent passing an ask on to another
  * carries it): written into one of its runs, or an answer to a question one of them asked.
  */
-async function othersSpoke(db: Database, orgId: string, personId: string, runId: string) {
+export async function othersSpoke(db: Database, orgId: string, personId: string, runId: string) {
   const runIds = (await runChain(db, orgId, runId))?.runIds ?? [runId];
   if (await steeredByOthers(db, orgId, personId, runIds)) return true;
   const [answered] = await db
@@ -94,9 +95,7 @@ export const ownerOnlyPerson = async (ctx: RunRef) => (await ownerOnlyUse(ctx)).
  * else wrote into it; null when that isn't why the tool is missing.
  */
 export async function personalLostNote(ctx: RunRef, toolName: string): Promise<string | null> {
-  const { joined } = await ownerOnlyUse(ctx);
-  if (!joined) return null;
-  // Only a connection this agent holds: any other name gets the gateway's ordinary answer.
+  // Only a connection this agent holds: any other name gets the gateway's ordinary answer, and costs this read alone.
   const own = await ctx.db
     .selectDistinct({
       label: schema.connectorConnections.label,
@@ -116,11 +115,14 @@ export async function personalLostNote(ctx: RunRef, toolName: string): Promise<s
     .where(
       and(
         eq(schema.connectorConnections.orgId, ctx.orgId),
-        eq(schema.connectorConnections.ownerUserId, joined),
+        isNotNull(schema.connectorConnections.ownerUserId),
         isNull(schema.connectorConnections.revokedAt),
       ),
     );
-  const hit = own.find((c) => toolName.startsWith(`${c.prefix}_`));
+  const named = own.filter((c) => toolName.startsWith(exposedToolName(c.prefix, "")));
+  if (named.length === 0) return null;
+  const { joined } = await ownerOnlyUse(ctx);
+  const hit = named.find((c) => c.ownerUserId === joined);
   if (!hit) return null;
   return `${auditLabel(hit)} is the own connection of the person who asked you. It stopped being available in this run when someone else wrote into it, because it serves only its person's own requests. Tell them that plainly: they can ask again on their own after this reply. Do not use it, or anything you read from it, for anyone else.`;
 }

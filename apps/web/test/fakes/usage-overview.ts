@@ -29,7 +29,7 @@ export function manyUsageRows(state: FakeState) {
     const view = fakeUsageOverview(money, period);
     const part = (percent: number) => ({
       tokens: (view.tokens * percent) / 100,
-      ...(money ? { usd: ((view.usd ?? 0) * percent) / 100, estimate: true } : {}),
+      ...(money ? { usd: ((view.usd ?? 0) * percent) / 100 } : {}),
     });
     const models = [
       ["claude-opus-5-5", "Claude Opus 5.5", "anthropic", 58],
@@ -49,6 +49,18 @@ export function manyUsageRows(state: FakeState) {
       agents: state.agents.map(({ id, name }, i) => ({ agentId: id, name, ...part(team[i]?.[2] ?? 0) })),
     };
   };
+  return state;
+}
+
+/** The same eleven agents in departments, some in none. */
+export function usageByDepartment(state: FakeState) {
+  manyUsageRows(state);
+  const ids = state.agents.map((a) => a.id);
+  state.agentGroups = [
+    { id: "g-support", name: "Atendimento", agentIds: ids.slice(3, 9), color: "teal", icon: "message" },
+    { id: "g-eng", name: "Engenharia", agentIds: ids.slice(0, 2), color: "violet", icon: "code" },
+    { id: "g-new", name: "Jurídico", agentIds: [] },
+  ];
   return state;
 }
 
@@ -387,6 +399,48 @@ export function usageRunsOut(state: FakeState) {
       },
       { api: true, share: 0.04 },
     ]);
+  };
+  return state;
+}
+
+/** The first day anyone used the AI here: one column, and nothing before it to compare with. */
+export function usageFirstDay(state: FakeState) {
+  const usage = state.usageOverview;
+  state.usageOverview = (money, period) => {
+    const view = (usage ?? fakeUsageOverview)(money, period);
+    const last = view.days.length - 1;
+    const tokens = Object.values(view.days[last]?.tokens ?? {}).reduce((sum, n) => sum + n, 0);
+    const k = tokens / view.tokens;
+    const part = <T extends { tokens: number }>(p: T) => ({ ...p, tokens: p.tokens * k });
+    return {
+      ...view,
+      before: null,
+      tokens,
+      responses: 12,
+      days: view.days.map((d, i) => (i === last ? d : { ...d, tokens: {}, sources: {}, agents: {} })),
+      models: view.models.map(part),
+      agents: view.agents.map(part),
+      sources: view.sources?.map(part),
+    };
+  };
+  return state;
+}
+
+/** A period nobody used: the accounts keep their limits now. */
+export function usageNone(state: FakeState) {
+  state.usageOverview = (money, period) => {
+    const view = fakeUsageOverview(money, period);
+    return {
+      ...view,
+      before: null,
+      tokens: 0,
+      responses: 0,
+      kinds: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      days: view.days.map((d) => ({ ...d, tokens: {}, sources: {}, agents: {} })),
+      models: [],
+      agents: [],
+      sources: view.sources?.map((s) => ({ ...s, tokens: 0, responses: 0, usd: null })),
+    };
   };
   return state;
 }

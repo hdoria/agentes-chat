@@ -7,7 +7,8 @@
 // The turn's prompt drives the app-server: "TOOLS" (a command, an edit, our
 // bridge's call, a message whole and one streamed), "WAIT" (stays in progress
 // until steered or interrupted), "WAIT_END" (ends the turn when steered, then
-// refuses the steer as the real CLI does), "LIMIT" (usage limit), "CRASH"
+// refuses the steer as the real CLI does), "LIMIT" (usage limit), "ROUTING_401"
+// (ChatGPT refuses the sign-in before the model request), "CRASH"
 // (exits mid-turn), "APPROVE <command>" (asks the runner to approve the
 // command, answers with the decision), "APPROVE_FILE <path>" (the same for a
 // change of that file), "RATE" (the plan's windows moved:
@@ -16,6 +17,8 @@
 // `account/rateLimits/read` answers the 5 hours at 12% and the week at 55%. `account/read` answers a ChatGPT Plus
 // sign-in, or as $FAKE_CODEX_ACCOUNT says: `apiKey`, `provider` (no account, none needed) or `none` (signed out).
 // `model/list` answers only with $FAKE_CODEX_MODELS set (codex-cli 0.169's shape: a hidden one, one by `id` alone).
+// `plugin/installed` answers the plugins of $FAKE_CODEX_PLUGINS (a JSON list) in the account's marketplace; without it
+// the method is unknown, as in an older Codex.
 // `-c windows.sandbox="<mode>" sandbox … echo <MARK>` (Codex's check of a Windows sandbox) prints the mark when
 // $FAKE_CODEX_SANDBOXES lists the mode, else fails as Codex does without it; "old" refuses the check's command line,
 // as a Codex older than the check does.
@@ -180,11 +183,30 @@ function appServer() {
           return send({ id, error: { code: -32601, message: `unknown method ${method}` } });
         return ok({
           data: [
-            { id: "gpt-9-nova", model: "gpt-9-nova", displayName: "GPT-9 Nova", hidden: false, isDefault: true },
+            {
+              id: "gpt-9-nova",
+              model: "gpt-9-nova",
+              displayName: "GPT-9 Nova",
+              hidden: false,
+              isDefault: true,
+              supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"].map((reasoningEffort) => ({
+                reasoningEffort,
+                description: "",
+              })),
+            },
             { id: "gpt-9-hidden", model: "gpt-9-hidden", displayName: "Hidden", hidden: true },
             { id: "gpt-9-nova-mini", displayName: "GPT-9 Nova Mini" },
           ],
           nextCursor: null,
+        });
+      case "plugin/installed":
+        if (!process.env.FAKE_CODEX_PLUGINS)
+          return send({ id, error: { code: -32601, message: `unknown method ${method}` } });
+        return ok({
+          marketplaces: [
+            { name: "openai-curated-remote", path: null, plugins: JSON.parse(process.env.FAKE_CODEX_PLUGINS) },
+          ],
+          marketplaceLoadErrors: [],
         });
       case "thread/start":
         total.input = 0;
@@ -312,6 +334,13 @@ function appServer() {
           return complete("failed", {
             message: "You've hit your usage limit. Try again later.",
             codexErrorInfo: "usageLimitExceeded",
+            additionalDetails: null,
+          });
+        }
+        if (/\bROUTING_401\b/.test(prompt)) {
+          return complete("failed", {
+            message: "workspace routing discovery unauthorized (401)",
+            codexErrorInfo: "other",
             additionalDetails: null,
           });
         }

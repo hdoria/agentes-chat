@@ -1,8 +1,22 @@
-import { sizeToLayout } from "@agenteschat/ui/widgets/spec";
+import type { CustomWords } from "@agenteschat/ui/widgets/custom";
+import {
+  sameLook,
+  WIDGET_GROUNDS,
+  WIDGET_READING_LAYOUTS,
+  WIDGET_TEXTURES,
+  WIDGET_VOICES,
+  type WidgetGround,
+  type WidgetLookWords,
+  type WidgetReadingLayout,
+  type WidgetTexture,
+  type WidgetVoice,
+} from "@agenteschat/ui/widgets/look";
+import { layoutToSize, sizeToLayout } from "@agenteschat/ui/widgets/spec";
 import type { TFunction } from "i18next";
-import type { AiStatus } from "../api/types";
+import type { AccessLevel, AiStatus } from "../api/types";
 import { activityVerb, toolActivity } from "../lib/activity";
 import { capitalize } from "../lib/format";
+import { agentGrammar } from "../lib/grammar";
 import { can } from "../lib/permissions";
 import { modelLimitWords, usageWhen } from "../lib/plan-usage";
 import { runOutcome } from "../lib/routine-view";
@@ -15,11 +29,14 @@ import type {
   DashboardList,
   DashboardSummary,
   HomeTile,
+  UpdateWidgetInput,
   Widget,
+  WidgetAllow,
   WidgetCostEstimate,
   WidgetFailure,
   WidgetHeight,
   WidgetLastRun,
+  WidgetPress,
   WidgetSchedule,
   WidgetSize,
   WidgetStatus,
@@ -50,23 +67,28 @@ export function canSetDefaultDashboard(
   return board.kind === "board" && board.audience === "workspace" && !org.deletion && can(org, "administrator");
 }
 
-/** The two Home pickers share the current choice and the same options. Following a default keeps following it
- * when an admin changes it. Choosing that board by name instead keeps it as a personal choice. */
+/** The two Home pickers share the current choice and the same options, each board once: the workspace's default is
+ * marked on its own row, and choosing it follows the default when an admin changes it. */
 export function homeDashboardPicker(t: TFunction, list: DashboardList) {
   const team = list.dashboards.find((b) => b.id === list.defaultDashboardId && b.audience === "workspace");
   const current = list.dashboards.find((b) => b.id === list.homeDashboardId);
   const home = t("dashboards.home");
   return {
     title: current?.title ?? home,
-    value: team && list.followsDefault ? "default" : (current?.id ?? "home"),
+    value: team && (list.followsDefault || current === team) ? "default" : (current?.id ?? "home"),
     options: [
-      ...(team ? [{ value: "default", label: t("dashboards.workspaceDefault"), description: team.title }] : []),
       { value: "home", label: home, description: t("dashboards.groups.mine") },
-      ...list.dashboards.map((board) => ({
-        value: board.id,
-        label: board.title,
-        description: t(board.audience === "private" ? "dashboards.groups.mine" : `dashboards.groups.${board.audience}`),
-      })),
+      ...list.dashboards.map((board) =>
+        board === team
+          ? { value: "default", label: board.title, description: t("dashboards.workspaceDefault") }
+          : {
+              value: board.id,
+              label: board.title,
+              description: t(
+                board.audience === "private" ? "dashboards.groups.mine" : `dashboards.groups.${board.audience}`,
+              ),
+            },
+      ),
     ],
   };
 }
@@ -88,52 +110,12 @@ export function dashboardGroups(list: readonly DashboardSummary[]): {
   };
 }
 
-export type DashboardAccess = "edits" | "sees" | "none";
-
-/**
- * What one person may do on a board with this audience (Share's "Who has access"), by the same rule as the server:
- * its owner edits; admins see every board but private ones and edit what they see; others see a `workspace` board,
- * or a `roles` one when they hold one of its roles, and edit it when `viewers` edit or, with `roles`, when they hold
- * one of its edit roles (seeing comes first).
- */
-export function dashboardAccessOf(
-  person: { userId: string; roleIds: readonly string[]; admin: boolean },
-  board: {
-    kind: DashboardKind;
-    audience: DashboardAudience;
-    roleIds: readonly string[];
-    editPolicy: DashboardEditPolicy;
-    editRoleIds?: readonly string[];
-    ownerUserId: string | null;
-  },
-): DashboardAccess {
-  if (board.ownerUserId === person.userId) return "edits";
-  if (board.kind === "home" || board.audience === "private") return "none";
-  const sees =
-    board.audience === "workspace" || person.admin || board.roleIds.some((id) => person.roleIds.includes(id));
-  if (!sees) return "none";
-  if (person.admin || board.editPolicy === "viewers") return "edits";
-  const byRole = board.editPolicy === "roles" && (board.editRoleIds ?? []).some((id) => person.roleIds.includes(id));
-  return byRole ? "edits" : "sees";
-}
-
 // ── Who edits ────────────────────────────────────────────────────────────────
 
-/** Who edits a board as New dashboard and Share draft it: the policy and, with `roles`, the roles. */
+/** Who edits a board : the policy and, with `roles`, the roles. */
 export interface DashboardEditors {
   editPolicy: DashboardEditPolicy;
   editRoleIds: string[];
-}
-
-/**
- * Whether the holders of a role see a board with this audience: only they can edit it through that role (editing
- * isn't seeing, ADR 0135 §8), so "Who edits" offers the others disabled.
- */
-export function roleSeesBoard(
-  board: { audience: DashboardAudience; roleIds: readonly string[] },
-  roleId: string,
-): boolean {
-  return board.audience === "workspace" || (board.audience === "roles" && board.roleIds.includes(roleId));
 }
 
 /** Who edits once these roles are picked: `roles` with them, or `owner` (you and admins) when none is left. */
@@ -144,50 +126,55 @@ export function withEditRoles<T extends DashboardEditors>(draft: T, roleIds: rea
     : { ...draft, editPolicy: "owner", editRoleIds: [] };
 }
 
-/** A role checked or unchecked in "Who edits" (checking one while `viewers` or `owner` starts the roles' list). */
-export function toggleEditRole<T extends DashboardEditors>(draft: T, roleId: string): T {
-  const now = draft.editPolicy === "roles" ? draft.editRoleIds : [];
-  return withEditRoles(draft, now.includes(roleId) ? now.filter((id) => id !== roleId) : [...now, roleId]);
+const NO_EDITORS: DashboardEditors = { editPolicy: "owner", editRoleIds: [] };
+
+/** Who sees and edits a board as Share's rows: a level for the whole workspace and one for each role added. */
+export interface BoardShare {
+  everyone: AccessLevel;
+  roles: Record<string, "view" | "edit">;
 }
 
-/**
- * The draft after "Who sees" changed: edit roles whose holders no longer see the board are dropped, and with none
- * left it is edited by you and admins (`owner`), never by more people than before.
- */
-export function fitEditRoles<T extends DashboardEditors & { audience: DashboardAudience; roleIds: string[] }>(
-  draft: T,
-): T {
-  if (draft.editPolicy !== "roles") return draft;
-  const kept = draft.editRoleIds.filter((id) => roleSeesBoard(draft, id));
-  return kept.length === draft.editRoleIds.length ? draft : withEditRoles(draft, kept);
+type BoardAudienceInput = Pick<DashboardSummary, "audience" | "roleIds"> & DashboardEditors;
+
+export function boardShareOf(board: Omit<BoardAudienceInput, "editRoleIds"> & { editRoleIds?: string[] }): BoardShare {
+  const editRoles = board.editPolicy === "roles" ? (board.editRoleIds ?? []) : [];
+  if (board.audience === "private") return { everyone: "none", roles: {} };
+  if (board.audience === "workspace")
+    return {
+      everyone: board.editPolicy === "viewers" ? "edit" : "view",
+      roles: Object.fromEntries(editRoles.map((id) => [id, "edit" as const])),
+    };
+  return {
+    everyone: "none",
+    roles: Object.fromEntries(
+      board.roleIds.map((id) => [id, board.editPolicy === "viewers" || editRoles.includes(id) ? "edit" : "view"]),
+    ),
+  };
 }
 
-/** What New dashboard and Share send for who edits: the roles only with `roles`. */
-export function editorsInput(draft: DashboardEditors): DashboardEditors {
-  return { editPolicy: draft.editPolicy, editRoleIds: draft.editPolicy === "roles" ? draft.editRoleIds : [] };
+/** The rows as the server keeps them (`boardShareOf`'s inverse); `known`: the workspace's roles, one gone is left out. */
+export function boardAudienceOf({ everyone, roles }: BoardShare, known?: readonly string[]): BoardAudienceInput {
+  const ids = Object.keys(roles).filter((id) => !known || known.includes(id));
+  const editRoleIds = ids.filter((id) => roles[id] === "edit");
+  if (everyone === "edit") return { audience: "workspace", roleIds: [], editPolicy: "viewers", editRoleIds: [] };
+  if (everyone === "view") return { audience: "workspace", roleIds: [], ...withEditRoles(NO_EDITORS, editRoleIds) };
+  if (ids.length === 0) return { audience: "private", roleIds: [], ...NO_EDITORS };
+  if (editRoleIds.length === ids.length)
+    return { audience: "roles", roleIds: ids, editPolicy: "viewers", editRoleIds: [] };
+  return { audience: "roles", roleIds: ids, ...withEditRoles(NO_EDITORS, editRoleIds) };
 }
 
-/** "Who edits" in a few words, as the web's dropdown and the phone's row show it. */
-export type EditorsSummary = { kind: "viewers" } | { kind: "owner" } | { kind: "roles"; names: string[] };
-
-/** The summary of who edits; roles gone from the workspace are left out (none left reads as `owner`). */
-export function editorsSummary(
-  draft: DashboardEditors,
-  roles: readonly { id: string; name: string }[],
-): EditorsSummary {
-  if (draft.editPolicy === "viewers") return { kind: "viewers" };
-  const names = roles.filter((r) => draft.editRoleIds.includes(r.id)).map((r) => r.name);
-  if (draft.editPolicy !== "roles" || names.length === 0) return { kind: "owner" };
-  return { kind: "roles", names };
+/** A role's row in Share: with everyone editing it says nothing, with everyone viewing it can only edit. */
+export function roleShareLevel(share: BoardShare, roleId: string): "view" | "edit" | undefined {
+  const level = share.roles[roleId];
+  return share.everyone === "edit" || (share.everyone === "view" && level !== "edit") ? undefined : level;
 }
 
-/** The summary as text: "Everyone who sees it", "Only you and admins", "Sales", "Sales and Board" or "3 roles". */
-export function editorsText(t: TFunction, summary: EditorsSummary): string {
-  if (summary.kind !== "roles") return t(`dashboards.edit.${summary.kind}`);
-  const [first = "", second = ""] = summary.names;
-  if (summary.names.length === 1) return first;
-  if (summary.names.length === 2) return t("dashboards.edit.twoRoles", { first, second });
-  return t("dashboards.edit.manyRoles", { count: summary.names.length });
+/** A role added, changed or taken out (`none`). Adding one while everyone edits means limiting it. */
+export function withRoleShare({ everyone, roles }: BoardShare, roleId: string, level: AccessLevel): BoardShare {
+  const { [roleId]: _, ...rest } = roles;
+  if (level === "none") return { everyone, roles: rest };
+  return { everyone: everyone === "edit" ? "none" : everyone, roles: { ...rest, [roleId]: level } };
 }
 
 /** One cell of a board: a widget, or a home board's fixed tile. */
@@ -236,6 +223,30 @@ export function resizeItem<T extends { id: string; w: WidgetWidth; h: WidgetHeig
   size: { w: WidgetWidth; h: WidgetHeight },
 ): T[] {
   return items.map((x) => (x.id === id ? { ...x, w: size.w, h: size.h } : x));
+}
+
+/** Capture once when the editor opens. A live refresh can change the data under the preview while editing. */
+export function widgetSettings(widget: Pick<Widget, "title" | "layout" | "schedule" | "look">) {
+  return {
+    title: widget.title,
+    size: layoutToSize(widget.layout),
+    schedule: widget.schedule,
+    look: widget.look ?? null,
+  };
+}
+
+/** Only a deliberate change should pin the title or the look against future agent updates (ADR 0324 §2).
+ * Comparing with the opening snapshot also leaves concurrent edits to untouched fields alone. */
+export function widgetSettingsPatch(
+  original: ReturnType<typeof widgetSettings>,
+  draft: ReturnType<typeof widgetSettings>,
+): UpdateWidgetInput {
+  const patch: UpdateWidgetInput = {};
+  if (draft.title.trim() !== original.title.trim()) patch.title = draft.title.trim();
+  if (draft.size !== original.size) patch.size = draft.size;
+  if (draft.schedule !== original.schedule) patch.schedule = draft.schedule;
+  if (!sameLook(original.look, draft.look)) patch.look = draft.look;
+  return patch;
 }
 
 /**
@@ -333,6 +344,67 @@ export function widgetFailureText(t: TFunction, failure: WidgetFailure | null, n
   if (failure.code === "agent_reported" && failure.detail) return failure.detail;
   const key = widgetFailureKey(failure.code === "agent_reported" ? "error" : failure.code, failure.detail);
   return t(key, { name, detail: failure.detail ?? "" });
+}
+
+/**
+ * "Allow" on a failed widget, said before it is pressed (ADR 0135, addendum of 2026-12-23): for each tool, its name
+ * with its app, what it covers from now on (the words of "Always approve"), and that it may change things in the app
+ * when nothing says it only reads.
+ */
+export function widgetAllowWords(t: TFunction, allow: readonly WidgetAllow[], agentName: string) {
+  const g = agentGrammar(agentName);
+  return {
+    title: t("widgets.failure.allow.title", { ...g }),
+    body: t("widgets.failure.allow.body", { ...g }),
+    tools: allow.map(({ key, app, tool, reads, target }) => {
+      const actions = t("widgets.failure.allow.tool", { tool, app });
+      const note = reads ? (target ? "noteReads" : "noteReadsAll") : "note";
+      return {
+        key,
+        covers: t(`approval.always.${note}`, { ...g, actions, target: target ?? "" }),
+        caution: reads ? null : t("widgets.failure.allow.changes", { app }),
+      };
+    }),
+  };
+}
+
+/** A custom widget's words in the reader's language (ADR 0324 §4): its countdown's time left, its stars, its checks. */
+export function customWidgetWords(t: TFunction): CustomWords {
+  return {
+    units: {
+      d: t("widgets.kindWords.leftDays"),
+      h: t("widgets.kindWords.leftHours"),
+      m: t("widgets.kindWords.leftMinutes"),
+      s: t("widgets.kindWords.leftSeconds"),
+    },
+    leftDone: t("widgets.kindWords.leftDone"),
+    stars: (value) => t("widgets.kindWords.stars", { value }),
+    checked: (done, total) => t("widgets.kindWords.checked", { done, total }),
+  };
+}
+
+/** A look's names in the reader's language (ADR 0324 §1), for its picker on the web and the phone. */
+export function widgetLookWords(t: TFunction): WidgetLookWords {
+  const each = <K extends string>(keys: readonly K[], name: (k: K) => string) =>
+    Object.fromEntries(keys.map((k) => [k, name(k)])) as Record<K, string>;
+  return {
+    standard: t("widgets.look.standard"),
+    ground: t("widgets.look.ground"),
+    layout: t("widgets.look.layout"),
+    layouts: each<WidgetReadingLayout>(WIDGET_READING_LAYOUTS, (s) => t(`widgets.look.layouts.${s}`)),
+    voice: t("widgets.look.voice"),
+    texture: t("widgets.look.texture"),
+    grounds: each<WidgetGround>(WIDGET_GROUNDS, (g) => t(`widgets.look.grounds.${g}`)),
+    voices: each<WidgetVoice>(WIDGET_VOICES, (v) => t(`widgets.look.voices.${v}`)),
+    textures: each<WidgetTexture>(WIDGET_TEXTURES, (x) => t(`widgets.look.textures.${x}`)),
+  };
+}
+
+/** A person's press in a widget's history (ADR 0324 §5): "Ana pressed “Reset”", "Ana ticked “Tests”". */
+export function widgetPressText(t: TFunction, press: WidgetPress): string {
+  const name = press.by?.name ?? t("widgets.press.someone");
+  if ("button" in press) return t("widgets.press.button", { name, label: press.button });
+  return t(press.done ? "widgets.press.ticked" : "widgets.press.unticked", { name, item: press.check });
 }
 
 /**
@@ -493,4 +565,92 @@ export function widgetStepWords(t: TFunction, step: WidgetStep | null | undefine
   if (step.tool === "update_widget" && !step.connector) return t("dashboards.newWidget.finishing");
   const activity = toolActivity(step.tool, step.connector, null, { service: step.service });
   return capitalize(activityVerb(t, activity), locale);
+}
+
+export type DashboardAccess = "edits" | "sees" | "none";
+
+/**
+ * What one person may do on a board with this audience (Share's "Who has access"), by the same rule as the server:
+ * its owner edits; admins see every board but private ones and edit what they see; others see a `workspace` board,
+ * or a `roles` one when they hold one of its roles, and edit it when `viewers` edit or, with `roles`, when they hold
+ * one of its edit roles (seeing comes first).
+ */
+export function dashboardAccessOf(
+  person: { userId: string; roleIds: readonly string[]; admin: boolean },
+  board: {
+    kind: DashboardKind;
+    audience: DashboardAudience;
+    roleIds: readonly string[];
+    editPolicy: DashboardEditPolicy;
+    editRoleIds?: readonly string[];
+    ownerUserId: string | null;
+  },
+): DashboardAccess {
+  if (board.ownerUserId === person.userId) return "edits";
+  if (board.kind === "home" || board.audience === "private") return "none";
+  const sees =
+    board.audience === "workspace" || person.admin || board.roleIds.some((id) => person.roleIds.includes(id));
+  if (!sees) return "none";
+  if (person.admin || board.editPolicy === "viewers") return "edits";
+  const byRole = board.editPolicy === "roles" && (board.editRoleIds ?? []).some((id) => person.roleIds.includes(id));
+  return byRole ? "edits" : "sees";
+}
+
+// ── Who edits ────────────────────────────────────────────────────────────────
+
+/**
+ * Whether the holders of a role see a board with this audience: only they can edit it through that role (editing
+ * isn't seeing, ADR 0135 §8), so "Who edits" offers the others disabled.
+ */
+export function roleSeesBoard(
+  board: { audience: DashboardAudience; roleIds: readonly string[] },
+  roleId: string,
+): boolean {
+  return board.audience === "workspace" || (board.audience === "roles" && board.roleIds.includes(roleId));
+}
+
+/** A role checked or unchecked in "Who edits" (checking one while `viewers` or `owner` starts the roles' list). */
+export function toggleEditRole<T extends DashboardEditors>(draft: T, roleId: string): T {
+  const now = draft.editPolicy === "roles" ? draft.editRoleIds : [];
+  return withEditRoles(draft, now.includes(roleId) ? now.filter((id) => id !== roleId) : [...now, roleId]);
+}
+
+/**
+ * The draft after "Who sees" changed: edit roles whose holders no longer see the board are dropped, and with none
+ * left it is edited by you and admins (`owner`), never by more people than before.
+ */
+export function fitEditRoles<T extends DashboardEditors & { audience: DashboardAudience; roleIds: string[] }>(
+  draft: T,
+): T {
+  if (draft.editPolicy !== "roles") return draft;
+  const kept = draft.editRoleIds.filter((id) => roleSeesBoard(draft, id));
+  return kept.length === draft.editRoleIds.length ? draft : withEditRoles(draft, kept);
+}
+
+/** What New dashboard and Share send for who edits: the roles only with `roles`. */
+export function editorsInput(draft: DashboardEditors): DashboardEditors {
+  return { editPolicy: draft.editPolicy, editRoleIds: draft.editPolicy === "roles" ? draft.editRoleIds : [] };
+}
+
+/** "Who edits" in a few words, as the web's dropdown and the phone's row show it. */
+export type EditorsSummary = { kind: "viewers" } | { kind: "owner" } | { kind: "roles"; names: string[] };
+
+/** The summary of who edits; roles gone from the workspace are left out (none left reads as `owner`). */
+export function editorsSummary(
+  draft: DashboardEditors,
+  roles: readonly { id: string; name: string }[],
+): EditorsSummary {
+  if (draft.editPolicy === "viewers") return { kind: "viewers" };
+  const names = roles.filter((r) => draft.editRoleIds.includes(r.id)).map((r) => r.name);
+  if (draft.editPolicy !== "roles" || names.length === 0) return { kind: "owner" };
+  return { kind: "roles", names };
+}
+
+/** The summary as text: "Everyone who sees it", "Only you and admins", "Sales", "Sales and Board" or "3 roles". */
+export function editorsText(t: TFunction, summary: EditorsSummary): string {
+  if (summary.kind !== "roles") return t(`dashboards.edit.${summary.kind}`);
+  const [first = "", second = ""] = summary.names;
+  if (summary.names.length === 1) return first;
+  if (summary.names.length === 2) return t("dashboards.edit.twoRoles", { first, second });
+  return t("dashboards.edit.manyRoles", { count: summary.names.length });
 }

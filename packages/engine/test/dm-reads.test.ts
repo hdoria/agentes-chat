@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { dmReads, listDms, listMembers, markChannelRead, markThreadRead, openDm, postPersonMessage } from "../src";
+import {
+  createAgent,
+  dmReads,
+  insertMessage,
+  listDms,
+  listMembers,
+  markChannelRead,
+  markThreadRead,
+  openDm,
+  postPersonMessage,
+} from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -168,5 +178,35 @@ describe("a DM's last message, as the lists show it", () => {
       (await listDms(f.db, userId, f.org.id)).find((d) => d.channelId === dm.id)?.lastMessage;
     expect(await last(f.owner.id)).toMatchObject({ body: "Viu o orçamento?", mine: true });
     expect(await last(bia.id)).toMatchObject({ body: "Viu o orçamento?", mine: false });
+  });
+
+  test("what agents said to each other in it is never its line: it shows under the DM's agent, whoever wrote it", async () => {
+    f = await setup();
+    const helper = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Iris", handle: "iris", role: "Ops", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const say = (agentId: string, body: string, meta: Record<string, unknown> = {}) =>
+      insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId, runId: null, hop: 1, stretchId: null },
+        body,
+        meta,
+      });
+    await say(f.agent.id, "Pedi para a Iris olhar.");
+    // The helper's report copied home, its words to the agent, and the answer's notice under the agent's name.
+    await say(helper.id, "Done, sent the result.", { handedReport: { fromMessageId: crypto.randomUUID() } });
+    await say(helper.id, "Checked it for you.", { toAgent: f.agent.id });
+    await say(f.agent.id, "iris: Done", {
+      notice: { kind: "consult_reply", text: "Done", refs: { answer: "Done, sent the result." } },
+    });
+    const row = (await listDms(f.db, f.owner.id, f.org.id)).find((d) => d.channelId === dm.id);
+    expect(row?.lastMessage?.body).toBe("Pedi para a Iris olhar.");
+    expect(row?.unread).toBe(4);
   });
 });

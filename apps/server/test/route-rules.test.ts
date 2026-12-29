@@ -20,8 +20,9 @@ const SIGNED_OUT_PAGES = new Set(["GET /api/app/auth-config", "GET /api/app/devi
 
 /**
  * Routes under a workspace that answer someone outside it, each with nothing of the workspace in the answer: a fixed
- * empty list for old phone builds, the server's own plugin catalog, and calls on a server without them (the same
- * empty answer for everyone; with calls on, the membership check comes first).
+ * empty list for old phone builds, the server's own plugin catalog, calls on a server without them (the same
+ * empty answer for everyone; with calls on, the membership check comes first), where the voice service can take an
+ * agent to an outside meeting (none without calls), and the caller's own sessions in the apps they connected.
  */
 const ANSWERS_ANYONE = new Set([
   "GET /api/app/organizations/:orgId/channel-categories",
@@ -29,6 +30,8 @@ const ANSWERS_ANYONE = new Set([
   "GET /api/app/organizations/:orgId/calls/available",
   "GET /api/app/organizations/:orgId/calls/live",
   "GET /api/app/organizations/:orgId/calls/presence",
+  "GET /api/app/organizations/:orgId/meetings/ways",
+  "GET /api/app/organizations/:orgId/coding-sessions",
 ]);
 
 let t: TestServer;

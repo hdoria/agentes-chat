@@ -8,7 +8,16 @@ import {
   listStyleOf,
 } from "@agenteschat/client/lib/chat-look";
 import { SOUND_GROUPS, SOUND_VOLUMES, type SoundVolume } from "@agenteschat/client/lib/sounds";
-import { Card, CardHeader, type IconSet, Segmented, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
+import {
+  Card,
+  CardHeader,
+  Disclosure,
+  type IconSet,
+  Segmented,
+  SettingRow,
+  SettingRows,
+  Switch,
+} from "@agenteschat/ui";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
@@ -111,7 +120,7 @@ function DeviceLook() {
             id="look-app-icon"
             lead={<AppIconPicture pick={icon} className="app-icon-pic--row" />}
             title={t("appIcon.title")}
-            status={iconName}
+            value={iconName}
             onOpen={() => setIconPicker(true)}
           />
         )}
@@ -136,7 +145,7 @@ function DeviceLook() {
 }
 
 /**
- * Sons, kept on this device (ADR 0070): the style (or none), how loud, and each kind on or off. Off, the rest stays in
+ * Sons, kept on this device (ADR 0070): the style (or none), how loud, and, folded, each kind on or off. Off, the rest stays in
  * sight, shown and not changed.
  */
 function SoundSettings() {
@@ -172,16 +181,20 @@ function SoundSettings() {
             options={SOUND_VOLUMES.map((v) => ({ value: v, label: t(VOLUME_LABEL[v]) }))}
           />
         </SettingRow>
-        {SOUND_GROUPS.map((group) => (
-          <SettingRow key={group} id={`look-sound-${group}`} title={t(`settings.sounds.group.${group}`)}>
-            <Switch
-              checked={!off && !prefs.off.includes(group)}
-              disabled={off}
-              onCheckedChange={(on) => setSoundGroupOn(group, on)}
-            />
-          </SettingRow>
-        ))}
       </SettingRows>
+      <Disclosure summary={t("settings.sounds.which")}>
+        <SettingRows>
+          {SOUND_GROUPS.map((group) => (
+            <SettingRow key={group} id={`look-sound-${group}`} title={t(`settings.sounds.group.${group}`)}>
+              <Switch
+                checked={!off && !prefs.off.includes(group)}
+                disabled={off}
+                onCheckedChange={(on) => setSoundGroupOn(group, on)}
+              />
+            </SettingRow>
+          ))}
+        </SettingRows>
+      </Disclosure>
     </Card>
   );
 }

@@ -22,6 +22,7 @@ import {
   createAgent,
   getAgent,
   HANDLE_PATTERN,
+  HANDLES_KEPT,
   NEW_AGENT_DEFAULTS,
   takenHandles,
   updateAgent,
@@ -29,7 +30,14 @@ import {
 import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { type AgentAppearance, setAgentAppearance, validateAppearance } from "./appearance";
-import { type AudienceInput, reachesAgent } from "./audience";
+import {
+  ACCESS_COLUMNS,
+  type AudienceInput,
+  isPrivateAgent,
+  knowsPrivateAgent,
+  reachesAgent,
+  speakerFor,
+} from "./audience";
 import { setAgentBrain } from "./brain-settings";
 import { namesChannel, requireChannelAccess, typedChannelName } from "./channels";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
@@ -40,7 +48,7 @@ import { normalizeNote } from "./consultations";
 import { type ContextDeps, schedulesOf } from "./context/summaries";
 import { publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { ConflictError, cardRefusal, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged, publishChannelEvent } from "./events";
 import { agentNamed } from "./format";
 import { setAgentComputerTarget } from "./machines";
@@ -110,8 +118,11 @@ export interface AgentDraft {
    * (`offerableChannels`).
    */
   channelIds: string[];
-  /** Its access to the workspace's connections (connected apps). */
-  access: { connectionId: string; level: "read" | "write" }[];
+  /**
+   * Its access to the workspace's connections (connected apps). `auto`: a line its proposer didn't name, listed because
+   * every new agent starts with it (`createAgent`).
+   */
+  access: { connectionId: string; level: "read" | "write"; auto?: true }[];
   /** Mailboxes of the person who asked (ADR 0038): only a mailbox's owner gives an agent access to it. */
   mail?: ProposedMailbox[];
   /** A routine of its own, created with it (none on cards from before routines came with proposals). */
@@ -167,6 +178,8 @@ export interface ProposalApplied {
   mailAccountIds: string[];
   /** The draft's settings it got, by `settingKey`, and "approvals" when its approvals were set. */
   settings?: string[];
+  /** Who talks to it, as the person who created it chose on the card, over what the draft said. */
+  audience?: AudienceInput;
 }
 
 /** One settings line of a draft, told apart from the others of its field (a channel's, a skill's). */
@@ -472,17 +485,22 @@ export async function agentsLike(
         and ${contextProposals.status} = 'pending' and ${contextProposals.target} = 'agent_settings'
         and (${contextProposals.settings} @> '[{"field":"archive"}]' or ${contextProposals.settings} @> '[{"field":"delete"}]'))`
     : undefined;
-  const team = await db
-    .select({ name: agents.name, handle: agents.handle, role: agents.role })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt), leaving));
+  const [rows, speaker] = await Promise.all([
+    db
+      .select({ name: agents.name, handle: agents.handle, role: agents.role, ...ACCESS_COLUMNS })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt), leaving)),
+    speakerFor(db, orgId, personId),
+  ]);
+  // A teammate's private agent is never named to them: they couldn't use it, and nothing else says it exists.
+  const team = rows.filter((a) => !isPrivateAgent(a) || knowsPrivateAgent(a, personId, speaker));
   const same = (have: string, asked: unknown) => {
     const plain = normalizeNote(have);
     return plain !== "" && plain === normalizeNote(str(asked));
   };
   return drafts.flatMap((d) => {
     const found = team.find((a) => same(a.name, d.name) || same(a.role, d.role));
-    return found ? [{ draft: str(d.name), ...found }] : [];
+    return found ? [{ draft: str(d.name), name: found.name, handle: found.handle, role: found.role }] : [];
   });
 }
 
@@ -520,7 +538,7 @@ export async function checkAgentDraft(
     throw new ValidationError("The handle must be 2–32 characters: lower-case letters, digits, - or _.");
   }
   if ((await takenHandles(db, orgId)).has(handle)) {
-    throw new ValidationError(`@${handle} is already taken: pick another handle.`);
+    throw new ValidationError(`@${handle} is already taken (${HANDLES_KEPT}): pick another handle.`);
   }
   const role = str(input.role);
   const instructions = str(input.instructions);
@@ -561,6 +579,11 @@ export async function checkAgentDraft(
     else if (box) mail.set(box.id, { accountId: box.id, address: box.address, level, ownerUserId: box.ownerUserId });
     else throw new ValidationError(`No connected app or mailbox "${asked}". ${offerText(offer)}`);
   }
+  // Every app it doesn't name comes at "Ler e escrever" when an admin creates it (`createAgent`): listed on the card, so
+  // the person sees all it gets before creating it. A member's agent gets none of them, so their card doesn't list them.
+  const auto = new Set<string>();
+  if (!at.personId || can(await getMembership(db, at.personId, orgId), "manage_agents"))
+    for (const app of offer.apps) if (!access.has(app.id)) auto.add(app.id);
   const later: string[] = [];
   for (const raw of list(input.connect_later)) {
     const asked = str(raw).toLowerCase();
@@ -587,7 +610,10 @@ export async function checkAgentDraft(
     instructions,
     appearance,
     channelIds,
-    access: [...access].map(([connectionId, level]) => ({ connectionId, level })),
+    access: [
+      ...[...access].map(([connectionId, level]) => ({ connectionId, level })),
+      ...[...auto].map((connectionId) => ({ connectionId, level: "write" as const, auto: true as const })),
+    ],
     mail: [...mail.values()],
     routine: routine && { ...routine, reportsIn: offer.here?.id ?? null },
     ...(hello ? { hello } : {}),
@@ -836,7 +862,7 @@ async function settle(
   by?: string,
 ) {
   const { message, card } = found;
-  await resolveNotifications(deps, message.orgId, { groupKey: askGroup(message.id) }).catch(() => 0);
+  await resolveNotifications(deps, message.orgId, { groupKey: agentProposalGroup(message.id) }).catch(() => 0);
   await publishChannelEvent(deps.pubsub, {
     type: "agent.proposal.updated",
     channelId: message.channelId,
@@ -876,7 +902,8 @@ async function settle(
 
 /**
  * Creates the agent a card proposed, with what the person edited (`create`, under their own permission: it
- * calls `createAgent` as them). The card is held while it runs and goes back to pending if it fails.
+ * calls `createAgent` as them). The card is held while it runs and goes back to pending if it fails. `chosen`: who the
+ * person said talks to it in the review; without it, who the card says (an older app sends everyone, asked by nobody).
  */
 export async function createAgentFromProposal(
   deps: AgentProposalDeps,
@@ -884,13 +911,13 @@ export async function createAgentFromProposal(
   orgId: string,
   messageId: string,
   create: (audience: AudienceInput | undefined) => Promise<Agent>,
+  chosen?: AudienceInput,
 ): Promise<Agent> {
   const found = await claim(deps, userId, orgId, messageId, "creating");
   const { draft } = found.card.params;
   let agent: Agent;
   try {
-    // Who talks to it is the card's, whatever the app sent (an older one sends everyone): it is never open to more.
-    agent = await create(draftAudience(draft));
+    agent = await create(chosen ?? draftAudience(draft) ?? askerAudience(found.card.forUserId, userId));
   } catch (error) {
     await setCard(deps.db, found.message, found.before, "creating");
     throw error;
@@ -905,6 +932,7 @@ export async function createAgentFromProposal(
   const got = [
     settings.got.length ? `It got ${settings.got.join(", ")}.` : "",
     settings.waits.length ? `Not given yet: ${settings.waits.join(", ")}.` : "",
+    answersWords(agent),
   ]
     .filter(Boolean)
     .join(" ");
@@ -932,6 +960,8 @@ export async function createProposedAgent(
   messageId: string,
   options: {
     test?: boolean;
+    /** Who talks to it, as the person chose on the card; without it, who the draft says, else them (and who asked). */
+    audience?: AudienceInput;
     /**
      * The right hand approving for `userId` (ADR 0139): its name for the agent that proposed it, and the budget the
      * new agent gets (within their cap). It thinks with the workspace's key.
@@ -940,9 +970,12 @@ export async function createProposedAgent(
   } = {},
 ) {
   const found = await claim(deps, userId, orgId, messageId, "creating");
-  const { draft } = found.card.params;
-  const { delegated } = options;
-  const audience = draftAudience(draft);
+  const { delegated, audience: chosen } = options;
+  const { draft: proposed } = found.card.params;
+  const draft = chosen
+    ? { ...proposed, settings: (proposed.settings ?? []).filter((l) => l.field !== "audience") }
+    : proposed;
+  const audience = chosen ?? draftAudience(draft) ?? askerAudience(found.card.forUserId, userId);
   // How much it asks is for who manages agents: anyone else's click leaves it for one (`giveLines` says so).
   const approvals = draft.approvals && can(found.membership, "manage_agents") ? draft.approvals : null;
   let agent: Agent;
@@ -964,26 +997,31 @@ export async function createProposedAgent(
         setup: { role: null, hello: draft.hello ?? null, apps: laterApps(draft) },
       },
       NEW_AGENT_DEFAULTS,
-      { via: found.proposedBy, pubsub: deps.pubsub },
+      { via: found.proposedBy, pubsub: deps.pubsub, noApps: !!delegated },
     );
     if (draft.appearance) agent = await setAgentAppearance(deps.db, userId, orgId, agent.id, draft.appearance, deps);
   } catch (error) {
     await setCard(deps.db, found.message, found.before, "creating");
-    throw error;
+    throw cardRefusal(error);
   }
   const given = await giveLines(deps, userId, found.message, agent, draft, {
     apiOnly: !!delegated,
-    made: [...(audience ? [settingKey({ field: "audience" })] : []), ...(approvals ? ["approvals"] : [])],
+    noApps: !!delegated,
+    made: [
+      ...(chosen || draftAudience(proposed) ? [settingKey({ field: "audience" })] : []),
+      ...(approvals ? ["approvals"] : []),
+    ],
   });
   const card: AgentProposalCard = {
     ...found.card,
     state: "created",
     agentId: agent.id,
-    applied: given.applied,
+    applied: { ...given.applied, ...(chosen ? { audience: chosen } : {}) },
     routineId: given.routineId,
   };
   await setCard(deps.db, found.message, card, "creating");
-  await settle(deps, { ...found, card }, userId, agent, given.said, delegated?.by);
+  const said = [given.said, answersWords(agent)].filter(Boolean).join(" ");
+  await settle(deps, { ...found, card }, userId, agent, said, delegated?.by);
   // "Criar e testar": their DM with it, where the app puts the first task in the composer. Never sent for them: the
   // right hand wrote it, and it would run with the clicker's permissions unread.
   const dm =
@@ -1082,8 +1120,8 @@ async function makeRoutine(
 
 /**
  * The new agent's apps at their levels, in one save through the access API's own rule (giving access: an admin). An
- * app the lines don't name starts at "Ler e escrever", as every agent got it when it was connected
- * (`grantInitialAccess`); a custom server's account starts with none, as on the new-agent page (`presetLevels`).
+ * app the lines don't name, a custom server's account too, keeps the "Ler e escrever" `createAgent` gave it, as every
+ * agent got it when it was connected (`grantInitialAccess`): this save replaces the agent's grants.
  */
 export async function giveApps(
   db: Database,
@@ -1113,7 +1151,7 @@ export async function giveApps(
     else for (const scope of readScopesOf(c)) input.scopes.push({ connectionId: c.connectionId, scope });
     given.push(c.connectionId);
   }
-  const opened = catalog.filter((c) => !c.custom && !given.includes(c.connectionId));
+  const opened = catalog.filter((c) => !given.includes(c.connectionId));
   for (const c of opened) {
     input.connectors[c.connectionId] = true;
     given.push(c.connectionId);
@@ -1134,6 +1172,21 @@ const REVIEW_FIELDS: ReadonlySet<string> = new Set([
 
 const draftAudience = (draft: AgentDraft) =>
   draft.settings?.find((l) => l.field === "audience")?.to as AudienceInput | undefined;
+
+/**
+ * Who talks to an agent made from a card nobody chose that on: whoever creates it, and the person it was made for when
+ * someone else creates it (an admin they sent it to), who would otherwise ask for an agent they can't use.
+ */
+export const askerAudience = (forUserId: string | null, creatorId: string): AudienceInput | undefined =>
+  forUserId && forUserId !== creatorId ? { mode: "people", userIds: [forUserId], roleIds: [] } : undefined;
+
+/** Whom a new agent answers, for the agent that proposed it: it may have promised it to more people than that. */
+export const answersWords = (a: Agent) =>
+  a.audienceMode === "everyone"
+    ? "Everyone in the workspace may talk to it."
+    : a.audienceMode === "people"
+      ? "Only its owner and the people or roles picked may talk to it."
+      : "Only its owner may talk to it, until they let others in on its page.";
 
 /** Who answers for it goes last: once the agent is someone else's, the clicker may no longer change the rest. */
 const OWNER_FIELDS: ReadonlySet<string> = new Set(["owner", "owner_role"]);
@@ -1195,7 +1248,7 @@ async function giveLines(
   message: Message,
   agent: Agent,
   draft: AgentDraft,
-  { apiOnly = false, made = [] as string[] } = {},
+  { apiOnly = false, noApps = false, made = [] as string[] } = {},
 ) {
   const { db } = deps;
   const orgId = message.orgId;
@@ -1226,7 +1279,10 @@ async function giveLines(
         )
       : null;
   const channelIds = joined?.ok ? draft.channelIds : [];
-  const apps = await attempt(() => giveApps(db, userId, orgId, agent.id, draft.access));
+  // The right hand gives no apps (ADR 0139 §2): they wait on the card for the person.
+  const apps = noApps
+    ? { ok: true as const, value: { given: [] as string[], opened: [] as string[] } }
+    : await attempt(() => giveApps(db, userId, orgId, agent.id, draft.access));
   const connectionIds = apps.ok ? apps.value.given : [];
   const mailAccountIds: string[] = [];
   // Only a mailbox's owner gives an agent access to it.
@@ -1248,7 +1304,7 @@ async function giveLines(
 
   // In words, for the agent that proposed it.
   const mail = draft.mail ?? [];
-  // A plan thinks only for its owner's agents: a mailbox's owner who can't talk to it can't give it either, yet.
+  // A mailbox's owner who can't talk to it can't give it either, yet.
   const unheard = new Set<string>();
   for (const m of mail) {
     if (!mailAccountIds.includes(m.accountId) && !(await reachesAgent(db, orgId, agent.id, m.ownerUserId)))
@@ -1306,7 +1362,7 @@ async function giveLines(
       .map((m) => {
         const owner = owners.find((o) => o.id === m.ownerUserId)?.name ?? "its owner";
         return unheard.has(m.ownerUserId)
-          ? `the mailbox ${m.address} (only ${owner} gives it, once it answers ${owner}: it thinks with its owner's plan, so its owner lets ${owner} talk to it first)`
+          ? `the mailbox ${m.address} (only ${owner} gives it, once it answers ${owner}: its owner lets ${owner} talk to it first)`
           : `the mailbox ${m.address} (only ${owner} gives it)`;
       }),
     ...settings.waits,
@@ -1356,7 +1412,7 @@ export async function supersedeOlderProposals(deps: AgentProposalDeps, newer: Me
   for (const m of older) {
     const card = agentProposalOf(m.meta);
     if (!card || !(await setCard(deps.db, m, { ...card, state: "superseded" }, "pending"))) continue;
-    await resolveNotifications(deps, m.orgId, { groupKey: askGroup(m.id) });
+    await resolveNotifications(deps, m.orgId, { groupKey: agentProposalGroup(m.id) });
     await publishChannelEvent(deps.pubsub, {
       type: "agent.proposal.updated",
       channelId: m.channelId,
@@ -1371,7 +1427,7 @@ export async function supersedeOlderProposals(deps: AgentProposalDeps, newer: Me
 }
 
 const ASK_GROUP = "change_request:agent:";
-const askGroup = (messageId: string) => `${ASK_GROUP}${messageId}`;
+export const agentProposalGroup = (messageId: string) => `${ASK_GROUP}${messageId}`;
 
 /**
  * Closes the inbox entries of sent cards that ran out or are gone (expiry is read, never stored), so no admin is left
@@ -1430,6 +1486,10 @@ export async function askAgentProposal(deps: AgentProposalDeps, userId: string, 
     )
     .returning({ id: messages.id });
   if (!row) throw new ConflictError("It was already sent", "agent_proposal.asked");
+  // It waits on whoever may now, no longer on who sent it.
+  await resolveNotifications(deps, orgId, { groupKey: agentProposalGroup(message.id), userIds: [userId] }).catch(
+    () => 0,
+  );
   const deciders = await deps.db
     .select({ userId: organizationMembers.userId })
     .from(organizationMembers)
@@ -1438,7 +1498,7 @@ export async function askAgentProposal(deps: AgentProposalDeps, userId: string, 
     orgId,
     userIds: deciders.map((d) => d.userId),
     kind: "change_request",
-    groupKey: askGroup(message.id),
+    groupKey: agentProposalGroup(message.id),
     waiting: true,
     actor: { type: "user", id: userId },
     source: { messageId: message.id, agentId: found.proposedBy, label: card.params.draft.name },

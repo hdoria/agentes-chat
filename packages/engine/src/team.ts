@@ -1,4 +1,18 @@
-import { and, asc, type Database, desc, eq, gte, inArray, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  not,
+  or,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { agentAppLevels } from "./access";
 import { type AgentStatusView, lineInEnglish, loadAgentStatuses } from "./agent-status";
 import { type Agent, currentHandles, getAgent, handleOf } from "./agents";
@@ -34,6 +48,8 @@ import { maySql } from "./permissions";
 import { PLUGIN_NAMES } from "./plugins/catalog";
 import { matchingPlugins, pluginMatchesFor } from "./plugins/context";
 import { personBehindCall, routineCreatorOfCall } from "./requester";
+import { isRightHand, personalBrain, personalModel } from "./right-hand";
+import { pausedByAdminSql } from "./runs";
 import { getSandboxSettings } from "./sandbox";
 import { SANDBOX_FILES_SCOPE, SANDBOX_SCOPE } from "./sandbox-scope";
 import { enabledSkills } from "./skills";
@@ -150,10 +166,13 @@ const NANO_PER_USD = 1_000_000_000;
 
 /**
  * The settings `read_agent` shows of its page, in English for the model: who answers for it and edits it, how it
- * thinks, when it asks, its budget and its switches. Names, never ids.
+ * thinks, when it asks, its budget and its switches. Names, never ids. The right hand thinks for `reader` with their
+ * own AI when they chose one, and its row is for people with none (ADR 0137 §11): both are said, theirs first.
  */
-async function pageSettings(db: Database, agent: Agent) {
-  const people = [agent.ownerUserId, ...agent.editorUserIds].filter((id): id is string => Boolean(id));
+async function pageSettings(db: Database, agent: Agent, reader: string) {
+  const own = isRightHand(agent) ? await personalBrain(db, agent.orgId, reader) : null;
+  const accountIds = [agent.brainAccountId, own?.brainAccountId].filter((id): id is string => Boolean(id));
+  const people = [agent.ownerUserId, ...agent.editorUserIds, own && reader].filter((id): id is string => Boolean(id));
   const roles = [agent.ownerRoleId, ...agent.editorRoleIds].filter((id): id is string => Boolean(id));
   const [users, orgRoles, accounts] = await Promise.all([
     people.length
@@ -168,26 +187,35 @@ async function pageSettings(db: Database, agent: Agent) {
           .from(schema.orgRoles)
           .where(and(eq(schema.orgRoles.orgId, agent.orgId), inArray(schema.orgRoles.id, roles)))
       : [],
-    agent.brainAccountId
+    accountIds.length
       ? db
-          .select({ label: schema.machineAccounts.label })
+          .select({ id: schema.machineAccounts.id, label: schema.machineAccounts.label })
           .from(schema.machineAccounts)
-          .where(
-            and(eq(schema.machineAccounts.orgId, agent.orgId), eq(schema.machineAccounts.id, agent.brainAccountId)),
-          )
+          .where(and(eq(schema.machineAccounts.orgId, agent.orgId), inArray(schema.machineAccounts.id, accountIds)))
       : [],
   ]);
   const person = (id: string) => users.find((u) => u.id === id)?.name ?? "a former member";
   const role = (id: string) => `the role ${orgRoles.find((r) => r.id === id)?.name ?? "(gone)"}`;
   const owner = agent.ownerRoleId ? role(agent.ownerRoleId) : agent.ownerUserId ? person(agent.ownerUserId) : "nobody";
   const editors = [...agent.editorRoleIds.map(role), ...agent.editorUserIds.map(person)];
-  const brain =
-    agent.brain === "model"
-      ? `model ${agent.model}${agent.credentialId ? " on one of the workspace's API keys" : ""}`
-      : `${agent.brain} on ${accounts[0]?.label ? `the AI account ${accounts[0].label}` : "a computer"}${agent.brainModel ? `, model ${agent.brainModel}` : ""}`;
+  const thinksWith = (a: {
+    brain: string;
+    brainModel: string | null;
+    brainEffort: string | null;
+    brainAccountId: string | null;
+  }) => {
+    const account = accounts.find((x) => x.id === a.brainAccountId)?.label;
+    const brain =
+      a.brain === "model"
+        ? `model ${agent.model}${agent.credentialId ? " on one of the workspace's API keys" : ""}`
+        : `${a.brain} on ${account ? `the AI account ${account}` : "a computer"}${a.brainModel ? `, model ${a.brainModel}` : ""}`;
+    return `${brain}${a.brainEffort ? `, effort ${a.brainEffort}` : ""}`;
+  };
   return [
     `Owner (Responsável): ${owner}. Who can edit besides: ${editors.length ? editors.join(", ") : "only its owner and who manages agents"}.`,
-    `Thinks with: ${brain}${agent.brainEffort ? `, effort ${agent.brainEffort}` : ""}.`,
+    own
+      ? `Thinks with: ${thinksWith({ ...own, brainModel: personalModel(own, agent) })} (${person(reader)}'s own AI, for them alone). For people with no AI of their own here: ${thinksWith(agent)}.`
+      : `Thinks with: ${thinksWith(agent)}.`,
     `Approvals: ${agent.approvalsLevel}${agent.approvalsLevelOwn ? "" : " (follows the workspace's)"}. Monthly budget: ${
       agent.monthlyBudgetNanoUsd === null
         ? "the workspace's default"
@@ -316,6 +344,22 @@ export async function noAgentText(
       return `No agent @${h} here.${closest.length > 0 ? ` Closest handles: ${closest.join(", ")}.` : ""}`;
     })
     .join(" ");
+}
+
+/**
+ * What an agent is told about a connected app whose key serves only `agentIds` (ADR 0181 addendum of 2026-12-17): the
+ * ones the person behind the run can reach by name, so the turn goes on with one of them; "another agent" otherwise.
+ */
+export async function onlyServesText(ctx: ToolContext, app: string, agentIds: readonly string[]): Promise<string> {
+  const person = await personBehindCall(ctx);
+  const [team, talks] = await Promise.all([loadTeam(ctx.db, ctx.orgId), speakerFor(ctx.db, ctx.orgId, person)]);
+  const named = team
+    .filter((a) => agentIds.includes(a.id) && a.id !== ctx.agentId && findsAgent(a, person, viaAgent(talks)))
+    .map((a) => `@${a.handle}`);
+  if (named.length === 0)
+    return `${app}'s key serves another agent here, not you, so its tools never run for you. Tell the person only the agent its key belongs to can use it, and leave it to them.`;
+  const who = named.length === 1 ? named[0] : `one of ${named.join(", ")}`;
+  return `${app}'s key serves only ${named.join(", ")} here, not you, so its tools never run for you. Hand the task to ${who} with ask_agent (tell_agent if you need no answer) and tell the person you did.`;
 }
 
 /**
@@ -582,7 +626,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
         content: [
           `@${agent.handle}: ${agent.name}${agent.role ? `, ${agent.role}` : ""}`,
           agent.groupName ? `Department: ${agent.groupName}` : "",
-          full ? await pageSettings(ctx.db, full) : "",
+          full ? await pageSettings(ctx.db, full, person) : "",
           `Skills on: ${on.length ? on.map((s) => s.name).join(", ") : "none"}`,
           `Apps (its own, as its Access tab shows them): ${
             apps.length
@@ -735,6 +779,7 @@ export async function getTeam(db: Database, actorId: string, orgId: string) {
               eq(agentRuns.orgId, orgId),
               inArray(agentRuns.agentId, ids),
               inArray(agentRuns.status, ["running", "waiting_approval", "waiting_input"]),
+              not(pausedByAdminSql),
             ),
           ),
         db

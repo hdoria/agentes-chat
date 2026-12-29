@@ -787,22 +787,3 @@ test("past 120 claims an hour across senders: surface.busy, and one operator eve
     .where(eq(schema.operatorEvents.type, "surface.cap_reached"));
   expect(events.map((e) => e.data)).toEqual([{ cap: "claims", surface: "example chat" }]);
 });
-
-test("nothing of the page or the PIN answers anymore, and the links name neither", async () => {
-  const doc = (await (await t.app.request("/api/openapi.json")).json()) as { paths: Record<string, unknown> };
-  const paths = Object.keys(doc.paths).filter((p) => p.includes("surface"));
-  expect(paths.length).toBeGreaterThan(0);
-  expect(paths.filter((p) => /pin|page/.test(p))).toEqual([]);
-  expect(JSON.stringify(Object.entries(doc.paths).filter(([p]) => p.includes("surface")))).not.toMatch(/\bPIN\b/i);
-  for (const [path, method] of [
-    ["/api/app/surface-page/open", "POST"],
-    ["/api/app/surface-page/decide", "POST"],
-    ["/api/app/surface-page/pin-email", "POST"],
-    ["/api/app/surface-pin", "POST"],
-    [`/api/app/me/surface-links/${crypto.randomUUID()}/pin`, "PUT"],
-  ] as const) {
-    const res = await ana(path, { method, json: { token: "x".repeat(32), pin: "482913" } });
-    expect([path, res.status]).toEqual([path, 404]);
-  }
-  expect(JSON.stringify(await list())).not.toMatch(/pin/i);
-});

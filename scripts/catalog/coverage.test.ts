@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { coverage, desktopStates, newlyUncovered, unknownCovers } from "./coverage";
+import { coverage, desktopStates, unknownCovers } from "./coverage";
+import known from "./uncovered.json";
 
 const roots: string[] = [];
 function tree(files: Record<string, string>) {
@@ -88,11 +89,6 @@ describe("coverage", () => {
     expect(c.kit.covered).toEqual(["Dialog", "DialogBody", "DialogFooter"]);
     expect(c.routes).toEqual({ covered: ["/settings"], uncovered: ["/", "/$org/c/$channel"] });
     expect(c.overlays.uncovered).toEqual(["apps/web/src/components/Row.tsx"]);
-
-    const before = coverage(tree(base));
-    expect(newlyUncovered(c, before)).toEqual([]);
-    const grown = { ...c, routes: { ...c.routes, uncovered: [...c.routes.uncovered, "/new"] } };
-    expect(newlyUncovered(grown, c)).toEqual(["routes: /new"]);
   });
 });
 
@@ -105,6 +101,31 @@ test("a story's covers naming a route or a file that does not exist", () => {
   });
   expect(unknownCovers(root)).toEqual(["route: /settings/", "file: apps/web/src/components/Gone.tsx"]);
   expect(unknownCovers(tree(base))).toEqual([]);
+});
+
+test("no story covers what does not exist", () => {
+  expect(unknownCovers(join(import.meta.dir, "../.."))).toEqual([]);
+});
+
+/**
+ * What has no story is what nobody looks at: no picture, no layout rule and no reviewer sees it. `uncovered.json` is what
+ * had none when this began, and only shrinks: a new component, route, dialog or menu brings its story with it.
+ */
+test("every shared component, route, dialog and menu has a story, but for the ones that never had", () => {
+  const now = coverage(join(import.meta.dir, "../.."));
+  for (const group of ["kit", "routes", "overlays"] as const) {
+    const without = now[group].uncovered;
+    expect([group, "needs a story", without.filter((x) => !known[group].includes(x))]).toEqual([
+      group,
+      "needs a story",
+      [],
+    ]);
+    expect([
+      group,
+      "has one now, drop it from uncovered.json",
+      known[group].filter((x) => !without.includes(x)),
+    ]).toEqual([group, "has one now, drop it from uncovered.json", []]);
+  }
 });
 
 const DESKTOP = {
@@ -168,11 +189,6 @@ export const AllSet = desktopWindow("window=popover", { covers: ["popover/allSet
     "window/report",
   ]);
   expect(unknownCovers(root)).toEqual(["desktop window: popover/gone"]);
-  // A base from before the desktop was counted: nothing to compare with.
-  const { desktop: _, ...older } = c;
-  expect(newlyUncovered(c, older as typeof c)).toEqual([]);
-  const grown = { ...c, desktop: { ...c.desktop, uncovered: [...c.desktop.uncovered, "x"] } };
-  expect(newlyUncovered(grown, c)).toEqual(["desktop windows and states: x"]);
 });
 
 test("the desktop's states as its code lists them today: every group finds its names", () => {
@@ -218,9 +234,4 @@ test("the web app's looks in the desktop app: covered by name, a name that does 
     uncovered: ["css/html[data-desktop=mac] .bar"],
   });
   expect(unknownCovers(root)).toEqual(["desktop: components/Gone.tsx#Gone"]);
-  const before = { ...coverage(root), webInDesktop: undefined } as unknown as Parameters<typeof newlyUncovered>[1];
-  expect(newlyUncovered(coverage(root), before)).toEqual([]);
-  const c = coverage(root);
-  const grown = { ...c, webInDesktop: { ...c.webInDesktop, uncovered: [...c.webInDesktop.uncovered, "x"] } };
-  expect(newlyUncovered(grown, c)).toEqual(["web app looks in the desktop app: x"]);
 });

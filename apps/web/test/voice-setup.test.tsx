@@ -121,6 +121,9 @@ describe("the microphone with no engine on the server", () => {
     expect(footer).toBeTruthy();
     expect(footer?.contains(download)).toBe(true);
     expect(footer?.contains(screen().getByRole("button", { name: "Gravar mesmo assim" }))).toBe(true);
+    // The choice sits in the dialog's body, on its inset, and nothing lies outside the dialog's sections.
+    expect(dialog.querySelector(".ac-dialog__body .voice-setup")).toBeTruthy();
+    expect([...dialog.children].filter((el) => !/\bac-dialog__/.test(el.className))).toHaveLength(0);
     // No key asked for a provider nobody chose.
     expect(shown(screen().getByLabelText("Chave da AssemblyAI"))).toBe(false);
 

@@ -1,6 +1,6 @@
 # 0063. Usage views: each plan account by computer, an agent's month, and its part of a limit
 
-- Status: Accepted. Amended 2026-10-30: §5 (a plan's limits where the budget was). Amended 2026-10-31: §5 (your plans' limits in Sua conta and, near a limit, in the account menu; the workspace's budget only where it uses the API; a budget counts only its agent's own calls; the compact bar's color), §6 (the agent sees its own usage)
+- Status: Accepted. Amended 2026-10-30: §5 (a plan's limits where the budget was). Amended 2026-10-31: §5 (your plans' limits in Sua conta and, near a limit, in the account menu; the workspace's budget only where it uses the API; a budget counts only its agent's own calls; the compact bar's color), §6 (the agent sees its own usage). Amended 2026-12-25: no price for a plan's use
 - Date: 2026-10-24
 - Extends: ADR 0026 (budget visibility), ADR 0059 (AI accounts belong to people; §7 usage limits)
 
@@ -21,13 +21,14 @@ Providers only give the whole account's percentage. An agent's part of a window 
 ### 3. Two views
 
 - **Configurações › IA e uso**, for every member: the plan accounts (the accounts added on each computer, and a computer's own sign-in that agents used this month or think with now), each one row that opens. Closed, it shows the account, whose it is and one meter, the window closest to its limit; open, its windows, every agent's part, the month's tokens and, for its owner, what they do with it (rename, sign in again, disconnect). The viewer's own logins of one account are one row. The same screen holds the workspace's provider keys, so there is no separate AI accounts screen: its old address opens this one. Then, only where the workspace bills per use (an agent thinks through the API with a key, or something was spent through it this month): the API per agent against its budget and, for admins, the API's spend by kind and the default budget. On plans alone the screen shows no budget.
+  *Amended 2026-12-22:* an agent on a computer's own sign-in that is out there, Claude Code's or Codex's, thinks with no account (`currentAccountKey`). Taking its last account from an agent leaves it on that sign-in (`releaseAgents`), so a workspace that removed its only account listed one nobody had added, signed out and with every agent on it, beside "Sem IA" with the same agents. That sign-in is listed while the month has use of it, and the agent reads as the apps' status has it, with no AI (`shownAiState`).
 - **Agent → "Uso"**: one sentence with the month by account, the month day by day colored by account, the account it thinks with now (its windows with this agent's part, and who shares it), and the month by account. The tab informs: changing the account stays in "Quem pensa".
 
 `GET …/usage/plans` and `GET …/agents/{agentId}/usage` serve them. Opening either asks the viewer's own computers for fresh windows, as the accounts screens do (`POST …/ai-accounts/refresh`), and an account's change refreshes both views.
 
 ### 4. Who sees what (ADR 0026, ADR 0059)
 
-Everyone in the workspace sees tokens, percentages, windows and an account's name and owner. An account's email only its owner. Money only with `view_usage`: what plan tokens would cost through the API ("≈ US$ … pela API"; the plan is already paid) and the API's real cost and budgets.
+Everyone in the workspace sees tokens, percentages, windows and an account's name and owner. An account's email only its owner. Money only with `view_usage`: the API's real cost and budgets. *Amended 2026-12-25:* what plan tokens would cost through the API ("≈ US$ … pela API") is no longer sent or shown: the plan is already paid, so it is an amount nobody spends (`equivalentUsd`, which older servers still send). It only weighs each agent's part of a window (§2).
 
 ### 5. A plan's limits where the budget was
 

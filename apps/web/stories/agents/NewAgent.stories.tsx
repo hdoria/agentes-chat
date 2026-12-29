@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { type FakeState, withRightHand } from "../../test/fake-api";
-import { ORG_ID, screen } from "../app";
+import { type FakeState, fakeAgentEmailOf, withRightHand } from "../../test/fake-api";
+import { ADA_ID, ATLAS_ID, ORG_ID, screen } from "../app";
 
 const meta = {
   title: "Web/Agents/New agent",
@@ -140,6 +140,39 @@ export const DialogSetupNoAi: StoryObj = screen(`/org/${ORG_ID}/team`, {
 
 /** The third step, QA's fields beside its stage: its agent in the headset, the sky's glow light in either theme. */
 export const DialogQa: StoryObj = screen(`/org/${ORG_ID}/team`, {
+  play: async () => void (await dialogAt(/^Iris/, 1)),
+});
+
+/** Once the workspace has departments, the third step has one to pick, none at first. */
+export const DialogDepartment: StoryObj = screen(`/org/${ORG_ID}/team`, {
+  state: (state) => {
+    state.agentGroups = [
+      { id: "g-support", name: "Support", agentIds: [ADA_ID], color: "green", icon: "message" },
+      { id: "g-platform", name: "Platform reliability and developer experience", agentIds: [ATLAS_ID] },
+    ];
+    return state;
+  },
+  play: async () => {
+    const dialog = await dialogAt(/^Iris/, 1);
+    await userEvent.click(await within(dialog).findByRole("combobox", { name: "Department" }, { timeout: 5000 }));
+    await userEvent.click(await body().findByRole("option", { name: "Support" }, { timeout: 5000 }));
+    await pause(200);
+  },
+});
+
+/** Who can talk to it starts at its creator alone; some people, picked right there, are the workspace's roles and people. */
+export const DialogWhoTalks: StoryObj = screen(`/org/${ORG_ID}/team`, {
+  play: async () => {
+    const dialog = await dialogAt(/^Iris/, 1);
+    await userEvent.click(await within(dialog).findByRole("combobox", { name: "Who can talk" }, { timeout: 5000 }));
+    await userEvent.click(await body().findByRole("option", { name: "Only some people or roles" }, { timeout: 5000 }));
+    await expect(await within(dialog).findByRole("searchbox", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** Where agents have email, its address follows its name, with a switch to leave it without one. */
+export const DialogEmail: StoryObj = screen(`/org/${ORG_ID}/team`, {
+  prepare: (api) => void fakeAgentEmailOf.get(api)?.on(),
   play: async () => void (await dialogAt(/^Iris/, 1)),
 });
 

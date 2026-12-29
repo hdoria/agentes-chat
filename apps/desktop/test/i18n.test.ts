@@ -6,7 +6,7 @@ import { checkLocale } from "@agenteschat/i18n/testing";
 import identical from "../../../packages/i18n/test/identical.json";
 import { leaves as entries } from "../../../packages/i18n/test/leaves";
 import { filesNamingMakers } from "../../../packages/i18n/test/maker-words";
-import { unplainLeaves } from "../../../packages/i18n/test/plain-marks";
+import { EMAIL_WITHOUT_HYPHEN, unplainLeaves } from "../../../packages/i18n/test/plain-marks";
 import { misplaced, staleLines } from "../../../packages/i18n/test/setups";
 import {
   createDesktopI18n,
@@ -14,9 +14,7 @@ import {
   desktopStrings,
   loadDesktopI18n,
   loadDesktopStrings,
-  pickLocale,
   switchDesktopLocale,
-  withDesktopKeys,
 } from "../src/i18n";
 import { desktopEn } from "../src/i18n/keys.en";
 import { desktopPtBR } from "../src/i18n/keys.pt-BR";
@@ -76,6 +74,10 @@ describe("desktop strings", () => {
     expect([desktopEn, desktopPtBR].flatMap((tree) => unplainLeaves(tree))).toEqual([]);
   });
 
+  test("Portuguese spells it e-mail", () => {
+    expect(unplainLeaves(desktopPtBR, EMAIL_WITHOUT_HYPHEN)).toEqual([]);
+  });
+
   test("words true in every setup", () => {
     const desktop = (tree: object) => entries(tree).map(([k, v]): [string, string] => [`desktop.${k}`, String(v)]);
     const en = desktop(desktopEn);
@@ -97,20 +99,6 @@ describe("desktop strings", () => {
       for (const s of paths)
         expect({ s, alone: s.split("\u00a0›\u00a0").join("").includes("›") }).toEqual({ s, alone: false });
     }
-  });
-
-  test("merged under desktop.* next to the shared strings", () => {
-    const res = withDesktopKeys({ "pt-BR": { translation: { a: "1" } }, en: { translation: { a: "2" } } });
-    expect(res.en?.translation?.desktop).toBe(desktopEn);
-    expect(res["pt-BR"]?.translation?.a).toBe("1");
-  });
-
-  test("translates with plurals in both languages", () => {
-    const pt = createDesktopI18n("pt-BR");
-    expect(pt.t("desktop.tray.otherWorkspaces", { count: 1 })).toBe("1 outro workspace");
-    expect(pt.t("desktop.tray.otherWorkspaces", { count: 2 })).toBe("2 outros workspaces");
-    const en = createDesktopI18n("en");
-    expect(en.t("desktop.tray.now")).toBe("Now");
   });
 
   test("the Mac lists only ready languages as the app's", async () => {
@@ -240,7 +228,10 @@ describe("desktop strings", () => {
       "prefs.general.notifySiteTitle",
       "prefs.general.notifySiteDesc",
       "prefs.general.menuBarTitle",
-      ...leaves(desktopEn.prefs.updates).map((k) => `prefs.updates.${k}`),
+      // When the app updates itself is about whoever is at the computer, in the Cloud too.
+      ...leaves(desktopEn.prefs.updates)
+        .filter((k) => k !== "autoInstallAway")
+        .map((k) => `prefs.updates.${k}`),
       // Settings with no computer of this app's own: App settings and its parts.
       "settings.nav.label",
       "settings.nav.app",
@@ -259,11 +250,5 @@ describe("desktop strings", () => {
         });
       }
     }
-  });
-
-  test("picks the Mac's language", () => {
-    expect(pickLocale(["pt-PT"])).toBe("pt-BR");
-    expect(pickLocale(["en-GB", "pt-BR"])).toBe("en");
-    expect(pickLocale(["xx-XX"])).toBe("en");
   });
 });

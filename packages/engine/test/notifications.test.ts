@@ -150,6 +150,80 @@ test("nothing of a conversation rings someone while they are in its live call", 
   expect((await inbox(bia.id)).items.map((n) => n.kind)).toEqual(["mention"]);
 });
 
+test("someone in a live call gets what isn't about it quietly: in Activity, with no banner and no push", async () => {
+  f = await setup();
+  const { bia } = await people();
+  await f.db
+    .insert(schema.pushDevices)
+    .values({ userId: bia.id, token: "ExponentPushToken[fake-bia]", platform: "ios", locale: "en" });
+  const [call] = await f.db.insert(schema.calls).values({ orgId: f.org.id, channelId: f.general.id }).returning();
+  if (!call) throw new Error("no call");
+  await f.db
+    .insert(schema.callParticipants)
+    .values({ orgId: f.org.id, callId: call.id, kind: "person", userId: bia.id, state: "in" });
+  const events = hear(bia.id);
+  const pushes = async () =>
+    (await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "push.send"))).length;
+  const notice = (key: string, channelId?: string) =>
+    notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "agent_reply",
+      groupKey: `quiet:${key}`,
+      actor: { type: "agent", id: f.agent.id },
+      source: channelId ? { channelId } : {},
+      latest: { text: "Done" },
+    });
+  await notice("elsewhere");
+  expect((await inbox(bia.id)).items.length).toBe(1);
+  expect(events.filter((e) => e.type === "notification.upserted").map((e) => e.alert)).toEqual([false]);
+  expect(await pushes()).toBe(0);
+  // About the call's own conversation, it still reaches her.
+  await notice("the call", f.general.id);
+  expect(events.filter((e) => e.type === "notification.upserted").map((e) => e.alert)).toEqual([false, true]);
+  expect(await pushes()).toBe(1);
+  // What waits on her reaches her anywhere: an agent would sit blocked until the call ends.
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [bia.id],
+    kind: "approval",
+    groupKey: "quiet:approval",
+    waiting: true,
+    actor: { type: "agent", id: f.agent.id },
+    source: {},
+  });
+  expect(events.filter((e) => e.type === "notification.upserted").map((e) => e.alert)).toEqual([false, true, true]);
+  expect(await pushes()).toBe(2);
+  // Held for a plan's reset, a push goes long after the call.
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [bia.id],
+    kind: "routine_waiting_plan",
+    groupKey: "quiet:plan",
+    actor: { type: "agent", id: f.agent.id },
+    source: {},
+    latest: { resetsAt: new Date(Date.now() + 3600_000).toISOString(), routineIds: ["deploys"] },
+  });
+  expect(events.filter((e) => e.type === "notification.upserted").map((e) => e.alert)).toEqual([
+    false,
+    true,
+    true,
+    false,
+  ]);
+  expect(await pushes()).toBe(3);
+  // Out of the call, the next one rings and pushes again.
+  await f.db.update(schema.callParticipants).set({ state: "left" }).where(eq(schema.callParticipants.callId, call.id));
+  await notice("after");
+  expect(events.filter((e) => e.type === "notification.upserted").map((e) => e.alert)).toEqual([
+    false,
+    true,
+    true,
+    false,
+    true,
+  ]);
+  expect(await pushes()).toBe(4);
+});
+
 test("an agent's answer reaches the person who asked, merged per conversation; reading it there resolves it", async () => {
   f = await setup();
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });

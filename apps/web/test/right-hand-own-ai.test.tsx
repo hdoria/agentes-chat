@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { addAi } from "./ai-picker";
 import {
   createFakeApi,
   fakeAgentBrain,
@@ -14,7 +15,7 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { agentAppRow, renderApp, screen, settle } from "./render";
 
 /**
  * ADR 0137 §11: "Sua IA" is every person's, the workspace's AI is the admins', and every row of Lodi's settings has the
@@ -72,12 +73,7 @@ test("Lodi's old settings address opens Lodi's page: How it works then three gro
   const { router } = await renderApp(`/org/${ORG_ID}/settings/right_hand`, { api });
   await settle(8);
   expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${LODI_ID}`);
-  expect(groups()).toEqual([
-    "Como funciona",
-    "Só para você",
-    "O que o Lodi faz por conta própria",
-    "Para todo o workspace· só admins",
-  ]);
+  expect(groups()).toEqual(["Só para você", "O que o Lodi faz por conta própria", "Para todo o workspace· só admins"]);
   expect(screen().queryByRole("button", { name: "Mudar visual" })).toBeNull();
   // Each card stops and starts with the switch at its row's end, its selects in a group named after it: no button
   // of words beside them.
@@ -124,23 +120,23 @@ test("a member's Lodi page has nothing of the workspace's: Sua IA is one row tha
     });
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api });
   await settle(8);
-  expect(groups()).toEqual(["Como funciona", "Só para você", "O que o Lodi faz por conta própria"]);
+  expect(groups()).toEqual(["Só para você", "O que o Lodi faz por conta própria"]);
   expect(screen().queryByText("Nome e visual")).toBeNull();
   expect(screen().queryByText("Quem pode usar")).toBeNull();
   const mine = row(/^Sua IA/);
   expect(mine.querySelector(".ac-setrow__status")?.textContent).toBe("Ninguém te responde aqui ainda");
-  expect(screen().queryByRole("button", { name: "Conectar meu plano" })).toBeNull();
+  expect(screen().queryByRole("button", { name: "Conectar uma IA" })).toBeNull();
   await act(async () => fireEvent.click(mine));
   await settle(4);
-  const dialog = screen().getByRole("dialog", { name: "Quem pensa pelo Lodi para você" });
+  const dialog = screen().getByRole("dialog", { name: "A IA do Lodi nesta conversa" });
   // Its title says who it is for: no footer line repeating it.
   expect(dialog.textContent).not.toContain("Vale só para a sua conversa");
-  // "Adicionar conta" at the account list's foot: Connect, over which this dialog closes.
-  await openSelect(within(dialog).getByRole("combobox", { name: "Conta" }));
-  await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Adicionar conta/ })));
+  // "Conectar uma IA" at the account list's foot: the one flow, over which this dialog closes, and Back opens it again.
+  const add = await addAi(dialog);
+  expect(screen().queryByRole("dialog", { name: "A IA do Lodi nesta conversa" })).toBeNull();
+  await act(async () => fireEvent.click(within(add).getByRole("button", { name: "Voltar" })));
   await settle(6);
-  expect(screen().queryByRole("dialog", { name: "Quem pensa pelo Lodi para você" })).toBeNull();
-  expect(screen().getByRole("dialog", { name: /Lodi/ })).toBeTruthy();
+  expect(screen().getByRole("dialog", { name: "A IA do Lodi nesta conversa" })).toBeTruthy();
 });
 
 /** Ana's Claude plan on the workspace's computer, as Contas de IA lists it. */
@@ -201,7 +197,7 @@ test("Sua IA is the one picker: A do workspace first, then the plans; picking it
   await settle(8);
   await act(async () => fireEvent.click(row(/^Sua IA/)));
   await settle(4);
-  const dialog = screen().getByRole("dialog", { name: "Quem pensa pelo Lodi para você" });
+  const dialog = screen().getByRole("dialog", { name: "A IA do Lodi nesta conversa" });
   const account = within(dialog).getByRole("combobox", { name: "Conta" });
   expect(account.querySelector(".aa-opt__name")?.textContent).toBe("Trabalho");
   const options = await openSelect(account);
@@ -266,17 +262,17 @@ test("the workspace's AI: Modelo and Esforço beside each other, each saved as i
   expect(sent.at(-1)).toMatchObject({ scope: "workspace", effort: "high" });
 });
 
-test("Poderes do workspace is one row for everyone that opens what only Lodi does", async () => {
+test("Como funciona is one row for everyone that opens what Lodi is and what only it does", async () => {
   const state = withRightHand(seedState());
   const me = state.me?.organizations[0];
   if (me) me.role = "member";
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
   await settle(8);
-  const powers = row(/^Poderes do workspace/);
+  const powers = row(/^Como funciona/);
   expect(powers.matches(".ac-setrow--open")).toBe(true);
   await act(async () => fireEvent.click(powers));
   await settle(4);
-  const dialog = screen().getByRole("dialog", { name: "Poderes do workspace" });
+  const dialog = screen().getByRole("dialog", { name: "Como funciona" });
   expect([...dialog.querySelectorAll(".rh-powers li")].map((li) => li.textContent)).toEqual([
     "Monta o time e o workspace por cards que uma pessoa aplica",
     "Roda e apaga as rotinas que você pode gerenciar",
@@ -298,13 +294,13 @@ test("Lodi's page has five tabs: its settings, its instructions, what it may use
     "Memória",
   ]);
   expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
-  expect(row(/^Poderes do workspace/)).toBeTruthy();
+  expect(row(/^Como funciona/)).toBeTruthy();
   cleanup();
   // Its instructions as any agent's: one text, saved with the page's one bar.
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}?tab=instructions`, { api: createFakeApi(state) });
   await settle(8);
   expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
-  const how = screen().getByRole("region", { name: "Como o Lodi trabalha" });
+  const how = screen().getByRole("region", { name: "O que o Lodi faz" });
   fireEvent.change(within(how).getByRole("textbox"), { target: { value: "Me chama só para P1." } });
   await act(async () => {
     fireEvent.click(screen().getByRole("button", { name: "Salvar" }));
@@ -318,9 +314,10 @@ test("Lodi's page has five tabs: its settings, its instructions, what it may use
   await settle(8);
   expect(tabs()[2]?.getAttribute("aria-selected")).toBe("true");
   // The same cards as any agent's: its apps and mailboxes. Its settings are the other tab.
-  for (const id of ["ac-connectors", "ac-builtin"]) expect(document.getElementById(id)).toBeTruthy();
+  expect(document.getElementById("ac-connectors")).toBeTruthy();
+  expect(agentAppRow("Ferramentas nativas")).toBeTruthy();
   expect(document.getElementById("ac-skills")).toBeNull();
-  expect(screen().queryByRole("button", { name: /^Poderes do workspace/ })).toBeNull();
+  expect(screen().queryByRole("button", { name: /^Como funciona/ })).toBeNull();
   // No sky, tabs of an agent's own work or archive: it is part of the workspace.
   expect(document.querySelector(".agp-hero")).toBeNull();
   cleanup();
@@ -390,17 +387,6 @@ test("the worst case keeps its shape: a very long account and owner name stay un
   const rule = css.split("\n.rh-value {")[1]?.split("}")[0] ?? "";
   expect(rule).toContain("overflow-wrap: anywhere");
   expect(rule).not.toMatch(/ellipsis|nowrap/);
-});
-
-test("Quem pode usar sits one card gap under its head, with no margin of its own", async () => {
-  const state = withRightHand(seedState());
-  await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
-  await settle(8);
-  const card = document.getElementById("rh-audience")?.closest(".ac-card") as HTMLElement;
-  expect(card.querySelector(".ac-card__head")?.nextElementSibling?.querySelector('[role="radiogroup"]')).toBeTruthy();
-  expect(await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text()).not.toContain(
-    "rh-set__audience",
-  );
 });
 
 describe("the agent's page beside its conversation", () => {

@@ -267,6 +267,31 @@ describe("Esperando você", () => {
     expect(approval.status).toBe("pending");
   });
 
+  test("their own browser, off for this agent: Permitir turns it on, Agora não leaves it off at once", async () => {
+    const { api, approval } = await inThread(true);
+    Object.assign(approval, {
+      tool: "request_permission",
+      scope: "",
+      title: 'Turn on: Your own browser "Work"',
+      detail: "",
+      params: { permission: "personal-browser:b-1" },
+      why: "O site do seu banco pede o seu próprio login, então vou abri-lo no seu Chrome.",
+    });
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+    await settle(8);
+    const card = conversationBar()
+      .getByRole("link", { name: /seu navegador “Work”/ })
+      .closest(".rq--docked") as HTMLElement;
+    expect(card.textContent).toContain("Seu próprio Chrome, com as suas contas");
+    expect(within(card).getByRole("button", { name: "Permitir" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Agora não" })));
+    await settle(4);
+    // No reason box: it is left off at once.
+    expect(document.querySelector(".ap-refuse")).toBeNull();
+    expect(approval.status).toBe("refused");
+  });
+
   test("a review in another channel names the source without repeating the notification", async () => {
     const { api, state } = await inThread(true);
     state.channelMembers[GENERAL_ID]?.push({ type: "agent", id: ADA_ID });

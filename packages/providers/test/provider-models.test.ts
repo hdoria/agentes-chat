@@ -62,6 +62,33 @@ test("Anthropic's and Gemini's lists give names and limits; non-chat models, the
   ).toEqual([{ id: "gemini-5-krypton", label: "Gemini 5 Krypton", contextWindow: 1_048_576, maxOutputTokens: 65_536 }]);
 });
 
+test("Z.ai's list keeps its GLM chat models: no vision, OCR, image, speech or older lines", async () => {
+  const asked: string[] = [];
+  const http = (async (url: string) => {
+    asked.push(url);
+    return Response.json({
+      data: [
+        { id: "glm-5.4" },
+        { id: "glm-5.3" },
+        { id: "glm-5.3-flashx" },
+        { id: "glm-5v" },
+        { id: "glm-4.5v" },
+        { id: "glm-ocr" },
+        { id: "glm-image" },
+        { id: "glm-asr-2512" },
+        { id: "glm-4.6" },
+        { id: "cogvideox-3" },
+      ],
+    });
+  }) as unknown as typeof fetch;
+  expect((await listProviderModels("zai", { apiKey: "fake-zai-key-0000" }, http)).map((m) => m.id)).toEqual([
+    "glm-5.4",
+    "glm-5.3",
+    "glm-5.3-flashx",
+  ]);
+  expect(asked).toEqual(["https://api.z.ai/api/paas/v4/models"]);
+});
+
 test("MiniMax's list keeps its own M models: no older line and no other maker's model it serves", () => {
   expect(
     parseProviderModels("minimax", {
@@ -151,4 +178,49 @@ test("an estimated model costs its family's dearest catalog rates, else its prov
   expect(modelInfo("gpt-6.2-sol")?.estimated).toBeUndefined();
   expect(isKnownModel("gpt-7-nova")).toBe(false);
   setEstimatedModels("org-estimated", {});
+});
+
+test("Anthropic's capabilities give an estimate its efforts, thinking that turns off and its line's prices", () => {
+  const [listed] = parseProviderModels("anthropic", {
+    data: [
+      {
+        id: "claude-zephyr-9",
+        display_name: "Claude Zephyr 9",
+        line: "opus",
+        capabilities: {
+          effort: {
+            supported: true,
+            low: { supported: true },
+            medium: { supported: true },
+            high: { supported: true },
+            xhigh: null,
+            max: { supported: true },
+          },
+          thinking: { supported: true, types: { disabled: { supported: true }, adaptive: { supported: true } } },
+          structured_outputs: { supported: false },
+        },
+      },
+    ],
+  });
+  expect(listed).toEqual({
+    id: "claude-zephyr-9",
+    label: "Claude Zephyr 9",
+    efforts: ["low", "medium", "high", "max"],
+    leastThinking: "off",
+    structuredOutput: false,
+    line: "opus",
+  });
+  const info = estimatedModelInfo("anthropic", listed as NonNullable<typeof listed>);
+  expect(info).toMatchObject({ efforts: ["low", "medium", "high", "max"], leastThinking: "off", estimated: true });
+  // Priced by its line (Opus), not by the words of an id no family has.
+  expect(info?.prices).toEqual(estimatedModelInfo("anthropic", { id: "claude-opus-99" })?.prices as never);
+});
+
+test("a list without capabilities (another provider, an older answer) assumes nothing", () => {
+  expect(
+    parseProviderModels("anthropic", {
+      data: [{ id: "claude-zephyr-9", capabilities: { effort: { supported: false, high: { supported: true } } } }],
+    }),
+  ).toEqual([{ id: "claude-zephyr-9" }]);
+  expect(estimatedModelInfo("anthropic", { id: "claude-zephyr-9" })?.efforts).toBeUndefined();
 });

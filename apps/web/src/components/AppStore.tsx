@@ -6,15 +6,24 @@ import {
   useConnections,
   useCustomServers,
   useDatabases,
+  useGitHubApp,
   useMailAccounts,
   useMailProviders,
   usePluginCatalog,
   usePlugins,
 } from "@agenteschat/client";
-import { isT3Server, orcaDevices } from "@agenteschat/client/lib/coding-store";
-import { connectedIds, connectedItems, personalAllowed } from "@agenteschat/client/lib/connected";
+import { codingTiles } from "@agenteschat/client/lib/coding-store";
+import {
+  connectedIds,
+  connectedItems,
+  connectionReplaced,
+  personalAllowed,
+  replacesText,
+} from "@agenteschat/client/lib/connected";
 import { connectChoices } from "@agenteschat/client/lib/connector-use";
 import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
+import { useMaestri } from "@agenteschat/client/lib/maestri";
+import { availableMaestriComputers } from "@agenteschat/client/lib/maestri-pairing";
 import { choiceOf } from "@agenteschat/client/lib/mail";
 import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -48,6 +57,8 @@ import {
 import { DatabaseConnectFlow, type DatabaseFlowState } from "@/components/DatabaseConnect";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { useDevices } from "@/components/devices/queries";
+import { ErrorState } from "@/components/Loading";
+import { MaestriDialog, type MaestriFlow } from "@/components/MaestriDialog";
 import { MailConnectFlow, type MailFlowState, mailChoices } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { PluginFlow, type PluginFlowState } from "@/components/plugins/PluginFlow";
@@ -119,9 +130,12 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   const navigate = useNavigate();
   const devices = useDevices(org.id);
   const [pairing, setPairing] = useState<ConnectStart | null>(null);
+  const maestri = useMaestri(org.id, canPair);
+  const [wire, setWire] = useState<MaestriFlow | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const settings = useRouterState({ select: (s) => settingsOpen(s.location.search as Record<string, unknown>) });
   const catalog = useCatalog();
+  const catalogFailed = catalog.isError && !catalog.data;
   const connections = useConnections(org.id);
   const servers = useCustomServers(org.id);
   const mailProviders = useMailProviders(org.id);
@@ -139,6 +153,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   }, []);
   // Back from a service's page: as connecting ends (the routine, one notice with Ajustar).
   useConnectorReturn({ connected: request.connected, outcome: request.outcome, onFlow: setFlow, store: true });
+  const githubApp = useGitHubApp(org.id, admin);
   const severalPeople = useDirectory(org.id).members.length > 1;
   const [mailFlow, setMailFlow] = useState<MailFlowState | null>(null);
   const [dbFlow, setDbFlow] = useState<DatabaseFlowState | null>(null);
@@ -156,62 +171,79 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
     personal ? ownerScopeOf(i, me.user.id) === "mine" : !i.ownerUserId,
   );
   const boxes = (mailAccounts.data ?? []).filter((a) => ownerScopeOf(a, me.user.id) === "mine");
-  const accounts = items.filter((item) => item.server && isT3Server(item.server));
-  const computers = orcaDevices(devices.data?.devices ?? []);
+  const coding = codingTiles({
+    team: admin,
+    pair: canPair,
+    servers: servers.data ?? [],
+    devices: devices.data?.devices ?? [],
+    pairings: { maestri: maestri.data?.links ?? [] },
+  });
+  const connectMaestri = () => {
+    if (availableMaestriComputers(maestri.data).length) setWire({ kind: "pair" });
+    else setPairing({ step: "choose", computerSetup: t("coding.maestriSetup") });
+  };
   const connectT3 = () => setFlow(codingConnectFlow(t, "t3"));
-  const pair = () => setPairing({ step: "choose", computerSetup: t("coding.storeOrcaSetup") });
-  const manageT3 = () => {
-    const only = accounts.length === 1 && accounts[0];
+  const pair = () => setPairing({ step: "choose", computerSetup: t("coding.storeOrcaSetup"), orca: true });
+  const manageServer = (id?: string) => {
+    const only = id && items.find((item) => item.server?.id === id);
     if (only) return setFlow({ step: "open", item: only });
     setShown(false);
     void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "connectors" } });
   };
-  const manageOrca = () => {
+  const manageComputer = (deviceId?: string) => {
     setShown(false);
-    const only = computers.length === 1 && computers[0];
-    if (only)
-      void navigate({ to: "/org/$orgId/settings/devices/$deviceId", params: { orgId: org.id, deviceId: only.id } });
+    if (deviceId) void navigate({ to: "/org/$orgId/settings/devices/$deviceId", params: { orgId: org.id, deviceId } });
     else void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "devices" } });
+  };
+  const codingSetup = {
+    t3: { query: servers, manage: manageServer, connect: connectT3 },
+    orca: { query: devices, manage: manageComputer, connect: canPair ? pair : undefined },
+    maestri: { query: maestri, manage: () => setWire({ kind: "manage" }), connect: connectMaestri },
   };
   const { entries, categories, composioOff } = useCatalogEntries({
     // GitHub connects for the team only.
     connectors: personal ? defs.filter((d) => personalAllowed(d.id)) : defs,
     connected: connectedIds(items),
-    coding: {
-      t3: admin
-        ? {
-            connected: accounts.some((account) => !account.needsReconnect),
-            names: accounts.map((a) => a.label),
-            loading: servers.isLoading,
-            retry: servers.isError && !servers.data ? () => void servers.refetch() : undefined,
-            manage: accounts.length ? manageT3 : undefined,
-            connect: connectT3,
-          }
-        : undefined,
-      orca:
-        canPair || computers.length
-          ? {
-              connected: computers.length > 0,
-              names: computers.map((c) => c.name),
-              loading: devices.isLoading,
-              retry: devices.isError && !devices.data ? () => void devices.refetch() : undefined,
-              manage: devices.data?.devices.length ? manageOrca : undefined,
-              connect: canPair ? pair : undefined,
-            }
-          : undefined,
+    replaces: (id) => {
+      const current = connectionReplaced(connections.data, id, personal ? me.user.id : null);
+      return current && replacesText(t, current.accountLabel);
     },
-    onPick: (def) => {
+    coding: Object.fromEntries(
+      coding.map((tile) => {
+        const { query, manage, connect } = codingSetup[tile.provider];
+        const { targets } = tile;
+        const hasDevices = tile.target === "computer" && !tile.paired && devices.data?.devices.length;
+        return [
+          tile.provider,
+          {
+            connected: tile.connected,
+            names: targets.map((target) => target.name),
+            loading: query.isLoading,
+            retry: query.isError && !query.data ? () => void query.refetch() : undefined,
+            manage:
+              targets.length || hasDevices
+                ? () => manage(targets.length === 1 ? targets[0]?.id : undefined)
+                : undefined,
+            connect,
+          },
+        ];
+      }),
+    ),
+    onPick: (def, giveTo) => {
       // Connected already: a server by address takes another account, a catalog connector a new sign-in. GitHub
       // through the agentes.chat app alone has no sign-in: it offers the app on another account, or an account.
+      // The pick holds for another account too: someone else may have connected the service while its dialog was open.
       const item = items.find((i) => i.def?.id === def.id);
       setFlow(
         item && !item.viaGithubApp
-          ? { step: 0, def, mode: item.custom ? "add" : "reconnect", item }
-          : { step: 0, def, personal },
+          ? { step: 0, def, item, ...(item.custom ? { mode: "add", giveTo } : { mode: "reconnect" }) }
+          : { step: 0, def, personal, giveTo },
       );
     },
-    onAdvanced: (def) => setFlow({ step: 0, def, personal, dialog: true }),
+    onAdvanced: (def, giveTo) => setFlow({ step: 0, def, personal, giveTo, dialog: true }),
     hasChoices: (def) => connectChoices(def, admin, severalPeople),
+    // GitHub's own app installs on GitHub, with no pick to carry: its connect ends asking who uses it.
+    picksWho: (def) => admin && (def.id !== "github" || githubApp.data?.installable === false),
     mail: {
       choices: mailChoices(mailProviders.data),
       connected: new Set(boxes.map(choiceOf)),
@@ -252,6 +284,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
     flow !== null ||
     mailFlow !== null ||
     dbFlow !== null ||
+    wire !== null ||
     pluginFlow !== null ||
     pairing !== null;
   const wasOpen = useRef(open);
@@ -296,7 +329,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
       ) : !e.available ? (
         <>
           <Icon name="lock" size={14} />
-          {t("connectors.soon")}
+          {t("common.soon")}
         </>
       ) : (
         t(`connectors.category.${e.category}`)
@@ -369,7 +402,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
               onPick={onSuggestion}
               onSubmit={setSought}
               submitLabel={hits.length > 0 ? t("connectors.store.seeResults", { count: hits.length }) : undefined}
-              emptyText={nothing ? t("connectors.empty", { q: typed }) : undefined}
+              emptyText={nothing && !catalogFailed ? t("common.noMatch", { q: typed }) : undefined}
               groupLabel={(g) => (g === "apps" ? t("connectors.store.apps") : t("connectors.categories"))}
               labels={{
                 search: t("connectors.search"),
@@ -392,11 +425,18 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
                   </section>
                   <StoreFoot onOther={other} />
                 </>
+              ) : catalogFailed ? (
+                <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />
               ) : (
                 <StoreEmpty query={needle} onOther={other} />
               )
             ) : catalog.isLoading ? (
               <StoreSkeleton />
+            ) : catalogFailed ? (
+              <>
+                <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />
+                <StoreFoot onOther={other} />
+              </>
             ) : tab === "featured" ? (
               <>
                 <StoreFeatured entries={entries} categories={categories} onOpen={pick} onCategory={setTab} />
@@ -427,9 +467,16 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
       />
       {pairing && (
         <Suspense fallback={null}>
-          <ConnectComputer start={pairing} onClose={() => setPairing(null)} />
+          <ConnectComputer
+            start={pairing}
+            onClose={() => {
+              setPairing(null);
+              if (canPair) void maestri.refetch();
+            }}
+          />
         </Suspense>
       )}
+      {wire && maestri.data && <MaestriDialog flow={wire} devices={maestri.data} close={() => setWire(null)} />}
       <MailConnectFlow flow={mailFlow} onChange={setMailFlow} onClose={() => setMailFlow(null)} />
       <DatabaseConnectFlow flow={dbFlow} onChange={setDbFlow} onClose={() => setDbFlow(null)} />
       <PluginFlow

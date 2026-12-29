@@ -13,7 +13,6 @@ import {
   CloseButton,
   DetailsDialog,
   Dialog,
-  DialogBody,
   DialogSearchList,
   DialogSections,
   Disclosure,
@@ -187,18 +186,6 @@ describe("one dialog frame", () => {
     expect(body().getByRole("dialog", { name: "Este Mac" })).toBeTruthy();
     expect(body().getByRole("heading", { name: "Pastas" }).getAttribute("aria-live")).toBe("polite");
   });
-
-  test("the CSS: one inset token, one scrim token, parts 16 apart, a body that hosts card-bleed parts", async () => {
-    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
-    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".ac-dialog__scrim")).toContain("background: var(--scrim);");
-    expect(css).toContain("--dialog-part-end: calc(var(--form-gap) - var(--dialog-ring));");
-    expect(rule(".ac-dialog__body")).toContain("--card-pad: var(--dialog-pad);");
-    expect(rule(".ac-dialog__head")).toContain("padding: var(--dialog-pad) var(--dialog-pad) var(--dialog-part-end);");
-    expect(rule(".ac-dialog__tools > :not(.ac-searchfield, .ac-select, .ac-seg, .ac-filter, .ac-btn)")).toContain(
-      "flex: 1 1 100%;",
-    );
-  });
 });
 
 describe("Section, SettingRow and the one fold", () => {
@@ -234,6 +221,24 @@ describe("Section, SettingRow and the one fold", () => {
     expect(row.classList.contains("ac-setrow--lead")).toBe(true);
     expect(row.querySelector(".ac-setrow__sub")?.textContent).toBe("ada@example.com");
     expect(row.lastElementChild?.className).toBe("ac-setrow__under");
+  });
+
+  test("a marked row keeps its state line and its value in one line of words, its chevron at the end", () => {
+    const { container } = render(
+      <SettingRow
+        mark={<i />}
+        title="Tracker"
+        status="Asks before 2 actions"
+        value="Read and write"
+        onOpen={() => {}}
+      />,
+    );
+    expect([...container.querySelectorAll(".ac-setrow__text > .ac-setrow__line > *")].map((c) => c.className)).toEqual([
+      "ac-setrow__status",
+      "ac-setrow__value",
+    ]);
+    expect(container.querySelector(".ac-setrow__end")?.children).toHaveLength(1);
+    expect(body().getByRole("button", { description: "Asks before 2 actions" }).textContent).toContain("Tracker");
   });
 
   test("a setting row with a switch is its label; one that opens is a button with a chevron; a value before the end", () => {
@@ -397,21 +402,6 @@ describe("the one automatic line, and the approval's one row", () => {
     expect(row.querySelectorAll("button").length).toBe(2);
     expect(document.querySelectorAll(".ac-approval__actions").length).toBe(1);
   });
-});
-
-test("a dialog body's parts fill it: a select in a form's column is the column's width", async () => {
-  const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
-  expect(css).toContain(
-    ":is(.ac-field, .ac-form, .ac-dialog__body, .ac-details__body, .ac-section, .ac-disclosure__body) > .ac-select {\n  width: 100%;",
-  );
-  render(
-    <Dialog open onOpenChange={() => {}} title="Mudar a IA">
-      <DialogBody>
-        <p>Campos</p>
-      </DialogBody>
-    </Dialog>,
-  );
-  expect(document.querySelector(".ac-dialog__body")).toBeTruthy();
 });
 
 /*

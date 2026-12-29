@@ -49,6 +49,7 @@ export function AgentPicturePopover({
   const { org } = useOrg();
   const picture = useAgentPicture(org.id, agent.id);
   const { remove } = picture;
+  const hasPicture = agentPictureOf(agent.appearance);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"upload" | "generate">("upload");
   const toggle = (next: boolean) => {
@@ -106,22 +107,24 @@ export function AgentPicturePopover({
           <GenerateTab agent={agent} picture={picture} saving={saving} savePicture={save} />
         </TabPanel>
       </Tabs>
-      {agentPictureOf(agent.appearance) && (
-        <UseSymbol picture={picture} saving={saving} onRemove={() => void save(null)} />
-      )}
-      {onEditLook && (
-        <Button
-          block
-          variant="ghost"
-          size="sm"
-          icon="edit"
-          onClick={() => {
-            setOpen(false);
-            onEditLook();
-          }}
-        >
-          {t("agentPage.settings.identity")}
-        </Button>
+      {(hasPicture || onEditLook) && (
+        <div className="agpic__acts">
+          {hasPicture && <UseSymbol picture={picture} saving={saving} onRemove={() => void save(null)} />}
+          {onEditLook && (
+            <Button
+              block
+              variant="ghost"
+              size="sm"
+              icon="edit"
+              onClick={() => {
+                setOpen(false);
+                onEditLook();
+              }}
+            >
+              {t("agentPage.settings.identity")}
+            </Button>
+          )}
+        </div>
       )}
     </Popover>
   );

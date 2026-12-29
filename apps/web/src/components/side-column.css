@@ -10,9 +10,15 @@
 .side-col__head.channel__header {
   flex: none;
   flex-wrap: nowrap;
-  min-height: var(--side-head-h, 56px);
+  min-height: var(--side-head-h, var(--chat-head-h));
   padding-block: var(--space-2);
   padding-inline: var(--space-4);
+}
+/* Over a phone's whole screen, as tall as a page's header there (responsive.css), unless it sets its own. */
+@media (max-width: 760px) {
+  .side-col__head.channel__header {
+    min-height: var(--side-head-h, 56px);
+  }
 }
 .side-col__title {
   flex: 1 1 auto;
@@ -206,7 +212,7 @@ html:not([data-pointer]) .side-sec__all:focus-visible {
   border-radius: 8px;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 400;
   line-height: 20px;
   letter-spacing: inherit;
@@ -249,7 +255,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
 .side-row__title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink);
 }
@@ -277,6 +283,15 @@ html:not([data-pointer]) .side-row--press:focus-visible {
 }
 .side-rows--threads .side-row__title {
   font-weight: 500;
+}
+.side-thread .side-row__sub:has(> time) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+.side-thread .side-row__time {
+  margin-inline-start: auto;
 }
 .side-rows--threads [data-tone="attention"] {
   color: var(--attention);
@@ -379,5 +394,42 @@ html:not([data-pointer]) .side-row--press:focus-visible {
 @media (max-width: 760px) {
   .lf-talk-grip.side-col-grip {
     display: none;
+  }
+}
+
+.side-thread {
+  position: relative;
+}
+.side-thread__action {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  top: 50%;
+  translate: 0 -50%;
+}
+@media (hover: hover) {
+  .side-thread__action {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .side-thread:hover .side-thread__action,
+  .side-thread:focus-within .side-thread__action {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .side-thread:hover .side-thread__action:disabled,
+  .side-thread:focus-within .side-thread__action:disabled {
+    opacity: 0.5;
+  }
+}
+/* `:focus-within` on the row itself, never inside `:is()` or `:not()` before a descendant: WebKit then looks through
+   the whole workspace each time the composer gets focus. */
+.side-thread:hover:has(.side-thread__action) .side-row,
+.side-thread:focus-within:has(.side-thread__action) .side-row {
+  padding-inline-end: calc(var(--control-h-sm) + var(--space-3));
+  background: var(--side-hover);
+}
+@media (hover: none) {
+  .side-thread:has(.side-thread__action) .side-row {
+    padding-inline-end: calc(var(--control-h-sm) + var(--space-3));
   }
 }

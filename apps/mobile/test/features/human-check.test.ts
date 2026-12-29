@@ -106,7 +106,8 @@ describe("the check's WebView", () => {
     expect(read('{"type":"error","code":300030}')).toEqual({ type: "error", code: "300030" });
     // The script's own failure carries no code.
     expect(read('{"type":"error"}')).toEqual({ type: "error" });
-    for (const type of ["expired", "interactive", "done"]) expect(read(JSON.stringify({ type }))).toEqual({ type });
+    for (const type of ["expired", "interactive", "done"] as const)
+      expect(read(JSON.stringify({ type }))).toEqual({ type });
     for (const junk of [
       "",
       "not json",
@@ -260,7 +261,7 @@ describe("refusals in the phone's words", () => {
     const pt = await translator("pt-BR");
     const en = await translator("en");
     expect(socialReturnText(pt, { error: null }, false, true)).toBe(
-      "O login não terminou. Tente de novo ou use seu email.",
+      "O login não terminou. Tente de novo ou use seu e-mail.",
     );
     expect(socialReturnText(en, {}, false, true)).toBe("Sign-in didn't finish. Try again or use your email.");
     expect(socialReturnText(en, { error: null }, true, true)).toBeNull();

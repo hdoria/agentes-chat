@@ -63,9 +63,10 @@ import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import { cancelOrgTasks, type TaskCall } from "./machine-tasks";
 import { getMachine, MachineOfflineError, MachinePausedError } from "./machines";
 import { readableBody } from "./message-preview";
-import { getMessage, replyExcerpt } from "./messages";
+import { getMessage, type Message, replyExcerpt } from "./messages";
 import { branchSlug } from "./mission-worktree";
 import type { Notice } from "./notices";
+import { relabelNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import type { SystemStopReason } from "./runs";
@@ -73,6 +74,7 @@ import { codeRunning } from "./sandbox";
 import { insertOriginRange } from "./threads";
 import { quotedUntrusted } from "./untrusted";
 import { withoutTrailingSlashes } from "./url-text";
+import { within } from "./within";
 
 /*
  * Code sessions (ADR 0215): a request worked on in its own git worktree on the agent's computer. The session's
@@ -856,7 +858,10 @@ async function requireOrigin(db: Database, userId: string, orgId: string, from: 
  * request waits for it (`codeAgentSql` reads only a ready session) and goes to the agent once it is ready.
  */
 export async function createCodeSession(
-  deps: CodeSessionDeps & { postRequest: (channelId: string, rootId: string, text: string) => Promise<unknown> },
+  deps: CodeSessionDeps & {
+    /** `meta`: as `postPersonMessage`'s. */
+    postRequest: (channelId: string, rootId: string, text: string, meta?: Record<string, unknown>) => Promise<unknown>;
+  },
   userId: string,
   orgId: string,
   input: CreateCodeSessionInput,
@@ -1014,6 +1019,8 @@ async function prepare(deps: CodeSessionDeps, sessionId: string): Promise<CodeSe
   let repoDir = row.repoDir;
   /** How that last went: whether the remote's newest code was fetched just now (`baseFromOf`). */
   let synced: GitSyncRepo["status"] | null = null;
+  /** Why the checkout isn't there, in the computer's words: the worktree's own refusal would only say it is missing. */
+  let cloneFailure: string | null = null;
   if (isLocalSession(row)) {
     const made = await ensureLocalProject(hub, machineId, row, scope, agent.name);
     if (made === "away") return row;
@@ -1028,6 +1035,7 @@ async function prepare(deps: CodeSessionDeps, sessionId: string): Promise<CodeSe
         );
         repoDir = sync.dir || row.repoDir;
         synced = sync.status;
+        if (sync.status === "failed" && !sync.head) cloneFailure = sync.message || "The repository couldn't be cloned.";
         if (sync.status !== "cloning") break;
       } catch (error) {
         if (error instanceof MachineOfflineError || error instanceof MachinePausedError) return row;
@@ -1071,7 +1079,11 @@ async function prepare(deps: CodeSessionDeps, sessionId: string): Promise<CodeSe
     )
       return row;
     const message = error instanceof Error ? error.message : String(error);
-    return failSession(deps, row, code === "not_git" ? "The repository's folder isn't a git repository." : message);
+    return failSession(
+      deps,
+      row,
+      cloneFailure ?? (code === "not_git" ? "The repository's folder isn't a git repository." : message),
+    );
   }
   const got = parseMissionWorktreeEnsured(reply);
   await ensureGitIdentity(hub, machineId, got?.path || row.worktreePath || codeWorktreePath(row.id), scope, agent.name);
@@ -1363,6 +1375,53 @@ export async function renameCodeSession(
   if (!clean) throw new ValidationError("A name is needed", "code_session.empty_title");
   await setSession(deps, row, { title: clean });
   return getCodeSession(deps.db, userId, orgId, sessionId);
+}
+
+/**
+ * The message that opened a session was edited, deleted or brought back: the session named by it (`titleOfRequest`) is
+ * named again from what it says now, its conversations' first lines and people's inboxes too. A name somebody gave
+ * stays, and so does the branch, which may be pushed.
+ */
+export async function renameSessionOf(deps: { db: Database; pubsub?: PubSub }, before: Message, after: Message) {
+  const { db } = deps;
+  const { orgId, channelId, threadId } = after;
+  const [was, title] = [titleOfRequest(before.body), titleOfRequest(after.body)];
+  if (!threadId || was === title) return;
+  const [row] = await db
+    .update(codeSessions)
+    .set({ title, updatedAt: new Date() })
+    .where(
+      and(
+        eq(codeSessions.orgId, orgId),
+        eq(codeSessions.channelId, channelId),
+        eq(codeSessions.rootMessageId, threadId),
+        eq(codeSessions.title, was),
+        sql`not exists (select 1 from ${messages} e where e.org_id = ${orgId}::uuid and e.thread_id = ${threadId}::uuid
+          and e.created_at < ${after.createdAt.toISOString()}::timestamptz)`,
+      ),
+    )
+    .returning();
+  if (!row) return;
+  await db
+    .update(messages)
+    .set({
+      body: sql`${`Code session: ${title}`}::text || substr(${messages.body}, char_length(${`Code session: ${was}`}::text) + 1)`,
+      meta: sql`jsonb_set(${messages.meta}, '{codeSession,title}', to_jsonb(${title}::text))`,
+    })
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        sql`${messages.meta}->'codeSession'->>'title' = ${was}`,
+      ),
+    );
+  await relabelNotifications(
+    deps,
+    orgId,
+    sql`${notifications.groupKey} like ${`agent_reply:${channelId}:%`} and ${notifications.source}->>'label' = ${was}`,
+    title,
+  );
+  await announceCodeSession(deps, row);
 }
 
 /**
@@ -2178,19 +2237,6 @@ export const RESUME_GIT_MS = 5_000;
 const RESUME_ANSWER_MS = 4_000;
 /** The agent's own last lines of work it reads there, at most. */
 const RESUME_STEPS = 6;
-
-/** `work`'s answer, or null once `ms` went by (it may still finish: its answer is dropped). */
-async function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ms);
-  });
-  try {
-    return await Promise.race([work, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** The session's git read now for "Where you left off": null when it failed or took past `RESUME_GIT_MS`. */
 function resumeGit(db: Database, hub: Pick<MachineCaller, "call">, row: CodeSessionRow): Promise<CodeGitState | null> {

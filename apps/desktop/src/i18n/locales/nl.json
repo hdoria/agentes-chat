@@ -171,8 +171,10 @@
     "refusedBody": "Verbind opnieuw om terug te komen met dezelfde agents en rechten.",
     "reconnectMac": "Deze {{device}} opnieuw verbinden",
     "incompatibleTitle": "Installeer de app opnieuw",
-    "appTooOldLine": "Heeft een nieuwere versie van deze app nodig.",
-    "serverTooOldLine": "Heeft een update nodig om met deze app te werken.",
+    "appTooOldTitle": "Werk deze app bij om {{host}} te gebruiken",
+    "serverTooOldTitle": "{{host}} heeft een update nodig",
+    "appTooOldLine": "De server heeft een nieuwere versie van de app nodig.",
+    "serverTooOldLine": "Vraag wie deze server beheert om hem bij te werken.",
     "incompatibleBody": "Een deel van de app past niet bij de rest. Download de nieuwste versie op agentes.chat.",
     "requests": "Verzoeken",
     "wantsFolder": "{{agent}} wil een map gebruiken",
@@ -204,8 +206,6 @@
     "thisDevice": "Deze {{device}}",
     "settings": "Instellingen van deze {{device}}",
     "essential": {
-      "turnOn": "Aanzetten",
-      "turnOnAgain": "Weer aanzetten",
       "fix": "Oplossen",
       "launchAtLogin": {
         "title": "agentes.chat opent niet bij het inloggen",
@@ -299,17 +299,16 @@
       "tailscaleFailed": "Tailscale is onbereikbaar. Probeer het opnieuw of gebruik alleen dit apparaat.",
       "installOnly": "Alleen op deze {{device}} installeren",
       "startLocal": "Alleen op deze {{device}} starten",
-      "installShared": "Installeren en toegang geven",
-      "startShared": "Starten en toegang geven",
-      "enable": "Toegang geven",
+      "installShared": "Installeren en toegang aanzetten",
+      "startShared": "Starten en toegang aanzetten",
+      "enable": "Toegang aanzetten",
       "approve": "Schakel HTTPS in bij Tailscale",
       "waitForApproval": "Wachten op toestemming in Tailscale",
       "askLine": "Klik op de Tailscale-pagina die openging op <b>Enable</b>.",
       "continueLocal": "Alleen op deze {{device}}",
       "wrongServer": "Het adres leidt naar een andere server",
-      "wrongHelp": "agentes.chat draait al op deze {{device}}. Controleer waar je tunnel of proxy naartoe wijst voordat je toegang geeft.",
+      "wrongHelp": "agentes.chat draait al op deze {{device}}. Controleer waar je tunnel of proxy naartoe wijst voordat je toegang aanzet.",
       "changeAddress": "Het adres wijzigen",
-      "correct": "Adres corrigeren",
       "doneTitle": "Inloggen op je telefoon",
       "qrPrivate": "Met deze code log je in. Gebruik hem alleen op je eigen telefoon en deel hem niet.",
       "phone1": "Installeer de agentes.chat-app",
@@ -402,8 +401,13 @@
     "unreachableHere": "Niets reageert op {{host}} op deze {{device}}. Start agentes.chat hier en probeer het dan opnieuw.",
     "certificate": "Het certificaat van {{host}} is niet geldig. Neem contact op met wie de server beheert.",
     "notAgentes": "{{host}} is geen agentes.chat-server. Controleer het adres.",
-    "serverTooOld": "{{host}} heeft een update nodig om met deze app te werken.",
+    "serverTooOld": "{{host}} heeft een update nodig. Vraag het aan wie de server beheert.",
     "appTooOld": "Werk de app bij om {{host}} te gebruiken."
+  },
+  "oldProcessor": {
+    "title": "De processor van deze {{device}} is te oud",
+    "server": "De lokale server kan er niet op draaien. Is dit een virtuele machine, zet het processortype dan op host en start de machine opnieuw op.",
+    "agents": "Agents kunnen niet werken op deze {{device}}. Is dit een virtuele machine, zet het processortype dan op host en start de machine opnieuw op."
   },
   "here": {
     "title": "Laten we deze {{device}} klaarmaken",
@@ -412,7 +416,7 @@
     "nameNeeded": "Schrijf je naam.",
     "email": "Je e-mail",
     "emailNeeded": "Schrijf je e-mailadres, zoals ana@example.com.",
-    "reach": "Bereik het vanaf je telefoon en je teamgenoten",
+    "reach": "Toegang vanaf andere apparaten",
     "reachText": "Via Tailscale, een gratis privénetwerk voor je apparaten, of via een eigen adres: je telefoon en de mensen die je uitnodigt openen agentes.chat overal vandaan.",
     "reachStage": {
       "sharing": "Tailscale vragen om het te delen…",
@@ -432,7 +436,7 @@
       "start": "Server starten",
       "account": "Je account aanmaken",
       "computer": "Deze {{device}} met je agenten verbinden",
-      "reach": "Toegang vanaf andere apparaten inschakelen"
+      "reach": "Toegang vanaf andere apparaten wordt aangezet"
     },
     "stepState": {
       "active": "bezig",
@@ -441,10 +445,10 @@
       "warn": "heeft je aandacht nodig"
     },
     "fail": {
+      "computer": "Deze {{device}} kon geen verbinding maken met agentes.chat.",
       "start": "agentes.chat is niet gestart op deze {{device}}.",
       "database": "De database is niet voorbereid.",
-      "account": "Je account is niet aangemaakt.",
-      "computer": "Deze {{device}} kon geen verbinding maken met agentes.chat."
+      "account": "Je account is niet aangemaakt."
     },
     "reason": {
       "https": "HTTPS staat uit op je Tailscale-netwerk",
@@ -460,6 +464,11 @@
     "operatorRun": "Geef die toestemming één keer, in de terminal:",
     "turnOn": "Aanzetten",
     "copyDetails": "Details kopiëren",
+    "otherApp": "{{folder}} bevat gegevens van een andere app. Gebruik ze in agentes.chat of begin met een nieuwe database.",
+    "keepData": "Deze gegevens gebruiken",
+    "foreign": "{{folder}} bevat een database die een andere app heeft gemaakt. agentes.chat laat die zoals hij is.",
+    "newDatabase": "Beginnen met een nieuwe database",
+    "help": "Hulp nodig? <report>Stuur een rapport</report> of <issues>vraag het op GitHub</issues>.",
     "slow": "Het duurt iets langer dan verwacht",
     "notifyFailed": "agentes.chat instellen op deze {{device}} is niet afgerond",
     "notifyFailedBody": "Open agentes.chat om te zien wat er is gebeurd.",
@@ -531,7 +540,7 @@
     "phoneOff": "Zet eerst de toegang aan.",
     "showQr": "QR-code tonen",
     "usageRestart": "Wijzigen herstart agentes.chat heel even.",
-    "jev": "Jev",
+    "jev": "Snel model (Jev)",
     "jevText": "Een snel model van TypeSafe dat kiest wie antwoordt, het geheugen netjes houdt en agents het scherm laat zien. Optioneel, met je eigen sleutel.",
     "reachFailed": "Toegang vanaf je apparaten is niet aangezet: {{reason}}.",
     "backup": "Nu een back-up maken",
@@ -540,8 +549,7 @@
     "revealFiles": "Tonen in Bestanden",
     "start": "Starten",
     "stop": "Stoppen",
-    "restart": "Herstarten",
-    "stopHere": "Hier niet meer draaien",
+    "restart": "agentes.chat herstarten",
     "stopHereTitle": "agentes.chat stoppen op deze {{device}}?",
     "stopHereBody": "Het stopt nu en start niet meer met de app. De gegevens blijven in {{path}}.",
     "stopHereConfirm": "Stoppen",
@@ -561,7 +569,6 @@
     "help": "Hulp",
     "gotIt": "Begrepen",
     "notHere": "Draait hier niet. De gegevens staan nog in {{path}}.",
-    "startHere": "Hier starten",
     "stoppedBanner": "agentes.chat is gestopt op deze {{device}}",
     "stoppedBody": "Niemand kan het gebruiken tot het weer start.",
     "failingBanner": "agentes.chat start niet op deze {{device}}",
@@ -617,13 +624,14 @@
     "body": "{{host}} vroeg erom. Agents krijgen opdrachten, de browser en de codetools hier. Mappen voeg je later toe in Instellingen.",
     "allow": "Toestaan",
     "notNow": "Niet nu",
-    "offerOnlyIf": "Alleen als je wilt dat deze {{device}} ook werk van de agents doet. Met Niet nu gebruik je {{org}} hier gewoon zoals altijd.",
+    "offerOnlyIf": "Optioneel. Je kunt {{org}} hier ook zonder gebruiken.",
     "canDo": "Wat agents hier kunnen doen",
     "linkTitle": "Deze {{device}} verbinden met {{org}}?",
     "connectTitle": "Deze {{device}} verbinden?",
     "linkBody": "Heb je hier niet om gevraagd, kies dan Niet nu.",
     "waiting": "Wachten tot {{by}} hem binnenlaat…",
     "done": "Verbonden met {{org}}",
+    "already": "Deze {{device}} is al verbonden met {{org}}",
     "doneLead": "De agents kunnen nu op deze {{device}} werken.",
     "share": "Laat de hele werkruimte hem gebruiken",
     "internet": "Agents gebruiken het internet van deze computer",
@@ -648,7 +656,9 @@
     "ready": {
       "title": "Deze {{device}} klaarmaken voor de agents van {{org}}?",
       "browser": "De eigen browser van de agents",
-      "browserDesc": "Zonder jouw aanmeldingen en wachtwoorden.",
+      "browserDesc": "Zonder jouw aanmeldingen en wachtwoorden. Koppel je eigen Chrome bij Apparaten zodat ze het gebruiken als je erom vraagt.",
+      "apps": "Je apps, als geen browser het kan",
+      "appsDesc": "Agenten gebruiken ze via de toegankelijkheid van het systeem, nooit met je muis of toetsenbord.",
       "code": "Opdrachten en codetools",
       "codeOne": "{{tool}} staat er al. Ze draaien als jouw gebruiker.",
       "codeTwo": "{{a}} en {{b}} staan er al. Ze draaien als jouw gebruiker.",
@@ -661,11 +671,12 @@
       "allow": "Klaarmaken"
     },
     "prepare": {
-      "title": "macOS vraagt drie dingen, één keer",
+      "title": "macOS vraagt vier dingen, één keer",
       "notifications": "Meldingen",
       "notificationsDesc": "Als een agent je nodig heeft.",
       "screenDesc": "Zodat agents kunnen zien wat ze op het scherm doen.",
       "diskDesc": "Om de mappen die je toestaat te openen zonder dat macOS opnieuw vraagt.",
+      "accessibilityDesc": "Zodat agenten je apps kunnen gebruiken zonder je muis of toetsenbord.",
       "waitList": "Zet in de Systeeminstellingen die opengingen agentes.chat aan in de lijst.",
       "waitNotifications": "Sta in de Systeeminstellingen die opengingen meldingen voor agentes.chat toe.",
       "later": "Later doen"
@@ -679,6 +690,7 @@
     "screenAgain": "macOS vraagt het ongeveer eens per maand opnieuw. Kies Toestaan.",
     "disk": "Volledige schijftoegang",
     "diskDesc": "Laat de agents je bestanden openen zonder dat macOS per map vraagt.",
+    "accessibility": "Toegankelijkheid",
     "notifications": "Meldingen",
     "notificationsDesc": "Laat je weten wanneer agents je nodig hebben, en wanneer iets op deze {{device}} niet meer werkt.",
     "diskHow": "Zet agentes.chat aan in de lijst in Instellingen, of voeg het toe met +.",
@@ -723,6 +735,20 @@
         "body": "Start agentes.chat hier opnieuw zodat hij wakker blijft voor je telefoon en team."
       }
     }
+  },
+  "programs": {
+    "title": "Wat wil je voor je agenten installeren?",
+    "lead": "Je kunt deze programma’s ook later installeren via Mappen en hulpmiddelen.",
+    "tools": "Ontwikkelhulpmiddelen",
+    "desktop": "Virtueel bureaublad voor agenten",
+    "install": "Installeren en doorgaan",
+    "installed": "{{name}} is geïnstalleerd.",
+    "permission": "Je systeem kan om toestemming vragen voor installatie via {{manager}}.",
+    "manual": "Installeer dit via je systeem.",
+    "checkFailed": "We konden de programma’s op deze {{device}} niet controleren.",
+    "failed": "Nog niet beschikbaar. Probeer het opnieuw of installeer het later.",
+    "wait": "Als je nu doorgaat, wordt alleen de huidige installatie afgerond.",
+    "leave": "Doorgaan zonder te wachten"
   },
   "tools": {
     "accessHelp": "Kies met de schakelaars wat agents mogen gebruiken. Installeren verandert de rechten niet.",
@@ -793,7 +819,6 @@
   },
   "notch": {
     "label": "Agents in de notch",
-    "here": "Op deze {{device}}",
     "needs": "{{agent}} heeft je nodig",
     "inBrowser": "{{agent}} in de browser",
     "done": "{{agent}} is klaar",
@@ -864,7 +889,6 @@
       "edit": "Bewerken",
       "pickTitle": "Wie deze {{device}} mag gebruiken",
       "search": "Mensen zoeken",
-      "noMatch": "Niemand gevonden",
       "ownerAlways": "Jij kunt hem altijd gebruiken, als eigenaar.",
       "save": "Bewaren",
       "saved": "Bewaard",
@@ -876,6 +900,7 @@
       "wider": "Alleen ik betekent jij, en de agents die voor jou werken. Agents van anderen draaien hier als {{user}} en kunnen jouw bestanden lezen.",
       "phoneWho": "{{who}} mag hem gebruiken",
       "signedOut": "Log in de app in op {{server}} om te zien wie deze {{device}} mag gebruiken.",
+      "phonesSignedOut": "Log in de app in op {{server}} om de telefoons aan deze {{device}} te zien.",
       "unreachable": "{{server}} was niet bereikbaar. Controleer de verbinding en probeer het opnieuw.",
       "placeHere": "Op deze {{device}}",
       "placeCloud": "agentes.chat Cloud",
@@ -933,7 +958,8 @@
       "failedTitle": "Het account is niet toegevoegd",
       "failedExpired": "De tijd om in te loggen is op. Probeer het opnieuw.",
       "failedLogin": "Het inloggen is niet afgerond. Probeer het opnieuw.",
-      "failedError": "Inloggen starten lukt nu niet. Probeer het opnieuw."
+      "failedError": "Inloggen starten lukt nu niet. Probeer het opnieuw.",
+      "loadFailed": "De accounts konden niet worden geladen."
     },
     "updates": {
       "title": "Updates",
@@ -948,6 +974,8 @@
       "downloading": "Downloaden…",
       "installing": "Installeren…",
       "installFailed": "Automatisch bijwerken lukte niet. Download en installeer het met de hand.",
+      "autoInstallAway": "Updates vanzelf installeren als niemand de computer gebruikt",
+      "autoInstallAwayDesc": "De app sluit en opent vanzelf weer, nooit terwijl een agent werkt of tijdens een gesprek.",
       "autoInstall": "Updates 's nachts vanzelf installeren",
       "autoInstallDesc": "De server en de agents starten een minuut opnieuw. Start de nieuwe versie niet, dan gaat hij vanzelf terug.",
       "download": "Versie {{version}} downloaden",
@@ -1032,6 +1060,7 @@
       "brainMaxDesc": "Hoeveel er open blijven in elke werkruimte. Meer ervan antwoorden sneller, maar gebruiken meer geheugen.",
       "brainIdle": "Een inactief gesprek sluiten na",
       "mixed": "Niet overal hetzelfde: {{values}}. Een wijziging hier geldt voor allemaal.",
+      "loadFailed": "Deze limieten konden niet worden geladen.",
       "folder": "Map van de agents",
       "folderDesc": "Eén map per werkruimte, met een map voor elke agent."
     }
@@ -1047,7 +1076,6 @@
       "app": "App-instellingen",
       "search": "Instellingen zoeken",
       "clearSearch": "Zoekopdracht wissen",
-      "noResults": "Geen instellingen gevonden",
       "needs_one": "{{count}} ding heeft je nodig",
       "needs_other": "{{count}} dingen hebben je nodig"
     },
@@ -1069,17 +1097,16 @@
       "optional": "Optionele instellingen",
       "active": "Ingeschakelde instellingen",
       "turnOn": "Aanzetten",
-      "turnOnAgain": "Weer aanzetten",
       "permissions": "macOS-toestemmingen",
       "permissionsOff": "Staat nog uit: {{names}}.",
       "launchAtLogin": "Opent als de {{device}} opstart",
-      "reach": "Overal bereikbaar",
+      "reach": "Toegang vanaf andere apparaten",
       "reachDown": "Tailscale is niet verbonden op deze {{device}}.",
       "reachApprove": "Tailscale wacht tot HTTPS aangezet wordt in je netwerk.",
       "reachAddress": "Je adres leidt nu niet hierheen.",
       "checkAgain": "Opnieuw controleren",
       "backup": "Elke nacht een back-up",
-      "autoUpdate": "Werkt 's nachts vanzelf bij",
+      "autoUpdate": "Werkt vanzelf bij",
       "updateRequired": "Deze versie kan niet blijven werken.",
       "awake": "Slaapt niet terwijl agents werken",
       "powerRestart": "Start vanzelf na een stroomstoring"
@@ -1097,7 +1124,7 @@
       "backupsOff": "Nachtelijke back-ups staan uit",
       "headLocal": "Draait, alleen op deze {{device}}",
       "headStuck": "Draait, maar niemand van buiten bereikt het",
-      "localLine": "Niemand van buiten bereikt het nog. Zet toegang aan om het op je telefoon, op een andere computer en met je team te gebruiken.",
+      "localLine": "Zet toegang aan om het op je telefoon, op een andere computer en met je team te gebruiken.",
       "wayTailscaleLine": "Via Tailscale, met een slotje: alleen apparaten in je netwerk bereiken het.",
       "wayAddressLine": "Via je eigen adres.",
       "failingLine": "Start het opnieuw. Als het blijft stoppen, staat in de logboeken waarom.",
@@ -1177,8 +1204,9 @@
     "progress": "iPhone instellen"
   },
   "cover": {
-    "offline": "Geen internetverbinding · we proberen het opnieuw…",
-    "unreachable": "{{host}} is niet bereikbaar · we proberen het opnieuw…",
+    "offline": "Geen internetverbinding",
+    "unreachable": "{{host}} is niet bereikbaar",
+    "trying": "We proberen het opnieuw…",
     "starting": "agentes.chat starten op deze {{device}}…",
     "migrating": "agentes.chat wordt bijgewerkt op deze {{device}}…",
     "stopped": "agentes.chat is gestopt op deze {{device}}",
@@ -1189,7 +1217,7 @@
     "retry": "Opnieuw proberen",
     "openTailscale": "Tailscale openen",
     "otherServer": "Een andere server gebruiken",
-    "stuck": "De pagina is niet geopend.",
+    "stuck": "De pagina is niet geopend",
     "notAppTitle": "{{host}} antwoordt niet als agentes.chat",
     "showAnyway": "Toch tonen",
     "copyFailed": "Kopiëren lukte niet",
@@ -1203,7 +1231,6 @@
     "privateMissing": "Tailscale staat nog niet op deze {{device}}.",
     "privateTray": "Tailscale staat uit op deze {{device}}. Zet het aan via het pictogram in de taakbalk.",
     "privateElsewhere": "Tailscale staat uit op deze {{device}}. Zet het aan.",
-    "useOther": "Een andere werkruimte gebruiken",
     "getTailscale": "Tailscale downloaden"
   },
   "report": {
@@ -1232,7 +1259,6 @@
   "menu": {
     "about": "Over agentes.chat",
     "updates": "Zoeken naar updates",
-    "prefs": "Voorkeuren van de app",
     "orgSettings": "Instellingen van de werkruimte",
     "services": "Voorzieningen",
     "hide": "agentes.chat verbergen",
@@ -1242,7 +1268,7 @@
     "servers": "Servers",
     "file": "Archief",
     "newChannel": "Nieuw kanaal",
-    "newAgent": "Nieuwe agent",
+    "newAgent": "Agent maken",
     "search": "Zoeken of vragen",
     "print": "Druk af",
     "closeWindow": "Sluit venster",
@@ -1279,20 +1305,7 @@
     "helpCenter": "Helpcentrum",
     "sendFeedback": "Feedback sturen",
     "whatsNew": "Wat is er nieuw",
-    "downloaded": "Download voltooid"
-  },
-  "programs": {
-    "title": "Wat wil je voor je agenten installeren?",
-    "lead": "Je kunt deze programma’s ook later installeren via Mappen en hulpmiddelen.",
-    "tools": "Ontwikkelhulpmiddelen",
-    "desktop": "Virtueel bureaublad voor agenten",
-    "install": "Installeren en doorgaan",
-    "permission": "Je systeem kan om toestemming vragen voor installatie via {{manager}}.",
-    "manual": "Installeer dit via je systeem.",
-    "checkFailed": "We konden de programma’s op deze {{device}} niet controleren.",
-    "failed": "Nog niet beschikbaar. Probeer het opnieuw of installeer het later.",
-    "wait": "Als je nu doorgaat, wordt alleen de huidige installatie afgerond.",
-    "leave": "Doorgaan zonder te wachten",
-    "installed": "{{name}} is geïnstalleerd."
+    "downloaded": "Download voltooid",
+    "downloadFailed": "Download mislukt"
   }
 }

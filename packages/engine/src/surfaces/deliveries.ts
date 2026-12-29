@@ -25,6 +25,7 @@ import type { AppLocale } from "@agenteschat/i18n/locale";
 import { normalizeAppearance } from "@agenteschat/tokens/look";
 import { gradientOf, type SkyPair } from "@agenteschat/ui/agent/engine";
 import { workspaceSky } from "@agenteschat/ui/sky/accent";
+import { waitsOnPerson } from "../app-answers";
 import { approvalTitleIn } from "../approval-wording";
 import { getApproval } from "../approvals";
 import { type ArtifactDeps, artifactFile, cleanFileName } from "../artifacts";
@@ -37,7 +38,7 @@ import { fileLink, messageLink, publicPageLink } from "../message-links";
 import { inMillisecondOf, postedBySql, readMarkFor } from "../message-place";
 import { fileIdsOf, mentionsAsNames, parseMentionHandles } from "../messages";
 import type { AnswerNowDeps } from "../no-ai";
-import { notifyMessage, quietForPeople, waitsOnPerson } from "../notification-producers";
+import { notifyMessage, quietForPeople } from "../notification-producers";
 import { can, getMembership, type Membership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale, routineCreatorOf } from "../requester";
@@ -420,6 +421,21 @@ export const tellSurfaceConnected = (
   link: { id: string; userId: string },
   name: string,
 ) => tellOnActiveLink(deps, orgId, link, "surfaceConnected", { name });
+
+/**
+ * What changed in an outside meeting, for who sent Lodi there from the surface: it shows no card, so the right hand says
+ * it there. Nothing while their conversation is in the app.
+ */
+export async function tellSurfaceMeeting(
+  deps: { db: Database; pubsub?: PubSub },
+  at: { orgId: string; channelId: string; userId: string },
+  line: (locale: AppLocale) => string,
+): Promise<void> {
+  const on = surfaceOn() ? await surfaceConversationNow(deps.db, at.orgId, at.channelId) : null;
+  if (on?.userId !== at.userId) return;
+  const said = line(await personLocale(deps.db, on.userId));
+  await tellOnActiveLink(deps, at.orgId, { id: on.linkId, userId: on.userId }, "surfaceMeeting", { line: said });
+}
 
 /** A line of the right hand on the surface, while the link it is for is still active. */
 async function tellOnActiveLink(
@@ -1097,7 +1113,7 @@ async function contentOf(
       ? serverText(locale, "chat.body.calendar_proposal", { title: proposal.title })
       : null;
   // Imported on use, as `views.ts` below: it reads the calendar and the blocks, which import far more.
-  const { askedOnce, surfaceQuestionOf } = await import("./questions");
+  const { askedOnce, surfaceQuestionOf, withEmailLine } = await import("./questions");
   // Imported on use: `views.ts` imports this file, and the screens and tasks it reads import far more.
   const views = await import("./views");
   // The card's own body says "a plan and an AI connected" in English: here it says what the person can do about it.
@@ -1131,7 +1147,7 @@ async function contentOf(
       : surfaceNoAiText(locale, meta.noAi);
   const said = planHold
     ? serverText(locale, mayPay ? "chat.body.surfacePlanHold" : "chat.body.surfacePlanHoldAsk", org)
-    : (noAiLine ?? (await withMentionNames(db, orgId, approval?.text ?? proposed ?? charts.text)));
+    : (noAiLine ?? (await withMentionNames(db, orgId, approval?.text ?? proposed ?? withEmailLine(meta, charts.text))));
   const question = await surfaceQuestionOf({ db, artifacts: artifactDeps }, orgId, m, link.userId, locale);
   // A document's card opens the document itself, not the conversation it was posted in.
   // ponytail: the first document only; a reply with several, or one beside a question's card, links the rest in the app.

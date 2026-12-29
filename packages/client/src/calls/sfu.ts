@@ -1,3 +1,4 @@
+import { RECONNECT_LIMIT_MS } from "../lib/call-reconnect";
 import type { CallIceServer, CallMediaList, Layer, MediaRequest, MediaResponse, Sdp, TrackName } from "./types";
 
 /**
@@ -28,6 +29,8 @@ export interface SfuTransceiver<T> {
   setCodecPreferences?(codecs: { mimeType: string }[]): void;
 }
 
+type SfuPeerEvent = "connectionstatechange" | "icecandidate" | "icegatheringstatechange";
+
 /** The part of `RTCPeerConnection` used here (the browser's and the phone's both fit). */
 export interface SfuPeer<T> {
   readonly localDescription: { type: string; sdp: string } | null;
@@ -40,8 +43,8 @@ export interface SfuPeer<T> {
   setLocalDescription(description: { type: string; sdp?: string }): Promise<void>;
   setRemoteDescription(description: Sdp): Promise<void>;
   setConfiguration?(configuration: { iceServers: IceServers }): void;
-  addEventListener(type: "connectionstatechange" | "icegatheringstatechange", listener: () => void): void;
-  removeEventListener(type: "connectionstatechange" | "icegatheringstatechange", listener: () => void): void;
+  addEventListener(type: SfuPeerEvent, listener: () => void): void;
+  removeEventListener(type: SfuPeerEvent, listener: () => void): void;
   close(): void;
 }
 
@@ -56,24 +59,34 @@ export interface SfuDeps<T extends SfuTrack> {
   refresh?(): Promise<{ iceServers: IceServers; expiresAt: string }>;
   /** My identity (`u:<userId>`): my own tracks are never subscribed back. */
   identity: string;
-  /** How long to gather ICE candidates before sending a description (the route takes no trickled ones). */
+  /** The longest to wait for a route from outside (`ROUTE`) before sending a description. */
   gatherMs?: number;
 }
 
-/** `moved`: the same person's newer device took the call, so this one stopped. */
-export type SfuStatus = "connected" | "reconnecting" | "ended" | "moved";
+/**
+ * `moved`: the same person's newer device took the call, so this one stopped. `removed`: the call goes on without me
+ * (`call.not_in`, never its end). `away`: let go after a pause longer than a reconnect goes on for (the device slept),
+ * so I come back only if asked: nobody expects a microphone to open by itself long after.
+ */
+export type SfuStatus = "connected" | "reconnecting" | "ended" | "moved" | "removed" | "away";
 
-export type SfuState = { mic: boolean; camera: boolean; screen: boolean; hand?: number | null };
+export type SfuState = { mic: boolean; camera: boolean; screen: boolean; hand?: number | null; weak?: boolean };
 
 export interface SfuSession<T extends SfuTrack> {
   readonly sessionId: string;
   /** The newest media list. */
   readonly list: CallMediaList;
+  /**
+   * A state that turns my microphone on or off is on its way: until its answer, a list may still show it as it was
+   * (muted just after I turned it back on), so a mute in it says nothing of what someone else changed. Heartbeats and
+   * states that change only the hand or video don't count: an owner's mute landing during one is still told.
+   */
+  readonly micPending: boolean;
   publish(name: TrackName, track: T, layers?: LayerSpec[]): Promise<void>;
   unpublish(name: TrackName): Promise<void>;
   /** Sends `track` in a published one's place (a camera's background on or off), with no new offer. */
   replace(name: TrackName, track: T): Promise<void>;
-  /** What others see of me (my hand among it); also sent every 10 s as my heartbeat. */
+  /** What others see of me (my hand and my weak connection among it); also sent every 10 s as my heartbeat. */
   setState(state: SfuState): void;
   /** Shows a camera or screen at a layer, or stops it (null). Every other person's and agent's mic plays on its own. */
   want(identity: string, name: TrackName, layer: Layer | null): void;
@@ -90,9 +103,10 @@ export interface SfuSession<T extends SfuTrack> {
 const HEARTBEAT_MS = 10_000;
 /** A connection that dropped gets this long to come back by itself before the session is rebuilt. */
 const DROP_GRACE_MS = 5_000;
-const ENDED = new Set(["call.ended", "call.not_found", "call.not_in", "call.media_full"]);
-/** Out of the call: an owner took me out, or I was away past the media server's presence window and must join again. */
+const ENDED = new Set(["call.ended", "call.not_found", "call.media_full"]);
+/** Out of the call: I left it, or someone took me out. */
 const NOT_IN = "call.not_in";
+/** The voice service lost my session, or let me go after hearing nothing of me for a while: I join again. */
 const GONE = "call.media_gone";
 const REPLACED = "call.media_replaced";
 /** New ICE credentials this long before the old ones expire. */
@@ -102,7 +116,16 @@ const SUB_RETRY_MS = 500;
 /** Subscription steps that fail in a row before the session is rebuilt anyway. */
 const SYNC_TRIES = 4;
 
+/**
+ * An ICE candidate the media server can reach, by STUN or through a relay. One is enough to send a description: the
+ * server has a public address, so routes found later reach it from here and it learns them from their first packet.
+ * Waiting for all of them takes seconds wherever one TURN address doesn't answer.
+ */
+const ROUTE = /^a=candidate:.* typ (srflx|relay)\b/m;
+
 const codeOf = (error: unknown) => (error as { code?: unknown } | null)?.code;
+/** Out for its silence alone, longer than a reconnect goes on for. */
+const droppedOf = (error: unknown) => (error as { params?: { dropped?: unknown } } | null)?.params?.dropped === true;
 const keyOf = (identity: string, name: TrackName) => `${identity}\n${name}`;
 
 type Published<T> = { track: T; layers?: LayerSpec[]; transceiver: SfuTransceiver<T> | null };
@@ -155,6 +178,8 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
   let syncFails = 0;
   /** A subscription's offer is applied here but the media server hasn't taken my answer yet. */
   let halfDone = false;
+  /** When I sent the last step that kept me in the call: none goes while the device sleeps or pauses this code. */
+  let heardAt = Date.now();
   /** Keys to unsubscribe and subscribe again (`resubscribe`). */
   const stale = new Set<string>();
   /** While a rebuild opens the new session, the old connection and what it received, still playing. */
@@ -177,19 +202,20 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
 
   const gathered = (peer: SfuPeer<T>) =>
     new Promise<void>((resolve) => {
-      if (peer.iceGatheringState === "complete") return resolve();
+      const ready = () => peer.iceGatheringState === "complete" || ROUTE.test(peer.localDescription?.sdp ?? "");
+      if (ready()) return resolve();
       const done = () => {
-        if (peer.iceGatheringState !== "complete" && !timedOut) return;
         clearTimeout(timer);
-        peer.removeEventListener("icegatheringstatechange", done);
+        peer.removeEventListener("icecandidate", check);
+        peer.removeEventListener("icegatheringstatechange", check);
         resolve();
       };
-      let timedOut = false;
-      const timer = setTimeout(() => {
-        timedOut = true;
-        done();
-      }, gatherMs);
-      peer.addEventListener("icegatheringstatechange", done);
+      const check = () => {
+        if (ready()) done();
+      };
+      const timer = setTimeout(done, gatherMs);
+      peer.addEventListener("icecandidate", check);
+      peer.addEventListener("icegatheringstatechange", check);
     });
 
   const local = (peer: SfuPeer<T>): Sdp => {
@@ -257,7 +283,9 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     const replaces = sessionId ? { sessionId } : {};
     let request: MediaRequest = { op: "open", ...replaces };
     if (mine.length) request = { op: "open", ...replaces, offer: await offerOf(next), tracks: mine.map(named) };
+    const sentAt = Date.now();
     const res = (await deps.media(request)) as Extract<MediaResponse, { op: "open" }>;
+    heardAt = sentAt;
     sessionId = res.sessionId;
     if (res.answer) await next.setRemoteDescription(res.answer);
     takeList(res);
@@ -347,7 +375,7 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     }
   };
 
-  const end = (why: "ended" | "moved" = "ended") => {
+  const end = (why: "ended" | "moved" | "removed" | "away" = "ended") => {
     if (closed) return;
     closed = true;
     stopTimers();
@@ -358,13 +386,17 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
   };
 
   /**
-   * Ends the session when `error` says the call is over for this device; false when it doesn't. Out of the call while
-   * my connection was down is the media server's presence window passing: a new join (`refresh`) brings me back.
+   * Ends the session when `error` says the call is over for this device; false when it doesn't. Let go for not being
+   * heard (the network was down, or the device slept or paused this code), a new join (`refresh`) brings me back. Only
+   * core tells that from a Leave or a removal: how long I was silent says nothing of either.
    */
   const over = (error: unknown) => {
     const code = String(codeOf(error));
-    if (code === NOT_IN && (rebuilding || status === "reconnecting") && deps.refresh) return false;
-    if (code === REPLACED) end("moved");
+    if (code === GONE && deps.refresh) {
+      if (Date.now() - heardAt <= RECONNECT_LIMIT_MS) return false;
+      end("away");
+    } else if (code === REPLACED) end("moved");
+    else if (code === NOT_IN) end(droppedOf(error) ? "away" : "removed");
     else if (ENDED.has(code)) end();
     else return false;
     return true;
@@ -375,8 +407,8 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     if (closed || over(error)) return;
     rebuild(needsJoin(error));
   };
-  /** The voice service lost my session, or I dropped out of the call: a new join comes before the new session. */
-  const needsJoin = (error: unknown) => codeOf(error) === GONE || codeOf(error) === NOT_IN;
+  /** A new join comes before the new session. */
+  const needsJoin = (error: unknown) => codeOf(error) === GONE;
 
   /** A subscription step failed: tried again shortly while nothing was half done, else (or past a few) rebuilt. */
   const syncFailed = (error: unknown) => {
@@ -447,8 +479,10 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
         if (fresh || ice.expiresAt - Date.now() < ICE_EARLY_MS) {
           // A failed join keeps the servers we have, unless it says the call is over for me.
           await refreshIce().catch((error) => {
-            if (ENDED.has(String(codeOf(error))) || codeOf(error) === REPLACED) throw error;
+            const code = String(codeOf(error));
+            if (ENDED.has(code) || code === NOT_IN || code === REPLACED) throw error;
           });
+          if (closed) return;
         }
         await republishMissing(await openSession());
         await sync();
@@ -463,6 +497,8 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
           syncFails = 0;
           if (closed) return;
           setStatus("connected");
+          // A new session is listed as sending sound: a microphone that is off says so now, not with the next heartbeat.
+          if (!state.mic) sendState();
           scheduleSync();
         },
         (error) => {
@@ -476,19 +512,27 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     attempt(0);
   }
 
-  const sendState = () => {
+  let micTurns = 0;
+  const sendState = (micTurned = false) => {
     if (closed) return;
+    if (micTurned) micTurns++;
     run(async () => {
       if (rebuilding) return;
+      const sentAt = Date.now();
       const res = (await deps.media({ op: "state", sessionId, ...state })) as Extract<MediaResponse, { op: "state" }>;
+      heardAt = sentAt;
       takeList(res);
-    }).catch((error) => {
-      // A heartbeat that didn't arrive is sent again in 10 s; only a lost or taken session, or an ended call, matter.
-      const code = String(codeOf(error));
-      if (ENDED.has(code) || code === GONE || code === REPLACED) failed(error);
-    });
+    })
+      .catch((error) => {
+        // A heartbeat that didn't arrive is sent again in 10 s; only a lost or taken session, or an ended call, matter.
+        const code = String(codeOf(error));
+        if (ENDED.has(code) || code === NOT_IN || code === GONE || code === REPLACED) failed(error);
+      })
+      .finally(() => {
+        if (micTurned) micTurns--;
+      });
   };
-  const heartbeat = setInterval(sendState, HEARTBEAT_MS);
+  const heartbeat = setInterval(() => sendState(), HEARTBEAT_MS);
   const stopTimers = () => {
     clearInterval(heartbeat);
     clearTimeout(dropTimer);
@@ -523,6 +567,9 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
     },
     get list() {
       return list;
+    },
+    get micPending() {
+      return micTurns > 0;
     },
     publish: (name, track, layers) =>
       negotiate(async () => {
@@ -567,8 +614,9 @@ export async function openSfu<T extends SfuTrack>(deps: SfuDeps<T>, first: { mic
         });
       }),
     setState(next) {
+      const micTurned = next.mic !== state.mic;
       state = { ...next };
-      sendState();
+      sendState(micTurned);
     },
     want(identity, name, layer) {
       if (name === "mic") return;

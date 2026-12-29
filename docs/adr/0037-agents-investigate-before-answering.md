@@ -35,7 +35,7 @@ Scoring is deterministic checks (a reading tool before the answer, no asking per
 
 ## Round 2: act with undo, missions that arrive investigated
 
-**Act with undo.** Internal, reversible changes need no permission: the agent does them and its reply carries one receipt per change with "Desfazer" for `UNDO_WINDOW_MS` (5 minutes; every undo or redo opens the window again), then the receipt stays as history.
+**Act with undo.** Internal, reversible changes need no permission: the agent does them and its reply carries one receipt per change with "Desfazer" for `UNDO_WINDOW_MS` (5 minutes; every undo or redo opens the window again), then the receipt stays as history. A routine its agent ended keeps it for 7 days (ADR 0053, addendum of 2026-12-25).
 
 - Covered (only through agent tools, never people's own edits): issue created, issue fields changed (status, priority, assignee, labels, due date, title, description, criteria), issue assigned, memory saved / changed / forgotten, routine created (same creation rules as before: active) or changed, agent added to a channel (`add_agent_to_channel`, new), wiki page created or edited (agents still write the wiki only when a person asks), thread renamed or closed (`update_thread`, new). The two new tools act with the rights of the person who asked.
 - Not covered, still approvals: merge, deploy, rollback, anything that leaves the organization (email, messages outside, payments) and deletes that can't be restored.
@@ -146,3 +146,15 @@ could not set one at all (nobody reads the agents' DM), so the nudge made it wai
   deploy) to set one and answer with where things stand.
 - **A row goes to its run's reply only where the return is** (`orgReturns`): a helper's answer in the agents' DM is in no
   conversation people read, so its row in "Retornos" leads nowhere rather than there.
+
+## Addendum 2026-12-20: two returns to the same item are one
+
+Two runs of one agent, in two conversations, each set a return to the same pull request a few minutes apart, and both
+came: two turns of the agent then did the same check side by side and posted the same result twice.
+
+- **`follow_up` merges into a return already waiting** (`twinFollowUp`) when that one is the agent's, for the same
+  person (or nobody), comes due less than `FOLLOW_UP_LIMITS.mergeMinutes` (10) from the new time and names one of the
+  same alert or pull request numbers ("#4120", "PR 77", "alerta 4120", `numberRefs`). Waiting in the same place, it takes
+  the new note too and wakes the agent once with both. Waiting elsewhere, nothing is set here and the result says where
+  it waits; no words go on to another conversation. For a person it is only one in a conversation they read.
+- A routine's resume, a helper's return (`own` unset) and a confidential thread's (ADR 0190) are never merged.

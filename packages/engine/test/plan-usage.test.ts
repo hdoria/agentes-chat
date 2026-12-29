@@ -104,6 +104,64 @@ test("a CLI's model name is priced by its catalog id", () => {
   expect(catalogModelOf(null)).toBeNull();
 });
 
+test("a computer's own sign-ins its runner says are signed in are listed before any agent uses them", async () => {
+  f = await setup();
+  const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Laptop" });
+  const view = async () =>
+    (await orgPlanUsage(f.db, f.owner.id, f.org.id)).accounts.map((a) => [a.key, a.plan, a.mine]);
+  expect(await view()).toEqual([]);
+  await f.db
+    .update(schema.machines)
+    .set({
+      executors: {
+        claude: { version: "2.1.0", loggedIn: true, plan: "max" },
+        codex: { version: "0.9.0", loggedIn: true, plan: "plus" },
+      },
+    })
+    .where(eq(schema.machines.id, machineId));
+  expect(await view()).toEqual([
+    [sourceKeyOf(machineId, "claude_code", null), "max", true],
+    [sourceKeyOf(machineId, "codex", null), "plus", true],
+  ]);
+  // Whether a CLI is signed in on someone's computer is theirs alone, until an agent thinks with it.
+  const bia = await addMember(f.db, f.org.id, "admin", "Bia");
+  expect((await orgPlanUsage(f.db, bia.id, f.org.id)).accounts).toEqual([]);
+  // Signed out there: no longer an account to list.
+  await f.db
+    .update(schema.machines)
+    .set({ executors: { claude: { version: "2.1.0", loggedIn: false }, codex: { version: "0.9.0" } } })
+    .where(eq(schema.machines.id, machineId));
+  expect(await view()).toEqual([]);
+});
+
+test("an agent left on a computer's own sign-in that is out thinks with no account; what it used of it still shows", async () => {
+  const { machineId, atlas, spend } = await scene();
+  const out = (cli: "claude" | "codex") =>
+    f.db
+      .update(schema.machines)
+      .set({ executors: { [cli]: { version: "2.1.0", loggedIn: false } } })
+      .where(eq(schema.machines.id, machineId));
+  const own = async () =>
+    (await orgPlanUsage(f.db, f.owner.id, f.org.id)).accounts
+      .filter((a) => a.accountId === null)
+      .map((a) => [a.kind, a.signedOut, a.agents.map((x) => [x.name, x.now])]);
+  const now = async () => (await agentPlanUsage(f.db, f.owner.id, f.org.id, atlas.id)).current;
+
+  await out("claude");
+  expect(await own()).toEqual([]);
+  expect(await now()).toBeNull();
+  await spend(atlas.id, null, "claude-sonnet-5-5", 1_000);
+  expect(await own()).toEqual([["claude_code", true, [["Atlas", false]]]]);
+  expect(await now()).toBeNull();
+
+  // Codex's the same.
+  await f.db.update(schema.agents).set({ brain: "codex" }).where(eq(schema.agents.id, atlas.id));
+  const codex = async () => (await own()).filter(([kind]) => kind === "codex");
+  expect(await codex()).toEqual([["codex", false, [["Atlas", true]]]]);
+  await out("codex");
+  expect(await codex()).toEqual([]);
+});
+
 test("an account's windows split by agent and its month by agent; the email for its owner, money for admins", async () => {
   const { machineId, atlas, spend } = await scene();
   // The same tokens, but Opus weighs more against a plan than Haiku. Atlas used Pessoal before moving.
@@ -131,7 +189,8 @@ test("an account's windows split by agent and its month by agent; the email for 
   const parts = new Map(fiveHours?.agents?.map((a) => [a.agentId, a.percent]));
   expect((parts.get(f.agent.id) ?? 0) + (parts.get(atlas.id) ?? 0)).toBeCloseTo(60, 0);
   expect(parts.get(f.agent.id) ?? 0).toBeGreaterThan(parts.get(atlas.id) ?? 0);
-  expect(pessoal?.equivalentUsd).toBeGreaterThan(0);
+  // A plan is paid whole: what an agent used of it has no price, for who sees money too.
+  expect(JSON.stringify(mine)).not.toMatch(/usd/i);
   // Atlas thinks with the computer's own sign-in now: it is listed, with no windows known yet.
   const own = mine.accounts.find((a) => a.accountId === null);
   expect(own).toMatchObject({ label: null, usage: null, monthTokens: 0, ownerName: "ana", mine: true, serves: null });
@@ -175,7 +234,8 @@ test("the agent's month: by account and day, the account it uses now, its own si
   ]);
   expect(usage.sources[1]?.account).toMatchObject({ accountId: null, label: null, machineName: "MacBook" });
   expect(usage.sources[2]).toMatchObject({ costUsd: 2, account: null, removed: false });
-  expect(usage.equivalentUsd).toBeGreaterThan(0);
+  // The API's call alone has an amount.
+  expect(JSON.stringify(usage).match(/"\w*usd":[^,}]+/gi)).toEqual(['"costUsd":2']);
   const today = new Date().toISOString().slice(0, 10);
   expect(usage.days[0]?.date.endsWith("-01")).toBe(true);
   expect(usage.days.at(-1)?.date).toBe(today);
@@ -306,6 +366,34 @@ test("parts: use from before a window started stays out of it; a model without a
     ["Atlas", 25.7],
     ["Dev", 4.3],
   ]);
+});
+
+test("a week that began last month splits by all its use, and the month counts only its own", async () => {
+  const { atlas, spend } = await scene();
+  const now = new Date("2026-12-02T12:00:00Z");
+  await f.db
+    .update(schema.machineAccounts)
+    .set({ usage: usage([{ kind: "seven_day", usedPercent: 40, resetsAt: "2026-12-04T12:00:00.000Z" }]) })
+    .where(eq(schema.machineAccounts.id, PESSOAL));
+  await spend(atlas.id, PESSOAL, "claude-sonnet-5-5", 3_000);
+  await f.db.update(schema.usageRecords).set({ createdAt: new Date("2026-11-28T10:00:00Z") });
+  await spend(f.agent.id, PESSOAL, "claude-sonnet-5-5", 1_000);
+  await f.db
+    .update(schema.usageRecords)
+    .set({ createdAt: new Date("2026-12-01T10:00:00Z") })
+    .where(eq(schema.usageRecords.agentId, f.agent.id));
+
+  const week = [
+    ["Atlas", 30],
+    ["Dev", 10],
+  ];
+  const [listed] = (await orgPlanUsage(f.db, f.owner.id, f.org.id, now)).accounts;
+  const { current } = await agentPlanUsage(f.db, f.owner.id, f.org.id, f.agent.id, now);
+  for (const account of [listed, current]) {
+    expect(account?.monthTokens).toBe(1_000);
+    expect(account?.usage?.windows[0]?.agents?.map((a) => [a.name, a.percent])).toEqual(week);
+  }
+  expect(listed?.agents.map((a) => [a.name, a.tokens])).toEqual([["Dev", 1_000]]);
 });
 
 test("a plan's models at a limit of their own reach the usage views, and only those that still hold", async () => {

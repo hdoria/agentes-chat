@@ -28,7 +28,7 @@ function classStrings(line: string) {
 
 /**
  * The classes an action row carries: those given with `ac-actrow`, in the strings of the line that has it
- * (`className="ac-access__row ac-actrow"`, `cx(single ? "ag-rc" : "ag-rcg__it", "ac-actrow")`). A row given its
+ * (`className="imp-row ac-actrow"`, `cx(single ? "ag-rc" : "ag-rcg__it", "ac-actrow")`). A row given its
  * classes another way (over several lines, from a variable) needs `classStrings` to read that way too.
  */
 async function rowClasses() {
@@ -67,7 +67,7 @@ function subject(selector: string) {
 test("an action row stays a row: no rule stacks an `.ac-actrow`, whose words' 24ch basis would become their height", async () => {
   const classes = await rowClasses();
   // Rows this reads today, so a change in how it reads them can't empty the list unseen.
-  for (const known of ["imp-row", "ac-access__row"]) expect([known, classes.has(known)]).toEqual([known, true]);
+  for (const known of ["imp-row"]) expect([known, classes.has(known)]).toEqual([known, true]);
   const marks = [...classes].map((c) => new RegExp(`\\.${c}(?![\\w-])`));
   const stacked: string[] = [];
   for (const file of files("**/*.css"))
@@ -82,4 +82,14 @@ test("an action row stays a row: no rule stacks an `.ac-actrow`, whose words' 24
               stacked.push(`${relative(ROOT, file)}: ${selector} {${property}: ${value}}`);
   // Where a design stacks a row's parts, the row wraps and the part on a line of its own takes `flex-basis: 100%`.
   expect(stacked).toEqual([]);
+});
+
+test("a row whose words label its box toggles it anywhere, and what follows the words stays its own", async () => {
+  const css = await Bun.file(join(ROOT, "packages/ui/src/styles/components.css")).text();
+  const of = (selector: string) =>
+    Object.fromEntries(rules(css).flatMap((r) => (r.selectors.includes(selector) ? r.declarations : [])));
+  // The label's target covers the row it is placed in; a later sibling with a position of its own paints over it.
+  expect(of(".ac-actrow:has(>label.ac-actrow__text)")).toMatchObject({ position: "relative" });
+  expect(of(".ac-actrow>label.ac-actrow__text:after")).toMatchObject({ position: "absolute", inset: "0" });
+  expect(of(".ac-actrow>label.ac-actrow__text~*")).toMatchObject({ position: "relative" });
 });

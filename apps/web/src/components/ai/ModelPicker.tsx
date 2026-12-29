@@ -10,16 +10,16 @@ import { planOf } from "@agenteschat/client/lib/plans";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { BrainIcon, Button, cx, EventPill, EventPillAction, Icon, ProviderLogo } from "@agenteschat/ui";
 
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { usePlanHold } from "@/components/ai/plan-hold";
+import { useConnectAi } from "@/components/connect-ai-context";
 
 import { useOrg } from "@/components/org-context";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 
-import { AiChoiceDialog } from "./AiChoiceDialog";
 import { UseOnAgentsDialog } from "./UseOnAgents";
+import { WhoThinksDialog } from "./WhoThinksDialog";
 import "./model-picker.css";
 
 /**
@@ -62,17 +62,22 @@ export function ModelPickerButton(
   props: ModelPickerButtonProps & {
     /**
      * "No AI" in place of the model while the agent has none (a DM's header, over the line that says so): a model it
-     * can't think with would contradict that line. Off where a "No AI" chip already stands by the agent's name.
+     * can't think with would contradict that line, and pressing it opens Connect. Off where a "No AI" chip already
+     * stands by the agent's name.
      */
     saysNoAi?: boolean;
+    /** Opened from elsewhere (a phone header's ⋯): it draws no button and hands over how it opens. */
+    opener?: RefObject<(() => void) | null> | undefined;
   },
 ) {
-  const { agent, size = "sm", className, after, saysNoAi = false, form = "full" } = props;
+  const { opener, ...button } = props;
+  const { agent, size = "sm", className, after, saysNoAi = false, form = "full" } = button;
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const thinks = useAgentThinks(agent);
   const status = useAiStatus(org.id).data;
   const held = usePlanHold() !== null;
+  const connect = useConnectAi();
   if (!thinks?.text) return null;
   const none = saysNoAi && !held && aiStateOf(status, agent.id) === "no_ai";
   const mark = none ? (
@@ -85,7 +90,9 @@ export function ModelPickerButton(
   const text = none ? t("noAi.chip") : thinks.text;
   const short = none ? null : thinks.short;
   // The right hand's DM uses the viewer's own picker instead of changing the agent for everyone.
-  if (!mayPickModel(agent, me.user.id, managesAgent(agent)))
+  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
+  if (opener && !may) return null;
+  if (!may)
     return (
       <span
         className={cx("mp-label", className)}
@@ -98,12 +105,26 @@ export function ModelPickerButton(
         {size === "status" && after}
       </span>
     );
+  if (none && connect)
+    return (
+      <ModelPickerTrigger
+        {...props}
+        open={false}
+        onOpen={() => connect.open({ agentId: agent.id, chat: true })}
+        label={t("connectAi.title.any")}
+        mark={mark}
+        text={text}
+      />
+    );
   return (
     <ModelPickerPopover
       agent={agent}
-      trigger={(open, onOpen) => (
-        <ModelPickerTrigger {...props} open={open} onOpen={onOpen} mark={mark} text={text} short={short} />
-      )}
+      trigger={(open, onOpen) => {
+        if (opener) opener.current = onOpen;
+        return opener ? null : (
+          <ModelPickerTrigger {...button} open={open} onOpen={onOpen} mark={mark} text={text} short={short} />
+        );
+      }}
     />
   );
 }
@@ -116,11 +137,14 @@ export function ModelPickerTrigger({
   short,
   open,
   onOpen,
+  label,
   size = "sm",
   className,
   after,
   form = "full",
 }: ModelPickerButtonProps & {
+  /** What it does, where that isn't changing the agent's model. */
+  label?: string;
   mark: ReactNode;
   text: string;
   /** The model alone, where the line says more (`form` "model"). */
@@ -135,7 +159,7 @@ export function ModelPickerTrigger({
       className={cx("mp-trigger", className)}
       data-size={size}
       data-form={form === "full" ? undefined : form}
-      aria-label={t("brain.picker.open", { agent: agent.name })}
+      aria-label={label ?? t("brain.picker.open", { agent: agent.name })}
       aria-expanded={open}
       aria-haspopup="dialog"
       onClick={onOpen}
@@ -149,45 +173,20 @@ export function ModelPickerTrigger({
 }
 
 /**
- * The picker, opened from `trigger` (the header's button, a reply's "Escolher modelo"): the one "Quem pensa" dialog, the
- * agent's sky at its top, "Mais opções" leading to its page's settings.
+ * The picker, opened from `trigger` (the header's button, a reply's "Escolher modelo"): the one "Quem pensa" dialog.
  */
 function ModelPickerPopover({
   agent,
   trigger,
 }: {
   agent: Agent;
-  trigger: (open: boolean, onOpen: () => void) => ReactElement;
+  trigger: (open: boolean, onOpen: () => void) => ReactElement | null;
 }) {
-  const { t } = useTranslation();
-  const openPanel = useOpenAgentPanel();
   const [open, setOpen] = useState(false);
   return (
     <>
       {trigger(open, () => setOpen(true))}
-      <AiChoiceDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        agent={agent}
-        target={{ kind: "agent", agentId: agent.id }}
-        title={t("brain.picker.open", { agent: agent.name })}
-        note={t("brain.picker.applies")}
-        // "Adicionar conta" is "Quem pensa"'s own screen, on the agent's page.
-        {...(openPanel ? { onAdd: () => openPanel(agent.id, "settings", "brain:add") } : {})}
-        links={
-          openPanel
-            ? [
-                {
-                  label: t("brain.picker.more"),
-                  onOpen: () => {
-                    setOpen(false);
-                    openPanel(agent.id, "settings", "brain:more");
-                  },
-                },
-              ]
-            : []
-        }
-      />
+      <WhoThinksDialog open={open} onClose={() => setOpen(false)} onReopen={() => setOpen(true)} agent={agent} />
     </>
   );
 }

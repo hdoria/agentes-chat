@@ -5,12 +5,15 @@ import { appLocale } from "@agenteschat/i18n/locale";
 import { AUTO_MODEL } from "@agenteschat/providers";
 import type { Agent } from "./agents";
 import { accountOrderSql } from "./ai-accounts/chain";
+import { planKeyFallbackOn } from "./ai-accounts/fallback";
 import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { accountServesSql } from "./ai-accounts/serves";
 import { recordAudit } from "./audit";
-import { accountablePerson, fedByRoutine, fedByWebhook, personOfMessage, runAuthorityById } from "./authority";
+import { accountablePerson, fedByRoutine, fedByWebhook, mailFed, personOfMessage, runAuthorityById } from "./authority";
+import { routineBriefByRunId } from "./background";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
+import { caches } from "./cache";
 import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
@@ -171,7 +174,7 @@ export async function ensureRightHand(db: Executor, orgId: string): Promise<stri
   await followOwner(db, orgId);
   await db
     .insert(agentBudgetPeriods)
-    // The month's counter exists from the start, as for any new agent (`resyncBudgetCounter`): nothing spent yet.
+    // The month's counter exists from the start, as for any new agent (`ensureBudgetCounter`): nothing spent yet.
     .values({ orgId, agentId: made.id, periodStart: sql`date_trunc('month', now() at time zone 'utc')::date` })
     .onConflictDoNothing();
   await db
@@ -218,14 +221,17 @@ export async function ensureRightHands(db: Database, batch = 200): Promise<numbe
 export const rightHandPermanent = (what: string) =>
   new ForbiddenError(`The team's right hand can't be ${what}`, "agent.right_hand_permanent");
 
+/** 403 `agent.right_hand_name`: its name and handle stay as they are (ADR 0137, addendum of 2026-12-21). */
+export const rightHandNameFixed = () =>
+  new ForbiddenError("The team's right hand keeps its name and handle", "agent.right_hand_name");
+
 /**
- * What may change on it, as on any agent and by whoever may (ADR 0137, addendum of 2026-12-02): its name and handle,
- * its instructions, AI and model, budget, how much it asks. Look and audience have their own calls. Its role, owner
- * and built-in powers are the product's.
+ * What may change on it, as on any agent and by whoever may (ADR 0137, addendum of 2026-12-02): its instructions, AI
+ * and model, budget, how much it asks. Look and audience have their own calls. Its name and handle are fixed
+ * (addendum of 2026-12-21): linked chats and help pages reach it by them, and one renamed before keeps its own. Its
+ * role, owner and built-in powers are the product's.
  */
 export const RIGHT_HAND_EDITABLE: ReadonlySet<string> = new Set([
-  "name",
-  "handle",
   "instructions",
   "model",
   "credentialId",
@@ -233,17 +239,20 @@ export const RIGHT_HAND_EDITABLE: ReadonlySet<string> = new Set([
   "approvalsLevel",
   "voiceId",
   "callLook",
+  "callPace",
   "cameraScene",
   "shareOffice",
 ]);
 
 /** Whether `agentId` is the workspace's right hand, for a caller that holds only its id. */
 export async function isRightHandId(db: Executor, orgId: string, agentId: string) {
-  const [row] = await db
-    .select({ builtin: agents.builtin })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
-  return isRightHand(row);
+  return caches.rightHands.getOrLoad(`${orgId}:${agentId}`, async () => {
+    const [row] = await db
+      .select({ builtin: agents.builtin })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
+    return isRightHand(row);
+  });
 }
 
 /** Refuses `what` for the right hand: archived, deleted. */
@@ -312,11 +321,31 @@ export async function rightHandReader(
 }
 
 /**
+ * The creator of the routine behind a run of any agent, where only they read what it says and nobody but them set what
+ * it does (`readByCreatorAlone`, its report to their own DM with this agent alone): a webhook's calls never feed it, and
+ * neither a widget's board nor the Drive takes its report. Null for any other run. Whether they are still a member is
+ * the caller's to check.
+ */
+export async function routineCreatorReader(db: Executor, orgId: string, agentId: string, runId: string | undefined) {
+  const authority = runId ? await runAuthorityById(db, orgId, runId) : null;
+  const brief = authority?.kind === "routine" && !fedByWebhook(authority) ? authority.brief : null;
+  if (!brief?.creatorUserId || brief.widget) return null;
+  const creator = brief.creatorUserId;
+  return (await readByCreatorAlone(db, orgId, agentId, brief, creator)) ? creator : null;
+}
+
+/**
  * Whether only `creator` reads what a routine's run says: its run works in an agent-only room (ADR 0053 §4), so the
  * room says nothing of that. A widget's refresh (a draft's test too) is read on its board: the creator's Home or a
  * private board of theirs (ADR 0135 §8). Any other routine's, where it reports: their own DM with the right hand.
  */
-async function readByCreatorAlone(db: Executor, orgId: string, agentId: string, brief: RoutineBrief, creator: string) {
+export async function readByCreatorAlone(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  brief: RoutineBrief,
+  creator: string,
+) {
   if (!brief.widget) return !brief.toDrive && readsAlone(db, brief.deliverTo.channelId, creator, agentId);
   const [row] = await db
     .select({ widget: schema.dashboardWidgets, board: schema.dashboards })
@@ -325,8 +354,35 @@ async function readByCreatorAlone(db: Executor, orgId: string, agentId: string, 
     .where(and(eq(schema.dashboardWidgets.orgId, orgId), eq(schema.dashboardWidgets.id, brief.widget.widgetId)));
   if (!row || row.board.deletedAt) return false;
   // A draft keeps its tested data once confirmed (ADR 0135 §16), so it reads only as its board would.
-  return row.board.ownerUserId === creator && (row.board.kind === "home" || row.board.audience === "private");
+  return seenByOwnerAlone(row.board, creator);
 }
+
+/** Whether only `owner` sees this board: their Home, or a private one of theirs (ADR 0135 §8). */
+export const seenByOwnerAlone = (
+  board: Pick<typeof schema.dashboards.$inferSelect, "ownerUserId" | "kind" | "audience">,
+  owner: string,
+) => board.ownerUserId === owner && (board.kind === "home" || board.audience === "private");
+
+/**
+ * Whether a run is the refresh of a widget others see too, now or as it was fired. Its place is its creator's DM, but
+ * whoever sees the board reads what it shows (ADR 0135 §12): of what isn't in a conversation (the Drive's own files,
+ * the wiki) it reads only what everyone may, and of earlier refreshes only those fired for a board others saw. On its
+ * creator's own board, which nobody else sees, it reads as any run for them does.
+ */
+export async function refreshesSharedWidget(
+  db: Executor,
+  run: { orgId: string; agentId: string; runId?: string | null },
+) {
+  const brief = run.runId ? await routineBriefByRunId(db, run.orgId, run.runId) : null;
+  if (!brief?.widget) return false;
+  if (brief.widget.shared || !brief.creatorUserId) return true;
+  return !(await readByCreatorAlone(db, run.orgId, run.agentId, brief, brief.creatorUserId));
+}
+
+/** Whether a run (`r`: a row of `agent_runs`) was a refresh fired for a board others saw: what the next one may use. */
+export const firedForSharedBoardSql = (r: SQL) => sql`exists (
+  select 1 from messages bm where bm.id = ${r}.trigger_message_id
+    and bm.meta->'routineBrief'->'widget'->>'shared' = 'true')`;
 
 /**
  * The one person who reads `channelId`: their own DM with an agent, where nobody else reads a reply. Null where no
@@ -346,6 +402,10 @@ export async function soleReader(db: Executor, channelId: string, agentId?: stri
 /** Whether `person` is the one person who reads `channelId` (`soleReader`). */
 export const readsAlone = async (db: Executor, channelId: string, person: string, agentId?: string) =>
   (await soleReader(db, channelId, agentId)) === person;
+
+/** Whether a person looks at the right hand's shared place from this conversation (ADR 0175): others read it too. */
+export const seesSharedSeat = async (db: Executor, orgId: string, channelId: string, person: string, agentId: string) =>
+  (await isRightHandId(db, orgId, agentId)) && !(await readsAlone(db, channelId, person, agentId));
 
 /** The right hand anywhere but a person's own DM with it: what only reads or writes for that person stays out. */
 export async function rightHandAway(
@@ -543,8 +603,10 @@ export async function servingPlans(
  * what answered and `plan` the plan that couldn't, for the line under the reply (`postStandInLine`); `code` is why.
  * `viaKind`: another plan or the key (billed by use); `sameMaker`: another plan of the failing plan's own maker, a
  * failover that costs nothing extra and gets no line.
- * `keyOnly`: mid-turn, where only the key can take over the same transcript. Null: nothing can, and the run fails
- * `no_ai` with its card, whose way out is the workspace's (payment on a hold, else Connect).
+ * `keyOnly`: mid-turn, where only the key can take over the same transcript. At its plan's limit the key takes over as
+ * for any agent: only with `planKeyFallbackOn`, never for one model's limit (`scope`). Null: nothing can, and the run
+ * waits for the plan at its limit, else fails `no_ai` with its card, whose way out is the workspace's (payment on a
+ * hold, else Connect).
  */
 export interface RightHandStandIn {
   brain: string;
@@ -568,7 +630,7 @@ export async function rightHandStandIn(
   agent: Pick<Agent, "orgId" | "model" | "credentialId" | "brainAccountId"> & Partial<Pick<Agent, "brain">>,
   person: string | null,
   code: string,
-  options: { keyOnly?: boolean } = {},
+  options: { keyOnly?: boolean; scope?: ModelScope } = {},
 ): Promise<RightHandStandIn | null> {
   const { db } = deps;
   const [failing] = agent.brainAccountId
@@ -608,6 +670,7 @@ export async function rightHandStandIn(
       };
   }
   if (!deps.gateway || (agent.brain ?? "model") === "model") return null;
+  if (code === "plan_limit" && (options.scope || !(await planKeyFallbackOn(db, agent.orgId)))) return null;
   const { modelReady } = await import("./ai-status");
   if (!(await modelReady({ db, gateway: deps.gateway }, { ...agent, brain: "model" } as never))) return null;
   return { brain: "model", via: await keyLabel(db, agent), plan, code, viaKind: "key", sameMaker: false };
@@ -746,13 +809,14 @@ export async function ownAiPerson(db: Executor, orgId: string, people: readonly 
 }
 
 /**
- * The person a right hand's run thinks for: who is behind it, else for a run a routine started or its report woke,
+ * The person a right hand's run thinks for: who is behind it, the member whose email it answers, else for a run a routine started or its report woke,
  * whoever that firing picked (`RoutineBrief.aiUserId`: of who set the work up, the first whose AI could think). A
  * brief with no pick: its widget's creator, then the routine's (`ownAiPerson`). Null: the workspace's AI, for nobody.
  */
 async function thinksFor(db: Executor, run: Pick<AgentRun, "orgId" | "id" | "triggerMessageId">) {
   const authority = await runAuthorityById(db, run.orgId, run.id);
   if (authority.personId) return authority.personId;
+  if (mailFed(authority) && authority.memberId) return authority.memberId;
   // A run with no row yet reads as an agent's: the person behind its message, as `personBehindCall` says it.
   if (authority.kind === "unattended" && authority.reason === "agent")
     return run.triggerMessageId ? personOfMessage(db, run.orgId, run.triggerMessageId) : null;
@@ -811,9 +875,9 @@ export async function rightHandPlanRefusal(
 }
 
 /**
- * The line its DM shows when its plan can't think (ADR 0137 §7): it never falls back to an API key, nor waits with a
- * spinner. Its computer asleep or paused, the plan at its limit (or only its model's, the region that model needs, or
- * that model switched off for the key: `scope`), a plan that answers only its owner (to someone else, or to a run no
+ * Why its plan can't think, as its DM's line and a call say it (ADR 0137 §7). Its computer asleep or paused, the plan
+ * at its limit (or only its model's, the region that model needs, or that model switched off for the key: `scope`; said
+ * in a call alone, since a run waits for the plan), a plan that answers only its owner (to someone else, or to a run no
  * person asked for), a program to update or turned off there, the plan's CLI not installed, or what any agent says.
  */
 export function rightHandNoAiReason(code: string, scope?: ModelScope): NoAiCardReason {

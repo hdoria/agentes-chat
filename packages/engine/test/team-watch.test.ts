@@ -551,14 +551,6 @@ describe("what it tells", () => {
     expect(agent?.monthlyBudgetNanoUsd).toBe(10_000_000_000);
   });
 
-  test("85% of a budget on the 29th tells nobody", async () => {
-    f = await setup({ rightHand: true, budgetNanoUsd: 10_000_000_000 });
-    const late = new Date("2026-11-29T15:00:00Z");
-    await spend(f.agent.id, 8_500_000_000, late);
-    await watch(late);
-    expect(await rows()).toHaveLength(0);
-  });
-
   test("a brought computer gone with a run waiting is told to who paired it. Idle, or the workspace's own, is not", async () => {
     f = await setup({ rightHand: true });
     const idle = await computer({ name: "Ocioso" });
@@ -963,28 +955,26 @@ describe("a computer's own sign-in (ADR 0177 addendum)", () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  test("the stamp: set when the sign-in goes out, kept while it stays out, dropped when it is back", () => {
+  test("the stamp: set when the sign-in goes out, kept while it stays out, dropped when it is back; never where nobody signed in", () => {
     const t1 = new Date("2026-11-11T10:00:00Z");
     const t2 = new Date("2026-11-11T11:00:00Z");
-    const out = stampSignOuts<schema.MachineExecutors>(
-      null,
-      { claude: { version: "2", loggedIn: false }, codex: { version: "1" } },
-      t1,
-    );
+    type Claude = NonNullable<schema.MachineExecutors["claude"]>;
+    const say = (prev: schema.MachineExecutors | null, claude: Partial<Claude>, at: Date) =>
+      stampSignOuts<schema.MachineExecutors>(prev, { claude: { version: "2", ...claude } }, at);
+    // Its first word on a computer nobody signed in on, and every one after it: nothing ended there.
+    const never = say(null, { loggedIn: false }, t1);
+    expect(never.claude).toEqual({ version: "2", loggedIn: false });
+    expect(say(never, { loggedIn: false }, t2).claude).toEqual({ version: "2", loggedIn: false });
+
+    const out = say(say(never, { loggedIn: true }, t1), { loggedIn: false }, t1);
     expect(out.claude).toEqual({ version: "2", loggedIn: false, outSince: t1.toISOString() });
-    expect(out.codex).toEqual({ version: "1" });
-    const still = stampSignOuts<schema.MachineExecutors>(out, { claude: { version: "2", loggedIn: false } }, t2);
-    expect(still.claude?.outSince).toBe(t1.toISOString());
+    expect(say(out, { loggedIn: false }, t2).claude?.outSince).toBe(t1.toISOString());
     // A runner's own `outSince` is never trusted.
-    const back = stampSignOuts<schema.MachineExecutors>(
-      still,
-      { claude: { version: "2", loggedIn: true, outSince: t1.toISOString() } },
-      t2,
-    );
+    const back = say(out, { loggedIn: true, outSince: t1.toISOString() }, t2);
     expect(back.claude).toEqual({ version: "2", loggedIn: true });
-    expect(
-      stampSignOuts<schema.MachineExecutors>(back, { claude: { version: "2", loggedIn: false } }, t2).claude?.outSince,
-    ).toBe(t2.toISOString());
+    expect(say(back, { loggedIn: false }, t2).claude?.outSince).toBe(t2.toISOString());
+    // A look that couldn't tell in between forgets nothing: it was in, and now it is out.
+    expect(say(say(back, {}, t1), { loggedIn: false }, t2).claude?.outSince).toBe(t2.toISOString());
   });
 });
 
@@ -999,7 +989,7 @@ describe("what it fixes", () => {
     await closeRoutineRun(ledger(), run, { status: "failed", ...routineFailureEnd(error) });
   };
   const failOnce = async (routineId: string, minutesAgo: number, error: string) =>
-    failRun((await fire(f, routineId, minutesFromNow(-minutesAgo))).id, error);
+    failRun((await fire(f, routineId, minutesFromNow(-minutesAgo), "schedule")).id, error);
   const slotIn = (routineId: string, minutes: number) =>
     f.db
       .update(schema.routines)
@@ -1061,6 +1051,20 @@ describe("what it fixes", () => {
     expect(await notificationsOf(f, "routine_failed")).toHaveLength(1);
     expect((await f.db.select().from(schema.routineRuns)).filter((r) => r.status === "queued")).toHaveLength(0);
     expect(f.provider.calls).toHaveLength(0);
+  });
+
+  test("a run started by hand that fails is told every time, with no quiet retry", async () => {
+    f = await setup({ rightHand: true });
+    const routine = await channelRoutine(f);
+    await farSlot(routine.id);
+    for (const told of [1, 2]) {
+      await failRun((await fire(f, routine.id, minutesFromNow(told - 30), "manual")).id, DOWN);
+      expect(await notificationsOf(f, "routine_failed")).toHaveLength(told);
+    }
+    expect((await f.db.select().from(schema.routineRuns)).filter((r) => r.status === "queued")).toHaveLength(0);
+    // On its schedule the same streak stays told once.
+    await failOnce(routine.id, 10, DOWN);
+    expect(await notificationsOf(f, "routine_failed")).toHaveLength(2);
   });
 
   test("a failure of the routine's own, a close slot or the switch off is told at once, with no retry", async () => {

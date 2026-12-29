@@ -3,7 +3,8 @@
 - Status: Accepted (phase 1: the switch, the relay on both computers and the server; the workspace computer's
   routing is the Cloud's, later)
 - Date: 2026-11-24 (amended 2026-11-26: no daily cap; 2026-11-27: self-hosted servers, then servers borrow;
-  2026-11-27 b: every TCP port; 2026-11-27 c: AI direct, "use only this computer's internet")
+  2026-11-27 b: every TCP port; 2026-11-27 c: AI direct, "use only this computer's internet";
+  2026-12-25: this server by its public address)
 - Extends: ADR 0025 (connected computers), ADR 0058 §11 (data sockets), ADR 0101 (observed egress)
 - Code: protocol `packages/adapters/src/machine-protocol.ts` (`EGRESS_SHARE_PROTOCOL`, `EGRESS_SHARE`,
   `egress.dial`, `StreamHello.egress`, `welcome.egressRelay`); db `machines.egress_share`, `egress_share_at`,
@@ -304,3 +305,17 @@ the right hand dropping the message as "no AI", and nothing anywhere saying the 
    owner, ours to nobody. One row a computer a day; done by itself once nothing waits.
 6. **Operators.** `GET /operator/orgs/{orgId}/agents-reach`: per computer the cause, since when, the computer cut
    off, the lent computer's facts, runs waiting and the fix in fixed English of ours, ids and times only.
+
+## Amendment 2026-12-25: this server by its public address too
+
+A borrowing computer kept direct only the address it is paired at. The server names itself by `PUBLIC_URL` (git
+remotes, links to files, tokens), so on a computer paired at another one (this server's own, at `127.0.0.1`) an
+agent's git and curl asked a lent connection for the server, and where that name has a private address both ends
+refused it.
+
+- `welcome.publicHost` says the host of `PUBLIC_URL`; the runner adds it to what it keeps direct (`NO_PROXY`, Chrome's
+  bypass list, and each system-mode worker's). The name alone, still under the agents' own network guard: the loopback
+  proxy goes on refusing every private address. No protocol change: an older runner ignores it.
+- The server's relay answers a borrower, or its own page reads, that ask for that host `refused`, read as "go your
+  usual way", so no lending computer sees this server's traffic, whatever the program or the runner's version. Lent
+  "only", it carries it as before: the workspace chose that nothing goes the usual way.

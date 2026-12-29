@@ -214,43 +214,39 @@ export function ChannelWelcome({
           <CloseButton label={t("sky.welcome.dismiss")} glass className="sky-welcome__close" onClick={close} />
         </div>
         <ul className="sky-welcome__facts">
-          {/* The faces or the glyph lead each fact, outside its words and their way there: "Ler" that wraps goes
-              under the words, from their edge. */}
-          <li className="sky-welcome__fact ac-iconline">
-            {crew.length > 0 ? (
+          {/* The faces or the glyph lead each fact, outside its words; its way there ends its first line. */}
+          {activity.count > 0 && (
+            <li className="sky-welcome__fact ac-iconline">
               <AvatarStack aria-hidden="true">
                 {crew.map((id) => (
                   <AgentAvatar key={id} agentId={id} name={dir.agentById.get(id)?.name ?? ""} size="sm" />
                 ))}
                 {more > 0 && <span className="ac-avatar-stack__more">+{more}</span>}
               </AvatarStack>
-            ) : (
-              <span className="sky-welcome__glyph" aria-hidden="true">
-                <Icon name="message" size={16} />
-              </span>
-            )}
-            <span className="sky-welcome__line ac-actline">
-              <span id={`${factId}-read`}>
-                {activity.count === 0
-                  ? t("sky.welcome.quiet")
-                  : activity.agentIds.length === 1
+              <span className="sky-welcome__line ac-actrow">
+                <span id={`${factId}-read`} className="ac-actrow__text">
+                  {activity.agentIds.length === 1
                     ? t("sky.welcome.activityOne", { names, count: activity.count })
                     : t("sky.welcome.activityMany", { names, count: activity.count })}
+                </span>
+                {read && (
+                  <Button variant="link" onClick={read} aria-describedby={`${factId}-read`}>
+                    {t("sky.welcome.read")}
+                  </Button>
+                )}
               </span>
-              {read && (
-                <Button variant="link" onClick={read} aria-describedby={`${factId}-read`}>
-                  {t("sky.welcome.read")}
-                </Button>
-              )}
-            </span>
-          </li>
+            </li>
+          )}
           {waiting > 0 && (
-            <li className="sky-welcome__fact ac-iconline">
+            // Not while the conversation under it says a request waits: once is enough (`layout.css`).
+            <li className="sky-welcome__fact sky-welcome__waits ac-iconline">
               <span className="sky-welcome__glyph" aria-hidden="true">
                 <Icon name="approve" size={16} />
               </span>
-              <span className="sky-welcome__line ac-actline">
-                <span id={`${factId}-see`}>{t("sky.welcome.approvals", { count: waiting })}</span>
+              <span className="sky-welcome__line ac-actrow">
+                <span id={`${factId}-see`} className="ac-actrow__text">
+                  {t("sky.welcome.approvals", { count: waiting })}
+                </span>
                 <Button variant="link" onClick={seeWaiting} aria-describedby={`${factId}-see`}>
                   {t("sky.welcome.see")}
                 </Button>
@@ -624,6 +620,8 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
   const opts = useMemo<SkyOptions>(
     () => ({
       pixel: 4,
+      // Always on screen, and a slow drift.
+      every: 125,
       surface: "--side",
       palette: (bg) => softTones("sky", bg),
       near: 0,
@@ -637,7 +635,7 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
       },
       blobs: (tt) => {
         const l = level.current;
-        l.now += (l.target - l.now) * 0.04;
+        l.now += (l.target - l.now) * 0.15;
         return [
           [0.3 + 0.2 * S(tt * 0.2), 0.95, 0.05, 0.1 * l.now],
           [0.75 + 0.15 * C(tt * 0.17), 0.9, 0.04, 0.1 * l.now],
@@ -684,6 +682,8 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
   const opts = useMemo<SkyOptions>(
     () => ({
       pixel: WORKSPACE_SKY_PX,
+      // Always on screen: a star twinkles over seconds, a cloud moves about one of its cells a second.
+      every: 250,
       // The icon rail is its own glass; the title bar keeps the sidebar's paper.
       surface: rail && part === "side" ? "--glass-solid" : "--side",
       palette: (bg) => {

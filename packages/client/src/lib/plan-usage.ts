@@ -1,3 +1,4 @@
+import { planLine } from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
 import type {
   AccountOrderGroup,
@@ -30,10 +31,12 @@ import {
   formatShortDate,
   formatTime,
   formatTokensShort,
+  keepWhole,
   relativeTime,
+  upperFirst,
 } from "./format";
 import { brainName } from "./outages";
-import { isPlanId, modelLimitOf, ownLimitsModel, planOf, planReplies } from "./plans";
+import { isPlanId, modelLimitOf, ownLimitsModel, planOf } from "./plans";
 
 /**
  * The words of the plan usage views (ADR 0063), shared by the web and the phone: a plan meter's text, an
@@ -253,6 +256,7 @@ export function planMeterText(
 ): {
   window(w: Pick<MeterWindow, "kind" | "label">): string;
   short(w: Pick<MeterWindow, "kind" | "label">): string;
+  used(percent: number): string;
   resets(iso: string): string;
   almost: string;
   limited(until: string | null): string;
@@ -268,9 +272,11 @@ export function planMeterText(
     const kind = WINDOW_NAMES.find((k) => k === w.kind) ?? LABEL_NAMES.get(w.label ?? "");
     return kind ? t(`aiAccounts.usage.${words}.${kind}`) : (w.label ?? t(`aiAccounts.usage.${words}.other`));
   };
+  const ago = (iso: string) => keepWhole(relativeTime(t, locale, iso, now));
   return {
     window: (w) => named(w, "window"),
     short: (w) => named(w, "short"),
+    used: (percent) => t("billing.shareUsed", { share: `${percent}%` }),
     resets: (iso) => {
       const { day, time } = resetWhen(locale, iso, now);
       return day ? t("aiAccounts.usage.resetsOn", { day, time }) : t("aiAccounts.usage.resetsAt", { time });
@@ -291,10 +297,10 @@ export function planMeterText(
           : t("aiAccounts.usage.credits.some");
       return { name: t("aiAccounts.usage.credits.name"), amount };
     },
-    updated: (iso) => t("aiAccounts.usage.updated", { ago: relativeTime(t, locale, iso, now) }),
-    ago: (iso) => t("aiAccounts.usage.ago", { ago: relativeTime(t, locale, iso, now) }),
-    stale: (iso) => t("aiAccounts.usage.stale", { ago: relativeTime(t, locale, iso, now) }),
-    lastRead: (windows, iso) => t("aiAccounts.usage.lastRead", { windows, ago: relativeTime(t, locale, iso, now) }),
+    updated: (iso) => t("aiAccounts.usage.updated", { ago: ago(iso) }),
+    ago: (iso) => t("aiAccounts.usage.ago", { ago: ago(iso) }),
+    stale: (iso) => t("aiAccounts.usage.stale", { ago: ago(iso) }),
+    lastRead: (windows, iso) => t("aiAccounts.usage.lastRead", { windows, ago: ago(iso) }),
     group: (name) => (name === null ? t("aiAccounts.usage.allModels") : t("aiAccounts.usage.onlyModels", { name })),
   };
 }
@@ -314,13 +320,13 @@ export function planWord(
   return plan.state === "limited" ? text.limited(plan.until) : plan.paid ? text.paid(plan.paid) : text.almost;
 }
 
-/** Someone else's plan's state in a few words, said too when it is fine ("Com folga"): nothing else on its row says it. */
-export const roomWord = (
+/** How much of a plan is used, for a row's line ("5 hours 84% used"), or until when it is at its limit; null: unknown. */
+export const planRoom = (
   t: TFunction,
   locale: string,
-  plan: { state: "ok" | "almost" | "limited"; until: string | null } | null,
+  usage: PlanUsage | null | undefined,
   now = new Date(),
-) => (plan?.state === "ok" ? t("connectAi.have.plenty") : planWord(t, locale, plan, now));
+): string | null => (usage ? (planLine(usage, planMeterText(t, locale, now), now.getTime())?.room ?? null) : null);
 
 /** A plan's limits are worth a line once a window is known or the plan refused a request: unknown is nothing. */
 const knownLimits = (usage: PlanUsage | null | undefined): usage is PlanUsage =>
@@ -584,18 +590,6 @@ export function servesText(t: TFunction, a: Pick<PlanAccountInfo, "serves" | "ow
 export const loginsText = (t: TFunction, a: Pick<PlanAccountInfo, "logins">) =>
   (a.logins ?? 1) > 1 ? t("usageViews.logins", { count: a.logins }) : null;
 
-/** The ⓘ of "Quem usa": what the plan's terms say about letting other people use it (`planReplies`). */
-export function servesTerms(t: TFunction, a: Pick<PlanAccountInfo, "kind" | "plan" | "provider">) {
-  const { about, text } = planReplies(t, {
-    on: true,
-    agent: null,
-    brain: a.kind,
-    plan: a.plan,
-    ...(planOf(a.provider) ? { coding: planOf(a.provider) } : {}),
-  });
-  return { about, text };
-}
-
 type AccountWindows = NonNullable<PlanAccountUsage["usage"]>;
 
 /**
@@ -720,6 +714,10 @@ export const accountName = (
 export const brandOf = (a: Pick<PlanAccountInfo, "kind" | "provider">) =>
   planOf(a.provider)?.maker ?? brainName(a.kind);
 
+/** Who put an account on hold (`MachineAccount.hold`): a coding plan's name, Google for Gemini, else Claude. */
+export const holderOf = (a: { kind: string; provider?: string | null }) =>
+  planOf(a.provider)?.label ?? (a.kind === "antigravity" ? "Google" : "Claude");
+
 /** Why an account shows no windows: its maker doesn't tell them here, nobody used it yet, or nobody uses it. */
 export function noWindowsText(t: TFunction, account: Pick<PlanAccountUsage, "kind" | "provider" | "agents">) {
   return notSharedText(t, account) ?? (account.agents.length ? t("usageViews.noWindows") : t("usageViews.unused"));
@@ -745,4 +743,21 @@ export function usageSourcePart(t: TFunction, locale: string, s: AgentUsageSourc
   if (s.account) return t("usageViews.agent.accountPart", { percent, account: accountName(t, s.account) });
   if (s.removed) return t("usageViews.agent.removedPart", { percent });
   return t("usageViews.agent.oldPart", { percent, brand: brandOf({ kind: s.kind ?? "claude_code", provider: null }) });
+}
+
+/**
+ * Under a plan almost at its limit (`plan_near_limit`): when that limit resets, after the model it is of when it is one
+ * model's ("Opus · Resets Fri at 10:00"). Null once it has reset.
+ */
+export function planNearLimitLine(
+  t: TFunction,
+  locale: string,
+  latest: { window?: string; resetsAt?: string },
+  now = new Date(),
+): string | null {
+  const { window: kind = "", resetsAt } = latest;
+  if (!resetsAt || Date.parse(resetsAt) <= now.getTime()) return null;
+  const text = planMeterText(t, locale, now);
+  const model = kind.startsWith("seven_day_") ? text.short({ kind }) : "";
+  return [model, upperFirst(text.resets(resetsAt), locale)].filter(Boolean).join(" · ");
 }

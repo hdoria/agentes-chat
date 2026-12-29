@@ -8,6 +8,7 @@ import {
   entryOf,
   holdReload,
   metaOf,
+  reloadForMissingFile,
   reloadForNewVersion,
   reloadFresh,
   reloadIfStale,
@@ -22,6 +23,7 @@ import {
   URGENT_PAUSE_MS,
   watchTyping,
 } from "../src/lib/app-version";
+import { boxes, forgetComposerFiles } from "../src/lib/composer-files";
 import { STORAGE_KEYS } from "../src/lib/storage";
 
 const page = (entry: string, oldestGood = "") =>
@@ -91,6 +93,25 @@ describe("a page's file from before a deploy (vite:preloadError)", () => {
       expect(reloadForNewVersion(1_060_000)).toBe(true);
       expect(reload).toHaveBeenCalledTimes(2);
     } finally {
+      reload.mockRestore();
+    }
+  });
+
+  test("a file that didn't come offline, or while an upload holds the page, never reloads it", () => {
+    const reload = spyOn(window.location, "reload").mockImplementation(() => {});
+    const online = (value: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, value });
+    online(false);
+    try {
+      expect(reloadForMissingFile(1_000_000)).toBe(false);
+      online(true);
+      const release = holdReload();
+      expect(reloadForMissingFile(1_000_000)).toBe(false);
+      release();
+      expect(reload).not.toHaveBeenCalled();
+      expect(reloadForMissingFile(1_000_000)).toBe(true);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(navigator, "onLine");
       reload.mockRestore();
     }
   });
@@ -216,7 +237,7 @@ describe("an old tab moves to the new version at a safe moment", () => {
     expect(reloadOnNavigation({ stale: true, urgent: true })).toBe(true);
   });
 
-  test("typed and unsent text, an open dialog or a hold would be cut", () => {
+  test("typed and unsent text, files waiting to be sent, an open dialog or a hold would be cut", () => {
     stopTyping = watchTyping();
     expect(reloadWouldCut()).toBe(false);
     document.body.innerHTML = '<textarea id="composer"></textarea><div id="rich" contenteditable="true"></div>';
@@ -237,6 +258,17 @@ describe("an old tab moves to the new version at a safe moment", () => {
     document.body.insertAdjacentHTML("beforeend", '<div role="dialog"></div>');
     expect(reloadWouldCut()).toBe(true);
     document.body.innerHTML = "";
+
+    // Dropped in a conversation that isn't on screen anymore.
+    boxes.set("u1:channel:c1", () => [{ key: "f1", name: "plan.pdf", icon: "file", size: 1, status: "done" }]);
+    expect(reloadWouldCut()).toBe(true);
+    // In the Drive, but its draft doesn't have it (the browser refused to store it).
+    boxes.set("u1:channel:c1", (now) => now.map((f) => ({ ...f, ref: { id: "art-1" }, kept: false })));
+    expect(reloadWouldCut()).toBe(true);
+    // Its draft brings it back.
+    boxes.set("u1:channel:c1", (now) => now.map((f) => ({ ...f, kept: true })));
+    expect(reloadWouldCut()).toBe(false);
+    forgetComposerFiles();
 
     const release = holdReload();
     expect(reloadWouldCut()).toBe(true);

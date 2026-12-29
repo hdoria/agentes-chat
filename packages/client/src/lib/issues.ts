@@ -1,8 +1,10 @@
 import type { TFunction } from "i18next";
-import type { Issue, IssueActivity, IssuePriority, IssueStatus } from "../api/types";
+import type { Issue, IssueActivity, IssuePriority, IssueStatus, UnreadTask } from "../api/types";
 import { joinNames, namesText, timeAgo } from "./format";
-import { blockedText } from "./long-work";
+import { agentGrammar } from "./grammar";
+import { blockedText, workIsOver } from "./long-work";
 import { can } from "./permissions";
+import { shownSteps } from "./work";
 
 export const BOARD: IssueStatus[] = ["todo", "in_progress", "in_review", "done"];
 export const STATUSES: IssueStatus[] = [...BOARD, "canceled"];
@@ -74,6 +76,7 @@ export function issueEventText(
   const p = a.textParams ?? {};
   const extra = {
     ...(p.status ? { status: t(`issues.status.${p.status}`, { defaultValue: p.status }) } : {}),
+    ...(p.count ? { count: Number(p.count) } : {}),
     ...(p.priority ? { priority: t(`issues.priority.${p.priority}`, { defaultValue: p.priority }) } : {}),
   };
   return t(`issues.event.${a.textCode}`, { ...p, ...extra, defaultValue: a.text });
@@ -133,6 +136,13 @@ export function cardState(i: Pick<Issue, "status" | "work" | "blocked">, live = 
   return live ? { kind: "running" } : null;
 }
 
+/**
+ * Days since anyone touched an idle task, for a screen to say when `cardState` has nothing to say of it. Null while it
+ * isn't idle.
+ */
+export const idleDays = (i: Pick<Issue, "idleSince">, now = Date.now()): number | null =>
+  i.idleSince ? Math.floor((now - Date.parse(i.idleSince)) / 86_400_000) : null;
+
 /** A waiting state calls on a person: the card wears its agent's sky. */
 export const cardWaits = (s: CardState | null) => s?.kind === "approval" || s?.kind === "question";
 
@@ -153,8 +163,26 @@ export const cardKeeps = (i: Pick<Issue, "priority" | "criteria">, unread: numbe
 export const withoutOwnNumber = <S extends { detail?: string | null }>(step: S, number: number): S =>
   step.detail?.trim() === `#${number}` ? { ...step, detail: undefined } : step;
 
-/** The state in words: "Pede aprovação", "Pergunta algo", "Trabalhando", "Parado há 2 dias", the blocked reason. */
-export function cardStateText(t: TFunction, s: CardState, now = new Date()): string {
+/**
+ * An agent's steps on a task as its work box lists them, on the web and the phone alike: the ones a person reads,
+ * without the task's own number, and none that would only say it updated this very task.
+ */
+export const taskSteps = <S extends { tool: string; detail?: string | null }>(steps: readonly S[], number: number) =>
+  shownSteps(steps)
+    .filter((s) => s.tool !== "update_issue" || s.detail?.trim() !== `#${number}`)
+    .map((s) => withoutOwnNumber(s, number));
+
+/** The agent whose work on a task stopped, when the task's one assignee is someone else: the state then names it. */
+export const stoppedAgentId = (i: Pick<Issue, "assignees" | "work">): string | null =>
+  isStalled(i) && i.work && !(i.assignees.length === 1 && isAssignee(i, "agent", i.work.agentId))
+    ? i.work.agentId
+    : null;
+
+/**
+ * The state in words: "Pede aprovação", "Pergunta algo", "Trabalhando", "Parado há 2 dias", the blocked reason.
+ * `stopped`: the name of `stoppedAgentId`, "O Atlas parou há 2 dias".
+ */
+export function cardStateText(t: TFunction, s: CardState, now = new Date(), stopped?: string): string {
   switch (s.kind) {
     case "approval":
       return t("issues.work.waitingApproval");
@@ -163,7 +191,9 @@ export function cardStateText(t: TFunction, s: CardState, now = new Date()): str
     case "running":
       return t("threads.status.working");
     case "stalled":
-      return t("issues.work.stalled", { when: timeAgo(t, s.since, now.getTime()) });
+      return stopped
+        ? t("issues.work.stalledTitle", { ...agentGrammar(stopped), when: timeAgo(t, s.since, now.getTime()) })
+        : t("issues.work.stalled", { when: timeAgo(t, s.since, now.getTime()) });
     case "blocked":
       return blockedText(t, s.blocked) ?? "";
   }
@@ -234,17 +264,57 @@ export function chippedTasksOf(
 }
 
 /**
+ * The tasks the Tarefas count stands for that the screen doesn't show (`shown`: the ids on it): one its filters or its
+ * project leave out, a canceled or an old finished one, one past the list's cap. The screen names them, so the count
+ * always leads somewhere. A server from before the unread list said a task's number names none.
+ */
+export function unreadElsewhere(unread: readonly UnreadTask[] | undefined, shown: Iterable<string>) {
+  const here = new Set(shown);
+  return (unread ?? []).filter(
+    (u): u is UnreadTask & { number: number; title: string } =>
+      u.unread > 0 && u.number !== undefined && u.title !== undefined && !here.has(u.issueId),
+  );
+}
+
+/**
  * `meta.taskConversation`: the root of a task's conversation (ADR 0145). It stands for the task and is never drawn:
  * the task's own screen is right there.
  */
 export const taskConversationOf = (meta: Record<string, unknown> | null | undefined) => workRef(meta?.taskConversation);
 
 /**
- * The conversation line of a task's card and of its dialog's summary: who took part (the first three), how many
+ * The conversation line of a task's screen on the phone: who took part (the first three), how many
  * messages, and an agent at work or when it last moved. Null for a task nobody wrote in yet.
  */
 export function conversationLine(i: Pick<Issue, "conversation">) {
   const c = i.conversation;
   if (!c || c.count === 0) return null;
   return { count: c.count, people: c.participants.slice(0, 3), working: c.working, lastAt: c.lastAt };
+}
+
+/** Its conversation is the one its background work goes on in, not another one of the task's own. */
+export const conversationIsWork = (i: Pick<Issue, "conversation" | "backgroundWork">) =>
+  Boolean(i.backgroundWork && i.conversation?.channelId === i.backgroundWork.channelId);
+
+/**
+ * The tracked work a task's line in a chat speaks for (ADR 0335): its newest, unless that one ended and the agent is on
+ * the task again in a run that isn't tracked yet.
+ */
+export function lineWorkOf(i: Pick<Issue, "backgroundWork" | "work">) {
+  const tracked = i.backgroundWork;
+  if (!tracked) return null;
+  return workIsOver(tracked) && isWorking(i) && i.work?.runId !== tracked.runId ? null : tracked;
+}
+
+/**
+ * How the agent's run on a task stands while no work of it is tracked (a run is only after some minutes, or when its
+ * agent says so), in a tracked work's words. Null: nothing to say but the task's own stage.
+ */
+export function runLineOf({ work }: Pick<Issue, "work">) {
+  if (work?.state === "running") return { tone: "working", state: "work.handed.working" } as const;
+  if (work?.state === "waiting_approval") return { tone: "waiting", state: "work.handed.waitingApproval" } as const;
+  if (work?.state === "waiting_input") return { tone: "waiting", state: "work.handed.waiting" } as const;
+  if (work?.reason === "canceled") return { tone: "stopped", state: "work.handed.stopped" } as const;
+  if (work?.reason) return { tone: "failed", state: "work.handed.failed" } as const;
+  return null;
 }

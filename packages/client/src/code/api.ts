@@ -7,6 +7,7 @@ import type {
   CodingTask,
   ConversationCodingTask,
 } from "./coding";
+import type { CodingActivity, CodingFileDiff, CodingFiles, OwnCodingSessions } from "./session";
 import type {
   CodeCommand,
   CodeDiff,
@@ -24,11 +25,33 @@ import type {
 
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
 
+export interface MaestriDevices {
+  computers: { id: string; label: string }[];
+  links: { id: string; machineId: string; label: string }[];
+}
+export interface PairMaestri {
+  machineId: string;
+  code: string;
+  port: number;
+  host?: string;
+  securityKey?: string;
+}
+
 /** Connected coding apps and existing code sessions (ADR 0215). */
 export interface CodeApi {
+  maestri(orgId: string): Promise<MaestriDevices>;
+  pairMaestri(orgId: string, input: PairMaestri): Promise<void>;
+  forgetMaestri(orgId: string, linkId: string): Promise<void>;
   conversationTasks(orgId: string, channelId: string): Promise<ConversationCodingTask[]>;
   task(orgId: string, id: string): Promise<CodingTask>;
   act(orgId: string, id: string, input: CodingAction): Promise<CodingTask>;
+  /** What the session did after `after` (a step's position), and everything said to it from here. */
+  activity(orgId: string, id: string, after: number): Promise<CodingActivity>;
+  sessionFiles(orgId: string, id: string): Promise<CodingFiles>;
+  sessionDiff(orgId: string, id: string, path: string): Promise<CodingFileDiff>;
+  merge(orgId: string, id: string): Promise<CodingTask & { queued: boolean }>;
+  /** My own sessions in the app I connected, to mention one. */
+  ownSessions(orgId: string, q: string): Promise<OwnCodingSessions>;
   agentCoding(orgId: string, agentId: string): Promise<AgentCoding>;
   setAgentCoding(orgId: string, agentId: string, input: CodingTarget): Promise<AgentCoding>;
   projects(
@@ -100,12 +123,21 @@ export function createCodeApi(request: Requester): CodeApi {
   const one = (orgId: string, sessionId: string) => `${org(orgId)}/code-sessions/${enc(sessionId)}`;
   const task = (orgId: string, id: string) => `${org(orgId)}/coding-tasks/${enc(id)}`;
   const settings = (orgId: string, id: string) => `${org(orgId)}/agents/${enc(id)}/coding`;
+  const maestri = (orgId: string) => `${org(orgId)}/maestri`;
   return {
+    maestri: (orgId) => request<MaestriDevices>(maestri(orgId)),
+    pairMaestri: (orgId, input) => request<void>(maestri(orgId), { json: input }),
+    forgetMaestri: (orgId, linkId) => request<void>(`${maestri(orgId)}/${enc(linkId)}`, { method: "DELETE" }),
     conversationTasks: async (orgId, channelId) =>
       (await request<{ tasks: ConversationCodingTask[] }>(`${org(orgId)}/channels/${enc(channelId)}/coding-tasks`))
         .tasks,
     task: (orgId, id) => request<CodingTask>(task(orgId, id)),
     act: (orgId, id, input) => request<CodingTask>(task(orgId, id), { json: input }),
+    activity: (orgId, id, after) => request<CodingActivity>(`${task(orgId, id)}/activity`, { query: { after } }),
+    sessionFiles: (orgId, id) => request<CodingFiles>(`${task(orgId, id)}/files`),
+    sessionDiff: (orgId, id, path) => request<CodingFileDiff>(`${task(orgId, id)}/diff`, { query: { path } }),
+    merge: (orgId, id) => request<CodingTask & { queued: boolean }>(`${task(orgId, id)}/merge`, { json: {} }),
+    ownSessions: (orgId, q) => request<OwnCodingSessions>(`${org(orgId)}/coding-sessions`, { query: { q } }),
     agentCoding: (orgId, id) => request<AgentCoding>(settings(orgId, id)),
     setAgentCoding: (orgId, id, input) => request<AgentCoding>(settings(orgId, id), { method: "PUT", json: input }),
     projects: async (orgId, id, input) =>

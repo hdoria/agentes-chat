@@ -19,6 +19,7 @@ import {
   useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useUnsavedGuard } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
@@ -44,6 +45,7 @@ export function NewCodingScreen() {
   const create = useCreateCodeSession(orgId);
   const failed = useErrorToast();
   const [text, setText] = useState("");
+  const leave = useUnsavedGuard(text.trim() !== "");
   const agents = start.data?.agents ?? [];
   const draft = useSyncExternalStore(codeDraft.subscribe, codeDraft.now, codeDraft.now);
   // The draft lives while this form does: open with the first agent and its first repository, closed when it goes.
@@ -100,7 +102,10 @@ export function NewCodingScreen() {
     create.mutate(
       { agentId: picked.agentId, repo, text: text.trim() },
       {
-        onSuccess: (session) => router.replace(sessionChatHref(session) as never),
+        onSuccess: (session) => {
+          leave();
+          router.replace(sessionChatHref(session) as never);
+        },
         onError: failed,
       },
     );

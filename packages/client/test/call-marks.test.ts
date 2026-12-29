@@ -4,12 +4,12 @@ import { type CallMarks, handValue, marksOf, marksOfAttributes, NO_MARKS } from 
 
 /** Each media path's way to its marks: the room's attributes, or the `sfu` list's marks. */
 const PATHS: { path: "room" | "sfu"; read(s: (typeof MARK_SCENARIOS)[number]): CallMarks }[] = [
-  { path: "room", read: (s) => marksOfAttributes(s.room) },
+  { path: "room", read: (s) => marksOfAttributes(s.room ?? {}) },
   { path: "sfu", read: (s) => marksOf(s.sfu) },
 ];
 
 describe.each(PATHS)("a call's marks on the $path media", ({ path, read }) => {
-  test.each(MARK_SCENARIOS)("$name", (s) => {
+  test.each(MARK_SCENARIOS.filter((s) => path === "sfu" || s.room))("$name", (s) => {
     expect(read(s)).toEqual(s.shows);
   });
 

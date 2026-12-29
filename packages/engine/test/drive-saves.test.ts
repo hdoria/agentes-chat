@@ -139,7 +139,14 @@ const addBia = async () => {
     f.db,
     f.owner.id,
     f.org.id,
-    { name: "Bia", handle: "bia", role: "Dados", instructions: "Answer.", credentialId: f.credential.id },
+    {
+      name: "Bia",
+      handle: "bia",
+      role: "Dados",
+      instructions: "Answer.",
+      credentialId: f.credential.id,
+      audienceMode: "everyone",
+    },
     { model: "claude-sonnet-5-5" },
   );
   await grantScopes(f.db, f.org.id, bia.id, DRIVE);
@@ -340,6 +347,20 @@ describe("shared_drive", () => {
     expect((await driveOf(bob.id)).map((a) => a.audience)).toEqual([{ kind: "workspace" }, { kind: "workspace" }]);
   });
 
+  test("an agent whose Drive writing is off saves in the conversation, never for the whole workspace", async () => {
+    const { bob } = await world();
+    const { agentScopes } = schema;
+    await f.db
+      .delete(agentScopes)
+      .where(and(eq(agentScopes.agentId, f.agent.id), eq(agentScopes.scope, "drive:write")));
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const ctx = ctxOf(await runAfter(f.agent.id, dm.id, "salva no drive compartilhado"));
+    computerFiles().set("nota.md", new TextEncoder().encode("# nota"));
+    const out = await call(ctx, "export_file", { path: "nota.md", shared_drive: true });
+    expect(out.content).toContain("It isn't in the shared Drive");
+    expect(await titles(bob.id)).toEqual([]);
+  });
+
   test("export_file too", async () => {
     const { bob } = await world();
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
@@ -393,9 +414,39 @@ describe("shared_drive", () => {
     expect(shared.data).toBeUndefined();
     const posted = await call(ctx, "upload_file", { path: "relatorio.pdf", folder: "Arquivo", post: true });
     expect(posted.data?.artifact).toBeDefined();
-    const plain = await call(ctx, "upload_file", { path: "relatorio.pdf" });
+    const plain = await call(ctx, "upload_file", { path: "relatorio.pdf", title: "Relatório" });
     expect(plain.data?.artifact).toBeDefined();
     expect(plain.content).not.toContain("Not attached");
+  });
+
+  test("the same file saved again asks for a new version instead of a second copy; a picture goes as before", async () => {
+    await world();
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const ctx = ctxOf(await runAfter(f.agent.id, dm.id, "manda o relatório"));
+    computerFiles().set("vendas.csv", new TextEncoder().encode("mes,total\njan,10\n"));
+    computerFiles().set("nota.md", new TextEncoder().encode("# Nota"));
+    computerFiles().set("tela.png", new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
+    const save = async (tool: string, input: Record<string, unknown>) => {
+      const out = await call(ctx, tool, input);
+      return { content: out.content, file: out.data?.artifact as { id: string; version: number } | undefined };
+    };
+    const path = "relatorio.pdf";
+    const first = await save("upload_file", { path });
+    const again = await save("upload_file", { path });
+    expect(again.file).toBeUndefined();
+    const newVersion = "version 1. Call again with that artifact_id";
+    expect(again.content).toContain(`artifact ${first.file?.id}, ${newVersion}`);
+    const next = await save("upload_file", { path, artifact_id: first.file?.id });
+    expect(next.file).toMatchObject({ id: first.file?.id, version: 2 });
+    expect((await save("upload_file", { path, title: "Outro" })).file).toMatchObject({ version: 1 });
+
+    await save("export_file", { path: "vendas.csv" });
+    expect((await save("export_file", { path: "vendas.csv" })).content).toContain(newVersion);
+    // A document changes only through its own tools.
+    await save("export_file", { path: "nota.md" });
+    expect((await save("export_file", { path: "nota.md" })).content).toContain("Change it with edit_document");
+    for (let i = 0; i < 2; i++)
+      expect((await save("upload_file", { path: "tela.png" })).file).toMatchObject({ version: 1 });
   });
 
   test("from a routine: in the workspace's Drive, whoever it reports to", async () => {
@@ -561,12 +612,15 @@ describe("a routine's own files", () => {
   });
 
   test("a file the run sent twice shows once on its reply", async () => {
-    // The same bytes uploaded again (a retry after an answer lost on the way, a turn sent again): two Drive files, one
-    // card, the one sent first.
+    // The same bytes uploaded again under another title: two Drive files, one card, the one sent first.
+    let title = 0;
     await world((req) => {
       const sent = JSON.stringify(req.messages).split("Uploaded relatorio.pdf").length - 1;
       if (sent >= 2) return { chunks: ["Aqui está."] };
-      return { chunks: [], toolUses: [{ name: "upload_file", input: { path: "relatorio.pdf" } }] };
+      return {
+        chunks: [],
+        toolUses: [{ name: "upload_file", input: { path: "relatorio.pdf", title: `Relatório ${++title}` } }],
+      };
     });
     const run = await runAfter(f.agent.id, f.general.id, "@dev manda o relatório");
     const results = await f.db
@@ -584,27 +638,31 @@ describe("a routine's own files", () => {
 
   test("hand_off carries a file the run sent twice once, and again the same day once", async () => {
     // Each run uploads the same report twice, then hands it off.
+    let title = 0;
     await world((req) => {
       const said = JSON.stringify(req.messages);
       if (lastText(req).includes("Posted") || lastText(req).includes("Added")) return { chunks: ["registrado"] };
       if (said.split("Uploaded relatorio.pdf").length - 1 >= 2)
         return { chunks: [], toolUses: [{ name: "hand_off", input: { message: "Relatório pronto." } }] };
-      return { chunks: [], toolUses: [{ name: "upload_file", input: { path: "relatorio.pdf" } }] };
+      return {
+        chunks: [],
+        toolUses: [{ name: "upload_file", input: { path: "relatorio.pdf", title: `Relatório ${++title}` } }],
+      };
     });
     const cards = async () =>
       (await messagesIn(f, f.general.id))
         .filter((m) => m.authorAgentId === f.agent.id)
         .map((m) => ((m.meta.artifacts ?? []) as { title: string }[]).map((a) => a.title));
     const routine = await channelRoutine(f);
-    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await fire(f, routine.id, new Date(), "schedule");
     await drainOutbox(f.db, f.handlers);
-    expect(await cards()).toEqual([["relatorio.pdf"]]);
+    expect(await cards()).toEqual([["Relatório 1"]]);
     // The same routine later that day: added to its post of today, still one card for the same bytes.
-    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await fire(f, routine.id, new Date(), "schedule");
     await drainOutbox(f.db, f.handlers);
     const [posted] = (await messagesIn(f, f.general.id)).filter((m) => m.authorAgentId === f.agent.id);
     expect(posted?.body).toContain("Relatório pronto.\n\nRelatório pronto.");
-    expect(await cards()).toEqual([["relatorio.pdf"]]);
+    expect(await cards()).toEqual([["Relatório 1"]]);
   });
 
   test("share_artifact in a routine says the files already go where it reports", async () => {
@@ -990,7 +1048,7 @@ test("what an agent outside the person's audience made in the agents' DM doesn't
   const bia = await addBia();
   await f.db
     .update(schema.agents)
-    .set({ ownerUserId: f.owner.id, audienceMode: "owner" })
+    .set({ ownerUserId: f.owner.id, audienceMode: "owner", consultable: true })
     .where(eq(schema.agents.id, bia.id));
   await join(lia.id);
   const asked = await runAfter(f.agent.id, f.general.id, "@dev pergunta bia", lia.id);

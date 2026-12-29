@@ -12,7 +12,9 @@ import {
   useMessages,
   useSettings,
   useUpdateSettings,
+  useWorkspaceApprovalsLevel,
 } from "@agenteschat/client";
+import { actsAloneLine, sensitiveAsks } from "@agenteschat/client/lib/approvals-level";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { emailName, joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -117,12 +119,15 @@ export function useFirstRun(agent: Agent | undefined) {
     (!steps.includes("about") || detail.isSuccess) &&
     (!steps.includes("apps") || connections.isSuccess) &&
     (!steps.includes("people") || !invitations.isPending);
+  // Its first answers still on their way (one that failed is an answer: nothing waits on it).
+  const loading = [status, members, detail, invitations, connections].some((q) => q.isLoading);
   const left = steps.filter((s) => !done.has(s));
   return {
     steps,
     done,
     facts,
     ready,
+    loading,
     held,
     team,
     connections: live,
@@ -442,6 +447,7 @@ function AppsDialog({ team, onClose }: { team: Agent[]; onClose: () => void }) {
   const openStore = useOpenAppStore();
   const catalog = useCatalog();
   const connections = useConnections(org.id);
+  const asks = sensitiveAsks(useWorkspaceApprovalsLevel(org.id));
   const [flow, setFlow] = useState<FlowState | null>(null);
   const connected = new Set((connections.data ?? []).filter((c) => !c.revokedAt).map((c) => c.connector));
   const list = firstRunAppList(catalog.data?.connectors ?? [], connected, team);
@@ -449,7 +455,14 @@ function AppsDialog({ team, onClose }: { team: Agent[]; onClose: () => void }) {
     <>
       <StepDialog
         title={t(modeKey(org, "agentSetup.firstRun.apps.title"))}
-        description={t(modeKey(org, "agentSetup.firstRun.apps.desc"))}
+        description={
+          asks
+            ? t(modeKey(org, "agentSetup.firstRun.apps.desc"))
+            : t("common.joinSentences", {
+                a: t(modeKey(org, "agentSetup.firstRun.apps.read")),
+                b: actsAloneLine(t),
+              })
+        }
         ok={t("common.close")}
         cancel={false}
         busy={false}

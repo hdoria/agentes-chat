@@ -12,6 +12,7 @@ const meta = {
         "components/vault/VaultSection.tsx",
         "components/vault/VaultItemDialog.tsx",
         "components/vault/VaultNewDialog.tsx",
+        "components/vault/VaultCertificate.tsx",
         "components/vault/VaultAccess.tsx",
         "components/vault/VaultBulk.tsx",
         "components/vault/VaultConnections.tsx",
@@ -76,6 +77,15 @@ const KEY = item({
   keyHint: "a1b2",
   description: "Test mode",
 });
+const CERTIFICATE = item({
+  id: "vi-certificate",
+  kind: "certificate",
+  title: "Company certificate",
+  keyName: "ACME_SIGNING",
+  keyHint: "acme.pfx",
+  description: "Signs the desktop app before a release",
+  access: access({ allAgents: true }),
+});
 const CONTACT = item({
   id: "vi-contact",
   kind: "contact",
@@ -87,7 +97,7 @@ const CONTACT = item({
 });
 
 const overview = (patch: Partial<VaultOverview> = {}): VaultOverview => ({
-  items: [LOGIN, KEY, CONTACT],
+  items: [LOGIN, KEY, CERTIFICATE, CONTACT],
   connections: [
     {
       id: "vc-1",
@@ -174,6 +184,14 @@ export const LongTitles: StoryObj = {
             keyName: "ACME_".concat("X".repeat(60)),
             keyHint: "9z8y",
           }),
+          item({
+            id: "vi-described",
+            kind: "key",
+            title: "Billing key",
+            keyName: "BILLING_KEY",
+            keyHint: "4w3x",
+            description: "The restricted key the billing page uses to read invoices and refunds",
+          }),
           ...Array.from({ length: 25 }, (_, n) =>
             item({
               id: `vi-${n}`,
@@ -193,8 +211,8 @@ const tab =
   (name: RegExp, shows: string): StoryObj["play"] =>
   async () => {
     const page = within(document.body);
-    const views = await page.findByRole("radiogroup", {}, { timeout: 5000 });
-    await userEvent.click(within(views).getByRole("radio", { name }));
+    const views = await page.findByRole("tablist", {}, { timeout: 5000 });
+    await userEvent.click(within(views).getByRole("tab", { name }));
     await page.findAllByText(shows, {}, { timeout: 5000 });
   };
 
@@ -252,6 +270,27 @@ export const ItemDialog: StoryObj = screen(PATH, {
 /** New item. */
 export const NewItem: StoryObj = screen(PATH, { ...normal, play: () => opens("New item") });
 
+/** New item, on a certificate: its file, its password, then the variable the file's name fills. */
+export const NewCertificate: StoryObj = screen(PATH, {
+  ...normal,
+  play: async () => {
+    await opens("New item");
+    const page = within(document.body);
+    await userEvent.click(page.getByRole("combobox", { name: "What do you want to save?" }));
+    await userEvent.click(await page.findByRole("option", { name: /^Certificate/ }, { timeout: 5000 }));
+    await page.findByText("Certificate file", {}, { timeout: 5000 });
+  },
+});
+
+/** A saved certificate: its file by name, never its contents. */
+export const CertificateDialog: StoryObj = screen(PATH, {
+  ...normal,
+  play: async () => {
+    await opens(/Company certificate/);
+    await within(document.body).findByText("acme.pfx", {}, { timeout: 5000 });
+  },
+});
+
 const fromImport =
   (item: string): StoryObj["play"] =>
   async () => {
@@ -280,4 +319,4 @@ export const ImportMenu: StoryObj = screen(PATH, {
 export const ImportPasswords: StoryObj = screen(PATH, { ...normal, play: fromImport("Import passwords") });
 
 /** Import keys from a .env file. */
-export const ImportKeys: StoryObj = screen(PATH, { ...normal, play: fromImport("Import .env") });
+export const ImportKeys: StoryObj = screen(PATH, { ...normal, play: fromImport("Import keys") });

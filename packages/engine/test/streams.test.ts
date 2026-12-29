@@ -13,6 +13,7 @@ import {
   auditStream,
   authorizeStream,
   createDesktopPointers,
+  createMachineHub,
   createStreamBroker,
   DESKTOP_SCOPE,
   grantScopes,
@@ -29,7 +30,7 @@ import {
   startTakeover,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { dialingComputer, pairMachine } from "./machine-fixtures";
 import { type FakeSocket, fakeSocket, until } from "./stream-fixtures";
 
 let f: Fixture;
@@ -631,7 +632,7 @@ describe("the broker", () => {
     expect(terminal.viewer.closed?.code).toBe(STREAM_CLOSE.badRequest);
   });
 
-  test("caps: 4 viewers per desktop, 3 terminals per agent and 10 per computer; closeWhere and stop", async () => {
+  test("caps: 50 viewers per desktop, 3 terminals per agent and 10 per computer; closeWhere and stop", async () => {
     f = await setup();
     const machine = await paired();
     const { broker } = brokerFor(machine);
@@ -642,7 +643,7 @@ describe("the broker", () => {
       return { viewer, stream };
     };
     const watchers = [];
-    for (let i = 0; i < 3; i++) watchers.push(await open(WATCH));
+    for (let i = 0; i < 49; i++) watchers.push(await open(WATCH));
     const bia = await open(WATCH, f.agent.id, "bia");
     expect([...watchers, bia].every((w) => w.viewer.closed === null)).toBe(true);
     expect((await open(WATCH)).viewer.closed?.code).toBe(STREAM_CLOSE.tooMany);
@@ -652,7 +653,7 @@ describe("the broker", () => {
     expect(broker.closeWhere(others, STREAM_CLOSE.hidden)).toBe(1);
     expect(bia.viewer.closed?.code).toBe(STREAM_CLOSE.hidden);
     expect((await open(WATCH)).viewer.closed).toBeNull();
-    expect(broker.count(f.agent.id, "desktop")).toBe(4);
+    expect(broker.count(f.agent.id, "desktop")).toBe(50);
 
     for (let i = 0; i < 3; i++) expect((await open(TERMINAL)).viewer.closed).toBeNull();
     expect((await open(TERMINAL)).viewer.closed?.code).toBe(STREAM_CLOSE.tooMany);
@@ -663,7 +664,7 @@ describe("the broker", () => {
     expect((await open(TERMINAL, "d")).viewer.closed?.code).toBe(STREAM_CLOSE.tooMany);
 
     broker.stop();
-    expect(watchers.map((w) => w.viewer.closed?.code)).toEqual([1001, 1001, 1001]);
+    expect(watchers.map((w) => w.viewer.closed?.code)).toEqual(Array(49).fill(1001));
     expect(broker.count(f.agent.id, "desktop")).toBe(0);
   });
 });
@@ -784,7 +785,7 @@ describe("a phone's screen", () => {
 });
 
 describe("a browser card's view of the screen (ADR 0058 §7)", () => {
-  test("never starts the desktop, holds 3 of its 4 places, yields to a full viewer and never changes mode", async () => {
+  test("never starts the desktop, leaves one place, yields to a full viewer and never changes mode", async () => {
     f = await setup();
     const machine = await paired();
     let off = true;
@@ -795,6 +796,7 @@ describe("a browser card's view of the screen (ADR 0058 §7)", () => {
         agent: { id: input.agentId, handle: "dev" },
         switches: true,
       }),
+      limits: { viewersPerDesktop: 4 },
       reply: async (request) => {
         if (request.op !== "stream.open") throw new Error(`unexpected ${request.op}`);
         if (off && request.start !== true) {
@@ -863,6 +865,128 @@ describe("a browser card's view of the screen (ADR 0058 §7)", () => {
     expect(requests.at(-1)).toMatchObject({ start: true });
     expect(broker.count(f.agent.id, "desktop")).toBe(4);
   });
+
+  test("a computer that takes fewer viewers than the server refuses the screen itself: a card gives its place there too", async () => {
+    f = await setup();
+    const machine = await paired();
+    let full = false;
+    const { broker, requests } = brokerFor(machine, {
+      reply: async (request) => {
+        if (request.op !== "stream.open") throw new Error(`unexpected ${request.op}`);
+        if (full) {
+          full = false;
+          throw new MachineRequestError("too_many_streams", "Too many");
+        }
+        const link = broker.accept(fakeSocket().socket);
+        const hello = { type: "stream.hello", token: machine.token, streamId: request.streamId };
+        await broker.fromRunner(link, JSON.stringify(hello));
+        return { opened: true };
+      },
+    });
+    const open = async (what: StreamInput) => {
+      const viewer = fakeSocket();
+      const stream = broker.open(viewer.socket, what);
+      await until(() => stream.runner !== null || viewer.closed !== null, "the stream");
+      return viewer;
+    };
+    const card = { ...input(WATCH), preview: true };
+    const cards = [await open(card), await open(card)];
+    full = true;
+    expect((await open(input(CONTROL))).closed).toBeNull();
+    expect(cards.map((c) => c.closed?.reason ?? null)).toEqual(["preview_yield", null]);
+    // A card takes nobody's place, and with no card left the computer's word stands.
+    full = true;
+    expect((await open(card)).closed?.reason).toBe("too_many_streams");
+    broker.closeWhere((s) => s.preview === true, STREAM_CLOSE.normal);
+    full = true;
+    const before = requests.length;
+    expect((await open(input(WATCH))).closed?.reason).toBe("too_many_streams");
+    expect(requests).toHaveLength(before + 1);
+  });
+});
+
+describe("a screen watched through a call alone (ADR 0298)", () => {
+  const brokerOf = (machine: Paired, options: Parameters<typeof brokerFor>[1] = {}) => {
+    const made = brokerFor(machine, {
+      // "caller…" have no right of their own to that computer.
+      authorize: async (input) => ({
+        machineId: machine.machineId,
+        agent: { id: input.agentId, handle: "dev" },
+        saysStarting: true,
+        ...(input.userId.startsWith("caller") ? { viaCall: "call-1" } : {}),
+      }),
+      ...options,
+    });
+    const open = async (userId: string, more: Partial<StreamInput> = {}) => {
+      const viewer = fakeSocket();
+      const stream = made.broker.open(viewer.socket, { ...input(WATCH, f.agent.id, userId), preview: true, ...more });
+      await until(() => stream.runner !== null || viewer.closed !== null, "the stream");
+      return viewer;
+    };
+    return { ...made, open };
+  };
+
+  test("with every place taken, they give theirs to who has a right to that computer and to the film, never to each other", async () => {
+    f = await setup();
+    const { open } = brokerOf(await paired(), { limits: { viewersPerDesktop: 4 } });
+    const callers = [await open("caller-1"), await open("caller-2"), await open("caller-3")];
+    const reasons = () => callers.map((c) => c.closed?.reason ?? null);
+    expect((await open("caller-4")).closed?.reason).toBe("too_many_streams");
+    expect(reasons()).toEqual([null, null, null]);
+    // The film, though who started it has no right either.
+    const film = await open("caller-1", { recording: "call-1" });
+    expect([film.closed, ...reasons()]).toEqual([null, "preview_yield", null, null]);
+    const card = await open("ana");
+    expect([card.closed, ...reasons()]).toEqual([null, "preview_yield", "preview_yield", null]);
+    // A full viewer has the place kept free, then theirs before any card's; the film goes last.
+    const full = { preview: false };
+    expect((await open("ana", full)).closed).toBeNull();
+    expect((await open("bia", full)).closed).toBeNull();
+    expect([card.closed, reasons().at(-1)]).toEqual([null, "preview_yield"]);
+    expect((await open("eva", full)).closed).toBeNull();
+    expect([film.closed, card.closed?.reason]).toEqual([null, "preview_yield"]);
+  });
+
+  test("a computer that takes fewer than the server has them give their place there too", async () => {
+    f = await setup();
+    const machine = await paired();
+    let full = false;
+    const made = brokerOf(machine, {
+      reply: async (request) => {
+        if (request.op !== "stream.open") throw new Error(`unexpected ${request.op}`);
+        if (full) {
+          full = false;
+          throw new MachineRequestError("too_many_streams", "Too many");
+        }
+        const link = made.broker.accept(fakeSocket().socket);
+        const hello = { type: "stream.hello", token: machine.token, streamId: request.streamId };
+        await made.broker.fromRunner(link, JSON.stringify(hello));
+        return { opened: true };
+      },
+    });
+    const caller = await made.open("caller-1");
+    full = true;
+    expect((await made.open("ana")).closed).toBeNull();
+    expect(caller.closed?.reason).toBe("preview_yield");
+  });
+
+  test("one slow answer of the store ends no view; the next checks wait for it", async () => {
+    f = await setup();
+    let asked = 0;
+    const { open } = brokerOf(await paired(), {
+      limits: { callRecheckMs: 10, accessRecheckMs: 10_000 },
+      recheck: async () => {
+        asked++;
+        if (asked === 1) await Bun.sleep(120);
+        return null;
+      },
+    });
+    const viewer = await open("caller-1");
+    await Bun.sleep(90);
+    expect([viewer.closed, asked]).toEqual([null, 1]);
+    await until(() => asked > 2, "the checks go on");
+    expect(viewer.closed).toBeNull();
+  });
 });
 
 describe("who may open which stream, and where", () => {
@@ -881,11 +1005,16 @@ describe("who may open which stream, and where", () => {
       executors: { desktop: { available: true }, terminal: { available: true } },
     });
     const local = new Set([machine.machineId]);
-    const deps = { db: f.db, hub: { isLocal: (id: string) => local.has(id) } };
+    const asked: string[] = [];
+    const bringHere = async (id: string) => {
+      asked.push(id);
+      return false;
+    };
+    const deps = { db: f.db, hub: { isLocal: (id: string) => local.has(id), bringHere } };
     const check = (userId: string, request: StreamRequest, rateLimiter?: ReturnType<typeof createMemoryRateLimiter>) =>
       authorizeStream({ ...deps, rateLimiter }, input(request, f.agent.id, userId));
     const target = { machineId: machine.machineId, agent: { id: f.agent.id, handle: "dev", name: "Dev" } };
-    return { machine, local, check, target };
+    return { machine, local, asked, check, target };
   }
 
   test("watching follows the browser's rule; control and the terminal only the person who paired the computer", async () => {
@@ -913,18 +1042,24 @@ describe("who may open which stream, and where", () => {
   });
 
   test("the computer: here, on protocol 18, switched on and able to serve it; the agent may use its desktop", async () => {
-    const { machine, local, check } = await start();
+    const { machine, local, asked, check } = await start();
     const id = machine.machineId;
     local.delete(id);
     expect(await check(f.owner.id, WATCH)).toEqual(refused(4503, "offline"));
     // The workspace's own computer asleep in standby: coming back, never offline (ADR 0161).
     await setMachine(id, { kind: "managed", standbyAt: new Date() });
     expect(await check(f.owner.id, WATCH)).toEqual(refused(4503, "other_server"));
-    await setMachine(id, { kind: "connected", standbyAt: null });
+    // Just gone, its runner dialing again: the apps say reconnecting, and so does this.
+    await setMachine(id, { kind: "connected", standbyAt: null, lastSeenAt: new Date() });
+    expect(await check(f.owner.id, WATCH)).toEqual(refused(4503, "other_server"));
     await setMachine(id, { online: true, connectedReplica: "replica-b", lastSeenAt: new Date() });
     expect(await check(f.owner.id, WATCH)).toEqual(refused(4503, "other_server"));
-    local.add(id);
+    // One that couldn't show it anyway isn't asked over.
+    asked.length = 0;
     await setMachine(id, { protocol: DESKTOP_PROTOCOL - 1 });
+    expect(await check(f.owner.id, WATCH)).toEqual(refused(4503, "other_server"));
+    expect(asked).toEqual([]);
+    local.add(id);
     expect(await check(f.owner.id, WATCH)).toEqual(refused(4502, "runner_outdated"));
     await setMachine(id, {
       protocol: DESKTOP_PROTOCOL,
@@ -946,6 +1081,61 @@ describe("who may open which stream, and where", () => {
     expect(await check(f.owner.id, WATCH)).toEqual(refused(4404, "no_desktop"));
     await f.db.update(schema.agents).set({ machineId: null }).where(eq(schema.agents.id, f.agent.id));
     expect(await check(f.owner.id, TERMINAL)).toEqual(refused(4404, "not_found"));
+  });
+
+  test("opened on the process without the computer's link: the link comes and the stream opens; not from who watches there", async () => {
+    const { machine } = await start();
+    const hubs = ["a", "b"].map((replicaId) =>
+      createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId, handsOver: true }),
+    ) as [MachineHub, MachineHub];
+    const brokers = hubs.map((hub) => {
+      const made = createStreamBroker({ db: f.db, hub, authorize: (i) => authorizeStream({ db: f.db, hub }, i) });
+      hub.setBrowserHooks({ watched: (id) => made.some((s) => s.machineId === id) });
+      return made;
+    }) as [StreamBroker, StreamBroker];
+    let on: 0 | 1 = 0;
+    const access = {
+      folders: [],
+      tools: { claude: false, codex: false, commands: true, desktop: true, terminal: true },
+    };
+    const hello = { desktop: { available: true }, terminal: { available: true }, access };
+    /** Dials its data socket to the process new sockets go to, as the link. */
+    const open = async (streamId: string) => {
+      const link = brokers[on].accept(fakeSocket().socket);
+      await brokers[on].fromRunner(link, JSON.stringify({ type: "stream.hello", token: machine.token, streamId }));
+    };
+    const c = await dialingComputer(
+      { ...machine, hello },
+      () => hubs[on],
+      {},
+      (request) => {
+        if (request.op !== "stream.open") return undefined;
+        void open(request.streamId);
+        return { opened: true };
+      },
+    );
+    c.upAMinute();
+    on = 1;
+    const viewer = fakeSocket();
+    const stream = brokers[1].open(viewer.socket, input(TERMINAL));
+    await until(() => stream.runner !== null, "the terminal");
+    expect(c.closes.map((x) => x.code)).toEqual([1012]);
+
+    // Somebody watches here now: another process's viewer hears what it always did.
+    c.upAMinute();
+    on = 0;
+    const other = fakeSocket();
+    brokers[0].open(other.socket, input(WATCH));
+    await until(() => other.closed !== null, "the refusal");
+    expect(other.closed).toEqual({ code: STREAM_CLOSE.unreachable, reason: "other_server" });
+    expect([stream.closed, c.closes.length]).toEqual([false, 1]);
+
+    brokers[1].close(stream);
+    const again = brokers[0].open(fakeSocket().socket, input(WATCH));
+    await until(() => again.runner !== null, "the desktop");
+    expect(c.closes).toHaveLength(2);
+    for (const made of brokers) made.stop();
+    for (const hub of hubs) await hub.stop();
   });
 
   test("a held agent's desktop, or one in a workspace on hold, may be watched as it runs; nothing starts it", async () => {

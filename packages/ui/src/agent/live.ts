@@ -15,9 +15,11 @@
  */
 import { onSight, outOfSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
+import { motionHeld, onMotionHeld } from "../sky/engine";
 import { PAINT_ATTRS } from "../theme";
 import {
   ACCESSORY_REACH,
+  type AgentColorName,
   bodyTones,
   type CallGesture,
   callPose,
@@ -39,7 +41,7 @@ export interface LiveAgent {
   box: HTMLElement;
   /** Read each frame: what to draw. */
   look: () => {
-    color?: DrawAgentOptions["color"];
+    color?: AgentColorName;
     eyes?: DrawAgentOptions["eyes"];
     accessory?: string;
     state: "idle" | "thinking" | "writing" | "waiting" | "sleeping";
@@ -53,7 +55,7 @@ export interface LiveAgent {
     ground?: "light" | "dark";
     /** In a call: where it looks, [x, y] in -1..1 ([0, 0] at the viewer); null lets it look around. */
     gaze?: readonly [number, number] | null;
-    /** In a call: its voice's level (0..1), read each frame. While set, the agent counts as busy. */
+    /** In a call: its voice's level (0..1), read each frame. While it is heard, the agent counts as busy. */
     level?: { current: number };
   };
 }
@@ -403,7 +405,9 @@ export type AgentMotion = "full" | "rest" | "still";
  * in front (`away`, at rest's rate: nobody follows it closely there), only an agent at work moves: one waiting on
  * someone who isn't there would move for hours. A face being made always plays to its end, or it would stay on. An
  * agent in a call (`live`) moves even with nobody touching the app: people listen to a call without a key or a click.
- * Never with reduced motion, nor out of sight.
+ * Never with reduced motion, nor out of sight. Where the app paints in software (`held`, `holdSkies`) every frame is a
+ * repaint on the CPU: only what is short or answers someone moves there (a face being made, a voice in a call, at
+ * rest's rate), and an agent at work stands still, its ring and its words saying so.
  */
 export function agentMotion(
   state: ReturnType<LiveAgent["look"]>["state"],
@@ -413,13 +417,16 @@ export function agentMotion(
     reacting: boolean;
     gazing: boolean;
     hovered: boolean;
-    /** In a call (a voice level read each frame, or turning to a new gaze): moves even with nobody touching the app. */
+    /** In a call (its voice heard, or turning to a new gaze): moves even with nobody touching the app. */
     live?: boolean;
+    /** The app paints in software (`motionHeld`). */
+    held?: boolean;
   },
 ): AgentMotion {
   if (on.reduced || on.sight === "hidden") return "still";
   if (on.reacting) return "full";
-  if (on.live) return on.sight === "away" ? "rest" : "full";
+  if (on.live) return on.held || on.sight === "away" ? "rest" : "full";
+  if (on.held) return "still";
   if (on.sight !== "present") {
     if (state !== "thinking" && state !== "writing") return "still";
     return on.sight === "away" ? "rest" : "full";
@@ -436,9 +443,16 @@ const motionOf = (a: LiveAgent): AgentMotion => {
     reacting: Boolean(look.reactionKey && reactions.has(look.reactionKey)),
     gazing: Boolean(gaze && a.box.closest("[data-gaze]")),
     hovered: hovered.has(a.box),
-    live: Boolean(look.level) || turning(a, look.gaze),
+    live: voiceMoves(look.level) || turning(a, look.gaze),
+    held: motionHeld(),
   });
 };
+
+/** Below this level an agent's voice is silence: a listening face in a call stands still until it turns or speaks. */
+const VOICE_MOVES = 0.02;
+
+/** An agent's voice in a call moves its face: only while it is heard, not for being in a call. */
+export const voiceMoves = (level: { current: number } | undefined) => (level?.current ?? 0) > VOICE_MOVES;
 
 function tick(now: number) {
   raf = 0;
@@ -516,6 +530,7 @@ export function addLiveAgent(agent: LiveAgent): () => void {
   if (!followsSight) {
     followsSight = true;
     onSight(wakeLiveAgents);
+    onMotionHeld(wakeLiveAgents);
   }
   if (typeof IntersectionObserver === "function") {
     observer ??= new IntersectionObserver((entries) => {

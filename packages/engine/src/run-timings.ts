@@ -32,6 +32,17 @@ const STAGE = /^[a-z][a-z0-9_]{0,39}(#[0-9]{1,5})?$/;
 export const MODEL_SQL = "^[A-Za-z][A-Za-z0-9_.:/-]{0,99}$";
 const CAUSE_SQL = "^[a-z_:]{1,60}$";
 
+/**
+ * Whether the step `s` is a wait for the run's computer, written once per wait: in line for room, or for one just gone
+ * or waking (a `context` step, an `error` one on older runs), or for one away for real (an `error` one). It lasts until
+ * the run's next step (`roomFound` when the computer takes the turn), its end or now. The words are
+ * `agent_run_steps_computer_wait_idx`'s: the planner reads the waits through that index only when the statement holds
+ * its condition.
+ */
+export const COMPUTER_WAIT = sql`(s.kind = 'error' or s.kind = 'context') and s.data->>'reason' = 'brain_unavailable'`;
+/** Of those, the waits in line for room on a busy computer. */
+export const ROOM_WAIT = sql`${COMPUTER_WAIT} and s.data->>'code' = 'busy'`;
+
 const msOf = (v: unknown) => wholeOrNull(numberIn(v, 0, TIMING_MAX_MS));
 /** A computer turn's measures as its runner gave them (`BrainTurnTimings`), null where it gave none. */
 const turnMeasures = (t: Record<string, unknown>) =>
@@ -77,6 +88,13 @@ const SLOW_STAGES = ["context", "pre_turn", "init", "first_byte", "reply"] as co
 const EVIDENCE_LINES = 60;
 const EVIDENCE_LINE = 300;
 
+/** What made a turn start a process (`BrainTurnTimings.changed`), in words the code writes; null when not said. */
+const changedOf = (v: unknown) =>
+  (Array.isArray(v) ? v : [])
+    .filter((k) => typeof k === "string" && /^[A-Za-z]\w{0,63}$/.test(k))
+    .slice(0, 20)
+    .join(",") || null;
+
 /** A turn's trace as stored (`TurnTrace`), each field checked; null when it isn't one. */
 function turnOf(t: unknown) {
   if (!isJsonObject(t)) return null;
@@ -98,7 +116,7 @@ function turnOf(t: unknown) {
     firstEventMs: msOf(t.firstEventMs),
     firstTextMs: msOf(t.firstTextMs),
     tools: tools ? { count: msOf(tools.count) ?? 0, ms: msOf(tools.ms) ?? 0, maxMs: msOf(tools.maxMs) ?? 0 } : null,
-    runner: r ? { warm: r.warm as boolean, cold: coldOf(r), ...turnMeasures(r) } : null,
+    runner: r ? { warm: r.warm as boolean, cold: coldOf(r), changed: changedOf(r.changed), ...turnMeasures(r) } : null,
     evidence: (r && Array.isArray(r.evidence) ? r.evidence : [])
       .filter((l: unknown): l is string => typeof l === "string")
       .slice(0, EVIDENCE_LINES)
@@ -125,9 +143,9 @@ type ClaimTurn = NonNullable<ReturnType<typeof turnOf>>;
 
 /**
  * A claim as one waterfall, from its start: each stage after the one before it (its steps inside it), and each turn's
- * marks where its trace put them (`turn#1.pre_turn`, `turn#1.init`, `turn#1.first_token`, `turn#1.first_text`); a mark
+ * marks where its trace put them (`turn#1.pre_turn`, `turn#1.before`, `turn#1.init`, `turn#1.first_token`, `turn#1.first_text`); a mark
  * is a span of 0 ms. A runner's measures count from when its computer began the turn, taken here to be the end of the
- * work before it.
+ * work before it and of the computer's wait to start it (`beforeMs`).
  */
 export function claimWaterfall(stages: readonly ClaimStage[], turns: readonly ClaimTurn[]) {
   const spans: { span: string; startMs: number; ms: number }[] = [];
@@ -151,7 +169,9 @@ export function claimWaterfall(stages: readonly ClaimStage[], turns: readonly Cl
     const at = origin + t.atMs;
     spans.push({ span: name, startMs: at, ms: t.ms });
     if (pre > 0) spans.push({ span: `${name}.pre_turn`, startMs: at, ms: pre });
-    const ready = at + pre;
+    const before = t.runner?.beforeMs ?? t.runner?.roomMs ?? 0;
+    if (before > 0) spans.push({ span: `${name}.before`, startMs: at + pre, ms: before });
+    const ready = at + pre + before;
     if (t.runner?.initMs != null) spans.push({ span: `${name}.init`, startMs: ready, ms: t.runner.initMs });
     // `firstRequestMs` where the runner's measures have it.
     const measured = t.runner as Partial<Record<string, number | null>> | null;
@@ -443,7 +463,7 @@ export async function operatorRunTimings(db: Database, query: RunTimingsQuery, n
             ar.finished_at, least(${now.toISOString()}::timestamptz, ${to}::timestamptz)) - s.created_at)::float8,
             0) as sec
         from agent_runs ar join agent_run_steps s on s.run_id = ar.id
-        where ${runsIn} and s.kind = 'error' and s.data->>'reason' = 'brain_unavailable'
+        where ${runsIn} and ${COMPUTER_WAIT}
       )
       select case when said ~ '${sql.raw(CAUSE_SQL)}' then said else 'other' end as cause, brain, model,
         count(*)::int as waits, count(distinct id)::int as runs, ${sql.raw(pct(0.5, "sec"))} as "medianSec",
@@ -642,7 +662,7 @@ export async function operatorReplyTimes(db: Database, query: ReplyTimesQuery, n
             ar.finished_at, least(${now.toISOString()}::timestamptz, ${to}::timestamptz)) - s.created_at) * 1000,
             0) as ms
         from agent_runs ar join agent_run_steps s on s.run_id = ar.id
-        where ${runsIn} and s.kind = 'error' and s.data->>'reason' = 'brain_unavailable'
+        where ${runsIn} and ${COMPUTER_WAIT}
       )
       select at, cause, count(*)::int as waits, count(distinct id)::int as runs, ${p50} as "p50Ms", ${p90} as "p90Ms"
       from w group by 1, 2 order by 1, 2`,

@@ -88,7 +88,7 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
   const command = approvalCommand(a);
   const said = new Set([...(command?.keys ?? []), ...approvalSaidKeys(a)]);
   const params = Object.fromEntries(Object.entries(a.params ?? {}).filter(([key]) => !said.has(key)));
-  const facts = approvalTable({ ...a, params }, Number.POSITIVE_INFINITY, nameOf, true);
+  const facts = approvalTable({ ...a, params }, Number.POSITIVE_INFINITY, nameOf, true, t("issues.files.title"));
   const detail = !a.connector && !a.email && !command ? approvalDetail(a, { t }) : null;
 
   const call = sentLine(`${a.tool}(${Object.keys(a.params ?? {}).join(", ")})`);
@@ -98,12 +98,15 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
   const ownerName = ownerNameIn(ownerOf, dir.memberById, roles);
   const owner = approvalWaitsFor(a, ownerName);
   const holders = !a.approvers?.label && ownerOf.ownerRoleId ? ownerName : undefined;
+  // Only its asker decides it, with their own access (an admin can't either): the card leaves the why to this line.
   const deciders = [
-    holders
-      ? t("mobile.approval.onlyOwnerRole", { role: holders })
-      : owner
-        ? t("mobile.approval.onlyOwner", { name: owner })
-        : t("mobile.approval.onlyAdmins"),
+    a.approvers?.askerOnly && owner
+      ? t("approval.askerOnly", { name: owner })
+      : holders
+        ? t("mobile.approval.onlyOwnerRole", { role: holders })
+        : owner
+          ? t("mobile.approval.onlyOwner", { name: owner })
+          : t("mobile.approval.onlyAdmins"),
     requesterDecidesLine(t, a),
   ]
     .filter(Boolean)

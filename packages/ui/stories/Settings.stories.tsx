@@ -3,6 +3,7 @@ import { fn } from "storybook/test";
 import { Avatar } from "../src/components/Avatar";
 import { Button } from "../src/components/Button";
 import { Switch } from "../src/components/Checkbox";
+import { Disclosure } from "../src/components/Disclosure";
 import { MenuItem, MoreMenu } from "../src/components/Menu";
 import { ProviderLogo } from "../src/components/ProviderLogo";
 import { Section, SettingNote, SettingRow, SettingRows } from "../src/components/Settings";
@@ -65,6 +66,29 @@ export const WithLead: Story = {
       <Button size="sm">Open</Button>
     </SettingRow>
   ),
+};
+/** Tiles: rows with a quiet line and without one are as tall, a long name keeps its tile by its first line. */
+export const WithMark: Story = {
+  name: "With mark",
+  render: () => {
+    const mark = <ProviderLogo id="openai" size="md" />;
+    return (
+      <Card>
+        <SettingRows>
+          <SettingRow mark={mark} title="Notes" value="Read" onOpen={fn()} />
+          <SettingRow mark={mark} title="Tracker" status="Asks before 2 actions" value="Read and write" onOpen={fn()} />
+          <SettingRow
+            mark={mark}
+            title="Financial reporting and quarterly consolidation, Southern Europe"
+            status="Asks before 37 actions"
+            value="Read and write"
+            onOpen={fn()}
+          />
+          <SettingRow mark={mark} title="Calendar" status="João's personal" onOpen={fn()} />
+        </SettingRows>
+      </Card>
+    );
+  },
 };
 export const Opens: Story = { name: "Opens something", args: { onOpen: fn(), value: "English" } };
 export const Under: Story = {
@@ -194,5 +218,28 @@ export const SectionPlain: Story = {
     <Section>
       <SettingRow title="Only row" />
     </Section>
+  ),
+};
+/** What most people never need, folded after a card's rows: its line is one of them, and so are the rows it opens. */
+export const FoldAfterRows: Story = {
+  name: "Rows, then more of them folded",
+  render: () => (
+    <Card>
+      <SettingRows>
+        <SettingRow title="Style" value="Tactile">
+          <Button size="sm">Change</Button>
+        </SettingRow>
+      </SettingRows>
+      <Disclosure summary="Which sounds" defaultOpen>
+        <SettingRows>
+          <SettingRow title="Messages and alerts">
+            <Switch checked onCheckedChange={fn()} aria-label="Messages and alerts" />
+          </SettingRow>
+          <SettingRow title="Ringing">
+            <Switch checked onCheckedChange={fn()} aria-label="Ringing" />
+          </SettingRow>
+        </SettingRows>
+      </Disclosure>
+    </Card>
   ),
 };

@@ -15,6 +15,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import {
   Button,
   Card,
+  Dialog,
   DialogBody,
   DialogFooter,
   Field,
@@ -237,22 +238,18 @@ function HerePanel({
     if (s.state === "ready") onReady?.();
   }, [s.state, onReady]);
   const start = () => install.mutate(undefined, { onError: (e) => toast.show(errorText(t, e), "error") });
-  const removeButton = (label: string, danger: boolean) => (
-    <Button
-      size="sm"
-      variant="ghost"
-      className={danger ? "ac-btn--danger" : undefined}
-      loading={remove.isPending}
-      onClick={() => remove.mutate()}
-    >
-      {label}
-    </Button>
-  );
   if (s.state === "downloading") {
     return (
       <>
         <Meter value={s.doneBytes} max={s.totalBytes} label={t("voiceSetup.here.downloading")} />
-        <SettingNote icon="clock" action={removeButton(t("common.cancel"), false)}>
+        <SettingNote
+          icon="clock"
+          action={
+            <Button size="sm" variant="ghost" loading={remove.isPending} onClick={() => remove.mutate()}>
+              {t("common.cancel")}
+            </Button>
+          }
+        >
           {t("voiceSetup.here.progress", { done: bytes(s.doneBytes), total: bytes(s.totalBytes) })}
         </SettingNote>
       </>
@@ -274,7 +271,11 @@ function HerePanel({
             <a className="ac-link ac-link--muted small" href={NOTICE_URL} target="_blank" rel="noreferrer">
               {t("voiceSetup.here.licenses")}
             </a>
-            {removeButton(t("settings.remove"), true)}
+            <RemoveVoice
+              title={t("voiceSetup.remove.model")}
+              pending={remove.isPending}
+              onRemove={() => remove.mutate(undefined)}
+            />
           </span>
         }
       >
@@ -318,6 +319,27 @@ function HerePanel({
     </Button>
   );
   return placement === "footer" ? download : <span className="ac-acts voice-setup__go">{download}</span>;
+}
+
+/** Remove, asked first: what is saved goes at once, and agents hear no voice message until something else is chosen. */
+function RemoveVoice({ title, pending, onRemove }: { title: string; pending: boolean; onRemove: () => void }) {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="ac-btn--danger" onClick={() => setAsking(true)}>
+        {t("settings.remove")}
+      </Button>
+      <Dialog open={asking} onOpenChange={setAsking} title={title} description={t("voiceSetup.remove.text")} size="sm">
+        <DialogFooter>
+          <Button onClick={() => setAsking(false)}>{t("common.cancel")}</Button>
+          <Button variant="danger" loading={pending} onClick={() => onRemove()}>
+            {t("settings.remove")}
+          </Button>
+        </DialogFooter>
+      </Dialog>
+    </>
+  );
 }
 
 /** A provider, by its logo and name, and its key. */
@@ -421,17 +443,14 @@ function EngineField({
       </Locked>
       {saved?.state === "ok" && (
         <SettingNote
+          className={address && !tested ? "voice-setup__address" : undefined}
           icon="check"
           action={
-            <Button
-              size="sm"
-              variant="ghost"
-              className="ac-btn--danger"
-              loading={remove.isPending}
-              onClick={() => remove.mutate(undefined)}
-            >
-              {t("settings.remove")}
-            </Button>
+            <RemoveVoice
+              title={t(address ? "voiceSetup.remove.address" : "voiceSetup.remove.key")}
+              pending={remove.isPending}
+              onRemove={() => remove.mutate(undefined)}
+            />
           }
         >
           {tested

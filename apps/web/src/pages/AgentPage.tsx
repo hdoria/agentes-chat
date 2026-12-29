@@ -13,6 +13,7 @@ import {
   useUpdateAgent,
 } from "@agenteschat/client";
 import { type Level, levelsOf, levelWord, resourcesOf } from "@agenteschat/client/lib/access-levels";
+import type { EmailFolder } from "@agenteschat/client/lib/agent-email";
 import { hidesAgentPage } from "@agenteschat/client/lib/agent-facts";
 import { groupOf, NO_GROUP } from "@agenteschat/client/lib/agent-groups";
 import { ownerPatchOf, ownerValueOf, ownsAgentAs, roleOfOwnerValue } from "@agenteschat/client/lib/agent-owner";
@@ -25,6 +26,7 @@ import {
   editorsValueOf,
   editsAgent,
   managesAgent,
+  readsAgentEmail,
   seesDetails,
 } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -35,8 +37,7 @@ import { overLimitText, tooLongToSend } from "@agenteschat/client/lib/message-le
 import { can } from "@agenteschat/client/lib/permissions";
 import { isAuto } from "@agenteschat/client/lib/providers";
 import { type RepoChoice, repoChoiceOf, repoListOf, reposText } from "@agenteschat/client/lib/repos";
-import { isRightHand, tellsNameStory } from "@agenteschat/client/lib/right-hand";
-import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   Button,
   colorKey,
@@ -47,7 +48,6 @@ import {
   type IconName,
   normalizeAppearance,
   PageHeader,
-  scrollMotion,
   TabPanel,
   Tabs,
 } from "@agenteschat/ui";
@@ -67,7 +67,6 @@ import { useWidenAsk } from "@/components/ReachLines";
 import { RightHandSettingsSection } from "@/components/RightHandSettings";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
-  AGENT_TABS,
   type AgentSection,
   type AgentTab,
   type BrainLink,
@@ -82,7 +81,6 @@ import {
   type Look,
   lineChanges,
   ownsOrManages,
-  PERSONAL_AGENT_TABS,
   revertKey,
   type Saved,
   shownAgentTab,
@@ -96,8 +94,8 @@ import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { AccessTab } from "./agent/AccessTab";
 import { ActivityTab } from "./agent/ActivityTab";
-import { AdvancedTab } from "./agent/AdvancedTab";
 import { type AgentEdit, AgentEditProvider, type Change, type Draft } from "./agent/context";
+import { EmailTab } from "./agent/EmailTab";
 import { FilesTab } from "./agent/FilesTab";
 import { AgentHero } from "./agent/Hero";
 import { InstructionsTab } from "./agent/InstructionsTab";
@@ -107,29 +105,31 @@ import { AgentPublicCard } from "./agent/PublicCard";
 import { AgentNotFound, useVisibleChannels } from "./agent/pieces";
 import { RepoDialog } from "./agent/Repos";
 import { SaveBar } from "./agent/SaveBar";
-import { IdentityFields, SettingsTab, sectionTarget } from "./agent/SettingsTab";
+import { IdentityFields, SettingsTab } from "./agent/SettingsTab";
 import { SkillsTab } from "./agent/SkillsTab";
 import { UsageTab } from "./agent/UsageTab";
 import { type WorkDialog, WorkDialogs } from "./agent/Work";
 
-const scrollSection = (sec: AgentSection) => {
-  const options = { block: "start", behavior: scrollMotion(), container: "nearest" } as const;
-  sectionTarget(sec)?.scrollIntoView?.(options);
-};
-
 const sortIds = (ids: string[]) => [...ids].sort();
 
-/**
- * The tabs in the bar, as many as fit its width; the rest live in its "More" menu, and the one open from there shows in
- * the bar. A personal workspace's bar (ADR 0159 §3) is `PERSONAL_AGENT_TABS`, with Advanced instead of "More".
- */
-const MAIN_TABS: AgentTab[] = ["overview", "access", "instructions", "skills", "memory", "activity"];
-const MORE_TABS = AGENT_TABS.filter((id) => !MAIN_TABS.includes(id) && id !== "advanced");
-const PERSONAL_TABS: readonly AgentTab[] = PERSONAL_AGENT_TABS;
-const RIGHT_HAND_TABS: readonly AgentTab[] = ["settings", "instructions", "access", "skills", "memory"];
+/** The tabs in the bar, as many as fit its width: only what doesn't fit goes into its "More" menu, the last ones first. */
+const TABS: readonly AgentTab[] = [
+  "overview",
+  "email",
+  "access",
+  "instructions",
+  "skills",
+  "memory",
+  "activity",
+  "files",
+  "usage",
+  "settings",
+];
+const RIGHT_HAND_TABS: readonly AgentTab[] = ["settings", "instructions", "access", "skills", "memory", "email"];
 /** Each tab's mark in the "More" menu, where any of them may go on a narrow window. */
 const TAB_ICON: Partial<Record<AgentTab, IconName>> = {
   overview: "agent",
+  email: "mail",
   instructions: "document",
   skills: "bolt",
   memory: "book",
@@ -148,6 +148,11 @@ export interface AgentPageProps {
   brainAt?: BrainLink;
   /** The memory or skill a link opened Memória at. */
   item?: string;
+  /** The email conversation open in Email, where the address keeps it (`onMail`); in a panel the tab keeps its own. */
+  mail?: string;
+  /** The folder it was opened from. */
+  mailFolder?: EmailFolder;
+  onMail?: (threadId: string | null, folder: EmailFolder) => void;
   /** Changes the tab (and section) in the URL. */
   onNavigate: (tab: AgentTab, section?: AgentSection) => void;
   /** Shown in the panel beside its DM (like a thread's), not as a page: closes the panel. */
@@ -191,7 +196,6 @@ export function AgentPage(props: AgentPageProps) {
     return (
       <div className="page page--full">
         <PageHeader title={agent.name} meta={t("settings.sectionText.right_hand")} />
-        {tellsNameStory(agent) && <p className="page__note">{t("rightHand.profile.nameStory")}</p>}
         <RightHandSettingsSection agent={agent} />
       </div>
     );
@@ -206,6 +210,9 @@ function AgentProfile({
   section,
   brainAt,
   item,
+  mail,
+  mailFolder,
+  onMail,
   onNavigate,
   onClose,
   closeRequest,
@@ -228,12 +235,13 @@ function AgentProfile({
       : editsAgent(agent)
         ? "editor"
         : "member";
-  // A personal workspace's page (ADR 0159 §3): a shorter bar, the hard parts in Advanced; every address still works.
-  const personal = isPersonal(org);
   // The right hand's page (ADR 0137): its settings, its instructions as any agent's, what it may use and what it
   // keeps for the viewer. It is in no channel and on no computer, so the other tabs have nothing of its own.
   const rightHand = isRightHand(agent);
-  const view = rightHand ? (RIGHT_HAND_TABS.includes(tab) ? tab : "settings") : shownAgentTab(tab, section, personal);
+  // Email only for who reads it, on an agent that has an address; its link lands on the first tab for anyone else.
+  const hasTab = (id: AgentTab) => id !== "email" || readsAgentEmail(agent);
+  const asked = hasTab(tab) ? tab : "overview";
+  const view = rightHand ? (RIGHT_HAND_TABS.includes(asked) ? asked : "settings") : shownAgentTab(asked);
   const models = useModels();
   const detail = useAgentDetail(org.id, agent.id);
   const settings = useSettings(org.id);
@@ -254,7 +262,6 @@ function AgentProfile({
   const [deleting, setDeleting] = useState(false);
   /** The dialog of the sentence under the name that is open (who thinks, where it works, the browser). */
   const [work, setWork] = useState<WorkDialog | null>(null);
-  // The screen "Quem pensa" opens on again from the Connect it closed for ("Adicionar conta").
   /** The repositories picker: open, with a repository to add ("Liberar"). */
   const [picking, setPicking] = useState<{ add?: string } | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -381,26 +388,7 @@ function AgentProfile({
 
   const changes: Change[] = changedKeys(saved, edits).map(({ key, field, resource }) => {
     const place = FIELD_PLACE[field];
-    // In a personal workspace the built-in areas' levels are in Advanced, as Configurações' advanced sections are; the
-    // apps' levels stay in "Can use", and the skills on their own tab, as in a team's.
-    const advanced =
-      personal &&
-      // The right hand's page has no Advanced: all of what it may use is on one tab.
-      !rightHand &&
-      field === "levels" &&
-      resourceById.get(resource ?? "")?.kind !== "connector";
-    // What it knows is on the Skills tab; the skills' own level is with the other areas.
-    const onSkills = field === "skills";
-    const base = {
-      key,
-      field,
-      tab: advanced
-        ? ("advanced" as const)
-        : onSkills
-          ? ("skills" as const)
-          : shownAgentTab(place.tab, place.sec, personal),
-      sec: place.sec,
-    };
+    const base = { key, field, tab: place.tab, sec: place.sec };
     const label = (f: Field) => (f === "dmAudience" ? t("audience.dm.title") : t(`agentPage.fields.${f}`));
     switch (field) {
       case "name":
@@ -547,11 +535,7 @@ function AgentProfile({
   const discard = () => setEdits({});
 
   const goTo = (next: AgentTab, sec?: AgentSection) => {
-    if (sec && sec !== "brain" && sec === section && shownAgentTab(next, sec, personal) === view) {
-      return scrollSection(sec);
-    }
     onNavigate(next, sec);
-    if (sec && sec !== "brain") return;
     const el = top.current;
     // The tabs stay where they are; the content starts from the top of the tabs.
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: "start" });
@@ -560,12 +544,6 @@ function AgentProfile({
   useEffect(() => {
     if (section === "brain") setWork("brain");
   }, [section]);
-  // A section in the URL: scroll to it once Configurações shows.
-  useEffect(() => {
-    if ((view !== "settings" && view !== "advanced") || !section) return;
-    const timer = setTimeout(() => scrollSection(section));
-    return () => clearTimeout(timer);
-  }, [view, section]);
 
   /* ---------- Saving ---------- */
 
@@ -574,6 +552,9 @@ function AgentProfile({
     if (!dirty) return true;
     if (problem) {
       toast.show(problem, "error");
+      // What stops it may be in a section that isn't on the screen.
+      const bad = (Object.keys(errors) as (keyof typeof errors)[]).find((k) => errors[k]);
+      if (bad) goTo(FIELD_PLACE[bad].tab, FIELD_PLACE[bad].sec);
       return false;
     }
     if (fields.has("audience") && !(await asks.ask(draft.audience)([]))) return false;
@@ -711,7 +692,10 @@ function AgentProfile({
     }
     setEdits((e) => dropFields(e, done));
     setSaving(false);
-    if (!failed) toast.show(t("agent.savedToast", agentGrammar(draft.name.trim() || agent.name)));
+    const g = agentGrammar(draft.name.trim() || agent.name);
+    // Its email address keeps the @ it was made with.
+    const address = done.includes("handle") ? agent.email?.address : undefined;
+    if (!failed) toast.show(address ? t("agentEmail.addressStays", { ...g, address }) : t("agent.savedToast", g));
     return !failed;
   };
 
@@ -739,7 +723,8 @@ function AgentProfile({
     shouldBlockFn: ({ current, next }) =>
       dirtyRef.current &&
       (current.pathname !== next.pathname ||
-        (Boolean(onClose) && agentPanelSearch(next.search as Record<string, unknown>).agent !== agent.id)),
+        agentPanelSearch(current.search as Record<string, unknown>).agent !==
+          agentPanelSearch(next.search as Record<string, unknown>).agent),
     enableBeforeUnload: () => dirtyRef.current,
     withResolver: true,
   });
@@ -771,12 +756,15 @@ function AgentProfile({
     let badge: ReactNode = null;
     if (n > 0)
       badge = (
-        <span className="agp-badge agp-badge--edit ac-num" title={t("agentPage.changesCount", { count: n })}>
+        <span
+          className="agp-badge agp-badge--edit ac-iconline ac-num"
+          title={t("agentPage.changesCount", { count: n })}
+        >
           <Icon name="edit" size={14} />
           {n}
         </span>
       );
-    else if ((id === "activity" || (personal && id === "advanced" && view !== "activity")) && failures > 0)
+    else if (id === "activity" && failures > 0)
       badge = (
         <span className="agp-badge ac-num" title={t("agentPage.activity.failuresCount", { count: failures })}>
           {failures}
@@ -784,9 +772,7 @@ function AgentProfile({
       );
     return (
       <>
-        {t(
-          personal && (id === "access" || id === "settings") ? `agentPage.tabs.${id}Personal` : `agentPage.tabs.${id}`,
-        )}
+        {t(`agentPage.tabs.${id}`)}
         {badge}
       </>
     );
@@ -796,7 +782,7 @@ function AgentProfile({
   const moreBadge = (held: AgentTab[]) => {
     const n = changes.filter((c) => held.includes(c.tab)).length;
     return n > 0 ? (
-      <span className="agp-badge agp-badge--edit ac-num" title={t("agentPage.changesCount", { count: n })}>
+      <span className="agp-badge agp-badge--edit ac-iconline ac-num" title={t("agentPage.changesCount", { count: n })}>
         <Icon name="edit" size={14} />
         {n}
       </span>
@@ -822,7 +808,8 @@ function AgentProfile({
     accessState: access.isLoading ? "loading" : access.data ? "ready" : "unavailable",
     goTo,
     pickRepos: (add) => {
-      goTo("access");
+      // The overview has GitHub's own dialog open under it, as Aplicativos does.
+      if (view !== "overview") goTo("access");
       setPicking({ add });
     },
     ownerFirst,
@@ -838,13 +825,12 @@ function AgentProfile({
       {rightHand ? (
         <div className="page page--full" data-dirty={dirty || undefined}>
           <PageHeader title={agent.name} meta={t("settings.sectionText.right_hand")} />
-          {tellsNameStory(agent) && <p className="page__note">{t("rightHand.profile.nameStory")}</p>}
           <div className="tabs-bar">
             <Tabs
               label={t("agentPage.tabsLabel", g)}
               value={view}
               onValueChange={(next) => goTo(next)}
-              items={RIGHT_HAND_TABS.map(tabItem)}
+              items={RIGHT_HAND_TABS.filter(hasTab).map(tabItem)}
               more={{ label: t("agentPage.tabs.more"), items: [], badge: moreBadge }}
             >
               {null}
@@ -858,6 +844,8 @@ function AgentProfile({
             <SkillsTab />
           ) : view === "memory" ? (
             <MemoryTab item={item} />
+          ) : view === "email" ? (
+            <EmailTab mail={mail} from={mailFolder} onMail={onMail} />
           ) : (
             <RightHandSettingsSection agent={agent} />
           )}
@@ -866,6 +854,7 @@ function AgentProfile({
       ) : (
         <div className={cx("page page--full agp", onClose && "agp--panel")} data-dirty={dirty || undefined}>
           <AgentHero
+            tab={view}
             onPictureSaving={setSaving}
             identity={view === "settings" && <IdentityFields />}
             onArchive={() => setArchiving(true)}
@@ -885,39 +874,24 @@ function AgentProfile({
               label={t("agentPage.tabsLabel", g)}
               value={view}
               onValueChange={(next) => goTo(next)}
-              items={(personal ? [...PERSONAL_TABS, ...(PERSONAL_TABS.includes(view) ? [] : [view])] : MAIN_TABS).map(
-                tabItem,
-              )}
-              more={
-                personal
-                  ? undefined
-                  : { label: t("agentPage.tabs.more"), items: MORE_TABS.map(tabItem), badge: moreBadge }
-              }
+              items={TABS.filter(hasTab).map(tabItem)}
+              more={{ label: t("agentPage.tabs.more"), items: [], badge: moreBadge }}
             >
               <TabPanel value={view}>
                 <div className="agp-view" key={view}>
                   {view === "overview" && <OverviewTab />}
                   {view === "instructions" && <InstructionsTab />}
-                  {view === "access" && <AccessTab part={personal ? "basic" : "all"} />}
+                  {view === "access" && <AccessTab />}
                   {view === "skills" && <SkillsTab />}
                   {view === "memory" && <MemoryTab item={item} />}
+                  {view === "email" && <EmailTab mail={mail} from={mailFolder} onMail={onMail} />}
                   {view === "files" && <FilesTab />}
                   {view === "usage" && <UsageTab />}
                   {view === "activity" && <ActivityTab />}
                   {view === "settings" && (
                     <SettingsTab
-                      part={personal ? "basic" : "all"}
                       section={section}
                       onSection={(sec) => goTo("settings", sec)}
-                      onArchive={() => setArchiving(true)}
-                      onDelete={() => setDeleting(true)}
-                    />
-                  )}
-                  {view === "advanced" && (
-                    <AdvancedTab
-                      section={section}
-                      onSection={(sec) => goTo("settings", sec)}
-                      onOpen={(next) => goTo(next)}
                       onArchive={() => setArchiving(true)}
                       onDelete={() => setDeleting(true)}
                     />
@@ -943,6 +917,7 @@ function AgentProfile({
       <WorkDialogs
         open={work}
         brainAt={section === "brain" ? brainAt : undefined}
+        onOpen={setWork}
         onClose={() => {
           setWork(null);
           if (section === "brain") onNavigate(tab);

@@ -1,4 +1,4 @@
-import { useDms } from "@agenteschat/client";
+import { useChannelCall, useControlTakenOver, useDms } from "@agenteschat/client";
 import { fitTiles } from "@agenteschat/client/lib/call-grid";
 import {
   clampMini,
@@ -14,7 +14,7 @@ import {
   snapMini,
 } from "@agenteschat/client/lib/call-mini";
 import { speakerOrder } from "@agenteschat/client/lib/call-room";
-import { agentGradient, Button, Dialog, DialogBody, DialogFooter } from "@agenteschat/ui";
+import { Avatar, agentGradient, Button, Dialog, DialogBody, DialogFooter } from "@agenteschat/ui";
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -22,13 +22,16 @@ import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
+import { useRingTitle } from "@/lib/ring-title";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { useToast } from "@/lib/toast";
 import { useCallShown, useCallState, useCalls } from "./CallProvider";
-import { CallClock, CallControls, CallDrop } from "./CallStage";
-import { CallTile, useCallName } from "./CallTile";
-import { useConversationName, useIsDm, useOpenCall } from "./conversation";
+import { CallControls, CallDrop, CallTime, useStageMembers } from "./CallStage";
+import { CallSeat, CallTile, tileFitStyle, useCallName } from "./CallTile";
+import { useConversationName, useIsDm, useIsGuest, useOpenCall } from "./conversation";
 import { usePopOut } from "./pop-out";
 import { RecordingBadge } from "./recording";
+import { ringCameToThem } from "./ring-window";
 
 /**
  * The call's faces in a small window: whoever speaks first, then who spoke last, as many as its size holds (`count`
@@ -43,26 +46,23 @@ function MiniTiles({
   count?: number;
   plain?: boolean;
 }) {
-  const members = useCallState((s) => s.members);
+  const { members, joining } = useStageMembers(useCallState((s) => s.channelId) ?? "");
   const spokeAt = useCallState((s) => s.spokeAt);
-  const meId = useOrg().me.user.id;
-  const me = `u:${meId}`;
-  const shown = speakerOrder(members, spokeAt, me).slice(0, count ?? miniTileCount(size).count);
+  const me = `u:${useOrg().me.user.id}`;
+  const shown = speakerOrder([...members, ...joining], spokeAt, me).slice(0, count ?? miniTileCount(size).count);
   if (shown.length === 0) return null;
   const fit = fitTiles({ width: size.w - MINI_CHROME.w, height: size.h - MINI_CHROME.h }, shown.length, {
     ratio: 16 / 9,
     gap: MINI_GAP,
   });
   return (
-    <div
-      className="call-mini__tiles"
-      data-call-tiles
-      style={{ gridTemplateColumns: `repeat(${fit.columns}, ${fit.width}px)`, gridAutoRows: `${fit.height}px` }}
-    >
-      {shown.map((m) => (
-        <CallTile key={m.identity} member={m} me={m.identity === me} plain={plain} />
-      ))}
-    </div>
+    <CallSeat>
+      <div className="call-mini__tiles" data-call-tiles style={tileFitStyle(fit, MINI_GAP)}>
+        {shown.map((m) => (
+          <CallTile key={m.identity} member={m} me={m.identity === me} plain={plain} />
+        ))}
+      </div>
+    </CallSeat>
   );
 }
 
@@ -72,27 +72,46 @@ function MiniTiles({
  */
 function MiniBar() {
   const { t } = useTranslation();
-  const s = useCallState((x) => x);
-  const place = useConversationName()(s.channelId);
+  const channelId = useCallState((x) => x.channelId);
+  const status = useCallState((x) => x.status);
+  const startedAt = useCallState((x) => x.startedAt);
+  const place = useConversationName()(channelId);
   return (
     <CallControls
       compact
       start={
         <span className="call-mini__who">
-          <b>{place}</b>
+          <b title={place}>{place}</b>
           <span className="call-mini__time">
-            {s.status === "connected" ? (
-              <CallClock since={s.startedAt} />
-            ) : s.status === "reconnecting" || s.status === "lost" ? (
+            {status === "connected" ? (
+              <CallTime channelId={channelId ?? ""} since={startedAt} />
+            ) : status === "reconnecting" ? (
               <CallDrop inline />
-            ) : (
+            ) : status === "lost" ? null : (
               <span className="call-clock">{t("call.connecting")}</span>
             )}
-            <RecordingBadge channelId={s.channelId} size="sm" />
+            {/* Its dot alone: the word and its time would wrap to a third line the bar has no room for. */}
+            <RecordingBadge channelId={channelId} size="dot" />
           </span>
         </span>
       }
     />
+  );
+}
+
+/**
+ * What went wrong, on a plate over the foot of the faces. The call didn't come back: the words with Try again. Nobody
+ * hears my microphone: the words alone, with Back to the call for the microphones to pick from.
+ */
+function MiniTrouble() {
+  const { t } = useTranslation();
+  const lost = useCallState((x) => x.status === "lost");
+  const trouble = useCallState((x) => (x.status === "connected" ? x.micTrouble : null));
+  if (!lost && !trouble) return null;
+  return (
+    <div className="call-mini__trouble">
+      {trouble ? <p role="alert">{t(`call.micTrouble.${trouble}`)}</p> : <CallDrop inline />}
+    </div>
   );
 }
 
@@ -152,8 +171,11 @@ function savedBox(): MiniBox {
 function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
   const { t } = useTranslation();
   const back = useBackToCall();
-  const place = useConversationName()(useCallState((s) => s.channelId));
-  const people = useCallState((s) => s.members.length);
+  const channelId = useCallState((s) => s.channelId);
+  const place = useConversationName()(channelId);
+  const guest = useCallState((s) => s.guest);
+  const { members, joining } = useStageMembers(channelId ?? "");
+  const people = members.length + joining.length;
   const [box, setBox] = useState(savedBox);
   const [moving, setMoving] = useState(false);
   const gesture = useRef<{ kind: "move" | "size"; x: number; y: number; from: MiniBox; at: MiniBox } | null>(null);
@@ -226,7 +248,7 @@ function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
     <aside
       ref={el}
       className="call-mini"
-      aria-label={t("call.withName", { name: place })}
+      aria-label={guest ? place : t("call.withName", { name: place })}
       data-moving={moving || undefined}
       style={{ left: shown.x, top: shown.y, width: shown.w, height: shown.h }}
       onPointerDown={begin("move")}
@@ -236,6 +258,7 @@ function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
     >
       <MiniTiles size={shown} count={fitted.shown} plain />
       <MiniCorner onPopOut={onPopOut} back={back} />
+      <MiniTrouble />
       <MiniBar />
       <span
         className="call-mini__grip"
@@ -272,6 +295,7 @@ function PoppedOut({ win }: { win: Window }) {
     <div className="call-mini call-mini--window">
       <MiniTiles size={size} plain />
       <MiniCorner back={back} />
+      <MiniTrouble />
       <MiniBar />
     </div>,
     win.document.body,
@@ -286,10 +310,11 @@ function PoppedOut({ win }: { win: Window }) {
 function MiniCall() {
   const { t } = useTranslation();
   const calls = useCalls();
-  const s = useCallState((x) => x);
-  const inCall = Boolean(calls && s.callId && s.channelId);
+  const callId = useCallState((x) => x.callId);
+  const channelId = useCallState((x) => x.channelId);
+  const inCall = Boolean(calls && callId && channelId);
   const pop = usePopOut(inCall);
-  const shownHere = useCallShown(s.channelId);
+  const shownHere = useCallShown(channelId);
   const size = useWindowSize(pop.floating);
   if (!calls || !inCall) return null;
   if (pop.win) return <PoppedOut win={pop.win} />;
@@ -298,6 +323,7 @@ function MiniCall() {
       <div className="call-mini call-mini--window call-mini--float">
         <MiniTiles size={size} plain />
         <MiniCorner back={{ label: t("call.backToApp"), run: pop.close }} />
+        <MiniTrouble />
         <MiniBar />
       </div>
     );
@@ -307,8 +333,10 @@ function MiniCall() {
 }
 
 /**
- * A call ringing me: the caller's face ringing (on its agent's sky), who and where, then Decline (red, on the left) and
- * Answer (on the right), the two halves of the row at any width and in any language. Esc or a press outside declines.
+ * A call ringing me: the caller's face ringing (on its agent's sky), who and where (why, when an agent calls), then Decline (red, on the left) and
+ * Answer (on the right), the two halves of the row at any width and in any language. Esc or a press outside silences
+ * it on this device, the press only where the person was here already (`ringCameToThem`): only Decline declines. In a
+ * workspace not on screen, by the names the ring brought.
  */
 function RingDialog() {
   const { t } = useTranslation();
@@ -317,42 +345,67 @@ function RingDialog() {
   const place = useConversationName();
   const openCall = useOpenCall();
   const isDmOf = useIsDm();
+  const isGuest = useIsGuest();
   const { org } = useOrg();
   const dms = useDms(org.id);
   const dir = useDirectory(org.id);
   const ring = calls?.ringing ?? null;
+  const elsewhere = ring !== null && ring.orgId !== org.id;
   const known = Boolean(ring && place(ring.channelId));
   const refetchDms = dms.refetch;
   // A DM someone opened just to call me isn't in my list yet: read the list again, so Answer opens it by its name.
   useEffect(() => {
-    if (ring && !known) void refetchDms();
-  }, [ring, known, refetchDms]);
-  if (!calls || !ring) return null;
-  const who = name(ring.from.kind, ring.from.id);
+    if (ring && !elsewhere && !known) void refetchDms();
+  }, [ring, elsewhere, known, refetchDms]);
+  const who = ring ? ring.from.name || name(ring.from.kind, ring.from.id) : "";
+  const title = ring ? t("call.ring.title", { name: who }) : null;
+  useRingTitle(title);
+  if (!calls || !ring || !title) return null;
   // A channel's ring says so (someone invited me to its call); one from a server from before is a DM's.
-  const isDm = ring.kind ? ring.kind === "dm" : isDmOf(ring.channelId) || !known;
-  const title = t("call.ring.title", { name: who });
-  const where = isDm || !known ? t("call.ring.dm") : t("call.ring.place", { place: place(ring.channelId) });
+  const isDm = ring.kind ? ring.kind === "dm" : isDmOf(ring.channelId ?? "") || !known;
+  const where = elsewhere
+    ? t("call.ring.place", { place: ring.orgName })
+    : !ring.channelId || isGuest(ring.channelId)
+      ? t("call.guestName")
+      : isDm || !known
+        ? t("call.ring.dm")
+        : t("call.ring.place", { place: place(ring.channelId) });
   const agent = ring.from.kind === "agent";
-  const [top, bottom] = agentGradient(lookOf(agent ? dir.anyAgent(ring.from.id) : undefined)?.color ?? "sky");
+  // One of a workspace not on screen has the look its ring brought.
+  const look = agent ? lookOf(dir.anyAgent(ring.from.id) ?? ring.from) : undefined;
+  // An agent's reason takes the place of where, but for a workspace not on screen.
+  const placed = !ring.why || elsewhere ? where : null;
+  const said = [ring.why, placed].filter(Boolean);
+  const [top, bottom] = agentGradient(look?.color ?? "sky");
   return (
-    <Dialog open onOpenChange={(o) => !o && calls.decline()} title={title} size="sm" bare>
+    <Dialog
+      open
+      onOpenChange={(o) => !o && calls.silenceRing()}
+      ignoreOutside={ringCameToThem}
+      title={title}
+      description={said.join(". ")}
+      size="sm"
+      bare
+    >
       <div className="call-ring">
         <div
-          className="call-ring__face"
+          className="call-ring__face ac-ring-out"
           data-agent={agent || undefined}
           style={agent ? { background: `linear-gradient(${top}, ${bottom})` } : undefined}
         >
           {agent ? (
-            <AgentAvatar agentId={ring.from.id} name={who} size="fill" framed={false} state="idle" />
+            <AgentAvatar agentId={ring.from.id} appearance={look} name={who} size="fill" framed={false} state="idle" />
+          ) : elsewhere ? (
+            <Avatar kind="person" name={who} imageUrl={ring.from.image} size="xl" />
           ) : (
             <PersonAvatar id={ring.from.id} name={who} size="xl" />
           )}
         </div>
-        {/* The title again, seen: the dialog's own is for screen readers (`bare`). */}
-        <div className="call-ring__words">
-          <b aria-hidden="true">{title}</b>
-          <span>{where}</span>
+        {/* The title and description again, seen: the dialog's own are for screen readers (`bare`). */}
+        <div className="call-ring__words" aria-hidden="true">
+          <b>{title}</b>
+          {ring.why && <p>{ring.why}</p>}
+          {placed && <span>{placed}</span>}
         </div>
       </div>
       <div className="call-ring__acts">
@@ -362,10 +415,7 @@ function RingDialog() {
         <Button
           variant="primary"
           icon="call"
-          onClick={() => {
-            openCall(ring.channelId);
-            void calls.answer();
-          }}
+          onClick={() => void calls.answer((orgId, channelId) => openCall(channelId, orgId))}
         >
           {t("call.ring.answer")}
         </Button>
@@ -397,12 +447,41 @@ function StillHere() {
   );
 }
 
+/** Says who has control of an agent's computer now to whoever had it, once it was taken over from them in the call. */
+function TakenOver() {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const toast = useToast();
+  const name = useCallName();
+  const callId = useCallState((s) => s.callId);
+  const channelId = useCallState((s) => s.channelId);
+  const call = useChannelCall(org.id, callId ? channelId : null);
+  useControlTakenOver(call, me.user.id, (agentId, userId) =>
+    toast.show(t("call.control.takenOver", { person: name("person", userId), agent: name("agent", agentId) })),
+  );
+  return null;
+}
+
+/** Why a call I was a guest in ended: nothing else can say it, as its conversation, which does for the others, isn't mine. */
+function GuestEnded() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const ended = useCallState((s) => (s.guest && s.ended !== "left" ? s.ended : null));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, as it ends.
+  useEffect(() => {
+    if (ended) toast.show(t(`call.ended.${ended}`), "info");
+  }, [ended]);
+  return null;
+}
+
 /** Everything a call shows over the pages: the small window, a call ringing me, Still here?. */
 export function CallOverlays() {
   const calls = useCalls();
   if (!calls) return null;
   return (
     <>
+      <TakenOver />
+      <GuestEnded />
       <MiniCall />
       <RingDialog />
       <StillHere />

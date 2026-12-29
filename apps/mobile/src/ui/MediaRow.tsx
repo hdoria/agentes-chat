@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { MEDIA_ROW, type MediaRowSize, mediaRowAxis } from "./media-row";
 import { Text, type TextTone, textLineOf } from "./Text";
-import { useFontScale } from "./text-scale";
+import { useRowType } from "./text-scale";
 import { weights } from "./type-scale";
 
 export interface MediaRowProps {
@@ -13,8 +13,9 @@ export interface MediaRowProps {
   meta?: string;
   /** At the end of the name's line: a time, a count, an icon's control. A labelled action goes under, never beside. */
   end?: ReactNode;
-  /** Under the name's line, at the row's full width, 8 apart. */
+  /** Under the name's line, at the row's full width, 8 apart; `dense`: 4, for lines of small text. */
   children?: ReactNode;
+  dense?: boolean;
   /** `card` (face 32) in a card's head, `row` (face 24) in a list. */
   size?: MediaRowSize;
   /** A quieter name (a step done, or waiting on another): in this tone, at the text's own weight. */
@@ -22,11 +23,12 @@ export interface MediaRowProps {
 }
 
 /** A face, the name and what it is on one line, and the rest under them at full width (the web's MediaRow). */
-export function MediaRow({ face, name, meta, end, children, size = "card", quiet }: MediaRowProps) {
+export function MediaRow({ face, name, meta, end, children, size = "card", quiet, dense }: MediaRowProps) {
   const { face: side, gap } = MEDIA_ROW[size];
-  const axis = mediaRowAxis(side, textLineOf("subhead", useFontScale()));
+  const { fontScale, fullWidth } = useRowType();
+  const axis = mediaRowAxis(side, textLineOf("subhead", fontScale));
   return (
-    <View style={styles.row}>
+    <View style={dense ? styles.dense : styles.row}>
       <View style={[styles.head, { gap }]}>
         <View style={{ width: side, height: side, marginTop: axis.face }}>{face}</View>
         <Text variant="subhead" style={[styles.words, { paddingTop: axis.words }]}>
@@ -39,8 +41,10 @@ export function MediaRow({ face, name, meta, end, children, size = "card", quiet
             </Text>
           ) : null}
         </Text>
-        {end ? <View style={[styles.end, { height: side, marginTop: axis.face }]}>{end}</View> : null}
+        {end && !fullWidth ? <View style={[styles.end, { height: side + 2 * axis.face }]}>{end}</View> : null}
       </View>
+      {/* The largest letters leave the name no width beside it. */}
+      {fullWidth ? end : null}
       {children}
     </View>
   );
@@ -48,8 +52,10 @@ export function MediaRow({ face, name, meta, end, children, size = "card", quiet
 
 const styles = StyleSheet.create({
   row: { gap: MEDIA_ROW.under },
+  dense: { gap: MEDIA_ROW.dense },
   head: { flexDirection: "row", alignItems: "flex-start" },
-  // As tall as the face, what ends the line centred on it: a taller control reaches as far above as below.
+  // As tall as the face, or as the name's line where larger text makes that taller, what ends the line centred on both:
+  // a taller control reaches as far above as below.
   end: { justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },
   name: { fontWeight: weights.semibold },

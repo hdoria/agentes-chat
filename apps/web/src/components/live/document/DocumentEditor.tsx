@@ -5,10 +5,10 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type FileFonts, type FontRef, isFontRole, LOCAL } from "@agenteschat/live";
 import { type PeerUser, readPeerState } from "@agenteschat/live/awareness";
 import { DOC_BODY, documentFonts, setDocumentFonts } from "@agenteschat/live/document";
-import { Button } from "@agenteschat/ui";
+import { Button, isApple } from "@agenteschat/ui";
 import { deleteSelection } from "prosemirror-commands";
 import type { Node as PMNode } from "prosemirror-model";
-import { type Command, EditorState, NodeSelection, Selection, TextSelection } from "prosemirror-state";
+import { type Command, EditorState, NodeSelection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -19,7 +19,6 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
 import { FontAssetUrl, fontFamilyCss, loadFontRef } from "../fonts";
-import { LiveMeta } from "../LiveHeader";
 import { PeerFace, usePeerLooks } from "../peers";
 import { redoWith, richUndo, undoWith } from "../rich/undo";
 import { DrivePicker } from "../slides/DrivePicker";
@@ -50,7 +49,6 @@ import {
   toggleDocList,
   toggleDocMark,
 } from "./commands";
-import { DocTitle } from "./DocTitle";
 import { ImageView } from "./image";
 import { docInputRules, pastedText } from "./input";
 import { docKeymap } from "./keys";
@@ -81,7 +79,16 @@ const QUOTE_CHARS = 200;
 const REVEAL_MS = 2400;
 
 const keep = (e: { preventDefault(): void }) => e.preventDefault();
-const noop = () => {};
+/** Room kept between the bubble over a selection and the page's right edge. */
+const BUBBLE_GAP = 8;
+
+/**
+ * Where the bubble over a selection starts: at the selection's first word, moved left when it would pass the
+ * page's right edge (a selection near the end of a line), never past its left one.
+ */
+export function bubbleLeft(x: number, width: number, room: number, gap = BUBBLE_GAP): number {
+  return Math.max(0, Math.min(x, room - width - gap));
+}
 
 /** The app's own text font: what a document draws its headings and text with until it has fonts of its own. */
 const APP_FONT: FontRef = "onest";
@@ -90,12 +97,6 @@ const docFontsKey = (doc: Y.Doc) => {
   const fonts = documentFonts(doc);
   return `${fonts?.heading ?? ""}|${fonts?.body ?? ""}`;
 };
-/** The caret to the text's start (Enter in the title). */
-const toStart: Command = (state, dispatch) => {
-  dispatch?.(state.tr.setSelection(Selection.atStart(state.doc)).scrollIntoView());
-  return true;
-};
-
 /** A file's name without its extension ("Praia.png" → "Praia"), as a picture's description. */
 const altOf = (name: string) => name.replace(/\.[a-z0-9]{1,5}$/i, "").slice(0, 500) || null;
 
@@ -210,6 +211,9 @@ export function DocumentEditor(props: LiveEditorProps) {
   const [driveOpen, setDriveOpen] = useState(false);
   const [uploading, setUploading] = useState(0);
   const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
+  const ask = useRef<HTMLDivElement>(null);
+  /** The bubble's left once measured against the page: its buttons always fit. */
+  const [bubbleX, setBubbleX] = useState<number | null>(null);
   const [agents, setAgents] = useState<AgentCaret[]>([]);
   const agentHosts = useRef(new Map<number, HTMLElement>());
   const fileId = artifact.id;
@@ -301,6 +305,16 @@ export function DocumentEditor(props: LiveEditorProps) {
     if (text) onQuote?.(text);
   };
 
+  // The bubble measured before it is painted: near a line's right edge it moves left so "Citar" is never cut.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when its words change width: the agent's name, the language
+  useLayoutEffect(() => {
+    if (!bubble || !canBubble || !ask.current || !page.current) {
+      setBubbleX(null);
+      return;
+    }
+    setBubbleX(bubbleLeft(bubble.x, ask.current.offsetWidth, page.current.clientWidth));
+  }, [bubble, canBubble, fileAgent, t]);
+
   const assetUrl = useCallback((asset: string) => api.live.assetUrl(orgId, fileId, asset), [api, orgId, fileId]);
 
   /** Runs a command on the text and gives the caret back to it. */
@@ -367,6 +381,8 @@ export function DocumentEditor(props: LiveEditorProps) {
     const undo = undoWith(undoManager);
     const redo = redoWith(undoManager);
     const missing = t("live.doc.image.missing");
+    /** Nothing in the document had the focus as the pointer went down: a click then is a reader's. */
+    let reading = false;
     const view: EditorView = new EditorView(el, {
       state: docState(fragment, room, {
         undo,
@@ -421,6 +437,22 @@ export function DocumentEditor(props: LiveEditorProps) {
             return true;
           }
           return false;
+        },
+        mousedown(v) {
+          reading = !v.hasFocus();
+          return false;
+        },
+        // A browser never follows a link in text that can be edited: a click does while reading (nothing of the
+        // document had the focus), ⌘ or Ctrl with it while writing.
+        click(v, event) {
+          const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+          if (!link || latest.current.readOnly) return false;
+          const asked = isApple() ? event.metaKey : event.ctrlKey;
+          if (!asked && !(reading && v.state.selection.empty)) return false;
+          event.preventDefault();
+          window.open(link.href, "_blank", "noopener");
+          if (reading) v.dom.blur();
+          return true;
         },
         focus(v) {
           if (!latest.current.readOnly) room.setLocal({ mode: "editing" });
@@ -671,15 +703,6 @@ export function DocumentEditor(props: LiveEditorProps) {
         )}
         <div ref={scroller} className="lf-doc__scroll">
           <article ref={page} className="wiki-doc__main lf-doc__page">
-            <DocTitle
-              key={artifact.id}
-              orgId={orgId}
-              fileId={artifact.id}
-              value={artifact.title}
-              canRename={!readOnly}
-              onEnter={() => run(toStart)}
-            />
-            <LiveMeta artifact={artifact} onVersions={props.onVersions ?? noop} />
             <div
               className="wiki-page__body wiki-prose lf-doc__prose"
               data-fonts={docFonts ? "" : undefined}
@@ -688,7 +711,11 @@ export function DocumentEditor(props: LiveEditorProps) {
               <div ref={host} className="lf-doc__host" />
             </div>
             {bubble && canBubble && (
-              <div className="lf-doc__ask ac-glass" style={{ left: bubble.x, top: bubble.y } as CSSProperties}>
+              <div
+                ref={ask}
+                className="lf-doc__ask ac-glass"
+                style={{ left: bubbleX ?? bubble.x, top: bubble.y } as CSSProperties}
+              >
                 {onQuote && (
                   <Button size="sm" variant="ghost" icon="quote" onMouseDown={keep} onClick={quoteSelection}>
                     {t("contextMenu.quote")}

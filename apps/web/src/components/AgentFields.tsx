@@ -116,7 +116,6 @@ export function BrainPickSelect({
       labels={{
         search: t("models.search"),
         searchPlaceholder: t("newAgent.brainPick.searchPlaceholder"),
-        noResults: t("models.noResults"),
         list: t("models.list"),
       }}
       renderValue={(o) =>
@@ -160,7 +159,6 @@ export function ModelSelect({
       labels={{
         search: t("models.search"),
         searchPlaceholder: t("models.searchPlaceholder"),
-        noResults: t("models.noResults"),
         list: t("models.list"),
       }}
       renderValue={(o) =>
@@ -513,7 +511,7 @@ export function LookRows({
             <EyesChoices look={look} onPick={pick} carousel />
           </div>
           <div className="agp-look__row">
-            <span className="newag__label">{t("look.onHead")}</span>
+            <span className="newag__label">{t("look.accessory")}</span>
             <AccessoryChoices look={look} onPick={pick} carousel />
           </div>
         </>

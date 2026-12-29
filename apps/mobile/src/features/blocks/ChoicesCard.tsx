@@ -3,6 +3,7 @@ import {
   answeredFirst,
   type ChoiceDraft,
   choiceDetail,
+  choiceFailure,
   choiceLetter,
   choiceSummary,
   emptyDraft,
@@ -11,7 +12,7 @@ import {
   pickChoice,
 } from "@agenteschat/client/lib/choices";
 import { whenAt } from "@agenteschat/client/lib/format";
-import { MAX_MESSAGE_LENGTH, tooLongRefusal } from "@agenteschat/client/lib/message-length";
+import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { breaksAfterSlashes } from "@agenteschat/client/lib/text";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -76,6 +77,9 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
           .join(" · "),
       ),
     );
+    const words = by
+      ? t("mobile.chat.question.answered", { name: by, answer: said })
+      : t("mobile.chat.question.answeredByYou", { answer: said });
     return (
       <AskCard
         id={id}
@@ -83,13 +87,15 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         agentId={a.createdBy.id}
         waitsFor={null}
         lead={questions.map((q) => q.question).join("\n")}
-        answer={{
-          done: true,
-          words: by
-            ? t("mobile.chat.question.answered", { name: by, answer: said })
-            : t("mobile.chat.question.answeredByYou", { answer: said }),
-          time: whenAt(t, i18n.language, answered.at),
-        }}
+        answer={{ done: true, words, time: whenAt(t, i18n.language, answered.at) }}
+        // In a conversation it folds to one line: what was picked for one question, how many for several, as the web's.
+        receipt={
+          questions.length > 1
+            ? by
+              ? t("choices.receiptBy", { name: by, count: questions.length })
+              : t("choices.receipt", { count: questions.length })
+            : words
+        }
       />
     );
   }
@@ -117,11 +123,10 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     if (next.send)
       answer.mutate(next.send, {
         onError: (e) => {
-          if (!answeredFirst(e))
-            toast({
-              title: tooLongRefusal(t, i18n.language, e, t("mobile.choices.tooLongFix")) ?? t("mobile.choices.failed"),
-              icon: "x",
-            });
+          if (!answeredFirst(e)) {
+            const words = { failed: t("mobile.choices.failed"), fix: t("mobile.choices.tooLongFix") };
+            toast({ title: choiceFailure(t, i18n.language, e, words), icon: "x" });
+          }
           void query.refetch();
         },
       });
@@ -132,6 +137,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         title={q.question}
         placeholder={t("mobile.chat.question.placeholder")}
         submitLabel={t("mobile.app.send")}
+        keep={`choice:${id}:${d.step}`}
         initial={d.others[d.step] ?? ""}
         limit={{ max: MAX_MESSAGE_LENGTH, fix: t("mobile.choices.tooLongFix") }}
         onSubmit={(text) => {

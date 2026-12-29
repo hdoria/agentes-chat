@@ -22,12 +22,14 @@ import {
   type LocalChoice,
   type LocalPlace,
   type LocalServerStatus,
+  OLD_PROCESSOR,
   type ReachWay,
   type StepChange,
   setupSteps,
 } from "../../control/local-server";
 import type { FirstStart } from "../../dev/first-run-start";
 import { CommandCopy } from "../../ui/bits";
+import { useFailed } from "../../ui/Toast";
 import { shortPath } from "../../ui/time";
 import { Access } from "./Access";
 import { ProblemLine } from "./discovery";
@@ -63,6 +65,7 @@ export function RunHere({
 }) {
   const { t } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const [status, setStatus] = useState<LocalServerStatus | null>(null);
   // A server (a Docker install) answering on this computer when the app doesn't run one: checked once.
   const [answering, setAnswering] = useState<string | null>(null);
@@ -185,7 +188,11 @@ export function RunHere({
         if (!warned.current || skipped.current) await host.hideLayer({ afterSitePaints: true }).catch(() => {});
       } catch (e) {
         if (e === "cancelled") backToSteps();
-        else setSetup((s) => s && { ...s, end: "failed" });
+        else if (e === OLD_PROCESSOR) {
+          setStatus((s) => s && { ...s, oldProcessor: true });
+          setSetup(null);
+        } else
+          setSetup((s) => s && { ...s, end: "failed", foreign: e === "foreign" || e === "otherApp" ? e : undefined });
       }
     },
     [host, ask, usage, backToSteps],
@@ -235,7 +242,10 @@ export function RunHere({
     // After a failure the app has put everything back already.
     if (setup?.end === "failed") return backToSteps();
     setSetup((s) => s && { ...s, end: "stopping" });
-    void host.cancelLocalSetup().catch(() => {});
+    void host.cancelLocalSetup().catch(() => {
+      setSetup((s) => (s?.end === "stopping" ? { ...s, end: "running" } : s));
+      failed();
+    });
   };
 
   // Development only (`?first=setup`): the setup starts at once.
@@ -275,13 +285,30 @@ export function RunHere({
       <HereSetup
         {...setup}
         port={status?.port ?? null}
+        dir={status?.dir ?? ""}
         previouslyShared={!!status?.reach}
         onCancel={cancelSetup}
+        onKeepData={() =>
+          void host.keepLocalFolder().then(
+            () => runSetup(setup.way ? "everywhere" : "here", { name, email }, setup.way ?? undefined),
+            () => setSetup((s) => s && { ...s, foreign: undefined }),
+          )
+        }
+        onNewDatabase={() =>
+          void host.newLocalFolder().then(
+            // The owner is known: the same choice again, in the new folder. Else back to the form, which asks for them.
+            () =>
+              ask
+                ? runSetup(setup.way ? "everywhere" : "here", { name, email }, setup.way ?? undefined)
+                : backToSteps(),
+            () => setSetup((s) => s && { ...s, foreign: undefined }),
+          )
+        }
         onRetry={() => void runSetup(setup.way ? "everywhere" : "here", { name, email }, setup.way ?? undefined)}
         onContinue={finish}
         onSkipReach={() => {
           skipped.current = true;
-          void host.stopLocalReach().catch(() => {});
+          void host.stopLocalReach().catch(failed);
         }}
         onRetryReach={() => {
           if (setup.way) void reachAgain(setup.way);
@@ -316,6 +343,21 @@ export function RunHere({
           {t("desktop.first.run.checking")}
         </p>
       </Flow>
+    );
+
+  if (view.kind === "oldProcessor")
+    return (
+      <Flow
+        screen="old-processor"
+        step={t("desktop.first.run.flow")}
+        title={t("desktop.oldProcessor.title")}
+        lead={t("desktop.oldProcessor.server")}
+        action={
+          <Button variant="primary" autoFocus onClick={onBack}>
+            {t("desktop.cover.otherServer")}
+          </Button>
+        }
+      />
     );
 
   if (view.kind === "running")

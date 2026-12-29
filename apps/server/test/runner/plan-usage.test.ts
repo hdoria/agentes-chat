@@ -316,6 +316,22 @@ test("Codex's credits: what is left, unlimited, none, and a workspace's spend ca
   expect(parsePlanUsage(spent)).toEqual(spent);
 });
 
+test("a Codex turn's update is sparse and per bucket: the week read before stays, and another bucket's says nothing", () => {
+  const week = { usedPercent: 100, windowDurationMins: 10080, resetsAt: RESET };
+  const hours = (usedPercent: number) => ({ usedPercent, windowDurationMins: 300, resetsAt: RESET });
+  const read = codexUsage(codexLimits({ primary: hours(40), secondary: week }), "probe", NOW - 60_000) as PlanUsage;
+  // The plan's bucket names its 5 hours alone: the full week stays, read when it was.
+  const turn = codexUsage(codexLimits({ primary: hours(8), secondary: null }), "turn", NOW, read) as PlanUsage;
+  expect(turn.windows).toEqual([
+    { kind: "seven_day", usedPercent: 100, resetsAt: new Date(RESET * 1000).toISOString(), at: read.at },
+    { kind: "five_hour", usedPercent: 8, resetsAt: new Date(RESET * 1000).toISOString() },
+  ]);
+  expect(oldestRead(turn)).toBe(Date.parse(read.at));
+  // A model with limits of its own reports its bucket: never in place of the plan's windows.
+  const other = codexLimits({ limitId: "codex_other_model", primary: hours(8), secondary: hours(3) });
+  expect(codexUsage(other, "turn", NOW, read)).toBeNull();
+});
+
 /** Google's usage panel for an Antigravity sign-in, line by line: every percentage is what is left. */
 const agyPanel = (gemini: { week: number; five: number }, argon = 100, info = "", color = (s: string) => s) =>
   [
@@ -673,7 +689,10 @@ test.if(posix)("Codex's probe: account/rateLimits/read on a short-lived app-serv
   ]);
   const rpc = logged(log).flatMap((l) => (typeof l.rpc === "string" ? [l.rpc] : []));
   expect(rpc).toEqual(["initialize", "account/rateLimits/read"]);
-  const pid = Number(logged(log).find((l) => l.start === "app-server")?.pid);
+  const started = logged(log).find((l) => l.start === "app-server");
+  // Open a second or two: with plugins on, it would begin the account's downloads and cut them short each time.
+  expect(started?.args).toEqual(["app-server", "-c", "features.plugins=false"]);
+  const pid = Number(started?.pid);
   await waitFor(() => !alive(pid));
 });
 

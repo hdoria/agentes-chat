@@ -134,6 +134,11 @@
               "voice": {
                 "type": "string",
                 "enum": ["on", "capped"]
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "Why it left. `asked_to_leave`: someone in the call told it to go, which ends an outside meeting."
               }
             },
             "required": ["id", "type", "callId", "agentId", "state", "voice"]
@@ -227,6 +232,16 @@
                         ]
                       },
                       "description": "How the line was spoken and carried, logged by core with the call: an agent's voice, model, first audio and playout gaps; the media path's packets, loss, jitter and round trip."
+                    },
+                    "by": {
+                      "type": "string",
+                      "pattern": "^p[0-9]{1,4}$",
+                      "description": "In an outside meeting, whose tile was lit as this was said (`seat_people`'s `key`). Left out when it isn't known: this server decides who that is and what they may have. Ignored in any other call."
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "description": "In an outside meeting, the speaker as its page names them."
                     }
                   },
                   "required": ["speaker", "startMs", "endMs", "text", "lang"]
@@ -345,6 +360,10 @@
               },
               "screenOn": {
                 "type": ["boolean", "null"]
+              },
+              "screenAsked": {
+                "type": "boolean",
+                "description": "An agent's screen is on, or off, because someone asked: on, it stays when its work ends, even if that work had opened it; off, its work doesn't turn it on again until someone asks for it."
               }
             },
             "required": ["id", "type", "callId", "identity", "micOn", "cameraOn", "screenOn"],
@@ -492,6 +511,192 @@
             },
             "required": ["id", "type", "callId", "recordingId", "state"],
             "description": "A recording the service films: `recording` once filming began, `stopped` when filming ended by itself (the view saw the call end, the length limit, or the recorder broke; the file still uploads), `uploaded` once the video is in the bucket (`POST /recordings/{id}/upload`), `failed` with why. A state never goes back."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": ["seat"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "seatId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "state": {
+                "type": "string",
+                "enum": ["starting", "waiting", "in", "ended"]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not_admitted",
+                  "refused_by_host",
+                  "refused_by_platform",
+                  "sign_in_needed",
+                  "check_needed",
+                  "bots_blocked",
+                  "removed",
+                  "meeting_ended",
+                  "asked_to_leave",
+                  "alone",
+                  "quiet",
+                  "time_limit",
+                  "lost",
+                  "page_changed",
+                  "left"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "required": ["id", "type", "callId", "seatId", "state", "at"],
+            "description": "A guest in an outside meeting (`seatId`): `waiting` to be let in, `in` it, or `ended` with why. A state never goes back."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": ["seat_speakers"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "seatId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  },
+                  "required": ["at", "name"]
+                },
+                "maxItems": 200
+              }
+            },
+            "required": ["id", "type", "callId", "seatId", "items"],
+            "description": "Accepted and not kept: `seat_people` and each line's `by` say who speaks."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": ["seat_ask"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "seatId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "at": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "required": ["id", "type", "callId", "seatId", "text", "at"],
+            "description": "Accepted and not kept: what is asked there is handed over (`/handoff`) with who asked."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "type": {
+                "type": "string",
+                "enum": ["seat_people"]
+              },
+              "callId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "seatId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000,
+                "description": "How many people are in besides the agent. Above the list: some of them aren't seen."
+              },
+              "fresh": {
+                "type": "boolean",
+                "enum": [true],
+                "description": "No key here was ever another tile's, and a line with two voices in it has no `by`. Left out: this server takes nobody there for a member, whatever they say."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^p[0-9]{1,4}$",
+                      "description": "In an outside meeting, whose tile was lit as this was said (`seat_people`'s `key`). Left out when it isn't known: this server decides who that is and what they may have. Ignored in any other call."
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "session": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "On Google Meet, the number the tile's own id ends in (`spaces/{space}/devices/{number}`): Google says whose account is behind it. Left out when its id isn't so: that tile is nobody's."
+                    }
+                  },
+                  "required": ["key", "name"]
+                },
+                "maxItems": 200
+              }
+            },
+            "required": ["id", "type", "callId", "seatId", "total", "items"],
+            "description": "Everyone the meeting's page shows, whole, each time it changes."
           }
         ]
       },
@@ -501,6 +706,10 @@
           "hand": {
             "type": ["number", "null"],
             "description": "When the hand went up (ms), null while down."
+          },
+          "weak": {
+            "type": "boolean",
+            "description": "A person on a weak connection."
           },
           "quiet": {
             "type": "boolean",
@@ -791,6 +1000,26 @@
                 },
                 "maxItems": 2,
                 "description": "What links it to other agents in a shared office on camera: another agent of the call with one in common sits there with it, when both rooms are offices."
+              },
+              "workWaits": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "string",
+                    "enum": ["plan", "budget", "computer", "provider", "ai"]
+                  },
+                  "until": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": ["on"],
+                "description": "Work asked of it in this call can't go on now: its plan's limit, its budget, its computer, its AI provider, or having no AI until someone puts right what the chat shows (`ai`), and when that ends, when known. Absent when none waits. The notes of each spoken answer (`/reply`) say it as it is then."
+              },
+              "gender": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "In an outside meeting, how the agent speaks of itself in languages with grammatical gender."
               }
             },
             "required": ["name", "role", "persona", "computer", "screen"]
@@ -867,6 +1096,15 @@
             },
             "maxItems": 200
           },
+          "hearingNames": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "maxItems": 200,
+            "description": "In an outside meeting, what the hearing leans toward: the workspace's people, agents and services. Never put in a prompt nor said there."
+          },
           "recentChat": {
             "type": "array",
             "items": {
@@ -889,6 +1127,44 @@
               "required": ["identity", "text", "at"]
             },
             "maxItems": 20
+          },
+          "outside": {
+            "type": "object",
+            "properties": {
+              "sender": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "The first name of who sent it; empty: gone since."
+              },
+              "language": {
+                "type": "string",
+                "maxLength": 16
+              },
+              "brief": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 20000
+                    }
+                  },
+                  "required": ["title", "text"]
+                },
+                "maxItems": 5
+              }
+            },
+            "required": ["sender", "language", "brief", "files"],
+            "description": "The call is a meeting with people from outside: every field about the workspace is empty, and anyone there may ask for what is here. What a member of the workspace may have is added by `/reply` itself, on their turn alone."
           }
         },
         "required": ["call", "agent", "org", "roster", "names", "recentChat"]
@@ -953,7 +1229,22 @@
           "speaker": {
             "type": "string",
             "pattern": "^u:[A-Za-z0-9_-]{1,64}$",
-            "description": "The person whose turn this answers: the turn's date and time are in their zone."
+            "description": "The person whose turn this answers: the turn's date and time are in their zone. In an outside meeting, left out for a line of the meeting's own chat, and only for one: nobody is asked to say that again."
+          },
+          "by": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$",
+            "description": "In an outside meeting, whose tile was lit as this was said (`seat_people`'s `key`). Left out when it isn't known: this server decides who that is and what they may have. Ignored in any other call."
+          },
+          "memberNotes": {
+            "type": "string",
+            "maxLength": 8000,
+            "description": "In an outside meeting, the notes only a member of the workspace may have (their work, answers not said yet): read when the turn is one's, else dropped."
+          },
+          "lang": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The language the call is in (`pt`, `en`), for the line an agent says when its AI can't answer. Without it, the speaker's."
           }
         },
         "required": ["callId", "agentId", "system", "messages", "maxTokens"]
@@ -972,10 +1263,44 @@
           "data": {
             "type": "string",
             "maxLength": 2800000
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "In an outside meeting, whose it is as its page names them."
           }
         },
         "required": ["speaker", "mediaType", "data"],
         "description": "The latest picture of the screen a person (`speaker`) shares in the call, base64. A spoken answer sees it and keeps nothing; handed-over work keeps it as a file only when it is the speaker's own."
+      },
+      "VoiceWarm": {
+        "type": "object",
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "system": {
+            "type": "string",
+            "maxLength": 40000,
+            "default": "",
+            "description": "As in its answers."
+          },
+          "own": {
+            "type": "string",
+            "maxLength": 40000,
+            "description": "The agent's own prompt, the first of its answers' messages. Left out in an outside meeting."
+          },
+          "end": {
+            "type": "boolean",
+            "description": "The agent left the call: what was made ready is closed."
+          }
+        },
+        "required": ["callId", "agentId"]
       },
       "VoiceWhoAnswer": {
         "type": "object",
@@ -1116,6 +1441,11 @@
           },
           "screen": {
             "$ref": "#/components/schemas/VoiceScreen"
+          },
+          "by": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$",
+            "description": "In an outside meeting, whose tile was lit as this was said (`seat_people`'s `key`). Left out when it isn't known: this server decides who that is and what they may have. Ignored in any other call."
           }
         },
         "required": ["callId", "agentId", "speaker", "text"]
@@ -1135,9 +1465,23 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4000
+          },
+          "speaker": {
+            "type": "string",
+            "pattern": "^u:[A-Za-z0-9_-]{1,64}$",
+            "description": "Whom it is for: a guest reads it in their own conversation with the agent. Absent: the call's."
           }
         },
         "required": ["callId", "agentId", "text"]
+      },
+      "VoiceKept": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "type": "boolean"
+          }
+        },
+        "required": ["kept"]
       },
       "VoiceControl": {
         "type": "object",
@@ -1157,13 +1501,24 @@
           },
           "action": {
             "type": "string",
-            "enum": ["record", "stop_recording", "invite"]
+            "enum": ["record", "stop_recording", "invite", "stop_work", "show", "pace"],
+            "description": "`stop_work`: what the agent does for this call, asked by them (or by anyone, when they may stop it). `show`: the agent's own screen, on an outside meeting's shared window. `pace`: keep the agent's `pace` for every call, never from an outside meeting."
+          },
+          "by": {
+            "type": "string",
+            "pattern": "^p[0-9]{1,4}$",
+            "description": "In an outside meeting, whose tile was lit as this was said (`seat_people`'s `key`). Left out when it isn't known: this server decides who that is and what they may have. Ignored in any other call."
           },
           "name": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
             "description": "`invite`: whom, as said aloud."
+          },
+          "pace": {
+            "type": "string",
+            "enum": ["slower", "normal", "faster"],
+            "description": "`pace`: how fast the agent speaks from now on."
           }
         },
         "required": ["callId", "agentId", "speaker", "action"]
@@ -1279,7 +1634,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1358,7 +1713,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1446,7 +1801,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1462,7 +1817,7 @@
       "post": {
         "tags": ["Voice"],
         "summary": "An agent's spoken answer, streamed as it is written",
-        "description": "NDJSON: one `{\"delta\":\"…\"}` line per piece of text, then `{\"done\":true,\"costNanoUsd\":n}`; a failure after the first line ends with `{\"error\":\"<code>\"}`. Refused before any line when the call isn't live, the agent isn't in it, or the workspace can't work now.",
+        "description": "NDJSON: one `{\"delta\":\"…\"}` line per piece of text, then `{\"done\":true,\"costNanoUsd\":n}` (0 when the agent's own AI answered); the first also has `screen`: whether the agent's screen can show in the call now (as in its context, which a person's permission or switch may have changed since it joined); a failure after the first line ends with `{\"error\":\"<code>\"}`. Refused before any line when the call isn't live, the agent isn't in it, or the workspace can't work now.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1525,7 +1880,86 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/warm": {
+      "post": {
+        "tags": ["Voice"],
+        "summary": "An agent will speak in the call, or no longer: its own AI is made ready, or let go",
+        "description": "Answered at once. An agent whose AI can't get ready is found out by its first answer (`call.ai`), never here.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceWarm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceOk"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bridge token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`call.agent_not_in`, `call.speaker`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such call (`call.not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1541,7 +1975,7 @@
       "post": {
         "tags": ["Voice"],
         "summary": "Which agents answer a person's turn, in order",
-        "description": "The model `VOICE_WHO_MODEL` names reads the turn, what was said before it and who is in the call. Recorded as router usage. Answers 409 (`call.who_failed`) when it can't answer in time: nobody answers that turn.",
+        "description": "An agent's own AI reads the turn, what was said before it and who is in the call, or a rule picks where none can. Where the switch leaves the workspace out, the model `VOICE_WHO_MODEL` names does, recorded as router usage. Answers 409 (`call.who_failed`) when it can't answer in time: nobody answers that turn.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1604,7 +2038,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1682,7 +2116,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1760,7 +2194,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1775,8 +2209,8 @@
     "/control": {
       "post": {
         "tags": ["Voice"],
-        "summary": "A call control an agent moves when someone asks it out loud: start or stop the recording, invite someone",
-        "description": "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, …) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off, is done.",
+        "summary": "A call control an agent moves when someone asks it out loud: start or stop the recording, invite someone, stop its work, keep its pace",
+        "description": "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, …) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off or work already over, is done. `pace` answers `kept`: false when who asked can't change the agent, so it holds for this call alone.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1793,7 +2227,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VoiceOk"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VoiceOk"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceKept"
+                    }
+                  ]
                 }
               }
             }
@@ -1839,7 +2280,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1929,7 +2370,7 @@
             }
           },
           "409": {
-            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`)",
+            "description": "The call ended (`call.ended`); no answer on who answers (`call.who_failed`, `call.who_off`); the agent's own AI can't answer (`call.ai`, on `/reply` alone, before any word: `params.ai` is why, `params.say` the line to say for it, empty for none, `params.forYou` whether it is only for the speaker)",
             "content": {
               "application/json": {
                 "schema": {

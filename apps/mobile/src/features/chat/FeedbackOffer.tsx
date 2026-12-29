@@ -9,6 +9,7 @@ import { useOrg } from "@/providers/org";
 import { LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { boldRuns } from "./actions";
+import { useRowGrows } from "./ClippedMessage";
 import { useCardTop, useMessageCardFrame } from "./look";
 import { useRowMeId } from "./row-data";
 
@@ -32,6 +33,7 @@ export function FeedbackOfferRow({ message: m }: { message: Message }) {
   const prefs = useSetChatPrefs(orgId);
   const toast = useToast();
   const [open, setOpen] = useState(false);
+  const grows = useRowGrows();
   // A card under the message's words: the body's card gap above it, as every card in a message.
   const cardTop = useCardTop();
   const card = useMessageCardFrame();
@@ -103,7 +105,10 @@ export function FeedbackOfferRow({ message: m }: { message: Message }) {
           )}
           <RowAction
             label={t(open ? "feedback.offer.hide" : sent ? "feedback.offer.view" : "feedback.offer.see")}
-            onPress={() => setOpen(!open)}
+            onPress={() => {
+              grows?.(!open);
+              setOpen(!open);
+            }}
           />
           {sent && org ? (
             <RowAction

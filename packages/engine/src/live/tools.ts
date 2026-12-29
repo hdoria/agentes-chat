@@ -30,6 +30,7 @@ import {
   isLiveArtifactKind,
   type LiveArtifactKind,
   type LivePicture,
+  readsFileForEveryone,
   requireLiveFile,
 } from "../artifacts";
 import { TtlCache } from "../cache";
@@ -2737,6 +2738,9 @@ const PROVIDER_CAUSES: Record<ImageProviderSaid["cause"], string> = {
   down: "It failed this time. Say so; try once more only if it matters.",
   timeout: "It took too long this time. Say so; try once more only if it matters.",
   unreachable: "It couldn't be reached this time. Say so; try once more only if it matters.",
+  // A call that lists no tools and holds no conversation: never these causes, worded for the type alone.
+  too_many_tools: "It refused the request. Say so, with its words.",
+  small_context: "It refused the request. Say so, with its words.",
   ours: "The server's own key was refused: nothing anyone here can fix. Say so.",
   said: "Say so, with its words. The same request again would fail the same way: change what they point at, or say why it can't be made.",
 };
@@ -2869,6 +2873,7 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
     description:
       "Read a live spreadsheet: its sheets, then one sheet's cells as rows (row numbers, column letters, values as shown). `range` reads part of it (B2:C40, Sheet 2!A1:F9); `formulas` also gives each formula, in English; a long sheet goes on at `offset` (rows). Read a file before changing it when you don't know what is in it.",
     scope: "drive:read",
+    everyMember: readsFileForEveryone("file"),
     inputSchema: {
       type: "object",
       properties: {
@@ -3126,6 +3131,7 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
     description:
       "Read a live presentation: each slide's number, id and layout, its elements (ids, roles, boxes on the 1920×1080 slide, text as Markdown, pictures, charts, tables) and its speaker notes. A long deck goes on at `offset` (slides).",
     scope: "drive:read",
+    everyMember: readsFileForEveryone("file"),
     inputSchema: {
       type: "object",
       properties: { file: FILE_INPUT, offset: { type: "integer", minimum: 0 } },
@@ -3355,6 +3361,7 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
     description:
       "Read a live canvas: its frames with the shapes in each (type, id, position and size, text, its look, who made it, a picture's asset id, crop and the prompt it was made from; lines, arrows and pen strokes too), then what is in no frame. Pen strokes are people's marks (a circle around a picture, a scribble): read them as pointing at what they cover. A screen (what add_html or capture_page put on) is one line; `screen` (its group's id or name) gives its markup instead, with what people changed on it written in: change it with edit_html. A long read goes on at `offset` (lines; a screen's characters).",
     scope: "drive:read",
+    everyMember: readsFileForEveryone("file"),
     inputSchema: {
       type: "object",
       properties: {

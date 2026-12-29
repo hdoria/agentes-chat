@@ -67,8 +67,9 @@ export function setupOutcome(results: readonly AgentSetupResult[], asked: number
 /** A new agent's Autonomia when nobody chose one, as the engine's `DEFAULT_MISSION_COMMAND_APPROVAL`. */
 export const DEFAULT_AUTONOMY: CommandApproval = "low_risk_auto";
 
-/** "Não pergunta": an Autonomia's name. */
-export const autonomyName = (t: TFunction, a: CommandApproval) => t(`missions.commandApproval.${a}`);
+/** "Nunca perguntar": an Autonomia's name, the same three an agent's Approvals have. */
+export const autonomyName = (t: TFunction, a: CommandApproval) =>
+  t(`approvalsLevel.${a === "low_risk_auto" ? "risky" : a}.title`);
 
 /** "Autonomia: Não pergunta", the last of a setup's words. */
 export const autonomyWords = (t: TFunction, a: CommandApproval) =>
@@ -90,11 +91,15 @@ export function setupResultLine(
   return `${ai} · ${autonomy}`;
 }
 
+/** An agent's line with the computer the setup gives it, where it had none. */
+export const withComputer = (t: TFunction, r: AgentSetupResult | undefined, line: string) =>
+  r?.computer ? `${line} · ${t("agentPage.work.brain.copy.computer", { computer: r.computer.name })}` : line;
+
 function aiLine(t: TFunction, r: AgentSetupResult, o: { now: string; owner?: string | null | undefined }): string {
   const p = r.params ?? {};
   if (r.status === "same") return t("agentPage.work.brain.copy.same");
   if (r.status === "applied") {
-    if (!r.keeps) return t("agentPage.work.brain.copy.now", { brain: o.now });
+    if (!r.keeps) return withComputer(t, r, t("agentPage.work.brain.copy.now", { brain: o.now }));
     return r.keeps.account
       ? t("agentPage.work.brain.copy.keeps", { account: r.keeps.account })
       : t("agentPage.work.brain.copy.keepsOwn");

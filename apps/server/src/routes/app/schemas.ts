@@ -2,6 +2,7 @@ import { ACCOUNT_KINDS, BRAIN_EFFORTS, BRAIN_SPEEDS } from "@agenteschat/adapter
 import { schema } from "@agenteschat/db";
 import {
   AGENT_ACTION_KINDS,
+  AGENT_EMAIL_STATES,
   AGENT_STYLES,
   CHAT_AGENT_LISTS,
   CHAT_LIST_STYLES,
@@ -9,6 +10,7 @@ import {
   CHAT_STYLES,
   CHAT_TEXT_SIZES,
   CHAT_TONES,
+  CHAT_WIDTHS,
   MAX_PHOTO_DIM,
   ONBOARDING_STEPS,
   SHOWN_MAINTENANCE_KINDS,
@@ -22,6 +24,7 @@ import {
 } from "@agenteschat/engine";
 import { CONTEXT_LIMITS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@agenteschat/providers";
 import { z } from "@hono/zod-openapi";
+import { CallPace } from "./call-schemas";
 
 /** What we do to the workspace's own computer (`shownMaintenance`, ADR 0257), which the apps say instead of offline. */
 export const MaintenanceView = z
@@ -253,6 +256,10 @@ export const ChatPrefs = z
       description:
         "Where the sidebar lists agents: `dms` (with the people in Mensagens diretas) or `sections` (in Agentes and a part per sector); absent: `dms`.",
     }),
+    width: z.enum(CHAT_WIDTHS).optional().openapi({
+      description:
+        "How wide the messages and the composer get on a large screen, in one centered column; absent: `full` (no limit).",
+    }),
     fullMessages: z.boolean().optional().openapi({
       description: "Show messages in full without See more; absent: long messages are folded.",
     }),
@@ -263,6 +270,10 @@ export const ChatPrefs = z
     feedbackAuto: z.boolean().optional().openapi({
       description:
         "Always send: a report an agent offers about the app goes with its reply, without asking; absent: it asks.",
+    }),
+    approvalCards: z.boolean().optional().openapi({
+      description:
+        "Ask me next time: an agent that never asks still opens a card for an approval its own rules send to this person; absent: it is done at once, with a receipt.",
     }),
     wallpaper: Wallpaper.optional().openapi({ description: "The background behind every conversation; absent: none." }),
     wallpapers: z.record(z.uuid(), Wallpaper).optional().openapi({
@@ -359,6 +370,22 @@ export const Organization = z
       description:
         "Who the workspace is for (ADR 0159): `team` or `personal`. It changes the apps' defaults and words, never what anyone may do. Changed with `PATCH …/settings`.",
     }),
+    agentMail: z
+      .object({
+        domain: z.string(),
+        suffix: z.string().nullable().openapi({
+          description:
+            "What a new agent's address ends with: `@acme.agents.example.com`, or the workspace's own domain while its agents are on it. Null until its first agent has one.",
+        }),
+        newAgents: z.boolean().openapi({ description: "Whether a new agent's email starts on." }),
+        ownDomain: z.boolean().openapi({
+          description: "The workspace may put its agents' addresses on a domain of its own (`…/email/domain`).",
+        }),
+      })
+      .optional()
+      .openapi({
+        description: "In `GET /me`: its agents have their own email addresses (ADR 0333). Absent: they have none here.",
+      }),
   })
   .openapi("Organization");
 
@@ -403,6 +430,10 @@ export const EndpointModel = z
       .enum(["ok", "no_tools", "failed"])
       .optional()
       .openapi({ description: "The last test call: it called a tool, answered without one, or failed." }),
+    images: z.boolean().optional().openapi({
+      description:
+        "Tools' pictures go to it (\"Reads images\"). Absent: as the endpoint's model list says, and none when it says nothing.",
+    }),
   })
   .openapi("EndpointModel");
 
@@ -510,7 +541,7 @@ export const AgentEditors = z
 /** How much an agent asks before acting (ADR 0173). */
 export const ApprovalsLevel = z.enum(["always", "risky", "never"]).openapi("ApprovalsLevel", {
   description:
-    "`always`: every write to a connected app asks a person. `risky` (the default): what is marked sensitive asks. `never`: only merge, deploy, rollback and the like ask. A routine's run, and one a routine's reading feeds, ask for every write to a connected app at any level. Scopes, connector access and the budget bind at every level.",
+    "`always`: every write to a connected app asks a person. `risky`: what is marked sensitive asks. `never` (where a new workspace starts): nothing asks, merge, deploy and rollback included; only the tools whose job is asking keep their card. A routine's run, and one a routine's reading feeds, ask for every write to a connected app at any level. Scopes, connector access and the budget bind at every level.",
 });
 
 /** An agent's autonomy brakes (ADR 0131): what it may start that nobody asked for directly, and whom it may call. */
@@ -535,6 +566,10 @@ export const AgentBrakes = z
       description: "Its project (a repository, a product): agents of different projects don't call each other.",
     }),
     otherProjects: z.boolean().openapi({ description: "It may call agents of other projects too." }),
+    callPeople: z.boolean().openapi({
+      description:
+        "It may ring a person, in a call, when something is urgent. Off: only calls people ask for. Where `GET /calls/available` says `agentCalls`.",
+    }),
   })
   .openapi("AgentBrakes");
 
@@ -727,6 +762,13 @@ export const Agent = z
       description:
         "Whether the current person's lists and pickers name it: every agent with `view_all_agents` or `manage_agents`, but a private one (it answers only its owner) only for who sees how it works (`seesDetails`). False: it stays out of every list; its messages and its public card still show. Absent (older servers): true.",
     }),
+    email: z
+      .object({ address: z.string(), state: z.enum(AGENT_EMAIL_STATES) })
+      .optional()
+      .openapi({
+        description:
+          "Its own email address (ADR 0333), for whoever its lists name it to. `creating`: it doesn't receive yet. Absent: agents have no email here, or its address is still on the way.",
+      }),
     appearance: AgentAppearance.nullable().openapi({ description: "Its look; null = the default." }),
     mediaReplies: z.boolean().openapi({
       description:
@@ -751,6 +793,7 @@ export const Agent = z
     callLook: z.enum(["calm", "natural", "expressive"]).optional().openapi({
       description: "How lively its face is in calls: how often it nods and glances.",
     }),
+    callPace: CallPace.optional().openapi({ description: "How fast it speaks in calls." }),
     cameraScene: z.string().nullable().optional().openapi({
       description: "The room its camera shows in calls: the one in use (its default when nobody chose one).",
     }),
@@ -846,7 +889,8 @@ export const Channel = z
         "Channel list only: messages since you last read it (since you joined, if never), not yours; a thread reply counts only in a thread you follow; an agent's sticker or GIF after its own reply never (ADR 0091). At most 100; 0 when you're not a member.",
     }),
     mentionCount: z.number().int().optional().openapi({
-      description: "Channel list only: of `unreadCount`, the messages that mention you (counted even while muted).",
+      description:
+        "Channel list only: of `unreadCount`, the messages for you: they mention you, or reply in a thread you follow (counted even while muted).",
     }),
     lastReadAt: z.string().nullable().optional().openapi({
       description:
@@ -894,7 +938,15 @@ export const Channel = z
   .openapi("Channel");
 
 const MessageUsage = z
-  .object({ model: z.string(), inputTokens: z.number(), outputTokens: z.number() })
+  .object({
+    model: z.string(),
+    inputTokens: z.number(),
+    outputTokens: z.number(),
+    paidBy: z.object({ plan: z.string().nullable(), owner: z.string().nullable() }).optional().openapi({
+      description:
+        "Whose plan the run spent: its name (never an email) and its owner's; `plan` null: the workspace's own API key. Absent when unknown.",
+    }),
+  })
   .openapi("MessageUsage", { description: "Agent messages: model and tokens of the run that wrote it (no money)." });
 
 export const AgentAction = z
@@ -964,9 +1016,11 @@ export const WorkView = z
     title: z.string(),
     status: z.enum(["queued", "live", "done", "failed", "canceled"]),
     state: z
-      .enum(["working", "waiting_approval", "waiting_input", "paused", "waiting_computer", "queued"])
+      .enum(["working", "waiting_approval", "waiting_input", "paused", "agents_paused", "waiting_computer", "queued"])
       .nullable()
-      .openapi({ description: "While live: what its run does now." }),
+      .openapi({
+        description: "While live: what its run does now. `agents_paused`: an admin paused every agent (ADR 0340).",
+      }),
     how: z.enum(["agent", "auto", "handed"]).openapi({
       description: "`handed`: another agent handed it over; it reports where the person asked.",
     }),
@@ -1155,6 +1209,14 @@ const MessageBase = z.object({
     description: "On a run's last message here: the works it handed over to other agents, each with its line.",
   }),
   createdAt: z.string(),
+  editedAt: z.string().nullable().openapi({
+    description:
+      "When its words last changed: its writer edited it (`GET …/messages/{id}/versions`), or a routine's post of the day was added to (`meta.routineAdds` says where each addition starts). Null: as it was posted.",
+  }),
+  deleted: z.literal(true).optional().openapi({
+    description:
+      "It was deleted and its thread goes on: it holds its place with no words (`body` only says so, in English) and nothing it carried.",
+  }),
 });
 
 export const Message = MessageBase.extend({
@@ -1292,7 +1354,10 @@ export const BrainOption = z
         efforts: z
           .array(z.enum(["low", "medium", "high", "xhigh", "max"]))
           .optional()
-          .openapi({ description: "Devin: the effort levels its variants run at (absent: every level)." }),
+          .openapi({
+            description:
+              "The effort levels its CLI lists for it: Devin (absent: every level), Codex (absent: up to high).",
+          }),
         fast: z
           .boolean()
           .optional()
@@ -1608,6 +1673,13 @@ export const AgentSetup = z
       description:
         "Its Autonomia, set wherever the caller may set it by hand (an admin or the agent's owner), whatever the AI takes; omitted = each agent keeps its own.",
     }),
+    noComputer: z.literal(true).optional().openapi({
+      description: "With the API brain, an undo: the agent works on no computer again (`AgentSetupResult.before`).",
+    }),
+    accountOnly: z.literal(true).optional().openapi({
+      description:
+        "Only the account or the key changes: each agent keeps its model (where the new one runs it), effort, speed and context, and the setup's model is for the others.",
+    }),
   })
   .openapi("AgentSetup");
 
@@ -1630,6 +1702,9 @@ export const AgentSetupResult = z
     }),
     keeps: z.object({ account: z.string().nullable() }).optional().openapi({
       description: "It keeps the account it has (another person's plan): its name; null = its computer's own.",
+    }),
+    computer: z.object({ id: z.uuid(), name: z.string() }).optional().openapi({
+      description: "It had no computer: it works on the account's from now on (in a preview: would).",
     }),
     reason: z
       .enum([

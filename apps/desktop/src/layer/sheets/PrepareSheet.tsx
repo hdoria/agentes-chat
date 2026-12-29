@@ -1,13 +1,13 @@
 /**
- * "macOS asks three things, once" (route `prepare`, ADR 0265 §7): right after this Mac was made ready, the
+ * "macOS asks four things, once" (route `prepare`, ADR 0265 §7): right after this Mac was made ready, the
  * permissions agents need, asked now so nothing stops them later. Each row reads its state live (`useMacGrants`: when
- * the window comes back to the front, and every few seconds while one is off): "On" in the ok colour, or Allow. Allow
+ * the window comes back to the front, and every few seconds while one is off): "On" in the ok colour, or Turn on. Turn on
  * raises the system's prompt the first time and opens System Settings after that (always for Full Disk Access); the
  * row being turned on there says so under it, with the pixel spinner, until macOS says it is on.
  *
  * Kept by the app from the start (`setSetupState`), so when macOS quits it for Screen Recording or Full Disk Access
- * it opens here again (`resumed`, every state read fresh). Do it later and Continue both end it: being ready never
- * depends on it.
+ * it opens here again (`resumed`, every state read fresh). Do it later ends it, Continue once every one is on: being
+ * ready never depends on it.
  */
 import { Button, Icon, type IconName } from "@agenteschat/ui";
 import { useCallback, useEffect, useState } from "react";
@@ -18,7 +18,12 @@ import { useMacGrants } from "../../ui/permissions";
 import { hintFor, PrefRow } from "../../ui/settings";
 import { Sheet, SheetIcon, SheetWaiting } from "./SheetFrame";
 
-const ICONS: Record<MacPermission, IconName> = { notifications: "bell", screen: "eye", disk: "drive" };
+const ICONS: Record<MacPermission, IconName> = {
+  notifications: "bell",
+  screen: "eye",
+  disk: "drive",
+  accessibility: "pointer",
+};
 
 /**
  * The permission the person is turning on in System Settings: the one they just sent there, else (after macOS
@@ -81,12 +86,13 @@ export function PrepareSheet({
         )
       }
       acts={
-        <>
-          {!(grants && allDone(grants)) && <Button onClick={finish}>{t("desktop.sheets.prepare.later")}</Button>}
+        grants && allDone(grants) ? (
           <Button variant="primary" onClick={finish}>
             {t("desktop.common.continue")}
           </Button>
-        </>
+        ) : (
+          <Button onClick={finish}>{t("desktop.sheets.prepare.later")}</Button>
+        )
       }
     >
       <div className="dk-sh__rows">
@@ -111,14 +117,14 @@ export function PrepareSheet({
                     {t("desktop.prepare.on")}
                   </span>
                 ) : grant ? (
-                  // Bordered: Continue is the sheet's one primary button.
+                  // The row's quiet action, its words alone: the plates are the footer's.
                   <Button
-                    size="sm"
+                    variant="link"
                     loading={pending === p}
                     disabled={pending !== null && pending !== p}
                     onClick={() => allow(p, grant)}
                   >
-                    {t("desktop.pair.allow")}
+                    {t("desktop.settings.essentials.turnOn")}
                   </Button>
                 ) : null
               }
@@ -127,7 +133,7 @@ export function PrepareSheet({
                   <SheetWaiting>
                     {there}
                     {/* Screen Recording and Full Disk Access take effect once the app opens again. */}
-                    {p !== "notifications" && <small>{t("desktop.prepare.reopen")}</small>}
+                    {(p === "screen" || p === "disk") && <small>{t("desktop.prepare.reopen")}</small>}
                   </SheetWaiting>
                 )
               }

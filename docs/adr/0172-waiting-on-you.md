@@ -78,6 +78,12 @@ the work it belongs to.
   anywhere else, and on the phone, a request whose card is a message opens at that message, in its thread or its
   conversation (`waitingOpen`), never on its kind's own page.
 
+## Addendum (2026-12-16). Help on a screen lights a thread
+
+A thread whose reply is the card of an agent's pending request for help on its screen (`browser_ask_person`, nobody
+in control yet) needs whom it asked (whom its inbox item went to: who may drive that screen), as a question or an
+approval there does. Its line under the root, its chip and the Threads page's "Esperando você" say so.
+
 ## Addendum (2026-12-18). Finding an agent's request from another conversation
 
 An agent can keep working while a step waits for approval inside a thread. The request appears above the composer
@@ -129,3 +135,30 @@ message to the waiting work. It goes through the same inbox as an explicit corre
 the card first, no correction is relayed by the losing withdrawal. The conversation turn stays quiet only
 when the recorded tool results show that it handed this change back, with no additional actions, cards,
 receipts or new questions to answer. The work delivers the result and an unanswered part stays due (ADR 0121).
+
+## Addendum (2026-12-23). A change or a new agent to apply waits here too
+
+A card an agent posts for one person to apply (`workspace_action`, `agent_proposal`) writes a waiting row for that
+person (`notifyCardWaits`): the `change_request` a card sent on already writes for whoever may decide, in the same
+group, so the inbox draws the card and every way it ends takes the row away. Sent on, it stops waiting on who sent it.
+The row is `quiet` (`NotifyInput`): counted and listed, never pushed, rung or shown as a banner.
+
+Cards that keep no state on the server (connect an app, install a skill, invite from another agent) write none: nothing
+would take their row away when they are ignored. The team card writes none either: no inbox row draws it.
+
+## Addendum (2026-12-25). A team, an app to connect and a skill to install wait here too
+
+Those three cards write the same quiet row (`notifyCardWaits`, group `change_request:card:<messageId>`), with the card's
+kind in `source.action`, the app or the skill in `source.label` and how many agents in `latest.agents` (never in the
+label, which the phone reads as the place). The inbox doesn't draw the card: the row opens it in its conversation.
+
+- **Whose:** the person who asked, when they may answer it (anyone may connect an app as their own, GitHub aside); else
+  whoever may and reads that conversation.
+- **Leaves:** when the team is created, dismissed or replaced; when the app is connected (`settleConnectCards`) or an
+  admin is asked for it, for who asked (it still waits on the admins it waited on); when a skill is installed from that
+  link or .zip, from the card or Settings. The same app or skill offered again to the same person in the same place
+  keeps only the newest row.
+- **At most:** a team's own 24 hours, seven days for the other two. `expireCardAsks` closes those each minute, with rows
+  whose message was deleted and skills that got here another way.
+- **None:** for a Connect card with no address ("Add MCP"): nothing in it says which server answers it.
+- **In a task's conversation** they wait on who reads the task, as do new agents and workspace changes.

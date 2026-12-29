@@ -82,7 +82,7 @@ export function DmAudienceSection({
               </GroupedList>
             </>
           ) : needle ? (
-            <GroupedFooter>{t("share.noResults")}</GroupedFooter>
+            <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
           ) : null}
           {value.userIds.length === 0 ? <GroupedFooter>{t("audience.dm.empty")}</GroupedFooter> : null}
         </>

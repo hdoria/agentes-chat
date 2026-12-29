@@ -1,4 +1,11 @@
-import { type CodingAppId, codingAppIds, codingApps, isCodingApp } from "@agenteschat/providers/coding";
+import {
+  type CodingAppId,
+  codingAppIds,
+  codingApps,
+  isCodingApp,
+  isDirectCodingApp,
+  isPairedCodingApp,
+} from "@agenteschat/providers/coding";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useState } from "react";
@@ -22,6 +29,7 @@ export interface CodingTarget {
 export interface AgentCoding extends CodingTarget {
   connections: { id: string; label: string; providers?: CodingProvider[] }[];
   computers: { id: string; label: string }[];
+  pairings?: { provider: CodingProvider; id: string; label: string }[];
   hasComputer: boolean;
   defaultComputerId: string | null;
 }
@@ -39,13 +47,27 @@ export interface ConversationCodingTask {
   prState?: CodingTask["prState"];
   updatedAt?: string;
 }
+/** The app a session is in. `id` null: a server that declares its sessions, with the name and picture it gave. */
+export interface SessionApp {
+  id: CodingProvider | null;
+  name: string;
+  icon: string | null;
+}
+/** An older server names the app by its id alone. */
+export const sessionApp = ({ app, provider }: Pick<CodingTask, "app" | "provider">): SessionApp =>
+  app ?? {
+    id: provider === "mcp" ? null : provider,
+    name: provider === "mcp" ? "" : codingAppLabel(provider),
+    icon: null,
+  };
 export interface CodingTask {
   threadId?: string | null;
   branch?: string | null;
   targetLabel?: string | null;
-  changes?: { additions: number; deletions: number } | null;
+  changes?: { additions: number; deletions: number; files?: number } | null;
   id: string;
-  provider: CodingProvider;
+  provider: CodingProvider | "mcp";
+  app?: SessionApp;
   title: string;
   project: string;
   state: "starting" | "working" | "waiting" | "completed" | "failed" | "stopped" | "disconnected";
@@ -56,6 +78,14 @@ export interface CodingTask {
   prState: "open" | "merged" | "closed" | null;
   ci: "pending" | "passed" | "failed" | null;
   canControl: boolean;
+  /** Its app takes a stop from here. Absent on an older server, where whoever writes to it stops it. */
+  canStop?: boolean;
+  /** Started here by an agent, or a session a person mentioned with `@`. Absent on an older server. */
+  kind?: "task" | "link";
+  startedAt?: string;
+  /** Its app says what it does step by step. */
+  tracksSteps?: boolean;
+  canMerge?: boolean;
   updatedAt: string;
 }
 export type CodingAction = { action: "send"; prompt: string } | { action: "stop" | "refresh" };
@@ -92,7 +122,7 @@ export function codingProgressText(
  * Older relays only carried the task id. An empty label asks the view for its localized fallback. */
 export function codingUpdateLabel(
   message: Pick<Message, "author" | "local" | "meta">,
-  fallbackProvider?: CodingProvider | null,
+  fallbackProvider?: CodingTask["provider"] | null,
 ): string | null {
   const update = message.meta?.codingUpdate as { id?: unknown; provider?: unknown; statusOnly?: unknown } | undefined;
   if (
@@ -151,17 +181,6 @@ export function codingIndicator(task: CodingProgress, readOnly = false) {
   }
   const tone = state === "failed" || state === "disconnected" ? "danger" : state === "stopped" ? "muted" : "active";
   return { kind: state, key: codingStateKeys[state], tone } as const;
-}
-
-/** One action below the agent's message. Every action opens the conversation, never the remote app. */
-export function codingThreadLink(task: CodingTask | undefined, readOnly: boolean) {
-  if (!task) return "coding.openThread";
-  const status = codingIndicator(task, readOnly);
-  if (status.kind === "answer" && task.text?.trim() && task.canControl && !readOnly) return "threads.view.composer";
-  if (status.tone === "active") return "coding.followThread";
-  if (status.tone === "danger" || status.kind === "approval") return status.key;
-  if (task.state === "completed") return "coding.viewResult";
-  return "coding.openThread";
 }
 
 export interface OpenConversationThread {
@@ -255,11 +274,11 @@ export function codingRequest(
 /** A shared status is informative. Only a person with control should be asked to act. */
 export function codingStatus(
   t: TFunction,
-  task: CodingProgress & Pick<CodingTask, "provider">,
+  task: CodingProgress & Pick<CodingTask, "provider" | "app">,
   readOnly: boolean,
   agent?: string,
 ) {
-  const app = codingAppLabel(task.provider);
+  const app = sessionApp(task).name;
   const { state } = task;
   if (state === "working" && agent) return t("coding.workingIn", { agent, app });
   const indicator = codingIndicator(task, readOnly);
@@ -269,7 +288,7 @@ export function codingStatus(
 }
 
 /** Session URLs are supplied by the external app. Never hand an arbitrary scheme to the browser or OS. */
-export function codingLink(value: string | null, provider?: CodingProvider): string | null {
+export function codingLink(value: string | null, provider?: CodingTask["provider"]): string | null {
   if (!value) return null;
   if (provider === "t3" && value.startsWith("t3-thread://v2/") && value.length <= 2048) {
     const segments = value.slice("t3-thread://v2/".length).split("/");
@@ -292,14 +311,14 @@ export function codingTaskView(task: CodingTask, readOnly = false) {
   const canControl = task.canControl && !readOnly;
   const running = state === "working" || state === "waiting" || state === "disconnected";
   return {
-    app: codingAppLabel(task.provider),
+    app: sessionApp(task).name,
     stateKey: codingStateKeys[state],
     canSend:
       canControl &&
       state !== "starting" &&
       state !== "disconnected" &&
       (state !== "waiting" || (codingIndicator(task).kind === "answer" && !!task.text?.trim())),
-    canStop: canControl && running,
+    canStop: !readOnly && (task.canStop ?? task.canControl) && running,
     refresh: canControl && state !== "starting",
     url: codingLink(task.url, task.provider),
     prUrl: codingLink(task.prUrl),
@@ -347,6 +366,7 @@ export function useCodingTask(orgId: string, id: string) {
     onSuccess: async (updated, input) => {
       await qc.cancelQueries({ queryKey });
       qc.setQueryData(queryKey, updated);
+      void qc.invalidateQueries({ queryKey: keys.codingActivity(orgId, id) });
       if (input.action === "send" && updated.threadId) {
         // Reconcile a reply sent while the socket was reconnecting, including a follow-up to an old task.
         void qc.invalidateQueries({
@@ -372,8 +392,23 @@ export function useAgentCoding(orgId: string, agentId: string) {
 /** A connection can advertise more than one app. Older servers only listed T3 connections. */
 export function codingTargets(current: AgentCoding, provider: CodingProvider | null) {
   if (!isCodingApp(provider)) return [];
-  if (codingApps[provider].target === "computer") return current.computers;
+  // Re-pairing a computer creates a new target, even when its display name stays the same.
+  if (isPairedCodingApp(provider)) return current.pairings?.filter((p) => p.provider === provider) ?? [];
+  if (isDirectCodingApp(provider)) return current.computers;
   return current.connections.filter((c) => c.providers?.includes(provider) ?? provider === "t3");
+}
+
+/** Only an account or pairing advertises a specific app. A compatible computer may lack the CLI. */
+export function readyCodingApps(current: AgentCoding) {
+  return codingAppIds.filter((id) => !isDirectCodingApp(id) && codingTargets(current, id).length > 0);
+}
+
+/** Pick a target for a new preference. Only direct apps can use the agent's home computer. */
+export function defaultCodingConnection(current: AgentCoding, provider: CodingProvider | null) {
+  if (!isCodingApp(provider)) return null;
+  const choices = codingTargets(current, provider);
+  if (isDirectCodingApp(provider)) return choices.find((c) => c.id === current.defaultComputerId)?.id ?? null;
+  return choices.length === 1 ? (choices[0]?.id ?? null) : null;
 }
 
 /** Read external projects only while editing, keyed by the exact connection. A new destination clears the old project. */
@@ -394,7 +429,7 @@ export function useCodingEditor(orgId: string, agentId: string, current: AgentCo
   const apps = codingAppIds.map((value) => ({
     value,
     label: codingApps[value].label,
-    disabled: codingApps[value].target === "computer" && current.computers.length === 0,
+    disabled: codingApps[value].target === "computer" && codingTargets(current, value).length === 0,
   }));
   const targets = codingTargets(current, provider);
   const connected = !!provider && targets.some((c) => c.id === connectionId);
@@ -415,7 +450,7 @@ export function useCodingEditor(orgId: string, agentId: string, current: AgentCo
   const changed =
     current.provider !== provider || current.connectionId !== connectionId || current.projectId !== projectId;
   const options = projects.data?.map((p) => ({ value: p.id, label: p.name })) ?? [];
-  const validProject = projectId ? options.some((p) => p.value === projectId) : options.length > 0;
+  const validProject = connected && (projectId ? options.some((p) => p.value === projectId) : options.length > 0);
   return {
     provider,
     connectionId,
@@ -440,15 +475,9 @@ export function useCodingEditor(orgId: string, agentId: string, current: AgentCo
       if (id && !isCodingApp(id)) return;
       const value = isCodingApp(id) ? id : null;
       if (value === provider || apps.some((item) => item.value === value && item.disabled)) return;
-      const choices = codingTargets(current, value);
       set({
         provider: value,
-        connectionId:
-          value && codingApps[value].target === "computer"
-            ? current.defaultComputerId
-            : choices.length === 1
-              ? (choices[0]?.id ?? null)
-              : null,
+        connectionId: defaultCodingConnection(current, value),
         projectId: null,
       });
     },

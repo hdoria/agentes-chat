@@ -64,6 +64,8 @@ const on: CallMediaHandlers = {
   micOff: () => {},
   backgroundFailed: () => {},
   mutedSpeech: () => {},
+  videoEnded: () => {},
+  micTrouble: () => {},
   noiseFellBack: () => {},
   link: () => {},
 };

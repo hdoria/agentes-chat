@@ -199,6 +199,27 @@ test("not lent: everything goes the computer's own way; the port is kept across 
   expect(again.port).toBe(first.port);
 });
 
+test("the computer's own way: a site whose IPv6 address can't be reached opens by its IPv4 one", async () => {
+  const target = await site();
+  const gone = createServer();
+  await new Promise<void>((r) => gone.listen(0, "127.0.0.1", () => r()));
+  const { port: closed } = gone.address() as { port: number };
+  await new Promise((done) => gone.close(done));
+  const proxy = await startEgressProxy({
+    home: home(),
+    lent: () => false,
+    resolve: async () => ["2606:4700::1", "93.184.216.34"],
+    connect: (host) => connect(host === "93.184.216.34" ? target.port : closed, "127.0.0.1"),
+    dial: async () => {
+      throw new Error("never asked");
+    },
+  });
+  cleanup.push(() => proxy.close());
+  const { got } = await ask(proxy.port, CONNECT("shop.example:443"), "ping");
+  await until(() => got().includes("direct!"), "the site");
+  expect(got()).toStartWith("HTTP/1.1 200");
+});
+
 test("what agents get while the computer borrows: proxy settings, the model services and private ranges direct", async () => {
   expect(egressProxyEnv()).toEqual({});
   expect(egressProxyChromeArgs()).toEqual([]);
@@ -226,6 +247,10 @@ test("what agents get while the computer borrows: proxy settings, the model serv
   expect(accountSettingsEnv(undefined, "opus", { HTTPS_PROXY: "http://corp:3128" }).HTTPS_PROXY).toBe(
     "http://corp:3128",
   );
+  // An operator's NO_PROXY with no proxy of theirs never takes the place of the list that keeps the server direct.
+  expect(accountSettingsEnv(undefined, "opus", { NO_PROXY: "db.example" }).NO_PROXY?.split(",")).toContain(
+    "agentes.example.com",
+  );
   expect(hasOwnProxy({ https_proxy: "http://corp:3128" })).toBe(true);
   expect(hasOwnProxy({})).toBe(false);
   // Agents in a network of their own: a namespace's 127.0.0.1 never reaches the proxy, and a mark's route stays theirs.
@@ -234,7 +259,7 @@ test("what agents get while the computer borrows: proxy settings, the model serv
   expect(hasOwnProxy({}, {})).toBe(false);
 
   // Chrome: through the proxy, names resolved by the lending computer, WebRTC kept off UDP.
-  const args = chromeLaunchArgs("130.0.0.0", "/p", "linux", null, false, "about:blank", 0, undefined, true, [
+  const args = chromeLaunchArgs("130.0.0.0", "/p", "linux", null, false, "about:blank", 0, true, [
     ...egressProxyChromeArgs(),
   ]);
   expect(args).toContain("--proxy-server=socks5://127.0.0.1:41234");

@@ -67,7 +67,7 @@ export interface AgentEdit {
   resources: AccessResource[];
   accessState: "loading" | "ready" | "unavailable";
   goTo: (tab: AgentTab, sec?: AgentSection) => void;
-  /** Opens the repositories picker (on Aplicativos), with `add` already checked ("Liberar"). */
+  /** Opens the repositories picker (over GitHub's dialog, or on Aplicativos), with `add` already checked ("Liberar"). */
   pickRepos: (add?: string) => void;
   /** "João" (the saved owner's first name), or null; null too for a role (a plan or an account is one person's). */
   ownerFirst: string | null;
@@ -160,7 +160,7 @@ export function LockNote({ field }: { field: Field }) {
   );
 }
 
-/** A card's head: icon, title (with an optional ⓘ hint), and on the right the changed tag, a lock note or an action. */
+/** A card's head: icon, title (with an optional ⓘ hint), and on the right its action (with Undo once changed) or a lock note. */
 export function CardHead({
   icon,
   title,
@@ -190,7 +190,18 @@ export function CardHead({
       title={title}
       subtitle={subtitle}
       hint={hint}
-      action={changed ? <ChangedTag changeKey={changed} /> : lock && !can(lock) ? <LockNote field={lock} /> : action}
+      action={
+        changed ? (
+          <span className="ac-acts">
+            {action}
+            <ChangedTag changeKey={changed} />
+          </span>
+        ) : lock && !can(lock) ? (
+          <LockNote field={lock} />
+        ) : (
+          action
+        )
+      }
     />
   );
 }

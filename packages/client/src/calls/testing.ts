@@ -20,6 +20,8 @@ export class FakePeer<T = FakeTrack> implements SfuPeer<T> {
   /** What `getStats` reports (an `RTCStatsReport`'s values). */
   stats: Record<string, unknown>[] = [];
   transceivers: (SfuTransceiver<T> & { mid: string | null; stopped: boolean; sent: T | null })[] = [];
+  /** The ICE candidates found so far (`foundRoute`), kept in every later description as a browser does. */
+  private routes = "";
   private nextMid = 0;
   private listeners = new Map<string, Set<() => void>>();
   /** Receive tracks for the server's offers; the default is a plain `FakeTrack`. */
@@ -53,7 +55,7 @@ export class FakePeer<T = FakeTrack> implements SfuPeer<T> {
   }
   async setLocalDescription(d: { type: string; sdp?: string }) {
     for (const t of this.transceivers) t.mid ??= String(this.nextMid++);
-    this.localDescription = { type: d.type, sdp: d.sdp ?? "" };
+    this.localDescription = { type: d.type, sdp: `${d.sdp ?? ""}${this.routes}` };
   }
   async setRemoteDescription(d: { type: string; sdp: string }) {
     if (d.type !== "offer") return;
@@ -91,9 +93,19 @@ export class FakePeer<T = FakeTrack> implements SfuPeer<T> {
   setConfiguration(configuration: unknown) {
     this.configured.push(configuration);
   }
+  private emit(type: string) {
+    for (const cb of this.listeners.get(type) ?? []) cb();
+  }
   setConnection(state: string) {
     this.connectionState = state;
-    for (const cb of this.listeners.get("connectionstatechange") ?? []) cb();
+    this.emit("connectionstatechange");
+  }
+  /** One more ICE candidate found, of type `typ`. */
+  foundRoute(typ: "host" | "srflx" | "relay") {
+    const line = `\r\na=candidate:1 1 udp 1 192.0.2.1 9 typ ${typ}`;
+    this.routes += line;
+    if (this.localDescription) this.localDescription.sdp += line;
+    this.emit("icecandidate");
   }
   close() {
     this.closed = true;
@@ -116,11 +128,13 @@ export function fakeSfuServer(initial: CallTrack[] = []) {
     inFlight: 0,
     overlapped: false,
     nextMid: 100,
-    failNext: null as null | { op: string; code: string },
+    failNext: null as null | { op: string; code: string; params?: Record<string, unknown> },
     /** The next subscribe's tracks fail on the media server (a track it doesn't know yet). */
     failTracks: false,
-    /** Who this device is: its state's hand becomes its marks, its published tracks join the list. */
+    /** Who this device is: its state's hand and weak connection become its marks, its published tracks join the list. */
     me: "u:me",
+    /** A state sets my microphone's mute from its `mic`, as the media server does. */
+    stateMutes: false,
     /** Tracks of mine the next open leaves out of the list, as if the media server lost them. */
     dropOnOpen: [] as CallTrack["name"][],
     mids: new Map<string, CallTrack["name"]>(),
@@ -147,9 +161,9 @@ export function fakeSfuServer(initial: CallTrack[] = []) {
       await new Promise((r) => setTimeout(r, 1));
       s.inFlight--;
       if (s.failNext && s.failNext.op === req.op) {
-        const code = s.failNext.code;
+        const { code, params } = s.failNext;
         s.failNext = null;
-        throw new FakeApiError(code);
+        throw Object.assign(new FakeApiError(code), { params });
       }
       switch (req.op) {
         case "open":
@@ -187,12 +201,20 @@ export function fakeSfuServer(initial: CallTrack[] = []) {
             tracks,
           };
         }
-        case "state":
-          if (req.hand !== undefined && (s.marks[s.me]?.hand ?? null) !== req.hand) {
-            s.marks = { ...s.marks, [s.me]: { hand: req.hand } };
+        case "state": {
+          const myMic = s.stateMutes ? s.tracks.find((t) => t.identity === s.me && t.name === "mic") : undefined;
+          if (myMic && myMic.muted === req.mic) {
+            myMic.muted = !req.mic;
+            s.version++;
+          }
+          const was = s.marks[s.me];
+          const hand = req.hand === undefined ? (was?.hand ?? null) : req.hand;
+          if ((was?.hand ?? null) !== hand || (was?.weak ?? false) !== (req.weak ?? false)) {
+            s.marks = { ...s.marks, [s.me]: { hand, ...(req.weak ? { weak: true } : {}) } };
             s.version++;
           }
           return { op: "state", ...s.list() };
+        }
         default:
           return { op: req.op } as MediaResponse;
       }
@@ -204,12 +226,13 @@ export function fakeSfuServer(initial: CallTrack[] = []) {
 
 /**
  * The same marks as each media path carries them, and what every device shows: a room's participant attributes (set
- * by the person's app or the voice service), and an `sfu` call's list marks. Both paths' tests run all of them.
+ * by the person's app or the voice service), and an `sfu` call's list marks. Both paths' tests run all of them but those
+ * with no `room`: a room says a weak connection by its own signal, not as a mark.
  */
 export const MARK_SCENARIOS: {
   name: string;
   identity: string;
-  room: Record<string, string>;
+  room?: Record<string, string>;
   sfu: Partial<CallMarks>;
   shows: CallMarks;
 }[] = [
@@ -218,41 +241,53 @@ export const MARK_SCENARIOS: {
     identity: "u:ana",
     room: { hand: "1765000000000" },
     sfu: { hand: 1_765_000_000_000 },
-    shows: { hand: 1_765_000_000_000, quiet: false, screen: false, camera: true, scene: null },
+    shows: { hand: 1_765_000_000_000, weak: false, quiet: false, screen: false, camera: true, scene: null },
+  },
+  {
+    name: "a person on a weak connection, their hand still up",
+    identity: "u:ana",
+    sfu: { hand: 1_765_000_000_000, weak: true },
+    shows: { hand: 1_765_000_000_000, weak: true, quiet: false, screen: false, camera: true, scene: null },
+  },
+  {
+    name: "an agent marked weak: its connection is the service's own, so no tile says it",
+    identity: "a:ada",
+    sfu: { weak: true },
+    shows: { hand: null, weak: true, quiet: false, screen: false, camera: true, scene: null },
   },
   {
     name: "a person's hand back down",
     identity: "u:ana",
     room: { hand: "" },
     sfu: { hand: null },
-    shows: { hand: null, quiet: false, screen: false, camera: true, scene: null },
+    shows: { hand: null, weak: false, quiet: false, screen: false, camera: true, scene: null },
   },
   {
     name: "an agent quieted from its tile's menu",
     identity: "a:ada",
     room: { state: "listening", voice: "on", quiet: "1", hand: "", screen: "off", camera: "on" },
     sfu: { hand: null, quiet: true, screen: false, camera: true, scene: null },
-    shows: { hand: null, quiet: true, screen: false, camera: true, scene: null },
+    shows: { hand: null, weak: false, quiet: true, screen: false, camera: true, scene: null },
   },
   {
     name: "an agent with its hand up, showing its computer's screen",
     identity: "a:ada",
     room: { state: "listening", voice: "on", quiet: "", hand: "1765000000500", screen: "on", camera: "on" },
     sfu: { hand: 1_765_000_000_500, quiet: false, screen: true, camera: true, scene: null },
-    shows: { hand: 1_765_000_000_500, quiet: false, screen: true, camera: true, scene: null },
+    shows: { hand: 1_765_000_000_500, weak: false, quiet: false, screen: true, camera: true, scene: null },
   },
   {
     name: "an agent's camera turned off, in the room it moved to",
     identity: "a:ada",
     room: { state: "listening", voice: "on", quiet: "", hand: "", screen: "off", camera: "off", scene: "cabin" },
     sfu: { hand: null, quiet: false, screen: false, camera: false, scene: "cabin" },
-    shows: { hand: null, quiet: false, screen: false, camera: false, scene: "cabin" },
+    shows: { hand: null, weak: false, quiet: false, screen: false, camera: false, scene: "cabin" },
   },
   {
     name: "an agent with nothing to show",
     identity: "a:ada",
     room: { state: "listening", voice: "on" },
     sfu: {},
-    shows: { hand: null, quiet: false, screen: false, camera: true, scene: null },
+    shows: { hand: null, weak: false, quiet: false, screen: false, camera: true, scene: null },
   },
 ];

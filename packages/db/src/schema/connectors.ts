@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   date,
   foreignKey,
   index,
@@ -18,17 +19,17 @@ import {
 import { agents } from "./agents";
 import { users } from "./auth";
 import { channels } from "./chat";
+import { machines } from "./machines";
 import { organizations } from "./tenancy";
 
 /**
- * An organization's connection to an MCP server (layer 1 of ADR 0016: the org
- * connects once; agents get subsets of its scopes in `agent_scopes`).
- * `connector` is a key of the catalog in `@agenteschat/engine`
- * (`CONNECTOR_CATALOG`), which maps each tool to one of our scopes.
- * Credentials (OAuth tokens or an API key, as JSON) are envelope-encrypted
- * like provider credentials and bound to (org_id, id). One active connection
- * per catalog connector per organization; an MCP server by address may have
- * several, one per account (ADR 0099). A service through Composio (ADR 0107)
+ * A connection to a service or to an app paired through a computer (ADR 0323).
+ * Service connections have tool grants. A pairing inherits the computer's access rules.
+ * `connector` is a catalog key, a `custom:` server ID or a `machine:` app ID.
+ * Server-side credentials are envelope-encrypted and bound to (org_id, id).
+ * Catalog services allow one active connection per owner in the organization.
+ * An MCP server by address may have several, one per account (ADR 0099).
+ * A service through Composio (ADR 0107)
  * is a server by address too, at its toolkit's address, with Composio's
  * connected account and no secret: Composio holds the tokens.
  */
@@ -41,10 +42,13 @@ export const connectorConnections = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     connector: text().notNull(),
     label: text().notNull(),
+    /** Set only for machine-backed connections. Their address and credentials stay on the runner. */
+    machineId: uuid(),
+    /** Empty for machine pairings. Only service connections have an endpoint on the server. */
     serverUrl: text().notNull(),
     /**
      * `oauth`, `api_key` or `none`; `github_app`: GitHub through the workspace's installations of the GitHub App
-     * alone (ADR 0156), with no secret and the installations' accounts as `account_label`.
+     * alone (ADR 0156), with no secret and the installations' accounts as `account_label`. `machine` uses the runner.
      */
     authType: text().notNull(),
     secretCiphertext: text(),
@@ -59,6 +63,7 @@ export const connectorConnections = pgTable(
     /**
      * What this connection's tool names start with (`stripe` → `stripe_list_customers`), set once: renaming
      * never changes a tool's name, so per-tool grants and denials keep applying. A catalog connector's is its id.
+     * Machine pairings reserve an opaque prefix and expose no tools through this field.
      * A row the previous version inserts while this one deploys (or after a rollback) gets one from a trigger
      * (migration 0157), named as that version named its tools.
      */
@@ -76,6 +81,11 @@ export const connectorConnections = pgTable(
     refreshingUntil: timestamp({ withTimezone: true }),
     /** Custom servers: the server's own icon, kept by us (`/api/app/connector-icons/…`); null = a monogram. */
     icon: text(),
+    /**
+     * A one-click server connected at an address of one's own (`McpPreset.address`): that preset's id, so its tool
+     * classes and sign-in follow it there (`presetOf`). Null: found by its address (`presetForServer`), if at all.
+     */
+    preset: text(),
     /** A service through Composio: its connected account (`ca_…`). */
     composioAccountId: text(),
     /**
@@ -101,6 +111,11 @@ export const connectorConnections = pgTable(
     lastError: text(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
     /**
+     * A custom server or a service through Composio: who last signed in to it, so whose account it now is
+     * (`created_by_user_id` stays who added it). Null on a row from before this column: `signedInBySql` asks the log.
+     */
+    signedInByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    /**
      * A personal connection's person (the Vault's split, ADR 0144; ADR 0099 addendum): only they see its details and
      * give it to agents, and its tools serve only runs they are behind. Null: the team's. It leaves with them.
      */
@@ -110,11 +125,24 @@ export const connectorConnections = pgTable(
     revokedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
-    // One live connection per catalog connector and account for the team, and for each person: a connector takes one
-    // account unless its catalog entry says `accounts: "several"` (`storeConnection`, ADR 0170 §10.4).
-    uniqueIndex("connector_connections_one_active")
+    // Keep service reconnection scoped to the owner and, for a connector that takes several accounts (its catalog entry
+    // says `accounts: "several"`: `storeConnection`, ADR 0170 §10.4), to the account. Pairing a second computer never
+    // replaces the first.
+    uniqueIndex("connector_connections_active_service")
       .on(t.orgId, t.connector, sql`coalesce(${t.ownerUserId}, '')`, sql`coalesce(${t.accountId}, '')`)
-      .where(sql`${t.revokedAt} is null`),
+      .where(sql`${t.revokedAt} is null and ${t.machineId} is null`),
+    uniqueIndex("connector_connections_active_machine")
+      .on(t.orgId, t.connector, t.machineId)
+      .where(sql`${t.revokedAt} is null and ${t.machineId} is not null`),
+    foreignKey({ columns: [t.orgId, t.machineId], foreignColumns: [machines.orgId, machines.id] }).onDelete("cascade"),
+    check(
+      "connector_connections_transport",
+      sql`(${t.machineId} is null and ${t.authType} <> 'machine' and ${t.connector} not like 'machine:%')
+          or (${t.machineId} is not null and ${t.authType} = 'machine' and ${t.ownerUserId} is not null
+            and ${t.connector} like 'machine:%' and ${t.serverUrl} = ''
+            and ${t.secretCiphertext} is null and ${t.wrappedDataKey} is null and ${t.kekId} is null
+            and ${t.oauthClientId} is null and ${t.composioAccountId} is null)`,
+    ),
     uniqueIndex("connector_connections_tool_prefix").on(t.orgId, t.toolPrefix).where(sql`${t.revokedAt} is null`),
     index().on(t.orgId),
     index().on(t.composioAccountId),
@@ -152,11 +180,13 @@ export const oauthStates = pgTable(
     label: text(),
     /** "Reconectar": the connection whose sign-in this authorization replaces (null: a new account). */
     connectionId: uuid(),
+    /** A one-click server at an address of one's own: the preset the connection it makes keeps (`preset` there). */
+    preset: text(),
     /** A Composio sign-in: the connected account its Connect Link made, the only one the return may complete. */
     composioAccountId: text(),
     /** The connection it makes is its person's own (`user_id`), not the team's. */
     personal: boolean().notNull().default(false),
-    /** Optional restriction on the first grants of a new personal MCP account, carried across sign-in. */
+    /** The agents a new connection is for, carried across sign-in; null: every agent. */
     initialAgentIds: uuid().array(),
     /**
      * Where the provider sends the person back, when not `PUBLIC_URL`'s callback: the server's own loopback callback
@@ -268,6 +298,8 @@ export const customTools = pgTable(
     sensitive: boolean().notNull().default(false),
     /** A person set the level of an ambiguous tool (until then the apps mark it new). */
     confirmedAt: timestamp({ withTimezone: true }),
+    /** What the server says of its own sessions on the tool that lists them, to name one with `#` (ADR 0320). */
+    sessions: jsonb().$type<unknown>(),
   },
   (t) => [unique().on(t.connectionId, t.name), index().on(t.orgId)],
 );

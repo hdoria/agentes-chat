@@ -25,10 +25,18 @@ import {
 import { useTranslation } from "react-i18next";
 import { Platform, type ScrollEvent, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type AnyHref, withPath } from "@/features/dock/logic";
-import { afterSheets, leaveSectionSheet, openSectionLink, placeNow, type SheetOpen } from "@/features/dock/sheets";
-import { isStill, landsOnRoot, STILL_PARAM, withConversationUnder } from "@/features/links/landing";
-import { androidStackProps, needsHeaderBlur, pushOnce } from "@/lib/nav";
+import { callPageCloses, callPageTakes } from "@/features/calls/page";
+import {
+  isStill,
+  landsOnRoot,
+  overTabs,
+  STILL_PARAM,
+  type StackRoute,
+  withConversationUnder,
+  withScreenUnder,
+} from "@/features/links/landing";
+import { goesTo } from "@/features/links/place-asked";
+import { androidStackProps, needsHeaderBlur, pushAnimation, pushOnce } from "@/lib/nav";
 import { withAlpha } from "./palette";
 import { useTheme } from "./theme";
 
@@ -53,64 +61,34 @@ export function barTitleStyle(color: string): NativeStackNavigationOptions["head
   return ANDROID ? { color, fontFamily: "sans-serif", fontWeight: "400", fontSize: 22 } : { color };
 }
 
-const push = pushOnce((...args: Parameters<typeof expoRouter.push>) => expoRouter.push(...args));
-
-/** The ways to follow a link that the app places itself (`follow`). */
-type Follow = "push" | "navigate" | "replace" | "dismissTo";
-type FollowOptions = Parameters<typeof expoRouter.push>[1];
-
-/** A section's sheet opened in place of its hidden tab (`openSectionLink`), each push once per tap. */
-const sheetRouter: SheetOpen = {
-  push: (href) => push(href as Href),
-  navigate: (href) => expoRouter.navigate(href as Href),
-  dismissTo: (href) => expoRouter.dismissTo(href as Href),
-};
-
 /**
- * A link followed where it lives on this phone now (`placeNow`, the iPhone's toolbar and its section sheets,
- * `features/dock`): while a section sheet is up, a conversation (the app's main place, where the lightbox presents)
- * opens on the screens under it, named with their group, and the sheet closes as it opens (TrueSheet's navigator goes
- * back to its base route and hands it the screen), a link to the conversation in front there too; a tab's root closes
- * the sheet and is followed from the screens under it once the sheet is gone, and so is a conversation over another
- * one in front there (a thread of it included), pushed: in one action only TrueSheet's navigator gets the link's push,
- * and the conversation in front took the new one's params in its place; on the docked iPhone a section's tab root
- * opens its sheet, its tab being hidden; anything else as expo-router places it (inside a sheet, in the sheet's copy of
- * the screens).
+ * One of the router's ways to a screen, which says so when the screen is a place (`onPlaceAsked`). A call asked for
+ * with the call page up shows in that page: there is never a second one.
  */
-function follow(how: Follow, href: Href, options?: FollowOptions) {
-  const place = placeNow(href as AnyHref);
-  if (place.kind === "sheet") return openSectionLink(href as AnyHref, place.section, how, sheetRouter);
-  if (place.kind === "leave") {
-    leaveSectionSheet();
-    // A conversation is pushed whatever the link asked: any other way takes the place of the conversation in front (its
-    // route has no id of its own), and what the link would replace was in the sheet, gone with it.
-    const then = place.push ? "push" : how;
-    afterSheets(() => FOLLOW[then](href, options));
-    return;
-  }
-  const to = place.kind === "base" ? (withPath(href as AnyHref, place.path) as Href) : href;
-  if (how === "push") push(to, options);
-  else expoRouter[how](to, options);
-}
+const going =
+  <A extends [href: Href, ...rest: unknown[]]>(go: (...args: A) => void) =>
+  (...args: A) => {
+    if (callPageTakes(args[0])) return;
+    goesTo(args[0] as string | { pathname?: string });
+    go(...args);
+  };
 
-const FOLLOW: Record<Follow, (href: Href, options?: FollowOptions) => void> = {
-  push: (href, options) => follow("push", href, options),
-  navigate: (href, options) => follow("navigate", href, options),
-  replace: (href, options) => follow("replace", href, options),
-  dismissTo: (href, options) => follow("dismissTo", href, options),
+const WAYS = {
+  push: pushOnce(going((...args: Parameters<typeof expoRouter.push>) => expoRouter.push(...args))),
+  navigate: going((...args: Parameters<typeof expoRouter.navigate>) => expoRouter.navigate(...args)),
+  replace: going((...args: Parameters<typeof expoRouter.replace>) => expoRouter.replace(...args)),
+  dismissTo: going((...args: Parameters<typeof expoRouter.dismissTo>) => expoRouter.dismissTo(...args)),
 };
-
-const isFollow = (key: string | symbol): key is Follow =>
-  key === "push" || key === "navigate" || key === "replace" || key === "dismissTo";
 
 /**
  * The app's router: expo-router's, whose screens a quick double tap would push twice (its stack only folds a push of a
- * screen marked `singular`), pushing each screen once per tap (`pushOnce`), and following each link where it lives on
- * this phone (`follow`: the iPhone's section sheets). expo-router binds its methods after the first render, so each is
- * read when called. Every screen imports this one, never expo-router's.
+ * screen marked `singular`), pushing each screen once per tap (`pushOnce`) and saying when a place is asked for
+ * (`onPlaceAsked`). expo-router binds its methods after the first render, so each is read when called. Every screen
+ * imports this one, never expo-router's.
  */
 export const router: typeof expoRouter = new Proxy(expoRouter, {
-  get: (target, key, receiver) => (isFollow(key) ? FOLLOW[key] : Reflect.get(target, key, receiver)),
+  get: (target, key, receiver) =>
+    Object.hasOwn(WAYS, key) ? WAYS[key as keyof typeof WAYS] : Reflect.get(target, key, receiver),
 });
 
 /** A piece of the native header that changes with the screen (actions, a custom title). */
@@ -272,8 +250,7 @@ export function usePushedOptions(): NativeStackNavigationOptions {
       headerTitleStyle: barTitleStyle(colors.ink),
       headerTintColor: colors.ink,
       gestureEnabled: true,
-      // From the right on both platforms (Android's default rises from below); a cross-fade with less motion.
-      animation: reducedMotion ? "fade" : "slide_from_right",
+      animation: pushAnimation(Platform.OS, reducedMotion),
       contentStyle: { backgroundColor: colors.bg, ...side },
     }),
     [colors, backTitle, reducedMotion, side],
@@ -308,6 +285,7 @@ export function landOn(href: Href) {
 export function closeToHome(): boolean {
   try {
     if (!router.canDismiss()) return false;
+    callPageCloses();
     router.dismissTo("/");
     return true;
   } catch {
@@ -323,24 +301,56 @@ export function LandOn({ href }: { href: Href }) {
 }
 
 /**
- * A thread's screen puts its conversation under it when it came from anywhere else (`withConversationUnder`), once:
- * the stack is reset with the same routes and that one more, so nothing on screen moves or loads again. `threadId`
- * null (not a thread, or not known yet to be one a conversation holds): nothing yet.
+ * Puts a screen under this one, once `put` gives the stack with it (null: nothing yet, or it is there): the stack is
+ * reset with the same routes and that one more, so nothing on screen moves or loads again.
  */
-export function useConversationUnder(channelId: string, threadId: string | null) {
+function usePutUnder(put: ((routes: readonly StackRoute[], key: string) => object[] | null) | null) {
   const navigation = useNavigation();
   const route = useRoute();
   const done = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as soon as it is a thread
+  const ready = put !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as soon as it is known
   useEffect(() => {
-    if (!threadId || done.current) return;
+    if (!put || done.current) return;
     done.current = true;
     const state = navigation.getState();
-    const routes = state && withConversationUnder(state.routes, route.key, channelId, threadId);
+    const routes = state && put(state.routes, route.key);
     if (!routes) return;
     // No `stale: false`: the navigator gives the new route its key and keeps the others as they are.
     navigation.dispatch({ type: "RESET", payload: { index: state.index + 1, routes } });
-  }, [threadId]);
+  }, [ready]);
+}
+
+/**
+ * A thread's screen puts its conversation under it when it came from anywhere else (`withConversationUnder`).
+ * `threadId` null: not a thread, or not known yet to be one a conversation holds.
+ */
+export const useConversationUnder = (channelId: string, threadId: string | null) =>
+  usePutUnder(threadId ? (routes, key) => withConversationUnder(routes, key, channelId, threadId) : null);
+
+/**
+ * A screen opened by a link or a push puts its list under it (`name`, of the same `id`), as if it was opened from
+ * there. `params` null: not known yet which list it belongs to.
+ */
+export const useListUnder = (name: string, params: { id: string; [key: string]: string } | null) =>
+  usePutUnder(
+    params ? (routes, key) => withScreenUnder(routes, key, { name, params }, (below) => below?.id === params.id) : null,
+  );
+
+/**
+ * Whether the tabs are right under this screen, so its way back is a list's. Read as the screen opens: what stands under
+ * a pushed screen doesn't change while it is up. The navigator answers with the stack as it was until that first draw is
+ * on, so it is read again then: a screen pushed over the tabs is right from its first draw (`overTabs`), and one that
+ * took another's place is put right before it is seen.
+ */
+export function useOverTabs(): boolean {
+  const navigation = useNavigation();
+  const route = useRoute();
+  const read = () => overTabs(navigation.getState(), route.key);
+  const [over, setOver] = useState(read);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the screen opens
+  useLayoutEffect(() => setOver(read()), []);
+  return over;
 }
 
 /**

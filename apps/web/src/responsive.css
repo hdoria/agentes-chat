@@ -44,7 +44,7 @@
     box-shadow: none;
   }
   .shell__work > .outages,
-  .shell__notices > .ac-morph__in > .outages {
+  .shell__notices-list > .outages {
     margin-bottom: 0;
     border-radius: 0;
     box-shadow: none;
@@ -77,7 +77,7 @@
     align-items: center;
     gap: 8px;
     padding: 0 4px;
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 650;
   }
   .shell__bar-name {
@@ -189,7 +189,7 @@
   .channel__title {
     display: block;
     min-width: 0;
-    font-size: 17px;
+    font-size: var(--text-h3);
     overflow-wrap: anywhere;
   }
   /* A DM's name, its pill 8 after it on its capitals, and under it when both don't fit. */
@@ -223,6 +223,7 @@
   }
   .channel__messages .ac-msg {
     --msg-inline: 12px;
+    --reply-gap: 10px;
     column-gap: 10px;
   }
   /* A mention of me, and the row a long press opened its menu for: the plate stands 6 off the screen's edges, as on the
@@ -292,13 +293,6 @@
   }
 }
 
-/* Centered card pages on a phone (invite, onboarding) */
-@media (max-width: 640px) {
-  .center {
-    padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 32px);
-  }
-}
-
 /* ── Touch: 40px targets, 16px fields ── */
 @media (pointer: coarse) {
   .sidebar__item,
@@ -309,7 +303,7 @@
 }
 @media (max-width: 760px), (pointer: coarse) {
   .wiki-editor__text {
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
   /* No keyboard hints on a touch screen or at phone width (the kit's own: components.css). */
   .sidebar__goto-keys,
@@ -350,23 +344,25 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
   }
-  /* Keep the section picker just below the sticky tabs, with room for both above a linked card. Its band runs to the
-     page's sides as the tabs' does, so the picker keeps the page's gutter from the band's edges (rule 9). */
+  /* A strip that clips: its items' rings keep their room above them, the margin giving it back. */
   .agp-subnav {
-    top: 48px;
-    z-index: var(--z-sticky);
-    margin-inline: calc(-1 * var(--agp-gutter));
-    padding: var(--space-2) var(--agp-gutter);
-    background: var(--bg);
+    position: static;
+    flex-direction: row;
+    margin: calc(2px - var(--ring-room)) calc(-1 * var(--agp-gutter)) 0;
+    padding: var(--ring-room) var(--agp-gutter);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
   }
-  .agp-subnav__jump {
-    display: block;
-  }
-  .agp-subnav__item {
+  .agp-subnav::-webkit-scrollbar {
     display: none;
   }
-  .agp-cfg:has(.agp-subnav) .agp-sec {
-    scroll-margin-top: calc(64px + var(--control-h-md) + var(--space-4));
+  .agp-subnav__item {
+    flex: none;
+    white-space: nowrap;
+  }
+  .agp-tag--dot {
+    margin-left: 4px;
   }
 }
 @media (max-width: 760px) {
@@ -388,7 +384,7 @@
   .agp-tabs .ac-tab {
     height: 44px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: var(--text-sm);
   }
   /* The tokens go on the time's line: beside the words they kept their one line and squeezed a failure's reason to a
      word a line. */
@@ -459,7 +455,7 @@
   .agp-tabs .ac-tab {
     height: 44px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: var(--text-sm);
   }
   .agp-run {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -489,9 +485,6 @@
   }
 }
 @container agp-side (max-width: 640px) {
-  .level-row__below {
-    padding-left: 0;
-  }
   /* The tile above its card, the role's field the rest of its line and its list as wide as it (layout.css). */
   .agp-id {
     flex-direction: column;

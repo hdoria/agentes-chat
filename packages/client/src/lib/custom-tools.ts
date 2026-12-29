@@ -77,6 +77,19 @@ export const isConnectorAddress = (connector: string, v: string) =>
  */
 export const isServerUrl = (v: string) => /^https?:\/\/[^\s/]+/i.test(v.trim());
 
+/**
+ * Where a one-click server connects when the person typed an address of their own (a self-hosted copy, an
+ * organization's address): that address, with the one-click server's path after it when it has none. Null when the
+ * address isn't one (`isServerUrl`).
+ */
+export function ownServerUrl(presetUrl: string, typed: string): string | null {
+  const s = typed.trim();
+  if (!isServerUrl(s) || !URL.canParse(s)) return null;
+  const url = new URL(s);
+  if (url.pathname === "/" && !url.search) url.pathname = new URL(presetUrl).pathname;
+  return url.toString();
+}
+
 /** Same MCP address, ignoring a trailing slash and case. */
 export const sameServer = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b) && (a ?? "").replace(/\/+$/, "").toLowerCase() === (b ?? "").replace(/\/+$/, "").toLowerCase();
@@ -86,6 +99,35 @@ export const KEY_GUIDES = { planetscale: "https://app.planetscale.com" } as cons
 export type KeyGuideId = keyof typeof KEY_GUIDES;
 export const keyGuideOf = (id: string | null | undefined): KeyGuideId | null =>
   id && Object.hasOwn(KEY_GUIDES, id) ? (id as KeyGuideId) : null;
+
+/**
+ * The page where each service makes the key its form asks for, by connector id: linked under the field. Only a page
+ * that opens for any account: a service with its keys inside an organization's or a region's address has none.
+ */
+const KEY_PAGES: Record<string, string> = {
+  airtable: "https://airtable.com/create/tokens",
+  apify: "https://console.apify.com/settings/integrations",
+  bitbucket: "https://id.atlassian.com/manage-profile/security/api-tokens",
+  cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
+  "cloudflare-bindings": "https://dash.cloudflare.com/profile/api-tokens",
+  "cloudflare-browser": "https://dash.cloudflare.com/profile/api-tokens",
+  "cloudflare-observability": "https://dash.cloudflare.com/profile/api-tokens",
+  digitalocean: "https://cloud.digitalocean.com/account/api/tokens",
+  exa: "https://dashboard.exa.ai/api-keys",
+  github: "https://github.com/settings/tokens",
+  gitlab: "https://gitlab.com/-/user_settings/personal_access_tokens",
+  huggingface: "https://huggingface.co/settings/tokens",
+  neon: "https://console.neon.tech/app/settings/api-keys",
+  render: "https://dashboard.render.com/settings#api-keys",
+  resend: "https://resend.com/api-keys",
+  stripe: "https://dashboard.stripe.com/apikeys",
+  supabase: "https://supabase.com/dashboard/account/tokens",
+  "supabase-readonly": "https://supabase.com/dashboard/account/tokens",
+  telegram: "https://t.me/BotFather",
+};
+/** `address`: the person's own server (a GitLab of theirs), whose keys aren't made on the service's page. */
+export const keyPageOf = (id: string | null | undefined, address = ""): string | null =>
+  id && !address && Object.hasOwn(KEY_PAGES, id) ? (KEY_PAGES[id] ?? null) : null;
 
 /**
  * Whether a listed server is the one at `url`. Who can't manage connectors is told only a server's origin, so a

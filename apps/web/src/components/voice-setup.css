@@ -60,6 +60,10 @@
 .voice-setup .ac-setnote {
   overflow-wrap: anywhere;
 }
+/* The server's address fills the line its words started, never a line of its own first. */
+.voice-setup .voice-setup__address {
+  word-break: break-all;
+}
 /* The card's lone primary action fills it on a phone. */
 @media (max-width: 640px) {
   .voice-setup__go {

@@ -56,14 +56,13 @@ export function raisedHands<T extends { hand: number | null }>(members: readonly
 
 /**
  * Who shares a screen, in the order they started, the newest last: `before`'s order kept for those still sharing, the
- * ones who just started after them. `me` is left out (my own screen never takes my stage).
+ * ones who just started after them. Mine counts too: what I share takes my stage, as a meeting app shows the presenter.
  */
 export function screenOrder(
   before: readonly string[],
   members: readonly { identity: string; screenOn: boolean }[],
-  me: string,
 ): string[] {
-  const sharing = new Set(members.filter((m) => m.screenOn && m.identity !== me).map((m) => m.identity));
+  const sharing = new Set(members.filter((m) => m.screenOn).map((m) => m.identity));
   const kept = before.filter((id) => sharing.has(id));
   return [...kept, ...[...sharing].filter((id) => !kept.includes(id))];
 }

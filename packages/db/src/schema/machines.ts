@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   foreignKey,
@@ -104,8 +105,8 @@ export interface MachineExecutors {
     sandbox?: "mxc" | "unelevated" | "none";
     /** As Claude Code's. */
     outSince?: string;
-    /** The models it lists (runner protocol 110): its app-server's `model/list`. */
-    models?: { id: string; label?: string }[];
+    /** The models it lists (runner protocol 110), each with the efforts it takes: its app-server's `model/list`. */
+    models?: { id: string; label?: string; efforts?: string[] }[];
   };
   /** Cursor's CLI (protocol 36, ADR 0114) and the models its sign-in lists; `inPlan`: the CLI said the plan includes it. */
   cursor?: { version: string; models?: { id: string; label?: string; inPlan?: boolean }[] };
@@ -187,6 +188,8 @@ export interface MachineExecutors {
    * Disk Access, Screen Recording…), one each, with what asked and when; absent: none reported.
    */
   permissions?: { permission: string; trigger: string; agentId?: string; since: string }[];
+  /** `hello.workersFailed` and `workers.changed` (system mode): the agents whose worker can't start there, and why. */
+  workersFailed?: { agentId: string; since: string; error: string }[];
   /** `hello.toolchains` (bring your own devices): what it can build and drive phones with, by tool, its version. */
   toolchains?: Record<string, string>;
   /** The usage of the computer's own sign-ins (protocol 19), by brain; kept across reconnects. */
@@ -236,6 +239,9 @@ export interface MachineSizeRecord {
   system?: string;
   /** Physical cores (`MachineSize.cores`); `cpus` counts logical CPUs. Absent from an older runner and Windows. */
   cores?: number;
+  /** Its maker's model and what kind of box it is (`MachineSize.model`, `formFactor`); absent from an older runner. */
+  model?: string;
+  formFactor?: "laptop" | "desktop" | "server";
 }
 
 /** How busy a computer got over the last day (protocol 22: `MachineLoad` in the protocol), and when it said so. */
@@ -254,6 +260,8 @@ export interface MachineLoadRecord {
   /** The workspace disk's size in GB, and what takes it by kind (`MachineLoad.diskGb`, `diskParts`). */
   diskGb?: number;
   diskParts?: { projects: number; apps: number; agents: number; caches: number; system: number };
+  /** What each agent's home holds, GB by agent id (`MachineLoad.diskAgents`). */
+  diskAgents?: Record<string, number>;
   /** What the agents' temporary folders held in memory, GB (`MachineLoad.agentTmpRamGb`). */
   agentTmpRamGb?: number;
   /**
@@ -325,6 +333,11 @@ export const machines = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     name: text().notNull(),
+    /**
+     * What it is and what it is for, in its people's words ("the build Mac for the iOS app"): its agents read it with
+     * its name, as a description, never as instructions (`DEVICE_DESCRIPTION_MAX`). Empty: none.
+     */
+    description: text().notNull().default(""),
     kind: text().$type<MachineKind>().notNull().default("connected"),
     pairedByUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** SHA-256 (hex) of `agm_…`; null once deleted. */
@@ -572,6 +585,8 @@ export const machineAccounts = pgTable(
     kind: text().notNull(),
     /** What people call it ("Trabalho"); "Claude 2" when nobody named it (ADR 0059 §4). */
     label: text().notNull(),
+    /** A person typed that name, so it shows even where it reads like an automatic one. */
+    named: boolean().notNull().default(false),
     email: text(),
     /** `pro`, `max`, `ultra`, `team`, `enterprise`… from what the CLI says. */
     plan: text(),
@@ -654,6 +669,12 @@ export const machineAccounts = pgTable(
     lastSuccessAt: timestamp({ withTimezone: true }),
     /** When it last became signed in (a sign-in finished, or a signed-out one came back); null: since `createdAt`. */
     signedInAt: timestamp({ withTimezone: true }),
+    /**
+     * Since when the computer's list of its accounts leaves this one out (`syncMachineAccounts`): it goes, and its
+     * agents are released, only once it is still missing `ACCOUNT_MISSING_GRACE_MS` later, never on one list a runner
+     * sent while starting or moving. Null: the last list had it.
+     */
+    missingSince: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp({ withTimezone: true }),
@@ -695,6 +716,42 @@ export const claudeAuthSettings = pgTable(
     check("claude_auth_settings_rollout", sql`${t.rollout} in ('selected', 'percent', 'all')`),
     check("claude_auth_settings_percent", sql`${t.percent} between 0 and 100`),
     check("claude_auth_settings_org_ids", sql`coalesce(cardinality(${t.orgIds}), 0) <= 500`),
+  ],
+);
+
+/**
+ * A coding CLI's vendor release newer than the code's pins (ADR 0327), as the `clis.releases` job found it: `canary`
+ * goes to the canary computers, `fleet` to every computer, `held` to no computer new (one that has it keeps it: a
+ * runner never takes an older pin), `replaced` is a canary a newer release took over. The installation's own, so no
+ * `org_id`.
+ */
+export const cliReleases = pgTable(
+  "cli_releases",
+  {
+    cli: text().notNull(),
+    version: text().notNull(),
+    channel: text().notNull(),
+    /** The pin as a runner takes it (`CliPin["builds"]`), each build at its vendor's address with its hash. */
+    builds: jsonb().$type<Record<string, unknown>>().notNull(),
+    foundAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    state: text({ enum: ["canary", "fleet", "held", "replaced"] })
+      .notNull()
+      .default("canary"),
+    /** When it took its state: a canary's soak counts from here. */
+    stateAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /**
+     * When its hashes held: at once for a vendor's own hash, after a second download for one taken here (Cursor's,
+     * Grok Build's). Null: sent to no computer yet.
+     */
+    confirmedAt: timestamp({ withTimezone: true }),
+    /** Why it was held or is waiting, in the server's words. */
+    reason: text(),
+    /** Its one alert went out: held, unproven after two days, or failing more after it reached every computer. */
+    alertedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.cli, t.version] }),
+    check("cli_releases_state", sql`${t.state} in ('canary', 'fleet', 'held', 'replaced')`),
   ],
 );
 
@@ -781,8 +838,9 @@ export const machineRpc = pgTable(
 );
 
 /**
- * A machine's `mcp.call`s by their `callId`, kept about 10 minutes: the runner sends a call cut by a
- * reconnect again under the same id, and it runs once (the copy gets this answer). `result` null: running.
+ * A machine's `mcp.call`s by their `callId`: the runner sends a call cut by a reconnect again under the same id, and it
+ * runs once (the copy gets this answer). `result` null: running, kept while its turn's tools work. Once answered,
+ * `createdAt` is when that was, and the row is kept about 10 minutes more.
  */
 export const machineMcpCalls = pgTable(
   "machine_mcp_calls",
@@ -816,7 +874,7 @@ export const machineFilePulls = pgTable(
       .references(() => machines.id, { onDelete: "cascade" }),
     storageConfigId: uuid(),
     blobKey: text().notNull(),
-    size: integer().notNull(),
+    size: bigint({ mode: "number" }).notNull(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -872,6 +930,8 @@ export const machinePhones = pgTable(
     /** `device`, `emulator` or `simulator`. */
     kind: text().$type<"device" | "emulator" | "simulator">().notNull().default("device"),
     name: text().notNull(),
+    /** As `machines.description`. */
+    description: text().notNull().default(""),
     model: text().notNull().default(""),
     osVersion: text().notNull().default(""),
     /** `ready`, `needs_you`, `preparing`, `unsupported` or `offline` (its host doesn't see it, or is offline). */

@@ -1,16 +1,18 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
 import type { Agent } from "./agents";
+import { answersAppSql } from "./app-answers";
 import { audienceError, canTalkTo, managesAgent, ownsOrManagesAgent, speakerOf } from "./audience";
 import { caches } from "./cache";
 import { wordsOf } from "./confidential";
+import { getChannelCached } from "./context";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishPlaceVisited, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
 import { landedAfterSql } from "./message-place";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
-import { quietNoticeSql } from "./notices";
+import { agentsTalkSql, quietNoticeSql } from "./notices";
 import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { isRightHand } from "./right-hand";
@@ -306,6 +308,15 @@ export async function openPersonAgentDm(db: Executor, orgId: string, userId: str
 /** The DM key of a conversation between a person and an agent. */
 export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
 
+/** The DM two people have already, if any: never opened for them here. */
+export const peopleDmOf = (db: Executor, orgId: string, a: string, b: string) =>
+  db
+    .select({ id: channels.id, kind: channels.kind })
+    .from(channels)
+    .where(
+      and(eq(channels.orgId, orgId), eq(channels.dmKey, keyOf([`u:${a}`, `u:${b}`])), isNull(channels.archivedAt)),
+    );
+
 /** The DM key of a conversation between two agents (`ask_agent`, ADR 0034): no person in it. */
 export const agentDmKey = (a: string, b: string) => keyOf([`a:${a}`, `a:${b}`]);
 
@@ -315,10 +326,7 @@ export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =
 
 /** The run's conversation is a DM between agents only (`isAgentOnlyDm`). */
 export async function inAgentOnlyDm(ctx: { db: Executor; orgId: string; channelId: string }) {
-  const [channel] = await ctx.db
-    .select({ kind: schema.channels.kind, dmKey: schema.channels.dmKey })
-    .from(schema.channels)
-    .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
+  const channel = await getChannelCached(ctx.db as Database, ctx.orgId, ctx.channelId);
   return Boolean(channel && isAgentOnlyDm(channel));
 }
 
@@ -434,6 +442,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
         sql`not (${messages.authorType} = 'person' and ${messages.meta}->'routine' is not null)`,
         // Nor what only its agent reads, nor a receipt like a stopped task (ADR 0128).
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+        sql`not ${agentsTalkSql(sql`${messages.meta}`)}`,
         // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: the reply is the preview.
         sql`${messages.meta}->>'mediaAfter' is null`,
       ),
@@ -496,8 +505,9 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
           sql`(${messages.threadId} is null or ((${actorId} = any(${messages.mentionedUserIds})
               or ${followsThreadSql(orgId, actorId, sql`${messages.threadId}`)})
             and ${landedAfterSql(messages, threadReadAtSql(orgId, actorId, sql`${messages.threadId}`))}))`,
-          // Nor one more unread (ADR 0091): it is silent.
+          // Nor one more unread (ADR 0091): it is silent, as what my own AI app asked for and reads is for me (ADR 0071).
           sql`${messages.meta}->>'mediaAfter' is null`,
+          sql`not ${answersAppSql(sql`${messages.meta}`, actorId)}`,
         ),
       )
       .groupBy(messages.channelId),
@@ -606,7 +616,8 @@ export async function markChannelUnread(
       and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), eq(channelMembers.userId, actorId)),
     );
   if (!member) throw new NotFoundError("Channel not found");
-  // A message the unread counts count (`listChannels`, `listDms`): on the timeline, not mine, no notice, no media after.
+  // A message the unread counts count (`listChannels`, `listDms`): on the timeline, not mine, no notice, no media after,
+  // no answer to my own AI app.
   const [newest] = await db
     .select({ createdAt: messages.createdAt })
     .from(messages)
@@ -619,6 +630,7 @@ export async function markChannelUnread(
         sql`(${messages.authorUserId} is null or ${messages.authorUserId} <> ${actorId})`,
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
         sql`${messages.meta}->>'mediaAfter' is null`,
+        sql`not ${answersAppSql(sql`${messages.meta}`, actorId)}`,
       ),
     )
     .orderBy(desc(messages.createdAt))

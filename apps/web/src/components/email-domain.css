@@ -1,0 +1,94 @@
+/* The workspace's own domain for its agents' addresses: its name anywhere it is long, and the records to add. */
+.email-domain__name {
+  overflow-wrap: anywhere;
+}
+.email-domain__suggested {
+  align-self: flex-start;
+}
+/* How many records are left to add, over them, and the way there at the line's end. */
+.email-records__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.email-records__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.email-records__count {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.email-records__acts {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  margin-inline-start: auto;
+}
+/* One record on its line: its state, its type in a column of its own, its name. */
+.email-record__line {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+.email-record__line code {
+  margin-inline-end: var(--space-1);
+}
+.email-record__line > b {
+  font-weight: 600;
+}
+.email-record code {
+  overflow-wrap: anywhere;
+}
+.email-record small {
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.email-record__state {
+  display: grid;
+  /* On the line of the name and the value under it. */
+  place-items: center start;
+  color: var(--faint);
+}
+.email-record__state[data-state="found"] {
+  color: var(--ok);
+}
+.email-record__state:is([data-state="missing"], [data-state="attention"]) {
+  color: var(--attention);
+}
+.email-record__note {
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.email-record__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+.email-record__cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+.email-record__cell > dt {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.email-record__cell > dd {
+  min-width: 0;
+  margin: 0;
+}
+/* A key is hundreds of letters nobody reads: three lines of it, all of it in the copy. */
+.email-record__cell code {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}

@@ -4,6 +4,7 @@ import {
   codingApps,
   codingTargets,
   isCodingApp,
+  readyCodingApps,
   useAgentCoding,
   useCodingEditor,
 } from "@agenteschat/client";
@@ -136,7 +137,7 @@ function CodingDialog({
   const [flow, setFlow] = useState<FlowState | null>(initial.flow ?? null);
   const admin = can(org, "manage_connectors");
   const servers = editor.apps.filter(({ value }) => codingApps[value].target === "mcp");
-  const ready = servers.filter(({ value }) => codingTargets(current, value).length > 0);
+  const ready = readyCodingApps(current);
   const missing = servers.find(
     ({ value }) => (!provider || provider === value) && !codingTargets(current, value).length,
   );
@@ -146,8 +147,8 @@ function CodingDialog({
     ? editor.validProject && projects.isSuccess
       ? app.label
       : null
-    : ready.length === 1
-      ? ready[0]?.label
+    : !provider && ready.length === 1 && ready[0]
+      ? codingAppLabel(ready[0])
       : null;
   const example = exampleApp && t("coding.askExample", { app: exampleApp });
   const reviewId =
@@ -232,7 +233,11 @@ function CodingDialog({
                 </Field>
               ))}
             {example && (
-              <SettingRow title={t("coding.askHint")} sub={example}>
+              <SettingRow
+                title={t("coding.askHint")}
+                hint={app && t("coding.agentReply", { agent: agent.name, app: app.label })}
+                status={example}
+              >
                 <Button
                   variant="ghost"
                   size="sm"
@@ -248,9 +253,6 @@ function CodingDialog({
                   }
                 />
               </SettingRow>
-            )}
-            {app && example && (
-              <p className="small muted">{t("coding.agentReply", { agent: agent.name, app: app.label })}</p>
             )}
             {reviewId && admin && (
               <Link
@@ -272,9 +274,7 @@ function CodingDialog({
         </Locked>
       </DialogBody>
       <DialogFooter>
-        <Button variant="ghost" onClick={() => close()}>
-          {t(automatic ? "common.close" : "common.cancel")}
-        </Button>
+        <Button onClick={() => close()}>{t(automatic ? "common.close" : "common.cancel")}</Button>
         {admin && missing && connect?.target === "mcp" && (automatic || provider) ? (
           <Button variant="primary" onClick={() => setFlow(codingConnectFlow(t, missing.value))}>
             <ProviderLogo id={missing.value} size="chip" />

@@ -3,19 +3,22 @@ import {
   type AppsCommand,
   type AppsRunReply,
   PERSON_APPS_PROTOCOL,
+  type PubSub,
   permissionWaitText,
 } from "@agenteschat/adapters";
 import type { Database } from "@agenteschat/db";
 import { getAgentCached } from "../agents";
 import { MAX_PAGE_TEXT } from "../browser/tools";
 import { DESKTOP_SCOPE } from "../browser/types";
+import { startPermissionWait } from "../device-waits";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { REMOVED_COMPUTER_MESSAGE } from "../machines";
 import { machineScope, type RunRef, toolMachineId } from "../right-hand-seats";
 import { codeRunning, RUN_CODE_TOOL, SandboxUnavailableError } from "../sandbox";
+import { costlyElement } from "../screen/costly";
 import type { JsonSchema } from "../tools/json-schema";
 import { accessWithNeeds, grantedScopeKeys, isAllowed } from "../tools/scopes";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import type { ListedFor, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 
 /**
@@ -61,35 +64,12 @@ const isAction = (v: unknown): v is AppsAction => typeof v === "string" && Objec
 const MAY_COST: ReadonlySet<AppsAction> = new Set(["click", "double_click", "toggle", "check", "uncheck", "select"]);
 
 /**
- * An element whose name sends, pays, publishes or deletes, in the languages the apps speak.
- * ponytail: words, not the judge's costly question (no model call per click); a plain "OK" that confirms a delete
- * isn't caught. Upgrade to the judge with the dialog's text when that shows up.
- */
-const LATIN_COSTLY = [
-  "send|pay|buy|purchase|checkout|check out|place order|publish|post|tweet|delete|remove|erase|trash|discard|submit",
-  "transfer|confirm|approve|merge|deploy|uninstall|format",
-  "enviar|pagar|comprar|publicar|postar|excluir|apagar|eliminar|borrar|remover|confirmar|aprovar|aprobar|transferir",
-  "envoyer|payer|acheter|publier|supprimer|effacer|confirmer|approuver",
-  "senden|absenden|bezahlen|zahlen|kaufen|veröffentlichen|löschen|entfernen|bestätigen|genehmigen|überweisen",
-  "invia|paga|acquista|compra|pubblica|elimina|cancella|conferma|approva",
-  "verzenden|versturen|betalen|kopen|publiceren|verwijderen|bevestigen|goedkeuren",
-  "kirim|bayar|beli|terbitkan|hapus|konfirmasi|setujui",
-  "gönder|öde|satın al|yayınla|sil|onayla",
-  "wyślij|zapłać|kup|opublikuj|usuń|potwierdź|zatwierdź",
-  "отправить|оплатить|купить|опубликовать|удалить|подтвердить|одобрить",
-];
-const CJK_COSTLY =
-  "送信|支払|購入|公開|投稿|削除|承認|보내기|전송|결제|구매|게시|삭제|승인|发送|付款|支付|购买|发布|删除|批准";
-const COSTLY_WORDS = new RegExp(`(?:^|[^\\p{L}])(?:${LATIN_COSTLY.join("|")})(?![\\p{L}])|${CJK_COSTLY}`, "iu");
-/**
  * A press that can send or delete: Enter (a message field's), Delete, and any shortcut with a modifier other than Shift
  * (Mail sends on cmd+shift+d, Finder trashes on cmd+delete, cmd+v pastes the person's clipboard). Plain keys (Tab,
  * Escape, arrows, letters) don't.
  */
 const SENDING_KEY =
   /(^|\+)(enter|return|delete|backspace|del|forwarddelete)$|(^|\+)(meta|cmd|command|super|win|ctrl|control|alt|option)\+/i;
-
-export const costlyElement = (name: string) => COSTLY_WORDS.test(name);
 
 export type PersonAppsStatus =
   | { available: true; machineId: string; machineName: string }
@@ -204,6 +184,8 @@ function explain(error: unknown, machineName: string): string {
 
 export interface PersonAppsToolDeps {
   machines?: { hub: MachineCaller };
+  /** The permission wait's card, live (`startPermissionWait`). */
+  pubsub?: PubSub;
 }
 
 const ACT_SCHEMA: JsonSchema = {
@@ -302,8 +284,12 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     return e !== undefined && !costlyElement(e.name);
   };
 
-  async function gate(ctx: ToolContext, granted?: Set<string>): Promise<{ refused: string } | { approvals: boolean }> {
-    const running = await codeRunning(ctx.db, ctx.orgId, ctx.agentId, granted);
+  async function gate(
+    ctx: ToolContext,
+    granted?: Set<string>,
+    run?: ListedFor,
+  ): Promise<{ refused: string } | { approvals: boolean }> {
+    const running = await codeRunning(ctx.db, ctx.orgId, ctx.agentId, granted, run?.sandbox);
     if (running.refused !== null) {
       return {
         refused:
@@ -321,7 +307,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     command: AppsCommand,
     args: string[],
     text?: string,
-  ): Promise<{ reply: AppsRunReply; machineName: string } | { refused: string }> {
+  ): Promise<{ reply: AppsRunReply; machineId: string; machineName: string } | { refused: string }> {
     const g = await gate(ctx);
     if ("refused" in g) return { refused: g.refused };
     if (!hub) return { refused: "Connected computers are not available on this server." };
@@ -341,18 +327,32 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
           ),
         ctx.signal,
       );
-      return { reply, machineName: status.machineName };
+      return { reply, machineId: status.machineId, machineName: status.machineName };
     } catch (error) {
       if (error instanceof SandboxUnavailableError) return { refused: error.message };
       return { refused: explain(error, status.machineName) };
     }
   }
 
+  /**
+   * A command `agent-desktop` refused. Accessibility off: the run waits on a card in its conversation while the app
+   * there asks the person, and goes on by itself once they allow it (`startPermissionWait`).
+   */
+  async function failed(
+    ctx: ToolContext,
+    error: Extract<AppsRunReply, { ok: false }>["error"],
+    at: { machineId: string; machineName: string },
+  ): Promise<ToolOutput> {
+    if (error.code === "PERM_DENIED")
+      return startPermissionWait({ db: ctx.db, pubsub: deps.pubsub }, ctx, at.machineId, "accessibility");
+    return { content: failureText(error, at.machineName), isError: true };
+  }
+
   /** An app read (`snapshot` or `find`) as the agent's screen text, its refs remembered. */
   async function read(ctx: ToolContext, app: string, args: string[], find: boolean): Promise<ToolOutput> {
     const done = await run(ctx, find ? "find" : "snapshot", ["--app", app, ...args]);
     if ("refused" in done) return { content: done.refused, isError: true };
-    if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
+    if (!done.reply.ok) return failed(ctx, done.reply.error, done);
     const seen = appsText(done.reply.data);
     remember(seen.refs, app);
     if (!seen.text) {
@@ -394,7 +394,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
       async (_input, ctx) => {
         const done = await run(ctx, "list-apps", []);
         if ("refused" in done) return { content: done.refused, isError: true };
-        if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
+        if (!done.reply.ok) return failed(ctx, done.reply.error, done);
         const data = isRecord(done.reply.data) ? done.reply.data : {};
         const names = (Array.isArray(data.apps) ? data.apps : [])
           .map((a) => (isRecord(a) ? oneLine(a.name, 100) : ""))
@@ -441,7 +441,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
         if (typeof shaped === "string") return { content: shaped, isError: true };
         const done = await run(ctx, shaped.command, shaped.args, shaped.text);
         if ("refused" in done) return { content: done.refused, isError: true };
-        if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
+        if (!done.reply.ok) return failed(ctx, done.reply.error, done);
         const snap = snapshotOf(str(input.ref).trim());
         const app = (snap && snapshotApps.get(snap)) || str(input.app).trim();
         const did = `Done: ${input.do}${app ? ` in ${app}` : ""}. Nothing proves it worked until you see it.`;
@@ -455,13 +455,14 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
 
   return {
     name: "apps",
-    async tools(ctx) {
+    async tools(ctx, run) {
       if (!hub) return [];
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       if (!definitions.some((t) => isAllowed(accessWithNeeds(granted, t).state))) return definitions;
-      const g = await gate(ctx, granted);
+      const g = await gate(ctx, granted, run);
       if ("refused" in g) return [];
-      if (!(await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId, ctx)).available) return [];
+      const at = { ...ctx, computer: run?.computer };
+      if (!(await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId, at)).available) return [];
       // Where every command asks a person first, so does every action in an app.
       return g.approvals
         ? definitions.map((t) => (t.name === "apps_act" ? { ...t, asksNobody: undefined } : t))

@@ -65,11 +65,6 @@ const PlanAccountUsage = PlanAccountInfo.extend({
       description:
         "Handoffs between agents led the week with at least 30 points: the agent that took most of the handed work, which the caller may message.",
     }),
-  equivalentUsd: z
-    .number()
-    .nullable()
-    .optional()
-    .openapi({ description: "`view_usage` only: what the month's tokens would cost through the API." }),
 }).openapi("PlanAccountUsage");
 
 const OrgPlanUsage = z
@@ -96,7 +91,6 @@ const AgentPlanUsage = z
     month: z.string(),
     money: z.boolean(),
     tokens: z.number(),
-    equivalentUsd: z.number().nullable().optional(),
     sources: z.array(
       z.object({
         key: z
@@ -110,7 +104,6 @@ const AgentPlanUsage = z
         share: z.number().openapi({ description: "Share of the agent's month, 0–100." }),
         lastDay: z.string().nullable(),
         now: z.boolean(),
-        equivalentUsd: z.number().nullable().optional(),
         costUsd: z.number().optional(),
         budgetPercent: z.number().optional(),
       }),
@@ -123,10 +116,24 @@ const AgentPlanUsage = z
 const Named = z.object({ agentId: z.uuid(), name: z.string() });
 const Priced = {
   usd: z.number().nullable().optional().openapi({
-    description:
-      "`view_usage` only: what it cost through an API key, plus what its use on plans would cost there; null: no price.",
+    description: "`view_usage` only: what the API keys charged for it; null: all of it on plans, paid whole.",
   }),
-  estimate: z.boolean().optional().openapi({ description: "Part of `usd` is that estimate." }),
+  estimate: z.boolean().optional().openapi({ description: "Always false. Older servers priced the plans' use too." }),
+};
+
+/** What the period, a model, an agent or an account was made of, so the app can show any of them alone. */
+const UsagePart = {
+  responses: z.number().openapi({ description: "The runs that called a model." }),
+  kinds: z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() }),
+  hours: z.array(z.number()).openapi({
+    description:
+      "Those runs by when they started, on the `zone` clock: 7 days of 24 hours, Sunday's midnight first. In one account's view the other `sources` have none.",
+  }),
+  savedUsd: z
+    .number()
+    .nullable()
+    .optional()
+    .openapi({ description: "`view_usage` only: what the cache spared of what the API keys charged." }),
 };
 
 const UsageOverview = z
@@ -145,28 +152,38 @@ const UsageOverview = z
           date: z.string(),
           tokens: z.record(z.string(), z.number()),
           sources: z.record(z.string(), z.number()).openapi({ description: "Tokens by `sources` key." }),
+          agents: z.record(z.string(), z.number()).openapi({
+            description: "Tokens by agent, only the ones the caller sees: the rest is what they leave of the day.",
+          }),
         }),
       )
-      .openapi({ description: "Every day from `from` to `today`: tokens by model key and by source." }),
+      .openapi({ description: "Every day from `from` to `today`: tokens by model key, by source and by agent." }),
     tokens: z.number(),
-    kinds: z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() }),
-    responses: z.number().openapi({ description: "The runs that called a model." }),
+    ...UsagePart,
     before: z
       .number()
       .nullable()
       .openapi({ description: "Tokens over the span just before (this month: the same days of the last one)." }),
-    usd: z.number().nullable().optional().openapi({ description: "`view_usage` only: everything at the API's price." }),
-    billedUsd: z.number().optional().openapi({ description: "`view_usage` only: what the API keys charged." }),
+    usd: z
+      .number()
+      .nullable()
+      .optional()
+      .openapi({ description: "`view_usage` only: what the API keys charged; null: nothing went through one." }),
+    billedUsd: z.number().optional().openapi({ description: "`view_usage` only: the same as `usd`, 0 for nothing." }),
     models: z.array(
       z.object({
         key: z.string(),
         label: z.string().nullable().openapi({ description: "The catalog's name; null for a model it doesn't know." }),
         provider: z.string().openapi({ description: "Its maker, or the program that ran it, for the logo." }),
+        agents: z
+          .array(z.uuid())
+          .openapi({ description: "The agents that used it, biggest first: only the seen ones." }),
         tokens: z.number(),
+        ...UsagePart,
         ...Priced,
       }),
     ),
-    agents: z.array(Named.extend({ tokens: z.number(), ...Priced })),
+    agents: z.array(Named.extend({ tokens: z.number(), ...UsagePart, ...Priced })),
     outlook: z
       .object({
         kind: z.enum(["plan", "api"]),
@@ -258,7 +275,7 @@ const UsageOverview = z
             .nullable()
             .openapi({ description: "The API's month against the budgets of the agents on it." }),
           tokens: z.number(),
-          responses: z.number().openapi({ description: "The period's runs that called a model through it." }),
+          ...UsagePart,
           ...Priced,
         }),
       )
@@ -306,14 +323,19 @@ export function planUsageRoutes(deps: AppDeps) {
           account: z.string().min(1).max(200).optional().openapi({
             description: "A `sources` key: the view narrowed to that account (or the API). None: every account.",
           }),
+          zone: z.string().min(1).max(64).optional().openapi({
+            description: "The reader's time zone (IANA), for `hours`. None, or one the server doesn't know: UTC.",
+          }),
         }),
       },
       responses: { 200: json(UsageOverview), ...errors },
     }),
     async (c) => {
-      const { period, account } = c.req.valid("query");
+      const { period, account, zone } = c.req.valid("query");
+      const { orgId } = c.req.valid("param");
+      const gateway = deps.extras?.context?.gateway;
       return c.json(
-        await orgUsageOverview(db, c.get("user").id, c.req.valid("param").orgId, period, undefined, account ?? null),
+        await orgUsageOverview(db, c.get("user").id, orgId, period, undefined, account ?? null, gateway, zone),
         200,
       );
     },

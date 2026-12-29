@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseCodexModels, readCodexAccount } from "../../runner/codex-account";
 import { codexAccountOf, codexLoginStatusOf } from "../../runner/codex-sign-in";
@@ -10,6 +10,7 @@ const dirs: string[] = [];
 const ACCOUNT = process.env.FAKE_CODEX_ACCOUNT;
 const NO_APP = process.env.FAKE_CODEX_NO_APP;
 afterEach(() => {
+  delete process.env.FAKE_CODEX_LOG;
   delete process.env.FAKE_CODEX_MODELS;
   if (ACCOUNT === undefined) delete process.env.FAKE_CODEX_ACCOUNT;
   else process.env.FAKE_CODEX_ACCOUNT = ACCOUNT;
@@ -72,11 +73,19 @@ test("account/read: a ChatGPT plan, an API key, a model provider of its own, or 
 
 test.if(posix)("readCodexAccount asks the app-server, and says nothing where it can't", async () => {
   const bin = fakeCodex();
+  const log = path.join(path.dirname(bin), "log.jsonl");
+  process.env.FAKE_CODEX_LOG = log;
   expect(await readCodexAccount({ bin, version: "codex-cli 0.169.0" })).toEqual({
     loggedIn: true,
     authMethod: "chatgpt",
     plan: "plus",
   });
+  // Open a moment: with plugins on, it would begin the account's downloads and cut them short each time.
+  expect(JSON.parse(readFileSync(log, "utf8").split("\n")[0] ?? "").args).toEqual([
+    "app-server",
+    "-c",
+    "features.plugins=false",
+  ]);
   process.env.FAKE_CODEX_ACCOUNT = "apiKey";
   expect(await readCodexAccount({ bin, version: "codex-cli 0.169.0" })).toEqual({
     loggedIn: true,
@@ -104,12 +113,26 @@ test.if(posix)("readCodexAccount lists Codex's own models in the same session, h
     authMethod: "chatgpt",
     plan: "plus",
     models: [
-      { id: "gpt-9-nova", label: "GPT-9 Nova" },
+      { id: "gpt-9-nova", label: "GPT-9 Nova", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
       { id: "gpt-9-nova-mini", label: "GPT-9 Nova Mini" },
     ],
   });
   expect(parseCodexModels(null)).toEqual([]);
   expect(parseCodexModels({ data: [{ displayName: "no id" }, { model: "gpt-9" }] })).toEqual([{ id: "gpt-9" }]);
+  // The levels each model takes, as Codex's app-server lists them.
+  expect(
+    parseCodexModels({
+      data: [
+        {
+          model: "gpt-9",
+          supportedReasoningEfforts: [
+            { reasoningEffort: "low", description: "Fast" },
+            { reasoningEffort: "high", description: "Deep" },
+          ],
+        },
+      ],
+    }),
+  ).toEqual([{ id: "gpt-9", efforts: ["low", "high"] }]);
 });
 
 test("detection: the computer's own Codex says how it is signed in, only when asked", async () => {

@@ -1,4 +1,5 @@
 import {
+  allowWidgetTools,
   askWidgetChange,
   confirmWidget,
   createDashboard,
@@ -13,6 +14,7 @@ import {
   listDashboards,
   listPinnableBlocks,
   pinMessageAsWidget,
+  pressWidget,
   refreshWidgetNow,
   removeWidget,
   saveDashboardLayout,
@@ -57,11 +59,13 @@ import {
   UpdateWidgetBody,
   Widget,
   WidgetAgentParams,
+  WidgetAllowBody,
   WidgetChangeBody,
   WidgetCostEstimate,
   WidgetCostQuery,
   WidgetDetail,
   WidgetParams,
+  WidgetPressBody,
   WidgetRefreshBody,
   WidgetSuggestions,
 } from "./dashboard-schemas";
@@ -380,7 +384,7 @@ export function dashboardRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/widgets/{widgetId}",
       tags,
       security,
-      summary: "Change a widget: its title, instructions, schedule, alert, size, or the board it is on",
+      summary: "Change a widget: its title, instructions, schedule, alert, size, look, or the board it is on",
       request: { params: WidgetParams, body: body(UpdateWidgetBody) },
       responses: { 200: json(Widget), ...errors },
     }),
@@ -434,6 +438,27 @@ export function dashboardRoutes(deps: AppDeps) {
   app.openapi(
     createRoute({
       method: "post",
+      path: "/organizations/{orgId}/widgets/{widgetId}/allow",
+      tags,
+      security,
+      summary: "Allow what a failed widget needs: its agent uses those tools without asking from now on, and redoes it",
+      description:
+        "`keys`: the entries of `failure.allow` the person agreed to. The same as \"Always approve\" on those tools' cards, for whoever decides the agent's approvals. Any that is no longer offered refuses them all: 409 `widget.allow_changed`.",
+      request: { params: WidgetParams, body: body(WidgetAllowBody) },
+      responses: { 200: json(Widget), ...errors },
+    }),
+    async (c) => {
+      const { orgId, widgetId } = c.req.valid("param");
+      const { keys } = c.req.valid("json");
+      const widget = await allowWidgetTools(boards, c.get("user").id, orgId, widgetId, keys);
+      wake();
+      return c.json(widget, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
       path: "/organizations/{orgId}/widgets/{widgetId}/change",
       tags,
       security,
@@ -447,6 +472,24 @@ export function dashboardRoutes(deps: AppDeps) {
       const widget = await askWidgetChange(boards, c.get("user").id, orgId, widgetId, c.req.valid("json").text);
       wake();
       return c.json(widget, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/widgets/{widgetId}/press",
+      tags,
+      security,
+      summary: "Press a custom widget's button, or tick its checklist",
+      description:
+        "Whoever sees its board, as answering a poll (ADR 0324 §5): it changes only the widget's own data, by the rule its spec states, and is kept in its history with who pressed. A button that opens, goes or asks is the app's and never comes here (400 `widget.press_invalid`, as a button or an item it doesn't have); a widget being built or that isn't custom: 409 `widget.press_not_ready`.",
+      request: { params: WidgetParams, body: body(WidgetPressBody) },
+      responses: { 200: json(Widget), ...errors },
+    }),
+    async (c) => {
+      const { orgId, widgetId } = c.req.valid("param");
+      return c.json(await pressWidget(boards, c.get("user").id, orgId, widgetId, c.req.valid("json")), 200);
     },
   );
 

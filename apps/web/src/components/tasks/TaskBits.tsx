@@ -2,16 +2,19 @@ import type { ManagedTask } from "@agenteschat/client";
 import { useCatalog, useContinueTasks, useStopTasks } from "@agenteschat/client";
 import { activityVerb, appLabel } from "@agenteschat/client/lib/activity";
 import { capitalize, joinNames } from "@agenteschat/client/lib/format";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { brainName } from "@agenteschat/client/lib/outages";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import {
   linePlace,
+  pausedWithAll,
   programKey,
   type TaskProgram,
   type TaskWaitGroup,
   taskProgram,
   taskSince,
   taskState,
+  taskTitle,
   taskWaitGroups,
   taskWaitGroupText,
   taskWaitWords,
@@ -20,7 +23,20 @@ import {
   waitsOnYou,
 } from "@agenteschat/client/lib/task-manager";
 import { callLogo } from "@agenteschat/client/lib/work";
-import { Button, Chip, cx, Icon, Input, PixelStop, Popover, ProviderLogo, Spinner, Tip } from "@agenteschat/ui";
+import {
+  Button,
+  Chip,
+  cx,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  Icon,
+  Input,
+  PixelStop,
+  ProviderLogo,
+  Spinner,
+  Tip,
+} from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
@@ -29,13 +45,13 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useContext,
-  useEffect,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar, WorkingFace } from "@/components/AgentAvatar";
+import { WorkingFace, withAgentFace } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
+import { useStopRoutine } from "@/components/StopRoutineDialog";
 import { useCallLogo } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
@@ -59,7 +75,8 @@ export const taskAge = (task: Pick<ManagedTask, "startedAt" | "createdAt">, now:
 
 /**
  * Stops tasks (one at once, several from a confirmation): the stop sound, "Parando…" on them here and on their live
- * block in a conversation, and a toast when some of several couldn't be stopped.
+ * block in a conversation, and a toast when some of several couldn't be stopped. `stopTask` is one task's Parar, with
+ * the agents it asked: a routine's run asks first (render `dialog`), anything else stops at once.
  */
 export function useTaskStop() {
   const { t } = useTranslation();
@@ -67,6 +84,9 @@ export function useTaskStop() {
   const live = useLiveStore();
   const toast = useToast();
   const mutation = useStopTasks(org.id);
+  const { askStop, dialog: routineDialog } = useStopRoutine();
+  // A routine's run that asked other agents: they stop with it, so its question counts them.
+  const [chain, setChain] = useState<ManagedTask | null>(null);
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   // The reason said with a stop, by task: what its panel shows once it stopped.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -101,8 +121,34 @@ export function useTaskStop() {
       },
     );
   };
-  return { stop, stopping, said };
+  const stopTask = (task: ManagedTask) => {
+    const go = () => stop([task.runId], undefined, Boolean(task.helpers));
+    if (!task.background) return go();
+    if (task.helpers) return setChain(task);
+    askStop({
+      title: task.routine?.name ?? taskTitle(t, task),
+      agentId: task.agentId,
+      atLimit: task.held === "plan" || task.held === "budget",
+      onStop: go,
+    });
+  };
+  const dialog = chain ? (
+    <StopAllConfirm
+      agentId={chain.agentId}
+      runIds={[chain.runId]}
+      helpers={chain.helpers}
+      final
+      onClose={() => setChain(null)}
+      onStop={(reason) => stop([chain.runId], reason, true)}
+    />
+  ) : (
+    routineDialog
+  );
+  return { stop, stopTask, askStop, dialog, stopping, said };
 }
+
+/** Paused (near its plan's limit, or with every other agent), or in line. */
+const waitIcon = (task: ManagedTask) => (task.wait?.code === "usage_pause" || pausedWithAll(task) ? "pause" : "clock");
 
 /**
  * A wait: what holds the task and what comes next, in as many lines as they take ("Pausada: plano a 99% da semana",
@@ -118,7 +164,7 @@ function WaitState({ task, line = false }: { task: ManagedTask; line?: boolean }
   const yours = waitsOnYou(task);
   return (
     <WaitLeads task={task} className="tm-state ac-iconline" data-wait={yours || undefined}>
-      {yours ? <WaitMark /> : <Icon name={task.wait?.code === "usage_pause" ? "pause" : "clock"} size={14} />}
+      {yours ? <WaitMark /> : <Icon name={waitIcon(task)} size={14} />}
       <span className="tm-state__text">
         <b>{words.state}</b>
         {words.next && !line && <small>{words.next}</small>}
@@ -188,7 +234,11 @@ function useFollowWait() {
     if (lead.to === "card") return openTask({ ...task, messageId: lead.messageId });
     if (lead.to === "task") return openTask(task);
     if (lead.to === "usage")
-      return void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } });
+      return void navigate({
+        to: "/org/$orgId/settings/$section",
+        params: { orgId: org.id, section: "usage" },
+        search: { tab: "usage" },
+      });
     if (lead.to === "queue" && openQueue) return openQueue(lead.machineId);
     if (lead.machineId)
       return void navigate({
@@ -292,7 +342,7 @@ export function TaskMark({ task, besideFace = false }: { task: ManagedTask; besi
       ) : state === "waiting" && waitsOnYou(task) ? (
         <WaitMark />
       ) : (
-        <Icon name="clock" size={14} />
+        <Icon name={waitIcon(task)} size={14} />
       )}
     </span>
   );
@@ -407,17 +457,13 @@ export function ProgramStack({ tasks }: { tasks: ManagedTask[] }) {
   );
 }
 
-/**
- * "Parar": the stop square and the word; "Parando…" with the orbit once pressed. `compact`: only the square (a
- * long work's card, where the word crowds the title), its words for screen readers and on hover.
- */
+/** "Parar": the stop square and the word; "Parando…" with the orbit once pressed. */
 export function StopTaskButton({
   label,
   stopping = false,
   onClick,
   title,
   className,
-  compact = false,
 }: {
   label: string;
   stopping?: boolean;
@@ -425,28 +471,8 @@ export function StopTaskButton({
   /** The task it stops, for screen readers ("Parar: Corrigir o link"). */
   title?: string;
   className?: string;
-  compact?: boolean;
 }) {
   const { t } = useTranslation();
-  const said = stopping ? t("taskManager.state.stopping") : label;
-  if (compact)
-    return (
-      <Button
-        size="sm"
-        variant="ghost"
-        iconOnly
-        className={cx("tm-stop", className)}
-        disabled={stopping}
-        aria-label={title && !stopping ? `${label}: ${title}` : said}
-        title={said}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-      >
-        {stopping ? <Spinner size={14} /> : <PixelStop size={12} />}
-      </Button>
-    );
   return (
     <Button
       size="sm"
@@ -542,84 +568,69 @@ function ReasonInput({
 }
 
 /**
- * "Parar tudo de Dev": a card under the button with the agent's face, what happens ("O que já foi feito fica guardado,
- * e Dev fica sabendo"), an optional reason the agent reads, Cancelar and "Parar 3". `helpers`: one task and the agents
- * it asked, stopped together ("Parar Dev e 3 ajudantes?").
+ * "Parar tudo de Dev": what happens ("O que já foi feito fica guardado, e Dev fica sabendo"), an optional reason the
+ * agent reads, Cancelar and "Parar 3". `helpers`: one task and the agents it asked, stopped together ("Parar Dev e 3
+ * ajudantes?"). `final`: that task is a routine's run, which can't be continued.
  */
 export function StopAllConfirm({
   agentId,
   runIds,
   helpers = 0,
-  open,
-  onOpenChange,
+  final = false,
+  onClose,
   onStop,
-  trigger,
-  anchor = false,
 }: {
   agentId: string;
   runIds: string[];
   helpers?: number;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onStop: (runIds: string[], reason: string) => void;
-  trigger: ReactNode;
-  /** `trigger` only places the card: an item of its menu opens it (a row's ⋯). */
-  anchor?: boolean;
+  final?: boolean;
+  onClose: () => void;
+  onStop: (reason: string) => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const name = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   const [reason, setReason] = useState("");
-  useEffect(() => {
-    if (!open) setReason("");
-  }, [open]);
   const count = runIds.length + helpers;
-  const title = helpers
-    ? t("taskManager.confirm.chainTitle", { count: helpers, name })
-    : t("taskManager.confirm.title", { count, name });
   const confirm = () => {
-    onOpenChange(false);
-    onStop(runIds, reason);
+    onClose();
+    onStop(reason);
   };
   return (
-    <Popover
-      open={open}
-      onOpenChange={onOpenChange}
-      trigger={trigger}
-      label={title}
-      side="bottom"
-      align="end"
-      className="tm-confirm"
-      anchor={anchor}
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={
+        helpers
+          ? t("taskManager.confirm.chainTitle", { count: helpers, name })
+          : t("taskManager.confirm.title", { count, name })
+      }
+      description={
+        final
+          ? withAgentFace(t("routines.stopBody", agentGrammar(name)), name, agentId)
+          : helpers
+            ? t("taskManager.confirm.chainBody")
+            : t("taskManager.confirm.body", { name })
+      }
+      closeLabel={t("common.close")}
+      size="sm"
     >
-      <div className="tm-confirm__head ac-mediarow ac-mediarow--row">
-        <span className="ac-mediarow__face">
-          <AgentAvatar agentId={agentId} name={name} size="sm" />
-        </span>
-        <span className="ac-mediarow__head">
-          <b className="tm-confirm__title">{title}</b>
-        </span>
-        <p className="ac-mediarow__body tm-confirm__text">
-          {helpers ? t("taskManager.confirm.chainBody") : t("taskManager.confirm.body", { name })}
-        </p>
-      </div>
-      <ReasonInput
-        value={reason}
-        onChange={setReason}
-        onEnter={confirm}
-        placeholder={t("taskManager.confirm.reason")}
-      />
-      <div className="tm-confirm__acts">
-        <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
-          {t("common.cancel")}
-        </Button>
-        <Button size="sm" variant="primary" disabled={count === 0} onClick={confirm}>
-          <PixelStop size={12} />
+      <DialogBody>
+        <ReasonInput
+          value={reason}
+          onChange={setReason}
+          onEnter={confirm}
+          placeholder={t("taskManager.confirm.reason")}
+        />
+      </DialogBody>
+      <DialogFooter>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button variant="danger" onClick={confirm}>
           {t("taskManager.confirm.stop", { count })}
         </Button>
-      </div>
-    </Popover>
+      </DialogFooter>
+    </Dialog>
   );
 }
 
@@ -676,7 +687,7 @@ export function StopAllInline({
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
-        <Button size="sm" variant="primary" disabled={count === 0} onClick={confirm}>
+        <Button size="sm" variant="danger" disabled={count === 0} onClick={confirm}>
           <PixelStop size={12} />
           {t("taskManager.confirm.stop", { count })}
         </Button>
@@ -705,20 +716,23 @@ export const rowTip = (title: string, lines: string[]) => (
  * A row's words and its press (the task manager's rows, Agora's): the title, then what it is about in quiet type, on
  * one line that ends in "…" when it doesn't fit. Whole in its tip (a resting pointer, the keys' focus, a long press)
  * and, for screen readers, in the button's description: `tip` is what the row leaves out or cuts. `children` draws the
- * title (a name in bold, a face), `title` says it.
+ * title (a name in bold, a face), `title` says it. `state`: how it stands (its mark, its words), on a line of its own
+ * where the task manager has no room for its columns.
  */
 export function RowName({
   title,
   sub,
+  state,
   tip,
   children,
   ...button
-}: { title: string; sub?: string | null; tip: string[] } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: { title: string; sub?: string | null; state?: ReactNode; tip: string[] } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <Tip button look="ac-msg__tip tm-tip" tip={rowTip(title, tip)}>
       <button type="button" className="tm-hit" aria-label={title} aria-description={tip.join(". ")} {...button}>
         {children ?? title}
         {sub && <small>{sub}</small>}
+        {state && <small className="tm-hit__state">{state}</small>}
       </button>
     </Tip>
   );

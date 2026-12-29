@@ -28,6 +28,12 @@
 @media (max-width: 640px) {
   .thread-head__bar:has(.coding-identity) {
     --thread-head-gap: var(--space-1);
+    flex-wrap: wrap;
+  }
+  /* "Closed" on a line of its own: beside three buttons it left the agent's words 94px at 320, and they broke. */
+  .thread-head__bar:has(.coding-identity) .thread-head__place {
+    order: 1;
+    flex-basis: 100%;
   }
   .thread-head__bar > .coding-identity__avatar {
     display: none;

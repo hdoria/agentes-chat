@@ -60,6 +60,11 @@ const foot = () => {
   return within(el);
 };
 const nav = () => within(document.querySelector<HTMLElement>("nav.sidebar") as HTMLElement);
+/** Joins #eng's call (which opens its page), then reads another conversation: the sidebar's card shows the call. */
+const joinAway = async () => {
+  await click(screen().getByRole("button", { name: "Entrar" }));
+  await click(nav().getByRole("link", { name: /general/ }));
+};
 const mic = () => foot().getByRole("button", { name: "Silenciar" });
 const hearing = () => foot().getByRole("button", { name: "Silenciar o que você ouve" });
 
@@ -69,7 +74,7 @@ test("out of a call: no call, microphone, sound or gear in the sidebar; in one, 
   expect(nav().queryByRole("button", { name: "Silenciar" })).toBeNull();
   expect(nav().queryByRole("button", { name: "Silenciar o que você ouve" })).toBeNull();
   expect(nav().queryByRole("link", { name: "Configurações" })).toBeNull();
-  await click(screen().getByRole("button", { name: "Entrar" }));
+  await joinAway();
   const conn = foot().getByRole("region", { name: "Na chamada" });
   expect(within(conn).getByRole("button", { name: "Silenciar" }) === mic()).toBe(true);
   expect(within(conn).getByRole("button", { name: "Silenciar o que você ouve" }) === hearing()).toBe(true);
@@ -95,7 +100,7 @@ test("the foot's camera has the call bar's chevron: its panel opens on a preview
   try {
     const room: FakeRoom = {};
     await open(withCall(room));
-    await click(screen().getByRole("button", { name: "Entrar" }));
+    await joinAway();
     const conn = foot().getByRole("region", { name: "Na chamada" });
     const camera = within(conn).getByRole("button", { name: "Câmera" });
     expect(camera.getAttribute("aria-pressed")).toBe("false");
@@ -109,24 +114,42 @@ test("the foot's camera has the call bar's chevron: its panel opens on a preview
   }
 });
 
-test("in a call: the connection over the person, Connected with its round trip; the name opens the call and Leave leaves", async () => {
-  const r = await open(withCall({ rtt: 42 }));
-  await click(screen().getByRole("button", { name: "Entrar" }));
+test("in a call: the connection over the person, Connected with its round trip, and Leave leaves", async () => {
+  await open(withCall({ rtt: 42 }));
+  await joinAway();
   const conn = foot().getByRole("region", { name: "Na chamada" });
   expect(within(conn).getByRole("status").textContent).toBe("Conectado");
   expect(within(conn).getByRole("img").getAttribute("aria-label")).toBe("Conexão boa, 42 ms de ida e volta");
   expect(conn.getAttribute("data-state")).toBe("connected");
   // Your face's tip says where you are while it lasts.
   expect(document.querySelector(".sidebar__me-tile")?.getAttribute("title")).toBe("Walter · Em chamada");
-  await click(within(conn).getByRole("button", { name: "eng" }));
-  expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/call/${ENG_ID}`);
   await click(within(conn).getByRole("button", { name: "Sair" }));
   expect(foot().queryByRole("region", { name: "Na chamada" })).toBeNull();
 });
 
+test("the call's own page: the sidebar's card steps aside (its bar has every control); away from it, the card is back", async () => {
+  const r = await open(withCall({ rtt: 42 }));
+  await joinAway();
+  const conn = foot().getByRole("region", { name: "Na chamada" });
+  // The camera off reads as off here too, the call bar's danger tint.
+  expect(within(conn).getByRole("button", { name: "Câmera" }).parentElement?.hasAttribute("data-off")).toBe(true);
+  await click(within(conn).getByRole("button", { name: "eng" }));
+  expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/call/${ENG_ID}`);
+  expect(foot().queryByRole("region", { name: "Na chamada" })).toBeNull();
+  const bar = document.querySelector<HTMLElement>(".call-stage .ac-call-controls");
+  if (!bar) throw new Error("no call bar");
+  const hear = within(bar).getByRole("button", { name: "Silenciar o que você ouve" });
+  await click(hear);
+  expect(hear.getAttribute("aria-pressed")).toBe("true");
+  expect(hear.hasAttribute("data-off")).toBe(true);
+  expect(JSON.parse(localStorage.getItem(CALL_AUDIO_KEY) ?? "{}").deafened).toBe(true);
+  await click(nav().getByRole("link", { name: /general/ }));
+  expect(foot().getByRole("region", { name: "Na chamada" })).toBeTruthy();
+});
+
 test("joining: Connecting… and the camera waits", async () => {
   await open(withCall({ hang: true }));
-  await click(screen().getByRole("button", { name: "Entrar" }));
+  await joinAway();
   const conn = foot().getByRole("region", { name: "Na chamada" });
   expect(within(conn).getByRole("status").textContent).toBe("Conectando…");
   expect((within(conn).getByRole("button", { name: "Câmera" }) as HTMLButtonElement).disabled).toBe(true);
@@ -135,7 +158,7 @@ test("joining: Connecting… and the camera waits", async () => {
 test("deafened: every voice silent here and the microphone off; back, the voices and the microphone as they were", async () => {
   const room: FakeRoom = {};
   const { api } = await open(withCall(room));
-  await click(screen().getByRole("button", { name: "Entrar" }));
+  await joinAway();
   await click(hearing());
   expect(hearing().getAttribute("aria-pressed")).toBe("true");
   expect(fakeVolumes.get(api)?.[`a:${ADA_ID}`]).toBe(0);
@@ -172,7 +195,7 @@ test("the microphone's chevron lists the devices, the system's first; one picked
   try {
     const room: FakeRoom = {};
     await open(withCall(room));
-    await click(screen().getByRole("button", { name: "Entrar" }));
+    await joinAway();
     const menu = await openMenu("Opções do microfone");
     const options = within(menu).getAllByRole("menuitemradio");
     // The browser's own "default" is the system's, said once; a device it doesn't name yet gets a number. Noise

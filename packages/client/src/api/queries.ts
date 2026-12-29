@@ -14,12 +14,14 @@ import {
   useInfiniteQuery,
   useIsMutating,
   useMutation,
+  useMutationState,
   useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { type Level, saveLevelsUndoable } from "../lib/access-levels";
+import { codingPicks, codingPicksOf } from "../code/picks";
+import { type AccessBefore, type Level, saveLevelsUndoable, undoLevels } from "../lib/access-levels";
 import { moveInGroups } from "../lib/agent-groups";
 import {
   type AgentsBulkAction,
@@ -42,14 +44,6 @@ import { newerSetup } from "../lib/computer";
 import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS } from "../lib/consult-group";
 import { forPeople } from "../lib/consultations";
 import {
-  PHONE_LOOK_MS,
-  WIFI_IPHONES_POLL_MS,
-  WIFI_PAIR_POLL_MS,
-  wifiPairLive,
-  XCODE_FIX_POLL_MS,
-  xcodeFixLive,
-} from "../lib/devices";
-import {
   answerWithin,
   isGone,
   noAnswer,
@@ -60,9 +54,12 @@ import {
   sessionEnded,
   withServerTries,
 } from "../lib/errors";
+import { MAX_UPLOAD_BYTES } from "../lib/files";
+import type { ForwardPlace } from "../lib/forward";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
+import { lostForward, wordsGone } from "../lib/message-changes";
 import {
   allItems,
   matchesFilter,
@@ -75,15 +72,15 @@ import {
 import { applyEdits, type CacheEdit, edit, editAll, editWhere, optimistic, patchIn, without } from "../lib/optimistic";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
-import { postedQuotes } from "../lib/quotes";
+import { postedQuotes, withQuotesOf } from "../lib/quotes";
 import { setMyReaction } from "../lib/reactions";
 import { recentConversations } from "../lib/recent";
-import { replyOf } from "../lib/reply";
+import { goneReply, quoteExcerpt, replyOf } from "../lib/reply";
 import { firstVisitOf, teamAnswered } from "../lib/right-hand";
 import { type LodiPrefs, type LodiPrefsPatch, legacyPatch } from "../lib/right-hand-prefs";
 import type { RoutineRunRef } from "../lib/routine-run-line";
 import { usagePauseRefetchMs } from "../lib/routine-view";
-import { zoneOf } from "../lib/routines";
+import { browserTimezone, zoneOf } from "../lib/routines";
 import { withRead } from "../lib/seen";
 import {
   knownToolOrder,
@@ -96,7 +93,7 @@ import { repinAgent, SIDEBAR_VIEW_DEFAULT, unpinAgents } from "../lib/sidebar-vi
 import { playSound } from "../lib/sounds";
 import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
-import { landedAfter, postedAtOf, upsertMessage, withLocalCopies } from "../lib/timeline";
+import { landedAfter, mergeTimeline, postedAtOf, upsertMessage, withLocalCopies } from "../lib/timeline";
 import { MAX_CHANNEL_UNREAD, type UnreadThreads, unreadThreadsOf } from "../lib/unread";
 import { listedText } from "../lib/voice";
 import type { Wallpaper } from "../lib/wallpaper";
@@ -109,10 +106,9 @@ import { withContinued } from "../realtime/steer";
 import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { ApiError, type UploadOptions } from "./http";
-import { keys, ME_HASH } from "./keys";
+import { aiLists, keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import type {
-  AccessInput,
   AccountOrderGroup,
   Actor,
   AdminAsk,
@@ -121,8 +117,6 @@ import type {
   AgentAction,
   AgentAudience,
   AgentComputer,
-  AgentDatabase,
-  AgentDatabaseInput,
   AgentDetail,
   AgentGroup,
   AgentGroupPatch,
@@ -136,9 +130,9 @@ import type {
   AgentSetup,
   AgentSkill,
   AgentStyle,
+  AgentsPause,
   AiStatus,
   ApiRule,
-  AppConsentDecision,
   AppNotification,
   Approval,
   ApprovalCoverInput,
@@ -171,8 +165,6 @@ import type {
   ComputerSetup,
   Connection,
   CustomServer,
-  DatabaseActionName,
-  DatabaseConnectionInput,
   DeletionProofInput,
   DirectMessage,
   DmRead,
@@ -189,7 +181,6 @@ import type {
   GifCategory,
   GifKey,
   InstallableCli,
-  IntegrationAppInput,
   Invitation,
   InvitationWithStatus,
   InviteBatch,
@@ -213,6 +204,7 @@ import type {
   LocalSpeech,
   Machine,
   MachineAccessReduce,
+  MachineOutages,
   MachinePause,
   MachineTool,
   MailAccountUpdate,
@@ -222,6 +214,7 @@ import type {
   Memory,
   Message,
   MessageCards,
+  MessageDeletedEvent,
   MessagePin,
   ModelTier,
   MoveAgentsInput,
@@ -237,7 +230,6 @@ import type {
   OrgSummary,
   PendingReturn,
   Person,
-  PersonalTokenInput,
   PersonLimits,
   ProblemReportPreviewInput,
   ProblemReportSendInput,
@@ -246,6 +238,7 @@ import type {
   RecentPlace,
   Reminder,
   ReminderInput,
+  ReplyRef,
   RightHandApprovals,
   RightHandApprovalsInput,
   Role,
@@ -289,11 +282,11 @@ import type {
   ThreadPatch,
   ToolDecision,
   UnreadEvent,
+  UnreadTask,
   UsageOverviewPeriod,
   WaitingList,
   WebhookProvider,
   WebhookSetup,
-  WifiPairing,
   WikiBulkFailed,
   WikiBulkTarget,
   WikiPage,
@@ -382,19 +375,58 @@ const BOOT_PART_NAMES = Object.keys(BOOT_SEEDS) as WorkspaceBootPart[];
 /** How long a landed first-screen read keeps its lists fresh: theirs (30 s), so a quick return reads nothing. */
 const BOOT_FRESH_MS = 30_000;
 
+/** How long after the first-screen read left a list with nothing kept still waits for it. */
+const BOOT_WAIT_MS = 3_000;
+
 /** First-screen reads on their way, per workspace (whatever the query client: one per app). */
 const booting = new Map<string, number>();
+/** A first-screen read on its way. */
+interface BootRead {
+  /** When it left. */
+  since: number;
+  /** Null when it failed, or is another session's. */
+  answer: Promise<WorkspaceBoot | null>;
+  /** Its lists are in the cache. */
+  landed: Promise<boolean>;
+  /** The parts lists wait for in it. */
+  awaited: Set<WorkspaceBootPart>;
+}
 /** Each query client's first-screen read on its way, per workspace. */
-const bootReads = new WeakMap<QueryClient, Map<string, Promise<boolean>>>();
+const bootReads = new WeakMap<QueryClient, Map<string, BootRead>>();
 /** The workspace each query client last opened, and its API: what its catch-up reads (`catchUpWorkspace`). */
 const workspaces = new WeakMap<QueryClient, { api: ApiClient; orgId: string }>();
 
 /**
  * `refetchOnMount` for the lists the first-screen read brings: while it is on its way, a screen that mounts with the
  * list kept from before (the saved copy, an earlier visit) waits for it rather than asking for the same list again.
- * A list with nothing kept is read as ever.
+ * A list with nothing kept waits for it in its own read (`bootFirst`).
  */
 export const unlessBooting = (query: Pick<Query, "queryKey">) => !booting.get(String(query.queryKey[1]));
+
+/** A part as its list keeps it; undefined when it failed or wasn't sent. */
+function bootPart(boot: WorkspaceBoot, name: WorkspaceBootPart): unknown {
+  const part = boot.parts[name];
+  const body = part?.status === 200 && part.body && typeof part.body === "object" ? part.body : null;
+  return body ? BOOT_SEEDS[name].of(body as Record<string, unknown>) : undefined;
+}
+
+/**
+ * The read of a list the first-screen read brings: with nothing kept and that read on its way, the list is its part of
+ * it, and it asks for itself only when that part, or the whole read, failed or is slow (`BOOT_WAIT_MS`). Once it is slow
+ * a list asks at once ("Tentar agora" on a server that doesn't answer), and so does a list already kept that is read
+ * again (something changed): what is on its way may be older than the change.
+ */
+const bootFirst =
+  <T>(name: WorkspaceBootPart, orgId: string, own: () => Promise<T>) =>
+  async ({ client }: { client: QueryClient }): Promise<T> => {
+    const going = bootReads.get(client)?.get(orgId);
+    const wait = going ? going.since + BOOT_WAIT_MS - Date.now() : 0;
+    if (!going || wait <= 0 || client.getQueryData(BOOT_SEEDS[name].key(orgId)) !== undefined) return own();
+    going.awaited.add(name);
+    const boot = await Promise.race([going.answer, new Promise<null>((resolve) => setTimeout(resolve, wait, null))]);
+    const part = boot ? bootPart(boot, name) : undefined;
+    return part === undefined ? own() : (part as T);
+  };
 
 /** The workspace this query client shows, for its catch-up after the socket was away (`catchUpWorkspace`). */
 export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string) {
@@ -404,24 +436,28 @@ export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string
 
 /**
  * Each part of a first-screen read into the cache its own hook reads, unless that list was read on its own since the
- * read began (`since`). A part that failed, or wasn't sent, is read by its hook (marked, so a mounted one reads now).
+ * read began (`since`). A part that failed, or wasn't sent, is read by its hook (marked, so a mounted one reads now),
+ * except one whose list waits for it (`awaited`): that read asks for itself.
  */
-export function seedBoot(qc: QueryClient, orgId: string, boot: WorkspaceBoot, since = 0, asked = BOOT_PART_NAMES) {
+export function seedBoot(
+  qc: QueryClient,
+  orgId: string,
+  boot: WorkspaceBoot,
+  since = 0,
+  awaited: ReadonlySet<WorkspaceBootPart> = new Set(),
+) {
   notifyManager.batch(() => {
-    for (const name of asked) {
-      const seed = BOOT_SEEDS[name];
-      const part = boot.parts[name];
-      const key = seed.key(orgId);
-      const body = part?.status === 200 && part.body && typeof part.body === "object" ? part.body : null;
-      const value = body ? seed.of(body as Record<string, unknown>) : undefined;
+    for (const name of BOOT_PART_NAMES) {
+      const key = BOOT_SEEDS[name].key(orgId);
+      const value = bootPart(boot, name);
       if (value === undefined) {
-        void qc.invalidateQueries({ queryKey: key, exact: true });
+        if (!awaited.has(name)) void qc.invalidateQueries({ queryKey: key, exact: true });
         continue;
       }
       if ((qc.getQueryState(key)?.dataUpdatedAt ?? 0) > since) continue;
       qc.setQueryData(key, value);
     }
-    qc.setQueryData(keys.boot(orgId), Date.now());
+    if (Object.keys(boot.parts).length > 0) qc.setQueryData(keys.boot(orgId), Date.now());
   });
 }
 
@@ -434,12 +470,12 @@ export function seedBoot(qc: QueryClient, orgId: string, boot: WorkspaceBoot, si
 export function readBoot(qc: QueryClient, api: ApiClient, orgId: string, { force = false } = {}): Promise<boolean> {
   const boot = api.orgs.boot?.bind(api.orgs);
   if (!boot) return Promise.resolve(false);
-  const reads = bootReads.get(qc) ?? new Map<string, Promise<boolean>>();
+  const reads = bootReads.get(qc) ?? new Map<string, BootRead>();
   bootReads.set(qc, reads);
   const going = reads.get(orgId);
-  if (going) return going;
-  const landed = qc.getQueryState(keys.boot(orgId))?.dataUpdatedAt ?? 0;
-  if (!force && Date.now() - landed < BOOT_FRESH_MS) return Promise.resolve(true);
+  if (going) return going.landed;
+  const last = qc.getQueryState(keys.boot(orgId))?.dataUpdatedAt ?? 0;
+  if (!force && Date.now() - last < BOOT_FRESH_MS) return Promise.resolve(true);
   const since = Date.now();
   // A sign-out or another account while the read is out clears the cache (the signed-in person's `me` goes with it):
   // the answer, made with the session that asked, must never put that person's lists back.
@@ -448,16 +484,16 @@ export function readBoot(qc: QueryClient, api: ApiClient, orgId: string, { force
     if (event.type === "removed" && event.query.queryKey[0] === keys.me[0]) cleared = true;
   });
   booting.set(orgId, (booting.get(orgId) ?? 0) + 1);
-  const read = boot(orgId)
-    .then((answer) => {
-      if (cleared) return false;
-      seedBoot(qc, orgId, answer, since);
-      return true;
-    })
-    .catch(() => {
-      for (const name of BOOT_PART_NAMES)
-        void qc.invalidateQueries({ queryKey: BOOT_SEEDS[name].key(orgId), exact: true });
-      return false;
+  const awaited = new Set<WorkspaceBootPart>();
+  // Sent once the page that opens in the same turn asked for its own: a conversation's messages go out before the lists.
+  const answer = Promise.resolve()
+    .then(() => boot(orgId))
+    .then((parts) => (cleared ? null : parts))
+    .catch(() => null);
+  const landed = answer
+    .then((parts) => {
+      seedBoot(qc, orgId, parts ?? { parts: {} }, since, awaited);
+      return parts !== null;
     })
     .finally(() => {
       stopWatching();
@@ -466,15 +502,15 @@ export function readBoot(qc: QueryClient, api: ApiClient, orgId: string, { force
       else booting.delete(orgId);
       reads.delete(orgId);
     });
-  reads.set(orgId, read);
-  return read;
+  reads.set(orgId, { since, answer, landed, awaited });
+  return landed;
 }
 
 /**
  * A workspace's first screen in one read when it opens (ADR 0268): call it in the signed-in layout, above the
  * screens. It starts while the layout draws, before the screens' own reads would go out on mounting, so the lists they
- * show from the saved copy wait for it (`unlessBooting`) instead of each asking; a list nothing kept is read on its
- * own as ever. Once per workspace opened; the lists' own routes refresh them from then on.
+ * show wait for it, kept from the saved copy (`unlessBooting`) or not (`bootFirst`), instead of each asking. Once per
+ * workspace opened; the lists' own routes refresh them from then on.
  */
 export function useBoot(orgId: string) {
   const api = useApi();
@@ -512,7 +548,7 @@ export const legalQuery = (api: ApiClient, kind: "terms" | "privacy", locale: st
 export const channelsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.channels(orgId),
-    queryFn: () => api.chat.channels(orgId),
+    queryFn: bootFirst("channels", orgId, () => api.chat.channels(orgId)),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
     ...BACK_TO_TAB,
@@ -533,7 +569,7 @@ export const AGENT_STATUS_POLL_LIVE_MS = 120_000;
 export const agentStatusQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.agentStatus(orgId),
-    queryFn: () => api.agents.statuses(orgId),
+    queryFn: bootFirst("agentStatus", orgId, () => api.agents.statuses(orgId)),
     staleTime: 15_000,
     refetchOnMount: unlessBooting,
     refetchInterval: () => (realtimeOpen() ? AGENT_STATUS_POLL_LIVE_MS : AGENT_STATUS_POLL_MS),
@@ -620,6 +656,12 @@ function onQueryEvent(cache: QueryCache, hash: string, types: readonly QueryEven
 }
 export const useAuthConfig = () => useQuery(authConfigQuery(useApi()));
 
+/** The largest file this server takes, in bytes (ADR 0328); 256 MB until it says, and for one too old to say. */
+export const useMaxFileBytes = () => useAuthConfig().data?.maxFileBytes ?? MAX_UPLOAD_BYTES;
+
+/** Whether what a person asked for may go out without a card (`approvalsLevelText`); no until the server says. */
+export const useAskedMeansApproved = () => useAuthConfig().data?.askedMeansApproved === true;
+
 /** Who I am to the support chat (`AuthConfig.supportChat`), read once per session: it only changes with who I am. */
 export function useSupportChatIdentity() {
   const api = useApi();
@@ -680,6 +722,20 @@ export function useAnalyticsSwitch() {
 }
 
 /**
+ * How Lodi knows me in a Google Meet, read only where something shows it (`enabled`). No event tells it changed, so it
+ * is read again as the app comes back to the front: from Google's page, or from another device.
+ */
+export function useMeetingGoogle(enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.meetingGoogle,
+    queryFn: () => api.meetingGoogle.get(),
+    enabled,
+    refetchOnWindowFocus: "always",
+  });
+}
+
+/**
  * My outside chat surface and links (ADR 0187), asked only where the server bridges one. Live through
  * `surface_link.changed` (`applyUnreadEvent`). `surfaceRowOf` (lib/surface-links) turns it into what the row shows.
  */
@@ -687,6 +743,20 @@ export function useSurfaceLinks() {
   const api = useApi();
   const bridged = useAuthConfig().data?.surface === true;
   return useQuery({ queryKey: keys.surfaceLinks, queryFn: () => api.surfaces.list(), enabled: bridged });
+}
+
+/**
+ * Whether Linked accounts holds anything for me: a surface I may link, or the Google account Lodi knows me by in
+ * meetings. Undefined until that is known.
+ */
+export function useLinksShown(): boolean | undefined {
+  const bridged = useAuthConfig().data?.surface === true;
+  const surfaces = useSurfaceLinks().data;
+  const google = useMeetingGoogle();
+  // An older server names its one surface alone. Not read with lib/surface-links: it brings the connectors' code along.
+  const offered = surfaces?.surfaces ?? (surfaces?.surface ? [surfaces] : []);
+  if (offered.some((s) => s.allowed) || google.data?.available) return true;
+  return google.isPending || (bridged && !surfaces) ? undefined : false;
 }
 
 /**
@@ -1038,7 +1108,7 @@ export function useSetOrgAccent(orgId: string) {
 export const membersQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.members(orgId),
-    queryFn: () => api.orgs.members(orgId),
+    queryFn: bootFirst("members", orgId, () => api.orgs.members(orgId)),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
     ...BACK_TO_TAB,
@@ -1074,7 +1144,7 @@ export const refreshRoles = (qc: QueryClient, orgId: string) =>
 export const rolesQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.roles(orgId),
-    queryFn: () => api.roles.list(orgId),
+    queryFn: bootFirst("roles", orgId, () => api.roles.list(orgId)),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
   });
@@ -1268,13 +1338,9 @@ const listedAgents = (list: Agent[]) => list.filter((a) => a.listed !== false);
 export const useAgents = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
-    queryKey: keys.agents(orgId),
-    queryFn: () => api.agents.list(orgId),
-    staleTime: 30_000,
+    ...agentsQuery(api, orgId),
     enabled,
     select: listedAgents,
-    refetchOnMount: unlessBooting,
-    ...BACK_TO_TAB,
   });
 };
 
@@ -1285,7 +1351,7 @@ export const useAgents = (orgId: string, enabled = true) => {
 export const agentsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.agents(orgId),
-    queryFn: () => api.agents.list(orgId),
+    queryFn: bootFirst("agents", orgId, () => api.agents.list(orgId)),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
     ...BACK_TO_TAB,
@@ -1296,7 +1362,7 @@ export const useAllAgents = (orgId: string) => useQuery(agentsQuery(useApi(), or
 export const formerAgentsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.formerAgents(orgId),
-    queryFn: () => api.agents.former(orgId),
+    queryFn: bootFirst("formerAgents", orgId, () => api.agents.former(orgId)),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
   });
@@ -1353,6 +1419,21 @@ export function useUnarchiveAgent(orgId: string) {
   });
 }
 
+/** Archived agents back in the team, one after the other (`changeEach`): each one's routines resume with it. */
+export function useUnarchiveAgents(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (agentIds: readonly string[]) => changeEach(agentIds, (id) => api.agents.unarchive(orgId, id)),
+    onSettled: () =>
+      Promise.all(
+        [keys.formerAgents(orgId), keys.agents(orgId), keys.team(orgId)].map((queryKey) =>
+          qc.invalidateQueries({ queryKey }),
+        ),
+      ),
+  });
+}
+
 /** The team screen: refetched every 30 s and on focus, so new consultations show up. */
 export const useTeam = (orgId: string) => {
   const api = useApi();
@@ -1403,6 +1484,22 @@ export function useCreateAgent(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
       // Made from a card: the card says so (its conversation gets the change live too).
       if (input.proposal) void qc.invalidateQueries({ queryKey: keys.agentProposal(orgId, input.proposal) });
+    },
+  });
+}
+
+/** "Duplicar": the copy joins the list at once, so its page opens on it. */
+export function useDuplicateAgent(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, name }: { agentId: string; name: string }) => api.agents.duplicate(orgId, agentId, name),
+    onSuccess: ({ agent: copy }) => {
+      qc.setQueryData<Agent[]>(keys.agents(orgId), (list) =>
+        list?.some((a) => a.id === copy.id) ? list : list && [...list, copy],
+      );
+      for (const key of [keys.agents(orgId), keys.team(orgId), keys.overview(orgId)])
+        void qc.invalidateQueries({ queryKey: key });
     },
   });
 }
@@ -1519,8 +1616,12 @@ export function useCreateProposedAgent(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ messageId, test }: { messageId: string; test?: boolean }) =>
-      api.agents.createProposed(orgId, messageId, test ? { test } : undefined),
+    mutationFn: ({ messageId, test, audience }: { messageId: string; test?: boolean; audience?: AgentAudience }) =>
+      api.agents.createProposed(
+        orgId,
+        messageId,
+        test || audience ? { ...(test ? { test } : {}), ...(audience ? { audience } : {}) } : undefined,
+      ),
     onSuccess: ({ proposal }) => {
       cacheAgentProposal(qc, orgId, proposal, proposal);
       for (const key of [keys.agents(orgId), keys.channels(orgId), keys.routines(orgId)])
@@ -1550,7 +1651,10 @@ export function useTeamCard(orgId: string, where: { channelId: string; messageId
   };
   const { messageId } = where;
   return {
-    create: useMutation({ mutationFn: () => api.agents.createTeam(orgId, messageId), onSuccess: settle }),
+    create: useMutation({
+      mutationFn: (audience?: AgentAudience) => api.agents.createTeam(orgId, messageId, audience),
+      onSuccess: settle,
+    }),
     deny: useMutation({ mutationFn: () => api.agents.denyTeam(orgId, messageId), onSuccess: settle }),
     undo: useMutation({ mutationFn: () => api.agents.undoTeam(orgId, messageId), onSuccess: settle }),
     adjust: useMutation({
@@ -1586,8 +1690,8 @@ export function useApplyTeamTemplate(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ templateId, locale }: { templateId: string; locale?: string }) =>
-      api.agents.applyTeamTemplate(orgId, templateId, locale),
+    mutationFn: ({ templateId, locale, audience }: { templateId: string; locale?: string; audience?: AgentAudience }) =>
+      api.agents.applyTeamTemplate(orgId, templateId, locale, audience),
     onSuccess: async ({ channelId, state }) => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       if (state === "created")
@@ -1740,6 +1844,7 @@ function agentPatchOf(input: Partial<AgentInput>, agent: Agent): Partial<Agent> 
   if (input.mediaReplies !== undefined) patch.mediaReplies = input.mediaReplies;
   if (input.voiceId !== undefined) patch.voiceId = input.voiceId;
   if (input.callLook !== undefined) patch.callLook = input.callLook;
+  if (input.callPace !== undefined) patch.callPace = input.callPace;
   // Null goes back to the default room: which one that is, the answer says.
   if (input.cameraScene) patch.cameraScene = input.cameraScene;
   if (input.shareOffice !== undefined) patch.shareOffice = input.shareOffice;
@@ -2184,14 +2289,7 @@ export function useAgentsBulk(orgId: string) {
     },
     onSettled: () => {
       // Each agent's page too (its AI, owner and Autonomia), as a change made there refreshes it.
-      for (const key of [
-        keys.agents(orgId),
-        keys.team(orgId),
-        keys.agentGroups(orgId),
-        keys.agentPages(orgId),
-        keys.aiStatus(orgId),
-        [...keys.missions(orgId), "eligible"],
-      ])
+      for (const key of [...aiLists(orgId), keys.team(orgId), keys.agentGroups(orgId)])
         void qc.invalidateQueries({ queryKey: key });
     },
   });
@@ -2211,6 +2309,10 @@ export const useChannelsPick = <T>(orgId: string, pick: (list: Channel[]) => T) 
 /** One channel's name, for a row that says where something happens (`useChannelsPick`). */
 export const useChannelName = (orgId: string, channelId: string | null | undefined) =>
   useChannelsPick(orgId, (list) => (channelId ? list.find((c) => c.id === channelId)?.name : undefined));
+
+/** Whether this channel's exceptions let me call agents in it (ADR 0134); one not in the list (a DM) has none. */
+export const useCallsAgentsHere = (orgId: string, channelId: string) =>
+  useChannelsPick(orgId, (list) => list.find((c) => c.id === channelId)?.can?.callAgents !== false) ?? true;
 
 /**
  * The channel to call an agent in when my roles don't write to it in a DM (`callChannelOf`). `enabled` false: no
@@ -2463,7 +2565,7 @@ export function usePrefetchMessages(orgId: string) {
 /**
  * A conversation's first screen, loaded ahead of its opening: its latest messages (a thread's, for a thread) and what
  * its rows wait for before they show (the threads' links under their roots, the questions agents asked there). Each
- * only when what is kept isn't fresh, so asking twice costs nothing.
+ * only when what is kept isn't fresh, so asking twice costs nothing. Never fails: what didn't come reads as it opens.
  */
 export function prefetchConversation(
   qc: QueryClient,
@@ -2471,13 +2573,16 @@ export function prefetchConversation(
   orgId: string,
   channelId: string,
   threadId?: string | null,
-) {
-  if (threadId) void qc.prefetchQuery(threadMessagesQuery(api, orgId, channelId, threadId));
-  else {
-    void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
-    void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "all"));
-  }
-  void qc.prefetchQuery(consultationsQuery(api, orgId, channelId));
+): Promise<unknown> {
+  return Promise.all([
+    ...(threadId
+      ? [qc.prefetchQuery(threadMessagesQuery(api, orgId, channelId, threadId))]
+      : [
+          qc.prefetchQuery(messagesQuery(api, orgId, channelId)),
+          qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "all")),
+        ]),
+    qc.prefetchQuery(consultationsQuery(api, orgId, channelId)),
+  ]);
 }
 
 /** `prefetchConversation` for a list's rows: one function that keeps its identity. */
@@ -2485,12 +2590,12 @@ export function usePrefetchConversation(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useCallback(
-    (channelId: string, threadId?: string | null) => prefetchConversation(qc, api, orgId, channelId, threadId),
+    (channelId: string, threadId?: string | null) => void prefetchConversation(qc, api, orgId, channelId, threadId),
     [api, qc, orgId],
   );
 }
 
-/** Conversations loaded when the workspace opens (no hover on a phone, nor before the first click). */
+/** Conversations loaded when the workspace opens (none was hovered yet). */
 export const RECENT_PREFETCH = 5;
 
 /**
@@ -2516,11 +2621,57 @@ export function conversationKept(
 }
 
 /**
- * Once the lists arrive, loads the unread and most recent conversations while
- * the app is idle, once per organization: opening them is then instant. `whole`: each with what its rows wait for
- * too (`prefetchConversation`), for a screen that holds the conversation until they are in (the phone's).
+ * What came in a conversation no screen has open, read before it is opened: only what is new after the page kept here,
+ * added to it, for a fraction of the whole page's bytes. The page stays marked out of date (an edit or a reaction on a
+ * message it already had isn't among what is new), so its opening shows it at once and reads it whole behind. With
+ * nothing kept, or more news than a page holds, it is read whole, with what its rows wait for.
  */
-export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH, { whole = false }: { whole?: boolean } = {}) {
+export async function readNews(qc: QueryClient, api: ApiClient, orgId: string, channelId: string): Promise<void> {
+  const queryKey = keys.messages(orgId, channelId);
+  const start = qc.getQueryData<Message[]>(queryKey);
+  const newest = newestKept(start);
+  if (start && newest && conversationKept(qc, orgId, channelId, null, true)) {
+    const after = new Date(Date.parse(newest.createdAt) - NEWER_READ_MARGIN_MS).toISOString();
+    const newer = await api.chat.messages(orgId, channelId, {
+      after,
+      limit: MESSAGES_PAGE,
+      onCards: cardsInto(qc, orgId),
+    });
+    // Opened or read meanwhile: what is here now is newer than this answer.
+    if (qc.getQueryData(queryKey) !== start) return;
+    if (newer.length < MESSAGES_PAGE) {
+      patchList<Message[]>(qc, queryKey, () => withLocalCopies(withNewer(start, newer), start, outbox.has, start));
+      await qc.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
+      return;
+    }
+  }
+  await prefetchConversation(qc, api, orgId, channelId);
+  // Whole, but no screen's live events keep it current from here on.
+  if (!openConversationIds(qc, orgId).includes(channelId)) await leaveUnattended(qc, orgId, channelId);
+}
+
+/**
+ * A conversation's message lists and thread lines once nothing keeps them current: marked stale, not read, so the next
+ * showing has them at once and reads them again whatever their `staleTime`, within which it would show the
+ * conversation as it was. Only these: its members, consultations, follow-ups, pins and archived threads have their own
+ * staleTime and events, and reading them all at each return would be six requests more.
+ */
+function leaveUnattended(qc: QueryClient, orgId: string, channelId: string): Promise<unknown> {
+  return Promise.all([
+    qc.invalidateQueries({
+      queryKey: ["org", orgId, "channel", channelId],
+      predicate: (q) => isMessageList(q.queryKey),
+      refetchType: "none",
+    }),
+    qc.invalidateQueries({ queryKey: keys.channelThreads(orgId, channelId, "all"), refetchType: "none" }),
+  ]);
+}
+
+/**
+ * Once the lists arrive, loads the unread and most recent conversations while
+ * the app is idle, once per organization: opening them is then instant.
+ */
+export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH) {
   const api = useApi();
   const qc = useQueryClient();
   const channels = useChannels(orgId);
@@ -2531,17 +2682,11 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH, { whol
   // biome-ignore lint/correctness/useExhaustiveDependencies: once the lists are in; later updates don't run it again
   useEffect(() => {
     if (!ready) return;
-    const ids = recentConversations(channels.data ?? [], dms.data ?? [], count);
-    // The newest message each one's row names: a conversation already kept up to it opens at once without a read here.
-    const lastIds = new Map<string, string | null>();
-    for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
-    for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
+    const recent = recentConversations(channels.data ?? [], dms.data ?? [], count);
+    // A conversation already kept up to the message its row names opens at once without a read here.
     const run = () => {
-      for (const id of ids) {
-        if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
-        if (whole) prefetchConversation(qc, api, orgId, id);
-        else void qc.prefetchQuery(messagesQuery(api, orgId, id));
-      }
+      for (const { id, lastId } of recent)
+        if (!conversationKept(qc, orgId, id, lastId)) void qc.prefetchQuery(messagesQuery(api, orgId, id));
     };
     const idle = globalThis as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -2553,7 +2698,7 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH, { whol
     }
     const timer = setTimeout(run, 300);
     return () => clearTimeout(timer);
-  }, [ready, orgId, count, whole, api, qc]);
+  }, [ready, orgId, count, api, qc]);
 }
 
 /** A `#channel` link's card, when it opens (or when the link names a channel the list doesn't have). */
@@ -2662,6 +2807,10 @@ export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: strin
   // While that read is on its way, the root stands in as `useThreadMessages` shows it.
   const root = message.threadId ? cachedTopLevel(qc, orgId, message.threadId, message.channelId) : undefined;
   qc.setQueryData<Message[]>(key, (list) => {
+    // One older than a full page (a missed call stands where it was missed, an old message changed): as its first row,
+    // the page above would be read from there and what came in between never show. The page above brings it.
+    const top = !message.threadId && list && list.length >= MESSAGES_PAGE ? list[0] : undefined;
+    if (top && message.createdAt < top.createdAt) return list;
     const next = upsertMessage(withoutLocal(list) ?? (root && [root]), message);
     // The lines move under the run's newest message: one place each.
     return handed && next
@@ -2683,8 +2832,18 @@ export function repliedThread(event: Extract<ChannelEvent, { type: "message.crea
   return threadId && !isMediaAfterReply(event.message?.meta) ? threadId : null;
 }
 
-/** A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it). */
+/**
+ * A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it). One
+ * under a message that left the screen deleted, with no reply then, brings its place back (`leftPlace`).
+ */
 export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgId: string, threadId: string) {
+  const place = leftPlace(qc, threadId);
+  if (place) {
+    placeMessage(qc, orgId, place);
+    qc.setQueryData<Message[]>(keys.thread(orgId, place.channelId, threadId), (list) =>
+      list && !list.some((m) => m.id === threadId) ? [place, ...list] : list,
+    );
+  }
   void qc.invalidateQueries({
     queryKey: keys.threads(orgId),
     predicate: (q) => q.queryKey[3] !== "one" || q.queryKey[4] === threadId,
@@ -2711,16 +2870,74 @@ export function useSendDm(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ body, ...target }: DmTarget & { body: string }) => {
+    mutationFn: async ({ body, untyped, ...target }: DmTarget & { body: string; untyped?: true }) => {
       const { channelId } = await api.dms.open(orgId, target);
       // A failure of the server's own goes again by itself, with the same `clientId`: written once.
       const clientId = newClientId();
-      return withServerTries(() => api.chat.post(orgId, channelId, { body, clientId }));
+      return withServerTries(() => api.chat.post(orgId, channelId, { body, clientId, ...(untyped && UNTYPED) }));
     },
     onSuccess: (message) => {
       cacheMessage(qc, orgId, message);
       void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
     },
+  });
+}
+
+/**
+ * "Encaminhar" (ADR 0337): `message` to each of `to`, with `body` as the person's comment. Each goes on its own, so one
+ * refused stops none: `sent` and `failed` say which. `attempt` names this forward: the same one again (a retry of what
+ * failed) never writes a message twice.
+ */
+export function useForwardMessage(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: async (input: { message: Message; to: ForwardPlace[]; body: string; attempt: string }) => {
+      const sent: { place: ForwardPlace; message: Message }[] = [];
+      const failed: { place: ForwardPlace; error: unknown }[] = [];
+      // One after the other: a file copied to each is whole in the server's memory.
+      for (const place of input.to) {
+        try {
+          const target = place.kind === "agent" ? { agentId: place.id } : { userId: place.id };
+          const channelId = place.channelId ?? (await api.dms.open(orgId, target)).channelId;
+          const clientId = `f-${input.attempt.slice(0, 13)}-${place.id}`;
+          const message = await withServerTries(() =>
+            api.chat.post(orgId, channelId, { body: input.body, clientId, forward: input.message.id }),
+          );
+          cacheMessage(qc, orgId, message);
+          sent.push({ place, message });
+        } catch (error) {
+          failed.push({ place, error });
+        }
+      }
+      if (sent.some((s) => !s.place.channelId)) void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
+      return { sent, failed };
+    },
+  });
+}
+
+/**
+ * Undo on an approval done without asking (`approval.unasked`): a reply in the person's name quoting the agent's
+ * message, which wakes that agent to put back what it did. `body`: the words in the person's language.
+ */
+export function useAskUndo(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ message, body }: { message: Message; body: string }) => {
+      const clientId = newClientId();
+      return withServerTries(() =>
+        api.chat.post(orgId, message.channelId, {
+          body,
+          clientId,
+          threadId: message.threadId,
+          replyTo: message.id,
+          ...UNTYPED,
+        }),
+      );
+    },
+    onSuccess: (message) => cacheMessage(qc, orgId, message),
   });
 }
 
@@ -2739,6 +2956,227 @@ function messageEdit(orgId: string, channelId: string, messageId: string, patch:
   );
 }
 
+/** Every loaded list of a conversation (its latest page, the older ones kept from a scroll up) and of its threads. */
+const editLists = (orgId: string, channelId: string, update: (list: Message[]) => Message[]): CacheEdit[] => [
+  editWhere<unknown>(
+    ["org", orgId, "channel", channelId],
+    (q) => isMessageList(q.queryKey),
+    (data) => (Array.isArray(data) ? update(data as Message[]) : data),
+  ),
+  edit<{ pages: Message[] }>(keys.olderPages(orgId, channelId), (older) => {
+    const pages = update(older.pages);
+    return pages === older.pages ? older : { ...older, pages };
+  }),
+];
+
+/**
+ * `list` with what its messages say of `messageId`, now `source` (null: gone): the replies to it changed by `patch`, the
+ * passages quoted from it by `withQuotesOf`; the same list when it holds neither.
+ */
+function patchCopies(
+  list: Message[],
+  messageId: string,
+  source: Message | null,
+  patch: (ref: ReplyRef) => ReplyRef,
+): Message[] {
+  let changed = false;
+  const next = list.map((m) => {
+    const ref = replyOf(m?.meta);
+    const quoting = m && withQuotesOf(m, messageId, source);
+    const now = ref?.messageId === messageId ? { ...quoting, meta: { ...quoting.meta, replyTo: patch(ref) } } : quoting;
+    changed ||= now !== m;
+    return now;
+  });
+  return changed ? next : list;
+}
+
+/** `list` without a deleted message: its row (`tombstone` in its place) and its words in the replies to it and in the passages of it. */
+export function withoutMessage(list: Message[], e: Pick<MessageDeletedEvent, "messageId" | "tombstone">): Message[] {
+  const replies = patchCopies(list, e.messageId, null, goneReply);
+  const { tombstone } = e;
+  if (!replies.some((m) => m.id === e.messageId)) return replies;
+  return tombstone
+    ? replies.map((m) => (m.id === e.messageId ? tombstone : m))
+    : replies.filter((m) => m.id !== e.messageId);
+}
+
+/**
+ * `list` with a message its writer changed, where it holds it, and its new words in the replies to it and the
+ * passages of it. `back`: it may be
+ * one brought back from a delete, which the answer to an edit is not, however late it lands: nor does that answer bring
+ * back what the message had passed on.
+ */
+export function withChanged(list: Message[], message: Message, back = true): Message[] {
+  const { id } = message;
+  const held = list.find((m) => m.id === id);
+  const gone = held?.deleted || (lostForward(held?.meta) && !lostForward(message.meta));
+  if ((gone && !back) || (!held?.deleted && (held?.editedAt ?? "") > (message.editedAt ?? ""))) return list;
+  // What a list says of it that the message alone doesn't (the works on a thread's root) stays.
+  const own = held ? list.map((m) => (m.id === id ? { ...m, deleted: undefined, ...message } : m)) : list;
+  if (wordsGone(message)) return patchCopies(own, id, null, goneReply);
+  return patchCopies(own, id, message, (ref) =>
+    ref.deleted ? ref : { ...ref, excerpt: quoteExcerpt(listedText(message.body, message.meta)) || ref.excerpt },
+  );
+}
+
+/** What leaves the screen with a deleted message: `withoutMessage` in every list, and its pin. */
+const deletedEdits = (orgId: string, e: Omit<MessageDeletedEvent, "type">): CacheEdit[] => [
+  ...editLists(orgId, e.channelId, (list) => withoutMessage(list, e)),
+  edit<MessagePin[]>(keys.pins(orgId, e.channelId), (pins) => pins.filter((p) => p.messageId !== e.messageId)),
+];
+
+/** What else shows a changed message's words reads again: its pin, the threads, a search on screen, its versions. */
+function rereadAround(qc: QueryClient, orgId: string, m: { channelId: string; messageId: string }) {
+  void qc.invalidateQueries({ queryKey: keys.pins(orgId, m.channelId) });
+  void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
+  void qc.invalidateQueries({ queryKey: ["org", orgId, "search"] });
+  void qc.invalidateQueries({ queryKey: ["org", orgId, "message", m.messageId] });
+}
+
+/**
+ * `message` where the conversation's loaded lists reach and don't have it: one brought back, or the place a deleted one
+ * keeps for its thread. Older than all of them, it comes with its page: as the first row of a list, the page above
+ * would be read from there and what came in between never show.
+ */
+function placeMessage(qc: QueryClient, orgId: string, message: Message) {
+  const { id, channelId, threadId, createdAt } = message;
+  const key = threadId ? keys.thread(orgId, channelId, threadId) : keys.messages(orgId, channelId);
+  const list = qc.getQueryData<Message[]>(key);
+  if (!list || list.some((m) => m.id === id)) return;
+  const first = threadId ? list[1] : list[0];
+  if (!first || first.createdAt < createdAt) {
+    cacheMessage(qc, orgId, message);
+    return;
+  }
+  // A short list is the whole conversation, or a full page that lost a row: only the server knows.
+  if (list.length < MESSAGES_PAGE) void qc.invalidateQueries({ queryKey: key, exact: true });
+  if (threadId) return;
+  qc.setQueryData<{ pages: Message[]; done?: boolean }>(keys.olderPages(orgId, channelId), (older) => {
+    const oldest = older?.pages[0];
+    if (!older || !oldest || older.pages.some((m) => m.id === id)) return older;
+    return older.done || oldest.createdAt < createdAt
+      ? { ...older, pages: upsertMessage(older.pages, message) }
+      : older;
+  });
+}
+
+/** A deleted message as its row says it, with no words. */
+const placeOf = ({ id, channelId, threadId, author, createdAt }: Message): Message => ({
+  id,
+  channelId,
+  threadId,
+  author,
+  createdAt,
+  body: "",
+  mentionedAgentIds: [],
+  agentRunId: null,
+  meta: {},
+  deleted: true,
+});
+
+/** The places of deleted messages that left the screen, no reply holding them (`rememberPlace`), per query client. */
+const leftPlaces = new WeakMap<QueryClient, Map<string, Message>>();
+
+/**
+ * Keeps the place of a message about to leave the screen: the server keeps it for a reply that comes after, such as the
+ * line of an agent that was at work on it, and no event says so.
+ */
+export function rememberPlace(qc: QueryClient, m: Message) {
+  if (m.threadId) return;
+  const places = leftPlaces.get(qc) ?? new Map<string, Message>();
+  leftPlaces.set(qc, places.set(m.id, placeOf(m)));
+}
+
+/** The place of a deleted message that left the screen, for the lists that lack it once somebody replies to it. */
+export const leftPlace = (qc: QueryClient, id: string): Message | undefined => leftPlaces.get(qc)?.get(id);
+
+/** `message.deleted`: the message leaves every cached list. */
+export function removeMessage(qc: QueryClient, orgId: string, event: Omit<MessageDeletedEvent, "type">) {
+  const held = cachedMessage(qc, orgId, event.channelId, event.messageId);
+  if (held) rememberPlace(qc, held);
+  applyEdits(qc, deletedEdits(orgId, event));
+  // Gone from here already, by who deleted it without knowing that it had replies.
+  if (event.tombstone) placeMessage(qc, orgId, event.tombstone);
+  rereadAround(qc, orgId, event);
+}
+
+/**
+ * A message its writer edited or brought back (`changedMessage` of `message.created`): its new words wherever it is cached
+ * and in the replies to it. One brought back goes in its place in the lists that reach that far back; an older one
+ * comes with its page. `back`: `withChanged`'s.
+ */
+export function changeMessage(qc: QueryClient, orgId: string, message: Message, back = true) {
+  const { id, channelId } = message;
+  if (back) leftPlaces.get(qc)?.delete(id);
+  applyEdits(
+    qc,
+    editLists(orgId, channelId, (list) => withChanged(list, message, back)),
+  );
+  if (back) placeMessage(qc, orgId, message);
+  // A reply that said it was gone lost its author's name with it: only the server has it.
+  const said = qc.getQueriesData<Message[]>({
+    queryKey: ["org", orgId, "channel", channelId],
+    predicate: (q) => isMessageList(q.queryKey),
+  });
+  for (const [queryKey, data] of wordsGone(message) ? [] : said)
+    if (Array.isArray(data) && data.some((m) => replyOf(m.meta)?.messageId === id && replyOf(m.meta)?.deleted))
+      void qc.invalidateQueries({ queryKey, exact: true });
+  rereadAround(qc, orgId, { channelId, messageId: id });
+}
+
+/** Changes the words of a message I wrote; the lists show them once the server has. */
+export function useEditMessage(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, body }: { messageId: string; body: string }) =>
+      api.chat.editMessage(orgId, messageId, body),
+    onSuccess: (message) => changeMessage(qc, orgId, message, false),
+  });
+}
+
+/** A message I delete as its `message.deleted` will say it: it keeps its place when a loaded list shows it has replies. */
+export function deletedAs(qc: QueryClient, orgId: string, m: Message): Omit<MessageDeletedEvent, "type"> {
+  const { id: messageId, channelId, threadId } = m;
+  rememberPlace(qc, m);
+  const replied =
+    Boolean(cachedThreadInfo(qc, orgId, messageId)?.replyCount) ||
+    (qc.getQueryData<Message[]>(keys.thread(orgId, channelId, messageId)) ?? []).some((r) => r.threadId === messageId);
+  const tombstone = replied ? placeOf(m) : undefined;
+  return { channelId, threadId, messageId, tombstone };
+}
+
+/** Deletes a message (`mayDelete`): it leaves the screen at once, and comes back when the server refuses. */
+export function useDeleteMessage(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: Message) => api.chat.deleteMessage(orgId, id),
+    ...optimistic(qc, (m: Message) => deletedEdits(orgId, deletedAs(qc, orgId, m))),
+    onSuccess: (_v, { id, channelId }) => rereadAround(qc, orgId, { channelId, messageId: id }),
+  });
+}
+
+/** Undo of `useDeleteMessage`. */
+export function useRestoreMessage(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (messageId: string) => api.chat.restoreMessage(orgId, messageId),
+    onSuccess: (message) => changeMessage(qc, orgId, message),
+  });
+}
+
+/** What a message said before each edit, its words now first (`enabled`: its history is open). */
+export function useMessageVersions(orgId: string, messageId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.messageVersions(orgId, messageId),
+    queryFn: () => api.chat.messageVersions(orgId, messageId),
+    enabled,
+  });
+}
+
 /** A message as this client holds it, from any loaded list of its conversation or its threads. */
 function cachedMessage(qc: QueryClient, orgId: string, channelId: string, messageId: string): Message | undefined {
   for (const [, data] of qc.getQueriesData<Message[]>({
@@ -2751,13 +3189,17 @@ function cachedMessage(qc: QueryClient, orgId: string, channelId: string, messag
   return undefined;
 }
 
-/** The ids of every message a channel's lists hold (its latest page and its threads'). */
+/** Every message a channel's lists hold (its latest page and its threads'), as each list says it. */
+const listedMessages = (qc: QueryClient, prefix: readonly unknown[]) =>
+  qc
+    .getQueriesData<Message[]>({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) })
+    .flatMap(([, data]) => (Array.isArray(data) ? data : []));
+/** Their ids. */
 const idsInLists = (qc: QueryClient, prefix: readonly unknown[]) =>
-  new Set(
-    qc
-      .getQueriesData<Message[]>({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) })
-      .flatMap(([, data]) => (Array.isArray(data) ? data.map((m) => m.id) : [])),
-  );
+  new Set(listedMessages(qc, prefix).map((m) => m.id));
+
+/** What tells one state of a message from another: its last edit, and whether it, or what it passed on, was deleted. */
+const saysOf = (m: Message) => `${m.editedAt ?? ""} ${Boolean(m.deleted)} ${lostForward(m.meta)}`;
 
 /**
  * Reads a channel's open lists again once its events reach us (`subscribed`: what happened there before was
@@ -2792,6 +3234,12 @@ export async function catchUpChannel(
     : null;
   await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
   const held = recent ? idsInLists(qc, prefix) : null;
+  // The first list that holds one speaks for it, as in `cachedMessage`.
+  const before = new Map(
+    listedMessages(qc, prefix)
+      .reverse()
+      .map((m) => [m.id, saysOf(m)]),
+  );
   const read = (rootId: string | null, page: number) => {
     const ask = (limit: number) =>
       api.chat.messages(orgId, channelId, {
@@ -2829,6 +3277,12 @@ export async function catchUpChannel(
   const known = idsInLists(qc, prefix);
   const added = got.filter((m) => !known.has(m.id));
   for (const m of added) cacheMessage(qc, orgId, m);
+  // Edited, deleted or brought back since this client heard of it (its event had no room for the words): what it says
+  // now takes its place. Not over what came live while this read was on its way.
+  for (const m of got) {
+    const now = cachedMessage(qc, orgId, channelId, m.id);
+    if (now && saysOf(now) !== saysOf(m) && saysOf(now) === before.get(m.id)) changeMessage(qc, orgId, m);
+  }
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
   return got;
@@ -2912,9 +3366,7 @@ export function keptLive(qc: QueryClient, orgId: string, channelId: string): boo
 
 /**
  * A screen opened that applies a conversation's live events to its caches; call what this returns when it closes.
- * Once its last one closes, nothing keeps those caches current: they are marked stale, not read, so the next showing
- * reads them whatever their `staleTime`, within which it would show the conversation (and its thread lines) as it
- * was when it closed.
+ * Once its last one closes, nothing keeps those caches current (`leaveUnattended`).
  */
 export function openConversation(qc: QueryClient, orgId: string, channelId: string): () => void {
   const counts = openScreens.get(qc) ?? new Map<string, number>();
@@ -2933,18 +3385,12 @@ export function openConversation(qc: QueryClient, orgId: string, channelId: stri
     counts.delete(key);
     sessions.delete(key);
     wholeReads(qc).delete(key);
-    const conversation = ["org", orgId, "channel", channelId];
     // A read still on its way would be joined by the next showing, which would take an answer older than itself.
-    void qc.cancelQueries({ queryKey: conversation, predicate: (q) => q.getObserversCount() === 0 });
-    // Only invalidate message lists and active thread lines on close; members, consultations, follow-ups, pins,
-    // and archived threads have their own staleTime and realtime invalidations, so revisiting a conversation
-    // stays fast without firing a 6-endpoint metadata storm.
-    void qc.invalidateQueries({
-      queryKey: conversation,
-      predicate: (q) => isMessageList(q.queryKey),
-      refetchType: "none",
+    void qc.cancelQueries({
+      queryKey: ["org", orgId, "channel", channelId],
+      predicate: (q) => q.getObserversCount() === 0,
     });
-    void qc.invalidateQueries({ queryKey: keys.channelThreads(orgId, channelId, "all"), refetchType: "none" });
+    void leaveUnattended(qc, orgId, channelId);
   };
 }
 
@@ -3113,10 +3559,16 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
   const replyTo = replyOf(meta)?.messageId;
   const attachments = artifactRefs(meta).map((r) => r.id);
   const media = messageMediaOf(meta);
+  const askOnce = meta?.[ASK_ONCE] as string[] | undefined;
   // The quote bar of a live file's conversation (ADR 0199): the server adds the file's kind and title.
   const about = liveRefOf(meta);
   // "Citar" (several passages): each with its source's id; the server checks them and writes `meta.quotes`.
   const quotes = postedQuotes(meta);
+  const codingRefs = codingPicksOf(meta).map(({ handle, connectionId, sessionId }) => ({
+    handle,
+    connectionId,
+    sessionId,
+  }));
   return {
     body,
     clientId,
@@ -3124,9 +3576,12 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
     ...(replyTo ? { replyTo } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(threadId && meta?.[OPEN_THREAD] === true ? { openThread: true } : {}),
+    ...(askOnce?.length ? { askOnce } : {}),
+    ...(meta?.untyped === true ? UNTYPED : {}),
     ...(steer ? { steer } : {}),
     ...(media ? { media: postedMedia(media) } : {}),
     ...(quotes.length > 0 ? { quotes } : {}),
+    ...(codingRefs.length > 0 ? { codingRefs } : {}),
     ...(about
       ? { liveRef: { artifactId: about.artifactId, ...(about.selection ? { selection: about.selection } : {}) } }
       : {}),
@@ -3231,6 +3686,11 @@ export function postMessageMutation(
   options: PostMessageOptions,
 ) {
   const key = keys.messages(orgId, channelId);
+  // The coding sessions it names go on the message's own copy: the outbox sends it from there.
+  const naming = (input: PostInput): PostInput => {
+    const picks = codingPicks(orgId, input.body);
+    return picks.length ? { ...input, meta: { ...input.meta, codingPicks: picks } } : input;
+  };
   return mutationOptions({
     meta: { silent: true },
     // Always tried: paused while the browser says offline, it would stay "enviando…" (and out of the outbox) until an
@@ -3238,8 +3698,9 @@ export function postMessageMutation(
     networkMode: "always",
     // Unanswered, it waits in the outbox and goes again with the same `clientId` (written once), unless its copy comes
     // over the socket first. Its copy stays "enviando…" through the tries `postMine` makes by itself.
-    mutationFn: (input: PostInput) => postMine(api, orgId, channelId, input, options.wait),
-    onMutate: ({ body, clientId, threadId, meta }) => {
+    mutationFn: (input: PostInput) => postMine(api, orgId, channelId, naming(input), options.wait),
+    onMutate: (input) => {
+      const { body, clientId, threadId, meta } = naming(input);
       const local: Message = {
         id: `local-${clientId}`,
         channelId,
@@ -3465,6 +3926,12 @@ export async function sendVoiceMessage(
  */
 export const OPEN_THREAD = "openThread";
 
+/** Client-only key on a message's optimistic meta: the ids of the agents "Ask once" was pressed for (`chat.post`). */
+export const ASK_ONCE = "askOnce";
+
+/** The meta of a message a button sends in words an app or an agent wrote: a ready answer, a request (`chat.post`). */
+export const UNTYPED = { untyped: true } as const;
+
 /**
  * A message to post. `meta` is the optimistic copy's (`replyTo`, `artifacts`, `media`): only the quoted
  * message id, the file ids and what names a GIF or a sticker go to the server, which writes the real meta.
@@ -3614,7 +4081,7 @@ export const useApprovals = (orgId: string) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.approvals(orgId),
-    queryFn: () => api.approvals.list(orgId),
+    queryFn: bootFirst("approvals", orgId, () => api.approvals.list(orgId)),
     staleTime: 15_000,
     refetchOnMount: unlessBooting,
   });
@@ -3670,14 +4137,22 @@ function usePreviousApprovalData<T>(orgId: string, id: string, data: T, loading:
   return loading && last.current?.orgId === orgId && last.current.id === id ? last.current.data : undefined;
 }
 
-/** The card and the phone's jump bar observe the same request, including optimistic decisions. */
+/**
+ * The card and the phone's jump bar observe the same request, including optimistic decisions. `gone`: neither the list
+ * nor its own read has it.
+ */
 export function useChatApproval(orgId: string, id: string) {
   const list = useApprovals(orgId);
   const listed = list.data?.find((a) => a.id === id);
   const one = useApproval(orgId, id, !listed && !list.isPending);
   const current = listed ?? one.data;
   const previous = usePreviousApprovalData(orgId, id, current, !listed && one.isLoading);
-  return { approval: current ?? previous, list: list.data, outside: !listed && list.isSuccess };
+  return {
+    approval: current ?? previous,
+    list: list.data,
+    outside: !listed && list.isSuccess,
+    gone: !current && one.isError,
+  };
 }
 
 /** Keep a group together if the request by id arrives before the other rows of its message. */
@@ -3707,6 +4182,8 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
   if (approval.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
   // One in a thread is in the Threads entry's red count: decided elsewhere, nothing is posted there to refresh it.
   if (approval.threadId) void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
+  // An agent's email says what waits for the person: any request may be about one.
+  readList(qc, `${orgId}:email`, { queryKey: keys.agentsEmail(orgId) });
 }
 
 /**
@@ -3770,6 +4247,8 @@ type ApprovalDecision = {
   reason?: string;
   /** On a plan ask (`answer_with_plan`), "Always for <person>" or `"everyone"`. */
   always?: boolean | "everyone";
+  /** Approved where the whole of it was shown (`Approval.readFirst`). */
+  read?: boolean;
 };
 
 /** `always` ("Aprovar sempre"): approves this one and the agent's next calls of its kind. */
@@ -3783,9 +4262,9 @@ export function useDecideApproval(orgId: string) {
   );
   return useMutation({
     mutationKey: decidingKey(orgId),
-    mutationFn: ({ id, decision, reason, always }: ApprovalDecision) =>
+    mutationFn: ({ id, decision, reason, always, read }: ApprovalDecision) =>
       decision === "approve"
-        ? api.approvals.approve(orgId, id, reason, always, via)
+        ? api.approvals.approve(orgId, id, reason, always, via, read)
         : api.approvals.refuse(orgId, id, reason, via),
     onMutate: shown.onMutate,
     onError: (error, vars, context) => {
@@ -3881,6 +4360,16 @@ export const useApprovalRules = (orgId: string, agentId: string) => {
     staleTime: 30_000,
   });
 };
+
+/** "Aprovar sempre" from the agent's page; pending until the rules read back have it. */
+export function useAddApprovalRule(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { connectionId: string; tool: string }) => api.approvals.addRule(orgId, agentId, input),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, agentId) }),
+  });
+}
 
 export function useRemoveApprovalRule(orgId: string, agentId: string) {
   const api = useApi();
@@ -4005,12 +4494,15 @@ export function useConnectWithKey(orgId: string) {
       personal?: boolean;
       serverUrl?: string;
       connectionId?: string;
+      initialAgentIds?: string[];
     }) => api.connectors.connectWithKey(orgId, input),
-    // A new connection is every agent's: their access trees change too, and so do the repositories GitHub reaches.
+    // A new connection is every agent's: their access trees change too, so do the repositories GitHub reaches and what
+    // a Telegram routine lacks.
     onSuccess: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.routines(orgId) }),
         qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
       ]),
   });
@@ -4024,16 +4516,19 @@ export function useStartOAuth(orgId: string) {
       returnTo,
       personal,
       viaComputer,
+      initialAgentIds,
     }: {
       connector: string;
       returnTo: string;
       personal?: boolean;
       viaComputer?: boolean;
+      initialAgentIds?: string[];
     }) =>
       api.connectors.startOAuth(orgId, connector, {
         returnTo,
         ...(personal ? { personal } : {}),
         ...(viaComputer ? { viaComputer } : {}),
+        ...(initialAgentIds ? { initialAgentIds } : {}),
       }),
   });
 }
@@ -4134,6 +4629,8 @@ export function useCompleteOAuth(orgId: string) {
         qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
         qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
+        // The card that offered it is off the screen in the desktop app's window: read before it shows again.
+        qc.invalidateQueries({ queryKey: keys.meetingGoogle, refetchType: "all" }),
       ]),
   });
 }
@@ -4320,6 +4817,7 @@ export function useDisconnect(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) });
       // GitHub through the app alone goes with its installations.
       void qc.invalidateQueries({ queryKey: keys.githubApp(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
       // Agents lose the scopes of that connection.
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
     },
@@ -4445,17 +4943,32 @@ export function useSetAgentMail(orgId: string) {
 
 // ── Management (phase 4) ────────────────────────────────────────────────────
 
-export const useOverview = (orgId: string) => {
+// A usage read refreshes while its screen is visible, and on return once it is stale. The usage overview and the plan
+// usage add up the whole period's calls on every read, so they go five minutes apart; the others, one.
+const usageRefresh = (everyMs: number) => ({
+  refetchInterval: everyMs,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
+});
+const USAGE_REFRESH_MS = 60_000;
+const HEAVY_USAGE_REFRESH_MS = 5 * 60_000;
+
+export const useOverview = (orgId: string, refresh = false) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.overview(orgId), queryFn: () => api.orgs.overview(orgId), staleTime: 30_000 });
+  return useQuery({
+    queryKey: keys.overview(orgId),
+    queryFn: () => api.orgs.overview(orgId),
+    staleTime: 30_000,
+    ...(refresh ? usageRefresh(USAGE_REFRESH_MS) : {}),
+  });
 };
 
 /**
  * Whether the workspace bills per use (`workspaceUsesApi`): only then a screen shows a budget, the API per agent or
  * what the API cost. False while loading, so a workspace on plans alone never shows a budget that then leaves.
  */
-export function useWorkspaceUsesApi(orgId: string) {
-  const overview = useOverview(orgId).data;
+export function useWorkspaceUsesApi(orgId: string, refresh = false) {
+  const overview = useOverview(orgId, refresh).data;
   const agents = useAgents(orgId).data ?? [];
   const ai = useAiStatus(orgId).data;
   return workspaceUsesApi(agents, ai, overview?.budgetUsedPercent ?? 0);
@@ -4465,6 +4978,9 @@ export const useSettings = (orgId: string) => {
   const api = useApi();
   return useQuery({ queryKey: keys.settings(orgId), queryFn: () => api.orgs.settings(orgId) });
 };
+
+/** The workspace's approvals level (ADR 0173), for lines that say whether sensitive actions ask (`asksLine`). */
+export const useWorkspaceApprovalsLevel = (orgId: string) => useSettings(orgId).data?.approvalsLevel;
 
 /** What `orgs.updateSettings` takes: the settings that change, each optional. */
 export type OrgSettingsInput = Parameters<ApiClient["orgs"]["updateSettings"]>[1];
@@ -4913,6 +5429,16 @@ export function useCancelUsageQueue(orgId: string, agentId: string) {
   });
 }
 
+/** "Try now" on a plan limit's note: what the agent has waiting there asks the plan again. */
+export function useRetryUsageQueue(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.agents.retryUsageQueue(orgId, agentId),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.agentStatus(orgId) }),
+  });
+}
+
 /**
  * Each agent's presence and line (ADR 0084). Refetched on `agent.status`, and every 2 minutes while the realtime
  * socket is open (30 s while it isn't): presence also follows time (`agentStatusQuery`).
@@ -4928,13 +5454,7 @@ export const useAgentStatuses = (orgId: string, enabled = true) => {
  */
 export const useTeamAnswered = (orgId: string, team: readonly Pick<Agent, "id">[]) => {
   const api = useApi();
-  const statuses = useQuery({
-    queryKey: keys.agentStatus(orgId),
-    queryFn: () => api.agents.statuses(orgId),
-    staleTime: 15_000,
-    refetchOnMount: unlessBooting,
-    enabled: orgId.length > 0,
-  }).data;
+  const statuses = useQuery({ ...agentStatusQuery(api, orgId), refetchInterval: false }).data;
   return teamAnswered(team, statuses);
 };
 
@@ -5098,9 +5618,14 @@ export function useDenyJoinRequest(orgId: string) {
   });
 }
 
-export const useUsageReport = (orgId: string, enabled = true) => {
+export const useUsageReport = (orgId: string, enabled = true, refresh = false) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.usageReport(orgId), queryFn: () => api.orgs.usageReport(orgId), enabled });
+  return useQuery({
+    queryKey: keys.usageReport(orgId),
+    queryFn: () => api.orgs.usageReport(orgId),
+    enabled,
+    ...(refresh ? usageRefresh(USAGE_REFRESH_MS) : {}),
+  });
 };
 
 /** The workspace's Composio calls this month (Uso, and Conectores past 80%). */
@@ -5143,9 +5668,14 @@ export function useAuditRow(orgId: string, id: string): AuditRow | null {
 }
 
 /** Configurações › Uso: every plan account by computer and the API per agent (ADR 0063). */
-export const usePlanUsage = (orgId: string) => {
+export const usePlanUsage = (orgId: string, enabled = true, refresh = false) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
+  return useQuery({
+    queryKey: keys.planUsage(orgId),
+    queryFn: () => api.orgs.planUsage(orgId),
+    enabled,
+    ...(refresh ? usageRefresh(HEAVY_USAGE_REFRESH_MS) : {}),
+  });
 };
 
 /**
@@ -5156,11 +5686,13 @@ export const useUsageOverview = (
   orgId: string,
   period: UsageOverviewPeriod = "month",
   account: string | null = null,
+  refresh = false,
 ) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.usageOverview(orgId, period, account),
-    queryFn: () => api.orgs.usageOverview(orgId, period, account),
+    queryFn: () => api.orgs.usageOverview(orgId, period, account, browserTimezone()),
+    ...(refresh ? usageRefresh(HEAVY_USAGE_REFRESH_MS) : {}),
     // Another period or account keeps the last one's numbers on screen until its own come.
     placeholderData: (previous) => previous,
   });
@@ -5705,13 +6237,24 @@ export function useDeleteChannel(orgId: string) {
 export const dmsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.dms(orgId),
-    queryFn: () => api.dms.list(orgId),
+    queryFn: bootFirst("dms", orgId, () => api.dms.list(orgId)),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
     ...BACK_TO_TAB,
   });
 
 export const useDms = (orgId: string) => useQuery(dmsQuery(useApi(), orgId));
+
+/** What a part of the screen reads of the direct messages (`pick`), as `useChannelsPick` does of the channels. */
+export const useDmsPick = <T>(orgId: string, pick: (list: DirectMessage[]) => T) =>
+  useQuery({ ...dmsQuery(useApi(), orgId), select: pick }).data;
+
+/** Whether a channel or a direct message is one I can open. Until both lists are here, it is. */
+export function useOpensConversation(orgId: string, channelId: string | undefined) {
+  const channel = useChannelsPick(orgId, (list) => list.some((c) => c.id === channelId));
+  const dm = useDmsPick(orgId, (list) => list.some((d) => d.channelId === channelId));
+  return channel !== false || dm !== false;
+}
 
 /** "Visto" in a DM between people: where the others stopped reading (live: `channel.read`). */
 export function useDmReads(orgId: string, channelId: string, enabled: boolean) {
@@ -5865,6 +6408,8 @@ export function cacheMessageActions(
     if (!list.some((m) => m && m.id === messageId)) return data;
     return list.map((m) => (m.id === messageId ? { ...m, actions } : m));
   });
+  // The receipt of a change to an agent's setup: undone or redone there, its card reads it again.
+  if (actions.some((a) => a.kind === "agent.settings_changed")) void refreshProposals(qc, orgId);
 }
 
 /**
@@ -6077,8 +6622,12 @@ export const useCustomServers = (orgId: string, enabled = true, { others = false
   });
 };
 
-/** A personal account's agent IDs also live on the connection lists, including the one Lodi's receipt reads. */
+/**
+ * A personal account's agent IDs also live on the connection lists, including the one Lodi's receipt reads, and a
+ * Telegram routine says whether its agent reads the bot.
+ */
 export function refreshConnectionUsers(qc: QueryClient, orgId: string) {
+  void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
   void qc.invalidateQueries({ queryKey: keys.connections(orgId) });
   void qc.invalidateQueries({ queryKey: keys.customServers(orgId) });
 }
@@ -6182,7 +6731,7 @@ export function useAgentForYou(orgId: string, agentId: string, enabled = true) {
 }
 
 type MemoryChange =
-  | { type: "edit"; id: string; text: string }
+  | { type: "edit"; id: string; text: string; title: string }
   | { type: "pin"; id: string; pinned: boolean }
   | { type: "archive"; id: string; archived: boolean }
   | { type: "confirm"; id: string }
@@ -6190,7 +6739,7 @@ type MemoryChange =
 
 /** What a memory change does to the memory as listed, or null where only the answer knows (made the team's). */
 function memoryPatch(action: MemoryChange): Partial<Memory> | null {
-  if (action.type === "edit") return { text: action.text };
+  if (action.type === "edit") return { text: action.text, summary: action.title || null };
   if (action.type === "pin") return { pinned: action.pinned };
   if (action.type === "archive") return { archived: action.archived };
   if (action.type === "confirm") return { verified: true, lowTrust: false };
@@ -6211,7 +6760,7 @@ export function useMemoryAction(orgId: string, agentId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (action: MemoryChange) => {
-      if (action.type === "edit") return api.memory.edit(orgId, action.id, action.text);
+      if (action.type === "edit") return api.memory.edit(orgId, action.id, { text: action.text, title: action.title });
       if (action.type === "pin") return api.memory.setPinned(orgId, action.id, action.pinned);
       if (action.type === "confirm") return api.memory.confirm(orgId, action.id);
       if (action.type === "team") return api.memory.makeTeam(orgId, action.id);
@@ -6238,6 +6787,41 @@ export function useMemoryAction(orgId: string, agentId: string) {
       void qc.invalidateQueries({ queryKey: keys.orgMemories(orgId) });
       void qc.invalidateQueries({ queryKey: keys.teamMemories(orgId) });
     },
+  });
+}
+
+/**
+ * The same change on many things, `atOnce` together: the ones that changed, the ones that didn't and the first reason.
+ * It never throws, so a refusal among them is the caller's to say.
+ */
+async function changeEach(ids: readonly string[], change: (id: string) => Promise<unknown>, atOnce = 1) {
+  const done: string[] = [];
+  const failed: string[] = [];
+  let error: unknown;
+  for (let i = 0; i < ids.length; i += atOnce) {
+    const batch = ids.slice(i, i + atOnce);
+    const results = await Promise.allSettled(batch.map(change));
+    for (const [k, r] of results.entries()) {
+      (r.status === "fulfilled" ? done : failed).push(batch[k] as string);
+      if (r.status === "rejected") error ??= r.reason;
+    }
+  }
+  return { done, failed, error };
+}
+
+/** Archives (or restores) many of an agent's memories, a few at a time (`changeEach`). */
+export function useArchiveMemories(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, archived }: { ids: readonly string[]; archived: boolean }) =>
+      changeEach(ids, (id) => api.memory.setArchived(orgId, id, archived), 10),
+    onSettled: () =>
+      Promise.all(
+        [keys.memory(orgId, agentId), keys.orgMemories(orgId), keys.teamMemories(orgId)].map((queryKey) =>
+          qc.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 }
 
@@ -6970,14 +7554,16 @@ export function useUploadFile(orgId: string) {
       folderId?: string | null;
       artifactId?: string;
       note?: string;
+      upload?: UploadOptions;
     }): Promise<ArtifactDetail> =>
       input.artifactId
-        ? api.artifacts.uploadVersion(orgId, input.artifactId, input.file, { note: input.note })
-        : api.artifacts.upload(orgId, input.file, {
-            title: input.title,
-            channelId: input.channelId,
-            folderId: input.folderId,
-          }),
+        ? api.artifacts.uploadVersion(orgId, input.artifactId, input.file, { note: input.note }, input.upload)
+        : api.artifacts.upload(
+            orgId,
+            input.file,
+            { title: input.title, channelId: input.channelId, folderId: input.folderId },
+            input.upload,
+          ),
     meta: { silent: true },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
   });
@@ -6999,20 +7585,40 @@ export const useArtifactBlob = (orgId: string, id: string, version: number, enab
 
 // ── Issues ───────────────────────────────────────────────────────────────────
 
-/** `project`: only a project's tasks (its id), or `none` for the ones with no project. The server filters. */
 /**
- * The tasks I can see (`q` and `project` filter them). `poll: false` for a screen that only counts them (a tab's badge):
+ * The tasks I can see (`q` and `project` filter them: `project` is a project's id, or `none` for the ones with no
+ * project; `idle`: only the ones nobody touched for a month). `poll: false` for a screen that only counts them (a tab's badge):
  * the 10 s look while an agent works is for the screens that show its steps, and the list's events keep counts current.
  */
-export const useIssues = (orgId: string, q = "", project = "", { poll = true }: { poll?: boolean } = {}) => {
+export const useIssues = (
+  orgId: string,
+  q = "",
+  project = "",
+  { poll = true, idle = false }: { poll?: boolean; idle?: boolean } = {},
+) => {
   const api = useApi();
   return useQuery({
-    queryKey: keys.issueList(orgId, q, project),
-    queryFn: () => api.issues.list(orgId, { ...(q ? { q } : {}), ...(project ? { projectId: project } : {}) }),
+    queryKey: keys.issueList(orgId, q, project, idle),
+    queryFn: () =>
+      api.issues.list(orgId, {
+        ...(q ? { q } : {}),
+        ...(project ? { projectId: project } : {}),
+        ...(idle ? { idle } : {}),
+      }),
     placeholderData: (prev) => prev,
     // While an agent works on an issue its steps change without an event: look again every 10 s.
     refetchInterval: (query) =>
       poll && query.state.data?.some((i) => i.work && i.work.state !== "stalled") ? 10_000 : false,
+  });
+};
+
+/** How many tasks I can see nobody touched for a month (`project` as `useIssues`'s): a count, so it asks quietly. */
+export const useIdleTaskCount = (orgId: string, project = "") => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.idleTasks(orgId, project),
+    queryFn: () => api.issues.idleCount(orgId, project || undefined),
+    meta: { quiet: true },
   });
 };
 
@@ -7022,7 +7628,12 @@ export const useIssue = (orgId: string, number: number, enabled = true) => {
     enabled,
     queryKey: keys.issue(orgId, number),
     queryFn: () => api.issues.get(orgId, number),
-    refetchInterval: (query) => (query.state.data?.work && query.state.data.work.state !== "stalled" ? 10_000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.work && query.state.data.work.state !== "stalled"
+        ? 10_000
+        : query.state.data?.downstream?.length
+          ? 30_000
+          : false,
   });
 };
 
@@ -7526,6 +8137,16 @@ export const useRoutineScript = (orgId: string, id: string, enabled = true) => {
   });
 };
 
+/** What a routine may think with (ADR 0331), for who may change it. */
+export const useRoutineModel = (orgId: string, id: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.routineModel(orgId, id),
+    queryFn: () => api.routines.model(orgId, id),
+    enabled,
+  });
+};
+
 /** `POST …/routines/parse-rule`: a phrase → rule (fills the picker). */
 export const useRuleParse = (orgId: string, phrase: string, enabled: boolean, timezone?: string) => {
   const api = useApi();
@@ -7635,6 +8256,20 @@ export function useRoutineAction(orgId: string) {
   });
 }
 
+/** Many routines paused, resumed or deleted, one after the other (`changeEach`). */
+export function useRoutinesBulk(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, to }: { ids: readonly string[]; to: "paused" | "resumed" | "deleted" }) =>
+      changeEach(ids, (id) =>
+        to === "deleted" ? api.routines.remove(orgId, id) : api.routines.setActive(orgId, id, to === "resumed"),
+      ),
+    onSettled: () =>
+      Promise.all([keys.routines(orgId), keys.calendar(orgId)].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+  });
+}
+
 // ── Calendar ─────────────────────────────────────────────────────────────────
 
 export const useCalendar = (orgId: string, from: string, to: string, enabled = true) => {
@@ -7644,6 +8279,22 @@ export const useCalendar = (orgId: string, from: string, to: string, enabled = t
     enabled,
     queryFn: () => api.calendar.range(orgId, from, to),
     placeholderData: (prev) => prev,
+  });
+};
+
+/**
+ * The viewer's own Google Calendar, read after the calendar so it never waits; any failure shows as none. Asked again
+ * whenever the calendar opens, as an account disconnected or signed in to since shows only there: the server keeps the
+ * events themselves, so asking is no call to Google.
+ */
+export const useExternalCalendar = (orgId: string, from: string, to: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.externalCalendar(orgId, from, to),
+    queryFn: () => api.calendar.external(orgId, from, to),
+    placeholderData: (prev) => prev,
+    staleTime: 0,
+    retry: false,
   });
 };
 
@@ -7770,27 +8421,43 @@ export const useAgentAccess = (orgId: string, agentId: string, enabled = true, {
 };
 
 /**
- * Levels saved at once, outside a page's save bar (the web overview's apps and built-in tools, the phone profile's
- * rows): `set` saves the changes and resolves to the grants as they were before, which `undo` puts back (the toast's
- * "Undo"), tools picked one by one included. Both show the saved tree at once and read again who uses each connection.
+ * Levels saved at once, outside a page's save bar (the web's built-in tools, Settings › Agents and access, the phone
+ * profile's rows): `set` saves the changes and resolves to what its "Undo" needs, which `undo` puts
+ * back (the toast's "Undo"), tools picked one by one included. Both show the saved tree at once and read again who
+ * uses each connection. One agent's saves go one after another, each over the grants the last one left, so a level
+ * picked while another saves is never lost: `asked` holds every level still on its way.
  */
 export function useQuickLevels(orgId: string, agentId: string) {
   const api = useApi();
   const qc = useQueryClient();
+  const mutationKey = ["agent-levels", orgId, agentId];
+  const scope = { id: mutationKey.join(":") };
   const shown = (saved: AgentAccess) => {
     qc.setQueryData(keys.agentAccess(orgId, agentId), saved);
     void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
     refreshConnectionUsers(qc, orgId);
   };
   const set = useMutation({
+    mutationKey,
+    scope,
     mutationFn: (changes: Record<string, Level>) => saveLevelsUndoable(api, orgId, agentId, changes),
     onSuccess: ({ saved }) => shown(saved),
   });
   const undo = useMutation({
-    mutationFn: (before: AccessInput) => api.access.set(orgId, agentId, before),
+    scope,
+    mutationFn: (before: AccessBefore) => undoLevels(api, orgId, agentId, before),
     onSuccess: shown,
   });
-  return { set, undo, busy: set.isPending || undo.isPending };
+  const asked = useMutationState({
+    filters: { mutationKey, status: "pending" },
+    select: (m) => m.state.variables as Record<string, Level>,
+  });
+  return {
+    set,
+    undo,
+    asked: Object.assign({}, ...asked) as Record<string, Level>,
+    busy: set.isPending || undo.isPending,
+  };
 }
 
 // ── Skills ───────────────────────────────────────────────────────────────────
@@ -8284,7 +8951,7 @@ export const useMachineOutages = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.machineOutages(orgId),
-    queryFn: () => api.machines.outages(orgId),
+    queryFn: bootFirst<MachineOutages>("machineOutages", orgId, () => api.machines.outages(orgId)),
     enabled,
     retry: false,
     refetchOnMount: unlessBooting,
@@ -8903,6 +9570,7 @@ export function cachedThreadInfo(qc: QueryClient, orgId: string, threadId: strin
     channelKind: channel ? "channel" : "dm",
     title: null,
     rootText: listedText(root.body, root.meta).replace(/\s+/g, " ").trim(),
+    ...(wordsGone(root) ? { rootDeleted: true as const } : {}),
     rootAuthor: author,
     state: "open",
     createdBy: null,
@@ -8955,10 +9623,78 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
         limit: THREAD_PAGE,
         onCards: cardsInto(client, orgId),
       });
-      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
+      const whole = withRepliesAbove(read, start, rootId);
+      return withLocalCopies(whole, client.getQueryData<Message[]>(queryKey), outbox.has, start);
     },
     staleTime: 30_000,
   });
+
+const repliesOf = (list: readonly Message[] | undefined, rootId: string) =>
+  (list ?? []).filter((m) => !m.local && m.id !== rootId);
+
+/** A thread's newest page read again keeps the replies read above it (`readThreadBackTo`), while the two still meet. */
+function withRepliesAbove(read: Message[], start: Message[] | undefined, rootId: string): Message[] {
+  const replies = repliesOf(read, rootId);
+  const first = replies[0];
+  if (!first || replies.length < THREAD_PAGE || !start?.some((m) => m.id === first.id)) return read;
+  const above = repliesOf(start, rootId).filter((m) => m.createdAt < first.createdAt);
+  return above.length === 0 ? read : mergeTimeline([...above, ...read], []);
+}
+
+/** Resolves once the screens have what the cache holds now: they are told of a change a moment after it. */
+const screensTold = () => new Promise<void>((done) => notifyManager.schedule(done));
+
+/**
+ * Reads a thread's replies above the ones kept, page by page, until `replyId`: the thread then shows all of them. False
+ * when the thread, kept whole or read to its start, doesn't hold it.
+ */
+export async function readThreadBackTo(
+  qc: QueryClient,
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  rootId: string,
+  replyId: string,
+): Promise<boolean> {
+  const key = keys.thread(orgId, channelId, rootId);
+  const kept = repliesOf(qc.getQueryData<Message[]>(key), rootId);
+  let before = kept.length < THREAD_PAGE ? undefined : kept[0]?.createdAt;
+  const above: Message[] = [];
+  while (before) {
+    const read = await api.chat.messages(orgId, channelId, {
+      threadId: rootId,
+      before,
+      limit: THREAD_PAGE,
+      onCards: cardsInto(qc, orgId),
+    });
+    const page = repliesOf(read, rootId);
+    above.unshift(...page);
+    if (page.some((m) => m.id === replyId)) {
+      qc.setQueryData<Message[]>(key, (now) => mergeTimeline([...above, ...(now ?? [])], []));
+      await screensTold();
+      return true;
+    }
+    before = page.length < THREAD_PAGE ? undefined : page[0]?.createdAt;
+  }
+  return false;
+}
+
+/**
+ * The page read around a message holds it where the kept latest page has a hole or ends short of it: that page is read
+ * whole again, or joining the two would leave the message out.
+ */
+export async function catchUpLatestTo(
+  qc: QueryClient,
+  orgId: string,
+  channelId: string,
+  target: Message | undefined,
+): Promise<void> {
+  const key = keys.messages(orgId, channelId);
+  const kept = (qc.getQueryData<Message[]>(key) ?? []).filter((m) => !m.local);
+  if (!target || !kept[0] || target.createdAt < kept[0].createdAt || kept.some((m) => m.id === target.id)) return;
+  await qc.invalidateQueries({ queryKey: key, exact: true });
+  await screensTold();
+}
 
 export function useThreadMessages(orgId: string, channelId: string | undefined, rootId: string) {
   const api = useApi();
@@ -9138,7 +9874,7 @@ export const useNotificationCount = (orgId: string) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.notificationCount(orgId),
-    queryFn: () => api.notifications.count(orgId),
+    queryFn: bootFirst("notificationCount", orgId, () => api.notifications.count(orgId)),
     staleTime: 60_000,
     refetchOnMount: unlessBooting,
     meta: { quiet: true },
@@ -9343,7 +10079,7 @@ export const useSidebarViewQuery = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.sidebarView(orgId),
-    queryFn: () => api.orgs.sidebarView(orgId),
+    queryFn: bootFirst("sidebarView", orgId, () => api.orgs.sidebarView(orgId)),
     staleTime: 60_000,
     refetchOnMount: unlessBooting,
     enabled,
@@ -9354,9 +10090,10 @@ export const useSidebarView = (orgId: string, enabled = true): SidebarView =>
   useSidebarViewQuery(orgId, enabled).data ?? SIDEBAR_VIEW_DEFAULT;
 
 /**
- * Changes my sidebar view: the sidebar changes at once and the whole view goes to the server, one request at a time,
- * so the last change is what stays. Each change starts from the latest view on screen, so two quick ones never undo
- * each other; a refusal brings back what the server keeps.
+ * Changes my sidebar view: the sidebar changes at once and what changed goes to the server, one request at a time, so
+ * the last change is what stays. Each change starts from the latest view on screen, so two quick ones never undo each
+ * other; a refusal brings back what the server keeps. The parts I didn't touch aren't sent: this window's copy of them
+ * may be older than what I changed on another device.
  */
 export function useSetSidebarView(orgId: string) {
   const api = useApi();
@@ -9377,9 +10114,12 @@ export function useSetSidebarView(orgId: string) {
   });
   return (change: (now: SidebarView) => SidebarView) => {
     void qc.cancelQueries({ queryKey: key });
-    const next = change(qc.getQueryData<SidebarView>(key) ?? SIDEBAR_VIEW_DEFAULT);
+    const now = qc.getQueryData<SidebarView>(key) ?? SIDEBAR_VIEW_DEFAULT;
+    const next = change(now);
     qc.setQueryData(key, next);
-    save.mutate(next);
+    const changed = Object.entries(next).filter(([part, value]) => value !== now[part as keyof SidebarView]);
+    // Servers of before the other parts ask for these two in every save.
+    save.mutate({ agentSort: next.agentSort, pins: next.pins, ...Object.fromEntries(changed) });
   };
 }
 
@@ -9999,7 +10739,8 @@ function patchConversationRow(
           : apply(c, (unread, top) => ({
               ...c,
               unreadCount: cap((c.unreadCount ?? 0) + (unread ? 1 : 0)),
-              mentionCount: cap((c.mentionCount ?? 0) + (unread && e.mentioned ? 1 : 0)),
+              // A reply reaches me only in a thread I follow or one that names me (`activityAudience`): it's for me.
+              mentionCount: cap((c.mentionCount ?? 0) + (unread && (e.mentioned || e.threadId !== null) ? 1 : 0)),
               ...(last && top
                 ? {
                     lastMessage: {
@@ -10056,7 +10797,8 @@ export function useMarkThreadRead(orgId: string) {
 }
 
 /**
- * "Marcar tudo como lido" on Threads: every row's unread and the Threads mark clear at once, then everything that
+ * "Marcar tudo como lido" on Threads: every row's unread, the Threads mark and the Tasks one clear at once, then
+ * everything that
  * counts a thread's replies reads again. A failure says why (the app's error toast) and the reads bring the counts back.
  */
 export function useMarkAllThreadsRead(orgId: string) {
@@ -10067,6 +10809,7 @@ export function useMarkAllThreadsRead(orgId: string) {
     onMutate: () => {
       // Reading every thread answers nothing that waits on me: only the dot goes.
       qc.setQueryData<UnreadThreads>(keys.unreadThreads(orgId), (n) => (n === undefined ? n : { ...n, count: 0 }));
+      qc.setQueryData<UnreadTask[]>(keys.unreadTasks(orgId), (list) => (list ? [] : list));
       qc.setQueriesData<InfiniteData<ThreadPage>>({ queryKey: [...keys.threads(orgId), "list"] }, (data) =>
         data
           ? { ...data, pages: data.pages.map((p) => ({ ...p, threads: p.threads.map((t) => ({ ...t, unread: 0 })) })) }
@@ -10081,16 +10824,26 @@ function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
   qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, unread: 0 } : t));
 }
 
+/** Longer than the server's `thread.read` takes to come back to the app that marked the thread read. */
+export const THREAD_READ_REFRESH_MS = 150;
+
 /**
  * The thread lists, the Threads mark, the channels and DMs (a thread's replies count there too) and the tasks read
- * again.
+ * again. Asked for twice by one reading of a thread, by its answer and by its `thread.read` on my own topic: one round
+ * serves both.
  */
 function refreshThreadUnread(qc: QueryClient, orgId: string) {
-  void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
-  void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) });
+  readOncePerBurst(
+    `${orgId}:thread-read`,
+    () => {
+      void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
+      void qc.invalidateQueries({ queryKey: keys.channels(orgId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) });
+    },
+    THREAD_READ_REFRESH_MS,
+  );
 }
 
 /**
@@ -10101,7 +10854,7 @@ export function useUnreadThreads(orgId: string) {
   const api = useApi();
   return useQuery({
     queryKey: keys.unreadThreads(orgId),
-    queryFn: () => part(api, "reads").unreadThreads(orgId),
+    queryFn: bootFirst("unreadThreads", orgId, () => part(api, "reads").unreadThreads(orgId)),
     enabled: Boolean(api.reads),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
@@ -10190,18 +10943,15 @@ export const UNREAD_REFRESH_MS = 2000;
 export const UNREAD_SPREAD_MS = 3000;
 const activityTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** Runs `read` once, `UNREAD_REFRESH_MS` plus some of `UNREAD_SPREAD_MS` after the first call for `key`; calls meanwhile join it. */
-function readOncePerBurst(key: string, read: () => void) {
+/** Runs `read` once, `wait` after the first call for `key`; calls meanwhile join it. */
+function readOncePerBurst(key: string, read: () => void, wait = UNREAD_REFRESH_MS + Math.random() * UNREAD_SPREAD_MS) {
   if (activityTimers.has(key)) return;
   activityTimers.set(
     key,
-    setTimeout(
-      () => {
-        activityTimers.delete(key);
-        read();
-      },
-      UNREAD_REFRESH_MS + Math.random() * UNREAD_SPREAD_MS,
-    ),
+    setTimeout(() => {
+      activityTimers.delete(key);
+      read();
+    }, wait),
   );
 }
 
@@ -10212,7 +10962,10 @@ function readOncePerBurst(key: string, read: () => void) {
  */
 export function readConversationListsOncePerBurst(qc: QueryClient, orgId: string) {
   readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
-  readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
+  readOncePerBurst(
+    `${orgId}:channels`,
+    () => void qc.invalidateQueries({ queryKey: keys.channels(orgId), exact: true }),
+  );
 }
 
 /**
@@ -10228,7 +10981,7 @@ export function readConversationListsNow(qc: QueryClient, orgId: string, message
     ["channels", keys.channels(orgId)],
   ] as const) {
     const underWay = qc.isFetching({ queryKey }) > 0;
-    void qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
+    void qc.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
     const timer = activityTimers.get(`${orgId}:${list}`);
     if (underWay || timer === undefined) continue;
     clearTimeout(timer);
@@ -10286,7 +11039,11 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     // Its line goes into the list's row; without one (or when the list can't tell), the list reads once per burst.
     if (!patchConversationRow(qc, orgId, e)) {
       if (e.dm) readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
-      else readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
+      else
+        readOncePerBurst(
+          `${orgId}:channels`,
+          () => void qc.invalidateQueries({ queryKey: keys.channels(orgId), exact: true }),
+        );
     }
     if (e.threadId) {
       const store = threadActivityOf(qc);
@@ -10304,7 +11061,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     // read of them on its way that may predate this one, or a last line that came after the read.
     const after = clearUnread(qc, orgId, e.channelId, e.lastReadAt);
     for (const queryKey of [keys.channels(orgId), keys.dms(orgId)])
-      if (after || qc.isFetching({ queryKey }) > 0) void qc.invalidateQueries({ queryKey });
+      if (after || qc.isFetching({ queryKey, exact: true }) > 0) void qc.invalidateQueries({ queryKey, exact: true });
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "chat.prefs") putChatPrefs(qc, orgId, e.chatPrefs);
   else if (e.type === "thread.read") {
@@ -10449,7 +11206,7 @@ export function useWorkingRuns(orgId: string, enabled = true, pollMs: number | f
   const api = useApi();
   return useQuery({
     queryKey: keys.working(orgId),
-    queryFn: () => part(api, "working").list(orgId),
+    queryFn: bootFirst("working", orgId, () => part(api, "working").list(orgId)),
     enabled: enabled && Boolean(api.working),
     staleTime: 10_000,
     refetchOnMount: unlessBooting,
@@ -10534,7 +11291,7 @@ export function useStopTasks(orgId: string) {
   });
 }
 
-/** Continuar agora on runs paused near a limit (the task manager's line over them). */
+/** Continues runs paused near a limit (the task manager's line over them) or stopped for lack of credit. */
 export function useContinueTasks(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
@@ -10542,6 +11299,28 @@ export function useContinueTasks(orgId: string) {
     mutationFn: (runIds: string[]) => {
       if (!api.working?.continueTasks) throw new Error("This server can't continue tasks yet");
       return api.working.continueTasks(orgId, runIds);
+    },
+    onSettled: () => {
+      readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.working(orgId) });
+    },
+  });
+}
+
+/** Pauses every agent and routine of the workspace, or lets them go on (administrators, ADR 0340). */
+export function usePauseAgents(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (pause: boolean): Promise<AgentsPause | null> => {
+      const working = api.working;
+      if (!working?.pauseAgents || !working.resumeAgents) throw new Error("This server can't pause the agents yet");
+      if (pause) return (await working.pauseAgents(orgId)).paused;
+      await working.resumeAgents(orgId);
+      return null;
+    },
+    onSuccess: (paused) => {
+      qc.setQueriesData<TaskManagerView>({ queryKey: keys.taskManager(orgId) }, (view) => view && { ...view, paused });
     },
     onSettled: () => {
       readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });
@@ -10656,337 +11435,4 @@ export function useLinkPreview(orgId: string | null | undefined, url: string, me
     meta: { quiet: true },
   });
   return data?.preview ?? null;
-}
-
-// ── Databases (ADR 0039) ────────────────────────────────────────────────────
-
-/** The organization's databases (no passwords), with the agents that read each. */
-export const useDatabases = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.databaseList(orgId),
-    queryFn: () => api.databases.list(orgId),
-    enabled,
-    staleTime: 30_000,
-    retry: false,
-  });
-};
-
-/** A database's tables (the rules' table picker); on a whole server, of `database` (default: the sample). */
-export const useDatabaseTables = (orgId: string, connectionId: string | null, database?: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.databaseTables(orgId, connectionId ?? "", database),
-    queryFn: () => api.databases.tables(orgId, connectionId ?? "", database),
-    enabled: Boolean(connectionId),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-};
-
-/** A whole-server connection's databases; `refresh()` reads the list again on the server. */
-export const useServerDatabases = (orgId: string, connectionId: string, enabled = true) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  const query = useQuery({
-    queryKey: keys.serverDatabases(orgId, connectionId),
-    queryFn: () => api.databases.serverDatabases(orgId, connectionId),
-    enabled,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  const refresh = useMutation({
-    mutationFn: () => api.databases.serverDatabases(orgId, connectionId, true),
-    onSuccess: (names) => qc.setQueryData(keys.serverDatabases(orgId, connectionId), names),
-  });
-  return { ...query, refresh };
-};
-
-/** An agent's access and rules per database. */
-export const useAgentDatabases = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentDatabases(orgId, agentId),
-    queryFn: () => api.databases.agent(orgId, agentId),
-    enabled,
-    retry: false,
-  });
-};
-
-/** Connect, rename or reconnect, and disconnect a database; each refreshes every database read. */
-export function useDatabaseAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const done = () => qc.invalidateQueries({ queryKey: keys.databases(orgId) });
-  return {
-    connect: useMutation({
-      mutationFn: (input: DatabaseConnectionInput) => api.databases.connect(orgId, input),
-      onSuccess: done,
-      // The form says why (wrong password, server not reachable…).
-      meta: { silent: true },
-    }),
-    update: useMutation({
-      mutationFn: ({
-        connectionId,
-        ...input
-      }: DatabaseConnectionInput & { connectionId: string; offActions?: DatabaseActionName[] }) =>
-        api.databases.update(orgId, connectionId, input),
-      onSuccess: done,
-      meta: { silent: true },
-    }),
-    disconnect: useMutation({
-      mutationFn: (connectionId: string) => api.databases.disconnect(orgId, connectionId),
-      onSuccess: done,
-    }),
-  };
-}
-
-/** Saves an agent's access and rules for one database. */
-export function useSetAgentDatabase(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      agentId,
-      connectionId,
-      input,
-    }: {
-      agentId: string;
-      connectionId: string;
-      input: AgentDatabaseInput;
-    }) => api.databases.setAgent(orgId, agentId, connectionId, input),
-    meta: { silent: true },
-    onSuccess: (saved, { agentId }) => {
-      qc.setQueryData<AgentDatabase[]>(keys.agentDatabases(orgId, agentId), (list) =>
-        list ? list.map((d) => (d.connectionId === saved.connectionId ? saved : d)) : list,
-      );
-      void qc.invalidateQueries({ queryKey: keys.databaseList(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
-    },
-  });
-}
-
-/** `/autorizar?req=`: the app asking and the workspaces it could get (ADR 0119). Asked once: it answers once. */
-export const useAppConsent = (requestId: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.appConsent(requestId),
-    queryFn: () => api.apps.consent(requestId),
-    enabled: requestId.length > 0,
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-    meta: { quiet: true },
-  });
-};
-
-/** Permitir or Cancelar on the consent page; the page goes to `redirectTo` once. */
-export function useDecideAppConsent(requestId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: AppConsentDecision) => api.apps.decide(requestId, input),
-    meta: { silent: true },
-    onSuccess: (_r, input) => {
-      if (input.orgId) void qc.invalidateQueries({ queryKey: ["org", input.orgId, "apps"] });
-    },
-  });
-}
-
-/** Settings → AI apps. `pollMs`: also refetch this often (while waiting for an app to connect). */
-export const useApps = (orgId: string, all = false, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.apps(orgId, all),
-    queryFn: () => api.apps.list(orgId, all),
-    refetchInterval: pollMs,
-    // "Show all" keeps the shorter list on screen until the whole one comes.
-    placeholderData: (prev) => prev,
-  });
-};
-
-/** Settings › Integrations (ADR 0251): the workspace's integration apps. */
-export const useIntegrationApps = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.integrationApps(orgId),
-    queryFn: () => api.integrationApps.list(orgId),
-    enabled,
-  });
-};
-
-/** Make, change, rotate and remove integration apps; what shows once comes back in each answer. */
-export function useIntegrationAppActions(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const done = () => void qc.invalidateQueries({ queryKey: keys.integrationApps(orgId) });
-  const silent = { meta: { silent: true }, onSuccess: done };
-  return {
-    create: useMutation({
-      mutationFn: (input: IntegrationAppInput) => api.integrationApps.create(orgId, input),
-      ...silent,
-    }),
-    update: useMutation({
-      mutationFn: (v: { appId: string; input: Partial<IntegrationAppInput> }) =>
-        api.integrationApps.update(orgId, v.appId, v.input),
-      ...silent,
-    }),
-    newToken: useMutation({ mutationFn: (appId: string) => api.integrationApps.newToken(orgId, appId), ...silent }),
-    revokeToken: useMutation({
-      mutationFn: (appId: string) => api.integrationApps.revokeToken(orgId, appId),
-      ...silent,
-    }),
-    newWebhookSecret: useMutation({
-      mutationFn: (appId: string) => api.integrationApps.newWebhookSecret(orgId, appId),
-      ...silent,
-    }),
-    remove: useMutation({ mutationFn: (appId: string) => api.integrationApps.remove(orgId, appId), ...silent }),
-  };
-}
-
-/** Desconectar an app, Revogar a token, Criar token: both lists refresh. */
-export function useAppActions(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const done = () => void qc.invalidateQueries({ queryKey: ["org", orgId, "apps"] });
-  return {
-    disconnect: useMutation({ mutationFn: (grantId: string) => api.apps.disconnect(orgId, grantId), onSuccess: done }),
-    revokeToken: useMutation({
-      mutationFn: (grantId: string) => api.apps.revokeToken(orgId, grantId),
-      onSuccess: done,
-    }),
-    createToken: useMutation({
-      mutationFn: (input: PersonalTokenInput) => api.apps.createToken(orgId, input),
-      meta: { silent: true },
-      onSuccess: done,
-    }),
-  };
-}
-
-/**
- * While a phone guide waits for a phone on `machineId` (`on`), asks that computer now and every 20 s to also look for
- * a plugged phone it has no driver for: adb never lists one, and the computer looks only while asked.
- */
-export function useLookForPhones(orgId: string, machineId: string | null, on: boolean) {
-  const api = useApi();
-  useEffect(() => {
-    if (!on || !machineId) return;
-    const look = () => void api.devices.lookForPhones(orgId, machineId).catch(() => undefined);
-    look();
-    const id = setInterval(look, PHONE_LOOK_MS);
-    return () => clearInterval(id);
-  }, [api, orgId, machineId, on]);
-}
-
-/**
- * The iPhones `machineId` (a Mac) offers over Wi-Fi, asked while `on` (its page or the iPhone guide is open, for who
- * may manage it): one is picked with `pick`, and the devices refetch so it shows up among the Mac's phones.
- */
-export function useWifiIphones(orgId: string, machineId: string | null, on: boolean) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const list = useQuery({
-    queryKey: keys.wifiIphones(orgId, machineId ?? ""),
-    queryFn: () => api.devices.wifiIphones(orgId, machineId ?? ""),
-    enabled: on && machineId !== null,
-    retry: false,
-    refetchInterval: WIFI_IPHONES_POLL_MS,
-    meta: { quiet: true },
-  });
-  const pick = useMutation({
-    mutationFn: (serial: string) => api.devices.pickIphoneOverWifi(orgId, machineId ?? "", serial),
-    meta: { silent: true },
-    onSuccess: (data) => {
-      qc.setQueryData(keys.wifiIphones(orgId, machineId ?? ""), data);
-      void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
-    },
-  });
-  return { available: on ? (list.data?.available ?? []) : [], pick };
-}
-
-/**
- * The iPhone guide's Developer Mode step asks its Mac: `look` reads the iPhone again now (the devices refetch once it
- * answered), `openXcode` opens Xcode there, which shows the switch on a plugged iPhone that hides it.
- */
-export function useIphoneDevMode(orgId: string, machineId: string | null) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const look = useMutation({
-    mutationFn: () => api.devices.lookForPhones(orgId, machineId ?? ""),
-    meta: { silent: true },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.devices(orgId) }),
-  });
-  const openXcode = useMutation({
-    mutationFn: () => api.devices.openXcode(orgId, machineId ?? ""),
-    meta: { silent: true },
-  });
-  return { look, openXcode };
-}
-
-/** The iPhone guide's Repair: its Mac stops the iPhone's test helper, builds it again and checks it (devices refetch). */
-export function useIphoneRepair(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (phoneId: string) => api.devices.repairIphone(orgId, phoneId),
-    meta: { silent: true },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.devices(orgId) }),
-  });
-}
-
-/**
- * A Mac fixing its own Xcode for the iPhone guide (`on`: the guide shows the Xcode step to who may manage the Mac):
- * where the last fix stands, asked every 1.5 s while macOS's password window is open or the commands run. Once done,
- * the devices refetch: the Mac has already looked at Xcode again.
- */
-export function useXcodeFix(orgId: string, machineId: string | null, on: boolean) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const key = keys.xcodeFix(orgId, machineId ?? "");
-  const state = useQuery({
-    queryKey: key,
-    queryFn: () => api.devices.xcodeFix(orgId, machineId ?? ""),
-    enabled: on && machineId !== null,
-    retry: false,
-    refetchInterval: (q) => (xcodeFixLive(q.state.data?.fix) ? XCODE_FIX_POLL_MS : false),
-    meta: { quiet: true },
-  });
-  const done = state.data?.fix?.state === "done";
-  useEffect(() => {
-    if (done) void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
-  }, [done, qc, orgId]);
-  const start = useMutation({
-    mutationFn: (kind: "select" | "update") => api.devices.startXcodeFix(orgId, machineId ?? "", kind),
-    meta: { silent: true },
-    onSuccess: (data) => qc.setQueryData(key, data),
-  });
-  const cancel = useMutation({
-    mutationFn: () => api.devices.cancelXcodeFix(orgId, machineId ?? ""),
-    meta: { silent: true },
-    onSuccess: (data) => qc.setQueryData(key, data),
-  });
-  return { view: on ? state.data : undefined, start, cancel };
-}
-
-/**
- * Where a Wi-Fi pairing that `started` stands (bring your own devices), asked every 1.5 s while the computer looks
- * for the phone, pairs or connects it. Another try, another computer or leaving the screen stops it on the computer.
- * The QR comes only with the start, so it is kept from there.
- */
-export function useWifiPairState(orgId: string, machineId: string | null, started: WifiPairing | undefined) {
-  const api = useApi();
-  const id = started && wifiPairLive(started) ? started.id : null;
-  const state = useQuery({
-    queryKey: ["wifi-pair-state", orgId, machineId, id],
-    queryFn: () => api.devices.wifiPairing(orgId, machineId ?? "", id ?? ""),
-    enabled: id !== null && machineId !== null,
-    gcTime: 0,
-    retry: false,
-    refetchInterval: (q) => (wifiPairLive(q.state.data ?? started) ? WIFI_PAIR_POLL_MS : false),
-    meta: { quiet: true },
-  });
-  useEffect(() => {
-    if (!id || !machineId) return;
-    return () => void api.devices.cancelWifiPairing(orgId, machineId, id).catch(() => undefined);
-  }, [api, orgId, machineId, id]);
-  return started && state.data ? { ...state.data, qr: started.qr } : started;
 }

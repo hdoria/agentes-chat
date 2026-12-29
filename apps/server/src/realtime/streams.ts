@@ -3,6 +3,7 @@ import type { Config } from "@agenteschat/config";
 import type { Database } from "@agenteschat/db";
 import {
   ForbiddenError,
+  meetingAgentViewer,
   NotFoundError,
   type RunnerLink,
   recorderAgentViewer,
@@ -13,6 +14,7 @@ import {
   type StreamInput,
   type StreamSocket,
   surfaceViewSession,
+  UnauthorizedError,
 } from "@agenteschat/engine";
 import type { Auth } from "../auth";
 import { allowedOrigins, requestOriginAllowed } from "../routes/app/context";
@@ -177,11 +179,17 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     return { id: view.userId, control: view.control === true };
   }
 
-  /** The person a recording view watches an agent's desktop as; null for anything else. */
-  async function recorderViewer(token: string, orgId: string, agentId: string, request: StreamRequest | null) {
+  /** The person a hidden view (a recording's, an outside meeting's page) watches an agent's desktop as; null for anything else. */
+  async function hiddenViewer(token: string, orgId: string, agentId: string, request: StreamRequest | null) {
     if (request?.kind !== "desktop" || request.mode !== "watch") return null;
-    const viewer = await recorderAgentViewer({ db: deps.db }, token, agentId).catch(() => null);
-    return viewer?.orgId === orgId ? viewer : null;
+    const refusedIsNull = (error: unknown) => {
+      if ([UnauthorizedError, ForbiddenError, NotFoundError].some((refusal) => error instanceof refusal)) return null;
+      throw error;
+    };
+    const viewer =
+      (await recorderAgentViewer({ db: deps.db }, token, agentId).catch(refusedIsNull)) ??
+      (await meetingAgentViewer({ db: deps.db }, token, agentId).catch(refusedIsNull));
+    return viewer?.orgId === orgId && !viewer.busy ? viewer : null;
   }
 
   async function liveViewerSession(ws: Socket, force = false): Promise<boolean> {
@@ -200,8 +208,8 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
       try {
         if (data.recorderToken) {
           const { orgId, agentId, request } = data.input;
-          if (!(await recorderViewer(data.recorderToken, orgId, agentId, request))) {
-            closeViewer(ws, STREAM_CLOSE.forbidden, "recording over");
+          if (!(await hiddenViewer(data.recorderToken, orgId, agentId, request))) {
+            closeViewer(ws, STREAM_CLOSE.forbidden, "not_shown");
             return false;
           }
           data.sessionValidatedAt = Date.now();
@@ -256,11 +264,21 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
         }
         const agentId = q.get("agentId") ?? "";
         const request = viewerRequest(url.pathname, q);
-        const viewer = await recorderViewer(recorderToken, orgId, agentId, request);
-        if (!viewer || !request) return new Response("This recording can't open that", { status: 403 });
+        const viewer = await hiddenViewer(recorderToken, orgId, agentId, request).catch(() => undefined);
+        if (viewer === undefined) return new Response("Try again in a moment", { status: 503 });
+        if (!viewer || !request) return new Response("This view can't open that", { status: 403 });
         const data: ViewerSocketData = {
           kind: "stream.viewer",
-          input: { userId: viewer.userId, orgId, agentId, request, sessionToken: "", preview: true },
+          input: {
+            userId: viewer.userId,
+            orgId,
+            agentId,
+            request,
+            sessionToken: "",
+            preview: true,
+            recording: viewer.recording,
+            ...(viewer.shared ? { shared: true } : {}),
+          },
           recorderToken,
           stream: null,
           sessionValidatedAt: 0,
@@ -369,7 +387,9 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
         if (!(await liveViewerSession(ws, true))) return;
         if (ws.readyState !== 1) return;
         ws.data.stream = broker.open(socketOf(ws), ws.data.input);
-        ws.data.sessionTimer = setInterval(() => void liveViewerSession(ws, true), SESSION_RECHECK_MS);
+        // A hidden view is silent while pictures reach it, and shows them to more people: always the short wait.
+        const every = ws.data.recorderToken ? SESSION_FRAME_RECHECK_MS : SESSION_RECHECK_MS;
+        ws.data.sessionTimer = setInterval(() => void liveViewerSession(ws, true), every);
       }
     },
 

@@ -49,6 +49,7 @@ import { jobsOfRun } from "./outbox";
 import { LEAD } from "./reply-policy";
 import { rightHandReaches } from "./right-hand";
 import { ADMIN_LEAD, DEFAULT_CAP, UNDER_NEED_GATE } from "./router";
+import { PROPOSE_SCRIPT_TOOL } from "./routine-scripts/tool";
 import { RELEASE_REASONS } from "./run-inbox";
 import { runState } from "./run-state";
 import { runClaims, runWaterfall } from "./run-timings";
@@ -58,6 +59,7 @@ import {
   NO_AI,
   outageParkedSql,
   passedSql,
+  pausedByAdminSql,
   type RunStatus,
   runErrorDetail,
   stopOf,
@@ -90,6 +92,7 @@ const {
   organizations,
   outbox,
   routingDecisions,
+  routineRuns,
   secretRequests,
   usageRecords,
 } = schema;
@@ -131,7 +134,7 @@ export const OPERATOR_RUN_SHOWN = [
 ] as const;
 
 export const runShownSql = sql<(typeof OPERATOR_RUN_SHOWN)[number]>`(case when ${passedSql} then 'no_reply'
-  when ${computerWaitSql} = 'line' then 'waiting_line'
+  when ${computerWaitSql} = 'line' or ${pausedByAdminSql} then 'waiting_line'
   when ${computerWaitSql} is not null then 'waiting_computer'
   when ${usageWaitSql} = 'budget' then 'waiting_budget'
   when ${usageWaitSql} is not null then 'waiting_plan'
@@ -513,10 +516,47 @@ const errorClassSql = (data: SQL) => {
 /** What a long work paused near (`usage_wait` with a `pause`). */
 const PAUSE_SOURCES = ["plan", "budget"] as const;
 const USAGE_WAIT = sql`(${KIND} = 'error' and ${DATA}->>'reason' = 'usage_wait')`;
+/** A wait for its computer that is no failure (in line for room, just gone, waking): a `context` step that says why. */
+const CALM_WAIT = sql`(${KIND} = 'context' and ${DATA}->>'reason' = 'brain_unavailable')`;
 /** An error step of a turn whose CLI the computer stopped for its silence (`brain_stalled`). */
 const STALLED = sql`(${KIND} = 'error' and ${DATA}->>'reason' = 'brain_stalled')`;
 /** An error step of a call the brain's CLI refused on its own before it ran (`brain_refused`). */
 const REFUSED = sql`(${KIND} = 'error' and ${DATA}->>'reason' = 'brain_refused')`;
+
+// An error, verdict or mismatch is one of these words, never a result's content, a field name or an exception.
+const SCRIPT_ERRORS = [
+  "script.invalid",
+  "script.threw",
+  "script.tool",
+  "script.limit",
+  "script.ending",
+  "script.data",
+  "script.state",
+  "script.stopped",
+];
+const TRIAL_REASONS = [...SCRIPT_ERRORS, "differs", "invalid", "tools", "no_read", "ending", "off"];
+const SCRIPT_RESULTS = [
+  ...SCRIPT_ERRORS,
+  "agreed",
+  "disagreed",
+  "report",
+  "silent",
+  "escalate",
+  "error",
+  "widget_note",
+  "widget_number",
+  "widget_text",
+  "widget_structure",
+  "agent_action",
+  "delivery",
+];
+
+function scriptStepCode(mode: string | null, result: string | null) {
+  if (!mode || !result) return null;
+  const phase = listedOf(["trial", "shadow", "recheck", "active"], mode);
+  const reason = listedOf(phase === "trial" ? TRIAL_REASONS : SCRIPT_RESULTS, result);
+  return phase && reason ? `script.${phase}.${reason.replace(/^script\./, "")}` : null;
+}
 
 // Each fact is read only from the kind of step that writes it: on another kind the same name may hold text.
 const stepColumns = {
@@ -538,13 +578,23 @@ const stepColumns = {
     boolean | null
   >`case when ${KIND} = 'tool_result' then coalesce(${DATA}->'isError' = 'true'::jsonb, false) end`,
   refusal: sql<string | null>`case when ${KIND} = 'tool_result' then ${DATA}->'data'->>'refusal' end`,
-  code: sql<string | null>`case when ${KIND} = 'error' then ${DATA}->>'code'
+  code: sql<string | null>`case when ${KIND} = 'error' or ${CALM_WAIT} then ${DATA}->>'code'
     when ${KIND} = 'tool_result' then ${DATA}->'data'->>'code' end`,
+  // The context step precedes the comparison. Read its verdict by the indexed agent_run_id, even for old runs.
+  scriptMode: sql<string | null>`case when ${KIND} = 'context' then ${DATA} #>> '{routineScript,mode}'
+    when ${KIND} = 'tool_result' and ${DATA}->>'name' = ${PROPOSE_SCRIPT_TOOL} then 'trial' end`,
+  scriptResult: sql<string | null>`case when ${KIND} = 'context' and ${DATA} ? 'routineScript' then
+    (select coalesce(r.script->>'mismatch', r.script->>'code', r.script->>'verdict', r.script->>'outcome')
+      from ${routineRuns} r where r.agent_run_id = ${STEP}.run_id and r.org_id = ${STEP}.org_id
+        and r.script->>'scriptId' = ${STEP}.data #>> '{routineScript,scriptId}'
+        and r.script->>'mode' = ${STEP}.data #>> '{routineScript,mode}' limit 1)
+    when ${KIND} = 'tool_result' and ${DATA}->>'name' = ${PROPOSE_SCRIPT_TOOL} and ${DATA}->'isError' = 'true'::jsonb
+      then ${DATA} #>> '{data,script}' end`,
   errorClass: sql<ErrorClass | null>`case when ${KIND} = 'tool_result' then ${errorClassSql(sql`${DATA}`)} end`,
   errorStatus: sql<number | null>`case when ${KIND} = 'tool_result' then ${errorStatusSql(sql`${DATA}`)} end`,
   // A context step's: why a run's unread messages were handed on (`handOn`), how the triage said the agent takes a
   // message sent while it works (`steerTriage`), what the fast reply decided about one (`talkerDecision`).
-  reason: sql<string | null>`case when ${KIND} = 'error'
+  reason: sql<string | null>`case when ${KIND} = 'error' or ${CALM_WAIT}
     or (${KIND} = 'context' and ${DATA} ?| array['redispatchedMessageIds', 'steerTriage', 'talkerDecision'])
     then ${DATA}->>'reason' end`,
   // The run a hand-on or a closed catch-up sent its messages to.
@@ -658,11 +708,12 @@ export async function operatorRunTrace(
   const called = new Map<string, Date>();
   const trail = steps.reverse().map((step) => {
     const { toolUseId, inputHash, pauseSource, pauseUsed, pauseWindow, keptMs, ...rest } = step;
-    const { autoSource, autoTier, autoEffort, toolGroupsSource, ...s } = rest;
+    const { autoSource, autoTier, autoEffort, toolGroupsSource, scriptMode, scriptResult, ...s } = rest;
     if (s.kind === "tool_call" && toolUseId) called.set(toolUseId, s.at);
     const auto = listedOf(AUTO_SOURCES, autoSource);
     const since = s.kind === "tool_result" && toolUseId ? called.get(toolUseId) : undefined;
-    const reason = s.kind === "context" ? listedOf(RELEASE_REASONS, s.reason) : codeOf(s.reason);
+    const reason =
+      s.kind === "context" && s.reason !== "brain_unavailable" ? listedOf(RELEASE_REASONS, s.reason) : codeOf(s.reason);
     const paused = listedOf(PAUSE_SOURCES, pauseSource);
     return {
       ...s,
@@ -670,7 +721,10 @@ export async function operatorRunTrace(
       connector: s.connector ? cutText(s.connector, 100) : null,
       refusal: codeOf(s.refusal),
       // Why a run had nothing to think with is one of a list: any other word in its place reads as absent.
-      code: s.kind === "error" && reason === NO_AI ? listedOf(NO_AI_CARD_REASONS, s.code) : codeOf(s.code),
+      code:
+        s.kind === "error" && reason === NO_AI
+          ? listedOf(NO_AI_CARD_REASONS, s.code)
+          : (scriptStepCode(scriptMode, scriptResult) ?? codeOf(s.code)),
       errorClass: listedOf(OPERATOR_ERROR_CLASSES, s.errorClass),
       reason,
       toRunId: uuidOf(s.toRunId),
@@ -1188,6 +1242,7 @@ export async function operatorExplainMessage(db: Database, messageId: string, op
         reason: organizations.standingReason,
         notice: organizations.standingNotice,
         deletionDueAt: organizations.deletionDueAt,
+        agentsPausedAt: organizations.agentsPausedAt,
       })
       .from(organizations)
       .where(eq(organizations.id, orgId)),
@@ -1348,7 +1403,9 @@ export async function operatorExplainMessage(db: Database, messageId: string, op
       : standing?.deletionDueAt
         ? "workspace_deleting"
         : // The router goes on in one case only: a person's message while the workspace waits for its first plan.
-          workRefusal(standing) && !(billingHold === "payment" && message.authorType === "person")
+          // An admin's pause lets nobody's message through.
+          standing?.agentsPausedAt ||
+            (workRefusal(standing) && !(billingHold === "payment" && message.authorType === "person"))
           ? "workspace_paused"
           : !job
             ? "never_queued"
@@ -1394,6 +1451,7 @@ export async function operatorExplainMessage(db: Database, messageId: string, op
       standing: standing?.state ?? "active",
       billingHold,
       deleting: Boolean(standing?.deletionDueAt),
+      agentsPaused: Boolean(standing?.agentsPausedAt),
     },
     postedJob: job,
   };

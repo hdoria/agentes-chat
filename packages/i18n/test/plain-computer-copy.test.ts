@@ -85,7 +85,6 @@ const PLAN_LINES = ["off", "on", "offAll", "onAll"].map((k) => `aiAccounts.share
 const PLAN_TERMS = ["own", "seat", "other"].map((k) => `aiAccounts.share.terms.${k}`);
 const PLAN_REPLIES = [
   "aiAccounts.share.switch",
-  "aiAccounts.share.switchAll",
   ...["off", "on"].map((k) => `aiAccounts.share.lineOf.${k}`),
   ...PLAN_LINES,
   ...["own", "seat", "coding"].map((k) => `aiAccounts.share.plan.${k}`),
@@ -114,7 +113,6 @@ const CLOUD_EXTRA = [
   "desktop.keyboard.label",
   ...["got", "copied", "tooLong", "textOnly"].map((k) => `desktop.clipboard.${k}`),
   "computers.about",
-  "agentPage.work.cell.computer",
   "agentPage.work.offlineCloud",
   "agentPage.work.brain.add.stepOneHint",
   "aiAccounts.page.hint",
@@ -126,8 +124,6 @@ const CLOUD_EXTRA = [
   "onboarding.keyStep.paid",
   ...["ready", "waiting", "noAi"].map((k) => `onboarding.done.first.${k}`),
   ...["signIn", "key", "email", "ready", "useKey"].map((k) => `connectAi.wait.${k}`),
-  "connectAi.each",
-  "connectAi.eachHint",
   "connectAi.titleFor",
   "agentPage.work.brain.add.startFailed",
   "agentPage.work.brain.add.duplicate.claude_code",
@@ -146,7 +142,6 @@ const CLOUD_EXTRA = [
   "access.areaText.browser.write",
   "missions.subtitle",
   "threads.empty.missions",
-  "missions.share.lendText",
   "missions.waitingCloud",
 ];
 
@@ -253,14 +248,6 @@ describe("computer copy", () => {
       const keys = new Set(leaves(strings).map(([k]) => k));
       expect(SETUP_KEYS.filter((k) => !keys.has(k))).toEqual([]);
       expect(SETUP_KEYS.filter((k) => !NAMESPACES.some((n) => k.startsWith(n)))).toEqual([]);
-    }
-  });
-
-  test("no terminal view and no wait for an approval are left to say", () => {
-    for (const strings of [ptBR, en]) {
-      const keys = [...valuesOf(strings).keys()];
-      expect(keys.filter((k) => k.startsWith("terminal.") || k.startsWith("computers.kinds."))).toEqual([]);
-      expect(keys.filter((k) => k.startsWith("computerSetup.") && k.endsWith(".approval"))).toEqual([]);
     }
   });
 

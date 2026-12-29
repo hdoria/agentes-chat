@@ -31,11 +31,21 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { failedOffline } from "@/chat/offline";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { HelpLink } from "@/components/HelpLink";
 import {
   type ImportFocus,
@@ -46,7 +56,9 @@ import {
 } from "@/components/ImportSheet";
 import { arrivals } from "@/components/lodi-cursor/arrivals";
 import { useOrg } from "@/components/org-context";
-import { holdReload } from "@/lib/app-version";
+import { SectorChip } from "@/components/SectorSelect";
+import { usePersonalView } from "@/hooks/usePersonalView";
+import { useZipDownload } from "@/hooks/useZipDownload";
 import {
   type AgentFile,
   type ImportFile,
@@ -88,11 +100,14 @@ import {
   picksOf,
   todoLine,
 } from "@/lib/import-flow";
+import { lazyDialog } from "@/lib/lazy-dialog";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { hasFiles } from "@/lib/obsidian";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
-import { saveExport } from "@/lib/workspace-export";
 import "./import-flow.css";
+
+const ConnectDialog = lazyDialog(() => import("@/components/devices/ConnectDialog").then((m) => m.ConnectDialog));
 
 const KIND_ICON: Record<ImportItemKind, IconName> = {
   agent: "agent",
@@ -182,16 +197,7 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
   const agentIds = useRef(new Map<string, string>());
   // Closing the page stops the copy (the browser sends each file): ask first.
   const copying = !!copy?.running;
-  useEffect(() => {
-    if (!copying) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    const release = holdReload();
-    return () => {
-      window.removeEventListener("beforeunload", ask);
-      release();
-    };
-  }, [copying]);
+  useLeaveGuard(copying);
   // Agents whose files were sent to the Drive, so a later apply (a retry) sends only those it brought.
   const sent = useRef(new Set<string>());
   // Connect with MCP or Prompt only, per source, once the person picks one (until then, the source's default).
@@ -702,6 +708,7 @@ const RANK: Record<ImportItemResult["action"], number> = { create: 0, update: 0,
 /** The dry run, to pick from: groups with a status per row, then what to do after and what stays behind. */
 export function Preview({ flow, orgId, level }: { flow: ImportFlowState; orgId: string; level: 2 | 3 }) {
   const { t } = useTranslation();
+  const { solo } = usePersonalView();
   const heading = useFocusOn<HTMLHeadingElement>(flow, "preview");
   const index = useBundleIndex(flow);
   const planned = flow.planned;
@@ -750,7 +757,16 @@ export function Preview({ flow, orgId, level }: { flow: ImportFlowState; orgId: 
         {IMPORT_KINDS.map((kind) => {
           const rows = items.filter((i) => i.kind === kind).sort((a, b) => RANK[a.action] - RANK[b.action]);
           return rows.length > 0 ? (
-            <Group key={kind} kind={kind} rows={rows} flow={flow} blocked={blocked} index={index} level={sub} />
+            <Group
+              key={kind}
+              kind={kind}
+              rows={rows}
+              flow={flow}
+              blocked={blocked}
+              index={index}
+              orgId={orgId}
+              level={sub}
+            />
           ) : null;
         })}
         <FilesGroup flow={flow} index={index} level={sub} />
@@ -774,6 +790,12 @@ export function Preview({ flow, orgId, level }: { flow: ImportFlowState; orgId: 
           >
             {t("onboarding.import.systemFiles", { count: junk })}
           </HintLine>
+        </p>
+      )}
+      {!solo && items.some((i) => i.kind === "agent" && i.action === "create") && (
+        <p className="imp-note ac-iconline">
+          <Icon name="audienceOwner" size={16} />
+          <span>{t("onboarding.import.private")}</span>
         </p>
       )}
       <p className="imp-note ac-iconline">
@@ -828,6 +850,7 @@ function Group({
   flow,
   blocked,
   index,
+  orgId,
   level,
 }: {
   kind: ImportItemKind;
@@ -835,6 +858,7 @@ function Group({
   flow: ImportFlowState;
   blocked: Map<string, ImportSkipReason>;
   index: Index;
+  orgId: string;
   level: 3 | 4;
 }) {
   const { t } = useTranslation();
@@ -869,6 +893,7 @@ function Group({
             flow={flow}
             reason={item.action === "skip" ? item.reason : blocked.get(itemId(item))}
             index={index}
+            orgId={orgId}
           />
         ))}
       </ul>
@@ -996,6 +1021,7 @@ function Row({
   flow,
   reason,
   index,
+  orgId,
 }: {
   rowId: string;
   item: ImportItemResult;
@@ -1003,6 +1029,7 @@ function Row({
   /** Why it won't come: the plan's skip, or something it needs that was unchecked. */
   reason: ImportSkipReason | undefined;
   index: Index;
+  orgId: string;
 }) {
   const { t } = useTranslation();
   const id = itemId(item);
@@ -1116,16 +1143,18 @@ function Row({
       ) : (
         <span className="imp-row__text ac-actrow__text">{text}</span>
       )}
-      {status && (
+      {status ? (
         <Chip id={`${rowId}-status`} icon={status.icon} tone={status.tone} className="imp-row__chip ac-tail">
           {t(`onboarding.import.status.${status.key}`)}
         </Chip>
+      ) : (
+        item.department && <SectorChip orgId={orgId} name={item.department} className="imp-row__chip ac-tail" />
       )}
     </li>
   );
 }
 
-/** Where a to-do is done: Conectores, the team, the Drive or the computers. A secret has no page: the agent asks for it in the chat. */
+/** Where a to-do is done: Conectores, the team, the Drive, or the dialog that connects a computer. A secret has no page: the agent asks for it in the chat. */
 function TodoLink({ kind, orgId }: { kind: BundleTodo["kind"]; orgId: string }) {
   const { t } = useTranslation();
   if (kind === "secret") return null;
@@ -1151,17 +1180,7 @@ function TodoLink({ kind, orgId }: { kind: BundleTodo["kind"]; orgId: string }) 
       </Link>
     );
   }
-  if (kind === "computer") {
-    return (
-      <Link
-        to="/org/$orgId/settings/$section"
-        params={{ orgId, section: "computers" }}
-        className="ac-link imp-todo__link"
-      >
-        {label}
-      </Link>
-    );
-  }
+  if (kind === "computer") return <ConnectComputerTodo label={label} />;
   return (
     <Link
       to="/org/$orgId/settings/$section"
@@ -1170,6 +1189,25 @@ function TodoLink({ kind, orgId }: { kind: BundleTodo["kind"]; orgId: string }) 
     >
       {label}
     </Link>
+  );
+}
+
+/** Connects a computer over the report, which stays under it; nothing for who may not connect one. */
+function ConnectComputerTodo({ label }: { label: string }) {
+  const { org } = useOrg();
+  const [start, setStart] = useState<ConnectStart | null>(null);
+  if (!can(org, "pair_computers")) return null;
+  return (
+    <>
+      <Button variant="link" className="imp-todo__link" onClick={() => setStart({ step: "choose" })}>
+        {label}
+      </Button>
+      {start && (
+        <Suspense fallback={null}>
+          <ConnectDialog start={start} onClose={() => setStart(null)} />
+        </Suspense>
+      )}
+    </>
   );
 }
 
@@ -1454,8 +1492,8 @@ export function ImportExportSection() {
   const { org } = useOrg();
   const api = useApi();
   const flow = useImportFlow(org.id);
+  const zip = useZipDownload();
   if (!can(org, "create_agents")) return null;
-  const download = () => saveExport(api, org.id);
   return (
     <>
       {makesAgents(org) && (
@@ -1470,14 +1508,14 @@ export function ImportExportSection() {
           id="imp-export-title"
           title={t("settings.import.exportTitle")}
           action={
-            <Button icon="download" onClick={download}>
+            <Button icon="download" loading={zip.busy} onClick={() => zip.save(() => api.imports.exportZip(org.id))}>
               {t("settings.import.download")}
             </Button>
           }
         />
         <p className="imp-note ac-iconline">
           <Icon name="lock" size={16} />
-          <span>{t("settings.import.neverLine")}</span>
+          <span>{t("settings.import.holdsLine")}</span>
         </p>
         <p className="imp-help">
           <HelpLink slug="import" section="export">

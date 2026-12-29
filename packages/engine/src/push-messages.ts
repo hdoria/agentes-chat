@@ -9,6 +9,7 @@
  * approved from the notification.
  */
 
+import { serverText } from "@agenteschat/i18n";
 import { type AppLocale, appLocale } from "@agenteschat/i18n/locale";
 import { pushStrings } from "./push/messages";
 
@@ -62,12 +63,20 @@ export interface PushTextInput {
   /** `usage_limit`: what happened (`latest.statusTo`) and the share of the limit used. */
   status?: string | null;
   percent?: number | null;
-  /** `widget_failed`: its coded reason (ADR 0135 §6); `agent_reported` sends the agent's words in `text`. */
+  /**
+   * `widget_failed`: its coded reason (ADR 0135 §6); `agent_reported` sends the agent's words in `text`.
+   * `routine_stalled`: `waiting_ai` when the agent's AI can't run on its computer.
+   */
   reason?: string | null;
   /** The workspace is personal (ADR 0159): the words for one person and their agents, where a team's would differ. */
   personal?: boolean;
-  /** `routine_stalled`: how many of the person's routines wait for this computer now, this one included. */
+  /**
+   * `routine_stalled`: how many of the person's routines wait for this computer now, this one included;
+   * `routine_waiting_plan`: how many wait on the plan.
+   */
   routines?: number | null;
+  /** `routine_waiting_plan`: the plan's reset came and went, so the push doesn't promise it. */
+  overdue?: boolean;
   /** `routine_stalled`: the computer's name in a device's language (`machineNameIn`), over the one in `text`. */
   computerIn?: ((locale: PushLocale) => string) | null;
 }
@@ -121,9 +130,10 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
       return out(actor, by ? `${s.onBehalfOf(by)}: ${body}` : body);
     }
     case "call_incoming":
-      return out(s.callIncomingTitle(actor), s.callIncomingBody);
+      // Why, when an agent calls.
+      return out(s.callIncomingTitle(actor), text || s.callIncomingBody);
     case "call_missed":
-      return out(s.callMissedTitle(actor), s.callMissedBody);
+      return out(s.callMissedTitle(actor), text || s.callMissedBody);
     case "agent_reply":
       // What it answered, from its first words: the person asked and closed the tab.
       return out(s.replyTitle(actor), text || s.openBody);
@@ -148,11 +158,19 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
     case "routine_stalled": {
       // The computer's name (what the person calls it), else the routine's.
       const computer = input.computerIn?.(locale).trim() || text;
+      // The computer is there: the agent's AI can't run on it, in the words Rotinas uses.
+      if (input.reason === "waiting_ai")
+        return out(
+          serverText(locale, "routines.outcome.waitingAi"),
+          [input.routines && input.routines > 1 ? "" : what, computer].filter(Boolean).join(" · ") || s.openBody,
+        );
       if (input.routines && input.routines > 1)
         return out(s.routinesStalledTitle(input.routines), computer ? s.routinesStalledBody(computer) : s.openBody);
       return out(s.routineStalledTitle, computer ? s.routineStalledBody(computer) : what || s.openBody);
     }
     case "routine_waiting_plan":
+      if (input.routines && input.routines > 1) return out(s.routinesWaitingPlanTitle(input.routines), s.openBody);
+      if (input.overdue) return out(s.routineWaitingPlanTitle, what || s.openBody);
       // The routine's name, then when it runs (the push has no time zone to say the hour in).
       return out(s.routineWaitingPlanTitle, [what, s.routineWaitingPlanBody].filter(Boolean).join(" · "));
     case "plan_reset_unknown":

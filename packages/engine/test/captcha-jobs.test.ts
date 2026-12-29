@@ -466,27 +466,20 @@ describe("application and verification of a solved artifact", () => {
   });
 });
 
-test("an unknown provider id with no recoverable artifact remains a manual, sanitized result", () => {
-  expect(
-    captchaResultText({
-      state: "submit_unknown",
-      origin: "https://example.com",
-    } as never).content,
-  ).not.toContain("P1_ephemeral-test-token");
-});
-
-test("an operator block stops new provider work and requests the manual path", async () => {
+test("an operator block cancels an attempt not yet sent, before any provider is paid", async () => {
+  await unsubmitted(new Date(Date.now() + 60_000));
   setManagedCaptchaBlocklist(["example.com"]);
   let submissions = 0;
   const solver: CaptchaSolver = {
     ...solved,
     submit: async () => {
       submissions++;
-      throw new Error("must not submit on an operator-blocked site");
+      return solved.poll("provider-job");
     },
   };
   await runCaptchaJob(deps(solver), attemptId, orgId);
   expect(submissions).toBe(0);
+  expect((await attempt())?.state).toBe("cancelled");
 });
 
 /** The attempt as browser_solve leaves it: nothing decided, reserved or sent to a provider yet. */

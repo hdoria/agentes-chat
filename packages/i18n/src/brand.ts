@@ -30,9 +30,9 @@ export const APP_SHORT_NAME_KEYS = [
   "agentPage.work.steps.menuOpen",
   "agentPage.access.builtin",
   "routines.event.issue.created",
+  "routines.event.issue.updated",
   "aiAccounts.connect.needs.keys",
   "mail.step.2",
-  "connect.home",
   "agentComputer.state.outdated",
   "taskManager.program.agentes",
 ] as const;

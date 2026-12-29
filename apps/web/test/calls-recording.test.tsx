@@ -108,6 +108,22 @@ describe("recording a call", () => {
     expect(state.calls.filter((c) => c.method === "calls.startRecording")).toHaveLength(2);
   });
 
+  test("the small window's bar marks the recording with its dot alone, on the time's line", async () => {
+    localStorage.setItem(RECORD_CONFIRMED_KEY, "1");
+    const state = withCall(seedState());
+    const eng = state.channels.find((c) => c.id === ENG_ID);
+    if (eng) eng.voice = false;
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(6);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    await click(within(stage()).getByRole("button", { name: "Gravar" }));
+    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    await click(within(nav).getByRole("link", { name: /general/ }));
+    const mark = document.querySelector<HTMLElement>(".call-mini .call-mini__time .ac-rec-mark");
+    expect(mark?.getAttribute("title")).toBe("Gravando");
+    expect(mark?.querySelector(".ac-rec-mark__label")).toBeNull();
+  });
+
   test("while the recorder starts the button waits, off and spinning", async () => {
     localStorage.setItem(RECORD_CONFIRMED_KEY, "1");
     const state = withCall(seedState(), { recordAnswer: "starting" });

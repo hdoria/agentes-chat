@@ -1,4 +1,5 @@
-import type { ConnectLink } from "@agenteschat/client";
+import { type ConnectLink, codingApps, useMachines } from "@agenteschat/client";
+import { orcaNeedText, orcaSetup } from "@agenteschat/client/lib/coding-store";
 import { newComputerOf } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +17,10 @@ import { openComputer, openThisPhone } from "./DevicesScreen";
 import { type ConnectKind, joinFacts } from "./logic";
 import { ConnectedHero, DevicePortrait, JoinRequestCard } from "./parts";
 import { useConnectLink, useDeviceMutation, useDevices } from "./queries";
+import { MachineToolButton } from "./ToolOneClick";
+
+/** How often the list is read again while Orca is being set up on a computer. */
+const ORCA_POLL_MS = 2000;
 
 const openConnect = (kind: ConnectKind) => router.push({ pathname: "/settings/devices/connect", params: { kind } });
 
@@ -36,16 +41,16 @@ const finishOn = (machineId: string) => {
 export function ConnectScreen({
   kind,
   profile,
-  orca = false,
+  codingApp,
 }: {
   kind: ConnectKind | null;
   profile?: string;
-  orca?: boolean;
+  codingApp?: string;
 }) {
   const { t } = useTranslation();
   const browsers = useDevices().data?.browsers;
   if (kind === "browser") return <BrowserScreen profile={profile} />;
-  if (kind === "app") return <AppFlow orca={orca} />;
+  if (kind === "app") return <AppFlow codingApp={codingApp} />;
   if (kind) return <LinkFlow kind={kind} />;
   const ios = Platform.OS === "ios";
   return (
@@ -79,7 +84,7 @@ export function ConnectScreen({
         {browsers ? (
           <GroupedRow
             icon="globe"
-            label={t("devices.browser.title")}
+            label={t("devices.browser.extension")}
             sub={t("devices.browser.line")}
             chevron
             onPress={() => openConnect("browser")}
@@ -96,20 +101,47 @@ export function ConnectScreen({
  * itself (the devices list stays live). A phone can't open the app for another computer, so there's no button for
  * it: the steps say what to do there, and a computer without the app gets one line instead.
  */
-function AppFlow({ orca }: { orca: boolean }) {
+function AppFlow({ codingApp }: { codingApp?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const meId = useMeId();
-  const list = useDevices();
+  const forOrca = codingApp === "orca";
+  const list = useDevices(forOrca && ORCA_POLL_MS);
+  const orca = orcaSetup((forOrca && list.data?.devices) || [], meId ?? undefined);
+  const [other, setOther] = useState(false);
+  const machines = useMachines(
+    org?.id ?? "",
+    orca.waiting.some((row) => row.need === "commands"),
+  ).data;
+  // Ready before the screen opened is no news: the person is here to connect another computer.
+  const before = useRef<Set<string> | null>(null);
+  if (!before.current && list.data) before.current = new Set(orca.ready.map((d) => d.id));
+  const orcaOn = orca.ready.find((d) => before.current && !before.current.has(d.id));
   const known = useRef<Set<string> | null>(null);
   // From a list read now, not the cache: a computer that joined while nothing watched isn't the new one.
   if (!known.current && list.data && !list.isFetching) known.current = new Set(list.data.devices.map((d) => d.id));
   const found = known.current ? newComputerOf(list.data?.devices, known.current, meId ?? undefined) : undefined;
   const state = found ? "done" : "now";
+  if (orcaOn)
+    return (
+      <SettingsPage
+        title={t("coding.orcaReady")}
+        bottom={<Button variant="primary" wide label={t("mobile.common.done")} onPress={() => router.back()} />}
+      >
+        <View style={styles.live}>
+          <Note icon="check">{t("mobile.devices.connect.appConnected", { name: orcaOn.name })}</Note>
+        </View>
+        <GroupedFooter>{t("coding.storeAfter")}</GroupedFooter>
+      </SettingsPage>
+    );
   return (
     <SettingsPage
-      title={t("mobile.devices.connect.computer")}
-      {...(found
+      title={
+        orca.waiting.length > 0 && !other
+          ? t("connectors.connectName", { name: codingApps.orca.label })
+          : t("mobile.devices.connect.computer")
+      }
+      {...(found && !forOrca
         ? {
             bottom: (
               <Button variant="primary" wide label={t("mobile.common.done")} onPress={() => finishOn(found.id)} />
@@ -117,32 +149,77 @@ function AppFlow({ orca }: { orca: boolean }) {
           }
         : {})}
     >
-      {orca ? <GroupedFooter>{t("coding.storeOrcaSetup")}</GroupedFooter> : null}
-      <View style={styles.steps}>
-        <StepsCard>
-          <Step n={1} title={t("mobile.devices.connect.appStep1")} state={state} />
-          <Step n={2} divider title={t("mobile.devices.connect.appStep2")} state={state} />
-          <Step n={3} divider title={t("mobile.devices.connect.appStep3", { org: org?.name ?? "" })} state={state} />
-        </StepsCard>
-      </View>
-      <GroupedFooter>{t("mobile.devices.connect.appShows")}</GroupedFooter>
-      <View style={styles.live}>
-        {found ? (
-          <Note icon="check">{t("mobile.devices.connect.appConnected", { name: found.name })}</Note>
-        ) : (
-          <Note icon={<InkOrbit size={15} />} live>
-            {t("mobile.devices.connect.appWaiting")}
-          </Note>
-        )}
-        <View style={styles.inset}>
-          <Button
-            size="sm"
-            variant="secondary"
-            label={t("mobile.devices.connect.appLine")}
-            onPress={() => openConnect("computer")}
-          />
-        </View>
-      </View>
+      {orca.waiting.length > 0 ? (
+        // Connected already: what each still needs for Orca. Connecting another is one touch away, never in the way.
+        <>
+          <GroupedHeader>{t("queue.spill.title")}</GroupedHeader>
+          <GroupedList>
+            {orca.waiting.map((row) => {
+              const machine = row.need === "commands" && machines?.find((m) => m.id === row.device.id);
+              return (
+                <GroupedRow
+                  key={row.device.id}
+                  leading={<DevicePortrait computer={row.device} />}
+                  label={row.device.name}
+                  sub={orcaNeedText(t, row)}
+                  subLines={0}
+                  {...(machine
+                    ? {
+                        below: (
+                          <View style={styles.allow}>
+                            <MachineToolButton machine={machine} tool="commands" label={t("coding.orcaAllow")} />
+                          </View>
+                        ),
+                      }
+                    : {})}
+                />
+              );
+            })}
+          </GroupedList>
+          {other ? (
+            <GroupedHeader>{t("devices.computer.title")}</GroupedHeader>
+          ) : (
+            <Button variant="text" size="sm" label={t("devices.computer.title")} onPress={() => setOther(true)} />
+          )}
+        </>
+      ) : forOrca ? (
+        <GroupedFooter>{t("coding.storeOrcaSetup")}</GroupedFooter>
+      ) : null}
+      {codingApp === "maestri" ? <GroupedFooter>{t("coding.maestriSetup")}</GroupedFooter> : null}
+      {orca.waiting.length > 0 && !other ? null : (
+        <>
+          <View style={styles.steps}>
+            <StepsCard>
+              <Step n={1} title={t("mobile.devices.connect.appStep1")} state={state} />
+              <Step n={2} divider title={t("mobile.devices.connect.appStep2")} state={state} />
+              <Step
+                n={3}
+                divider
+                title={t("mobile.devices.connect.appStep3", { org: org?.name ?? "" })}
+                state={state}
+              />
+            </StepsCard>
+          </View>
+          <GroupedFooter>{t("mobile.devices.connect.appShows")}</GroupedFooter>
+          <View style={styles.live}>
+            {found ? (
+              <Note icon="check">{t("mobile.devices.connect.appConnected", { name: found.name })}</Note>
+            ) : (
+              <Note icon={<InkOrbit size={15} />} live>
+                {t("mobile.devices.connect.appWaiting")}
+              </Note>
+            )}
+            <View style={styles.inset}>
+              <Button
+                size="sm"
+                variant="secondary"
+                label={t("mobile.devices.connect.appLine")}
+                onPress={() => openConnect("computer")}
+              />
+            </View>
+          </View>
+        </>
+      )}
     </SettingsPage>
   );
 }
@@ -210,7 +287,11 @@ function LinkFlow({ kind }: { kind: "server" | "computer" }) {
               />
               <Gap />
               {link ? (
-                <CommandBlock command={link.commands[shell]} copiedTitle={t("mobile.devices.connect.copied")} />
+                <CommandBlock
+                  sensitive
+                  command={link.commands[shell]}
+                  copiedTitle={t("mobile.devices.connect.copied")}
+                />
               ) : make.isPending ? (
                 // The line's place while it is made: nothing jumps when it comes.
                 <GroupedList>
@@ -253,6 +334,7 @@ function LinkFlow({ kind }: { kind: "server" | "computer" }) {
 }
 
 const styles = StyleSheet.create({
+  allow: { paddingTop: 8, alignItems: "flex-start" },
   steps: { paddingTop: 12 },
   // The note and its button start where the footer's words above them do (the note pads itself by 4).
   live: { paddingHorizontal: 12, paddingTop: 16, gap: 12, alignItems: "flex-start" },

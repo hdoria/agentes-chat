@@ -3,6 +3,7 @@ import {
   useChannels,
   useMarkAllThreadsRead,
   useMissionList,
+  useTasksUnread,
   useThreadList,
   useUnreadThreads,
 } from "@agenteschat/client";
@@ -29,7 +30,7 @@ import {
   PageHeader,
   Refreshing,
   SearchField,
-  Segmented,
+  Tabs,
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -115,7 +116,8 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const threads = useMemo(() => list.data?.pages.flatMap((p) => p.threads) ?? [], [list.data]);
   const controls = useThreadControls();
   const toast = useToast();
-  const unread = useUnreadThreads(org.id).data?.count ?? 0;
+  // The button reads the tasks' conversations too, so it stays while one has something unread.
+  const unread = (useUnreadThreads(org.id).data?.count ?? 0) + useTasksUnread(org.id).unread;
   const markAllRead = useMarkAllThreadsRead(org.id);
   const selected = threads.filter((x) => picked.has(x.id));
   const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
@@ -178,7 +180,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
       <div className="threads__main ac-bulkbar-room">
         <PageHeader
           title={missions ? t("missions.title") : t("threads.title")}
-          meta={missions ? t("missions.subtitle") : t("threads.subtitle")}
+          meta={missions ? t("missions.subtitle") : undefined}
           actions={
             (markAll || newMissionButton) && (
               <>
@@ -188,21 +190,21 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             )
           }
         />
-        <div className="threads-tabs">
-          <Segmented
-            label={t("threads.tabsLabel")}
-            value={tab}
-            onValueChange={(v) => {
-              setTab(v);
-              setOpenId(null);
-            }}
-            options={THREAD_TABS.map((v) => ({
-              value: v,
-              label: t(`threads.tabs.${v}`),
-              ...(v === "missions" && missionCounts?.active ? { count: missionCounts.active } : {}),
-            }))}
-          />
-        </div>
+        <Tabs
+          label={t("threads.tabsLabel")}
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v);
+            setOpenId(null);
+          }}
+          items={THREAD_TABS.map((v) => ({
+            value: v,
+            label: t(`threads.tabs.${v}`),
+            ...(v === "missions" && missionCounts?.active ? { count: missionCounts.active } : {}),
+          }))}
+        >
+          {null}
+        </Tabs>
         {!nothingYet && (
           <Toolbar
             search={
@@ -241,7 +243,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                       clearLabel={copy.clearOf(t("threads.filterChannel"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },
@@ -259,7 +260,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                       clearLabel={copy.clearOf(t("threads.filterAgent"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },
@@ -422,7 +422,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
       </div>
       {openId && (
         // The thread itself, as a channel opens one beside its conversation: no details to go through first.
-        <SidePanel label={t("threads.side.label")} onClose={() => setOpenId(null)}>
+        <SidePanel resizable label={t("threads.side.label")} onClose={() => setOpenId(null)}>
           <ThreadPage
             key={openId}
             threadId={openId}
@@ -477,7 +477,7 @@ function ThreadRow({
 }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
-  const title = threadTitle(thread, actors.dir.mentionName);
+  const title = threadTitle(thread, actors.dir.mentionName, t("channel.deleted"));
   const people = actorsOf(thread);
   const last = thread.lastMessage;
   const more = t("threads.more", { title });

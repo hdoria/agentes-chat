@@ -2,6 +2,7 @@ import type { Approval, Message, ReplyRef } from "../api/types";
 import type { LiveRun } from "../realtime/streams";
 import { choiceAnsweredBelow } from "./choices";
 import { messageMediaOf } from "./media";
+import { wordsGone } from "./message-changes";
 import {
   answeredNotices,
   isAgentOnlyNotice,
@@ -24,9 +25,16 @@ type Timed = { createdAt: string; id: string; local?: Message["local"] };
  */
 const sending = (m: Timed) => (m.local === "pending" ? 1 : 0);
 
-const byTime = (a: Timed, b: Timed) =>
+export const byTime = (a: Timed, b: Timed) =>
   sending(a) - sending(b) ||
   (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? -1 : 1);
+
+/**
+ * When a message stands in the conversation, for its day and its group: its own time or, on its way, no earlier than
+ * the row above it (`above`, that row's time), since it stands under it whatever its own clock says (`byTime`).
+ */
+export const placedAt = (m: Pick<Timed, "createdAt" | "local">, above: string) =>
+  m.local === "pending" && m.createdAt < above ? above : m.createdAt;
 
 /**
  * How far before its post a message's `createdAt` can be (replies were once placed where their streamed words first
@@ -37,6 +45,10 @@ export const PLACE_KEPT_MS = 10 * 60_000;
 
 /** When the server posted a message (ms): its id is a UUIDv7 from the clock at its insert. NaN for an id made here. */
 export const postedAtOf = (id: string) => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+
+/** When a message was posted (ISO), read off its id where nothing else says it; empty for an id that holds no time. */
+export const postedIso = (id: string) =>
+  /^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-/i.test(id) ? new Date(postedAtOf(id)).toISOString() : "";
 
 /**
  * The id of the message the server posted last, wherever its place (one placed before its post, `PLACE_KEPT_MS`, sits
@@ -164,6 +176,7 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
 
   const out: TimelineItem[] = [];
   let lastDay = "";
+  let lastAt = "";
   let prev: Message | null = null;
   const byId = new Map(messages.map((m) => [m.id, m]));
   // Routine reports an agent's message already answers: they fold into it.
@@ -178,9 +191,11 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
     isRoutineCall(m) || isAnsweredNotice(m, answered) || isAgentOnlyNotice(m.meta) || settled.has(m.id);
   for (const entry of entries) {
     if (entry.item.kind === "message" && unshown(entry.item.message)) continue;
-    const day = dayKey(entry.at);
+    const before = lastAt;
+    lastAt = entry.item.kind === "message" ? placedAt(entry.item.message, before) : entry.at;
+    const day = dayKey(lastAt);
     if (day !== lastDay) {
-      out.push({ kind: "day", key: `day-${day}`, iso: entry.at });
+      out.push({ kind: "day", key: `day-${day}`, iso: lastAt });
       lastDay = day;
       prev = null;
     }
@@ -209,6 +224,7 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
             author: root.author,
             authorName: "",
             excerpt: quoteExcerpt(listedText(root.body, root.meta)),
+            ...(wordsGone(root) ? { deleted: true } : {}),
             ...(rootMedia ? { media: rootMedia } : {}),
           }
         : undefined;
@@ -222,7 +238,7 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
           !routine &&
           !prevRoutine &&
           !isTalkerReply(m.meta) &&
-          groupsWith(prev, m.author, m.createdAt) &&
+          groupsWith(prev && { author: prev.author, createdAt: before }, m.author, lastAt) &&
           sameByline(prev?.meta, m.meta),
         ...(context ? { context } : {}),
       });

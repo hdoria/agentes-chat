@@ -12,6 +12,10 @@ import versions from "./versions.json";
  * - `ANDROID_VERSION_CODE`: the build's version code, set by the Android workflow (EAS numbers its own builds).
  * - `APPLE_TEAM_ID`: the Apple team that signs the iOS app and its share extension (a build setting, never in the
  *   repo).
+ * - `APP_ID`: the bundle id (iOS) and package (Android) the app is built under; defaults to `chat.agentes.app`. Who
+ *   builds and signs the app under their own Apple team or Play account sets their own, since those ids belong to
+ *   one account each. The share extension, the widget and the app group follow it. The variant's suffix still
+ *   applies.
  * - `IOS_BUILD_NUMBER`: the build's number on iOS, set by the iOS workflow.
  * - `BRAND_NAME`, `BRAND_SHORT_NAME`: the brand the app is built as (ADR 0316), for a fork with one of its own.
  * - `APP_PLATFORM`: "ios" | "android", set by each build workflow (EAS says it in `EAS_BUILD_PLATFORM`): which of the
@@ -27,7 +31,13 @@ const variant = process.env.APP_VARIANT ?? "production";
  */
 const platform = process.env.APP_PLATFORM ?? process.env.EAS_BUILD_PLATFORM;
 const version = platform === "android" ? versions.android : versions.ios;
+/**
+ * Whether a call rings over the lock screen on Android (ADR 0298): Google Play wants its use declared before a build
+ * may ask for it (`USE_FULL_SCREEN_INTENT`). Without it a call rings as a banner. `true` once production's is.
+ */
+const RINGS_FULL_SCREEN = variant === "preview";
 const suffix = variant === "production" ? "" : `.${variant}`;
+const appId = process.env.APP_ID || "chat.agentes.app";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://app.agentes.chat";
 // Links to this host open the app (universal links / App Links); the server publishes the matching /.well-known
 // files (apps/server/src/app-links.ts).
@@ -68,6 +78,7 @@ export const APP_LINK_PATTERNS = [
   "/org/*/members",
   "/org/*/settings",
   "/org/*/settings/account",
+  "/org/*/settings/appearance",
   "/org/*/settings/notifications",
   "/org/*/settings/links",
   "/org/*/settings/apps",
@@ -121,7 +132,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: `${ICONS}/peekNight/ios.png`,
   userInterfaceStyle: "automatic",
   ios: {
-    bundleIdentifier: `chat.agentes.app${suffix}`,
+    bundleIdentifier: `${appId}${suffix}`,
     ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
     ...(process.env.IOS_BUILD_NUMBER ? { buildNumber: process.env.IOS_BUILD_NUMBER } : {}),
     // Light, dark and tinted (iOS 18).
@@ -138,7 +149,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     config: { usesNonExemptEncryption: false },
   },
   android: {
-    package: `chat.agentes.app${suffix}`,
+    package: `${appId}${suffix}`,
     // Firebase's config comes from the build's environment, so the public repo carries none and a self-built app
     // brings its own Firebase project.
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
@@ -152,6 +163,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundColor: "#03101f",
     },
     predictiveBackGestureEnabled: false,
+    ...(RINGS_FULL_SCREEN ? { permissions: ["android.permission.USE_FULL_SCREEN_INTENT"] } : {}),
     // Never read the phone's photos: the image picker is Android's photo picker and Salvar em Fotos only adds
     // (MediaStore needs no permission for it). Google Play asks a justification for the media reads, so keep them out
     // even if a library's manifest brings them. Playing in the background is wanted (a voice message, an audio file or
@@ -161,6 +173,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.READ_MEDIA_IMAGES",
       "android.permission.READ_MEDIA_VIDEO",
       "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+      // Location only while in use (expo-location below): never in the background, never as a foreground service.
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.FOREGROUND_SERVICE_LOCATION",
+      // Nor from a library's manifest, while it isn't declared.
+      ...(RINGS_FULL_SCREEN ? [] : ["android.permission.USE_FULL_SCREEN_INTENT"]),
     ],
     intentFilters: [
       {
@@ -215,7 +232,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         imageWidth: 120,
         resizeMode: "contain",
         backgroundColor: "#ffffff",
-        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#0f0f0e" },
+        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#000000" },
       },
     ],
     [
@@ -237,6 +254,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "./plugins/with-android-shrink-resources",
     // Native early DNS/TCP/TLS preconnect at process launch (modules/app-perf), before JS evaluates.
     "./plugins/with-native-preconnect",
+    // No location service on Android: expo-location's manifest brings two, the app starts neither (the plugin says why).
+    "./plugins/with-android-no-location-service",
     // What Android draws itself (a field's cursor and handles, a system dialog) in the app's ink, and no translucent
     // strip over the tab bar with three-button navigation.
     "./plugins/with-android-theme",
@@ -277,7 +296,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       // An agent's location request (ADR 0277): the point is read once, while the app is open, only when the person
       // taps Share on the request. While in use only: no Always texts, no motion, no temporary full accuracy, no
-      // background location or location service on Android (the plugin's defaults leave those off).
+      // background location or location service on Android (their permissions blocked above, the library's services
+      // removed by ./plugins/with-android-no-location-service).
       "expo-location",
       {
         locationWhenInUsePermission: "To share your location with an agent, only when you tap Share on its request.",

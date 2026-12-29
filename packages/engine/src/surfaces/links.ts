@@ -18,6 +18,7 @@ import {
 } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import { maskEmail } from "@agenteschat/i18n/format";
+import { dropMeetingGoogle } from "../calls/meeting-proof";
 import { CODE_ALPHABET, newConfirmationCode } from "../codes";
 import { sha256 } from "../crypto";
 import { emailAssistant, emailLocale, queueEmail } from "../email";
@@ -828,17 +829,17 @@ async function linkProvenAccount(
  * Moves an active link to another workspace of its account, in place: the row stays, so its nudge settings and the
  * replies already tied to it stand. `who` says whose link it must be: the signed-in account's in the app, the sender's
  * on the surface. From the surface it is also the sender's choice of place: of their linked accounts, this link's
- * becomes the one they talk to. Checked as a new code is: a member there (`surface.no_workspace`) whose right hand may
+ * becomes the one they talk to (on `surface`, the chat surface when not given). Checked as a new code is: a member there (`surface.no_workspace`) whose right hand may
  * talk to them (`surface.no_assistant`). `surface.link_gone` when the link isn't theirs or active.
  */
 export async function switchLinkWorkspace(
   deps: LinkDeps,
-  who: { userId: string } | { externalId: string },
+  who: { userId: string } | { externalId: string; surface?: SurfaceConfig },
   linkId: string,
   orgId: string,
 ): Promise<{ link: SurfaceLinkRow; view: SurfaceLinkView }> {
   // From the surface, its own links alone; in the app, the person's link on any surface the server bridges.
-  const surfaces = "externalId" in who ? [requireSurface().id] : allSurfaces().map((s) => s.id);
+  const surfaces = "externalId" in who ? [(who.surface ?? requireSurface()).id] : allSurfaces().map((s) => s.id);
   if (surfaces.length === 0) requireSurface();
   const gone = () => new NotFoundError("This link is gone", "surface.link_gone");
   const mine = and(
@@ -933,7 +934,7 @@ export async function unlinkExternal(
             locale: emailLocale(user.locale),
             surface: surface.name,
             display: shownAs(link),
-            url: deps.publicUrl,
+            url: link.orgId ? `${deps.publicUrl.replace(/\/$/, "")}/org/${link.orgId}/settings/links` : deps.publicUrl,
           },
         });
       }
@@ -1084,11 +1085,13 @@ async function tellShared(deps: LinkDeps, link: SenderLink) {
 }
 
 /**
- * Every link of the account, on every surface: what cuts off its AI apps (a new password, "This wasn't me") and a
- * block cut these off too. Inside the caller's transaction; the apps are told by the sign-out that comes with it.
+ * Every link of the account, on every surface, and the Google account it is known by in meetings: what cuts off its AI
+ * apps (a new password, "This wasn't me") and a block cut these off too. Inside the caller's transaction; the apps are
+ * told by the sign-out that comes with it.
  */
 export async function unlinkAllFor(db: Executor, userId: string): Promise<void> {
   await db.delete(surfaceLinks).where(eq(surfaceLinks.userId, userId));
+  await dropMeetingGoogle(db, userId);
 }
 
 async function viewsOf(db: Executor, where: SQL | undefined): Promise<SurfaceLinkView[]> {

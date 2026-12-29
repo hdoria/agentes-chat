@@ -1,9 +1,11 @@
 import type { LegalDocument } from "@agenteschat/i18n/legal";
 import type { PackageCard, PackageDetails } from "@agenteschat/tokens/agent-package";
+import { DRIVE_ZIP_IDS } from "@agenteschat/tokens/files";
 import { createCallsApi } from "../calls/api";
 import { createCodeApi } from "../code/api";
 import { createDashboardsApi } from "../dashboards/api";
 import type { ChatPrefs } from "../lib/chat-look";
+import { goesInParts } from "../lib/files";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
@@ -51,12 +53,18 @@ import type {
   Agent,
   AgentAccess,
   AgentAction,
+  AgentAudience,
   AgentBrain,
   AgentBrowserSettings,
   AgentChannel,
   AgentComputer,
+  AgentCopy,
   AgentDatabase,
   AgentDetail,
+  AgentEmailConversation,
+  AgentEmailFilter,
+  AgentEmailPage,
+  AgentEmailSettings,
   AgentForYou,
   AgentGroup,
   AgentHolds,
@@ -77,6 +85,7 @@ import type {
   AgentSkill,
   AgentStatus,
   AgentStyle,
+  AgentsPause,
   AgentUsage,
   AiAccounts,
   AiStatus,
@@ -148,8 +157,10 @@ import type {
   DriveLink,
   DriveLinkInspection,
   EmailChange,
+  EmailDomain,
   EndpointCheck,
   EndpointModel,
+  ExternalCalendar,
   FeedbackFile,
   FeedbackOffer,
   FileConversationRef,
@@ -211,12 +222,14 @@ import type {
   MailFolder,
   MailProviders,
   Me,
+  MeetingGoogle,
   Member,
   Memory,
   Message,
   MessageCard,
   MessageCards,
   MessagePin,
+  MessageVersion,
   Mission,
   MissionBrain,
   MissionCommand,
@@ -270,6 +283,7 @@ import type {
   RosterMember,
   Routine,
   RoutineHook,
+  RoutineModelView,
   RoutineRun,
   RoutineRunCall,
   RoutineScriptDetail,
@@ -343,10 +357,12 @@ import type {
   WorkspaceActionCard,
   WorkspaceActionCardView,
   WorkspaceBoot,
+  WorkspaceEmail,
   WorkspaceLimits,
   WorkThreadResult,
   XcodeFixView,
 } from "./types";
+import { createPartUploads, formOptions } from "./upload";
 
 /** Search filters as query parameters (lists comma-separated). */
 const filterQuery = (f: SearchFilterInput | undefined) =>
@@ -358,12 +374,16 @@ const filterQuery = (f: SearchFilterInput | undefined) =>
 
 const pageBody = (to: PageTarget) => (typeof to === "string" ? { url: to } : to);
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
+/** Who talks to an agent made from a card, for its body: nothing when the person chose nobody. */
+const withAudience = (audience: AgentAudience | undefined) => (audience ? { audience } : {});
 /** A view page's secret on its request: the page has no session cookie to send. */
 const viewSession = (session: string) => ({ headers: { authorization: `Bearer ${session}` } });
 /** `?others=1`: a list that also holds everyone else's personal connections (who manages connectors gets them). */
 const othersQuery = (options?: { others?: boolean }) => (options?.others ? "?others=1" : "");
 /** The most agents one `POST …/agent-setup` takes (the server's `SETUP_AGENTS_MAX`). */
 const SETUP_AGENTS_PER_CALL = 200;
+/** Pages of an agent's email looked through, on a server older than its folders, for one with anything of the folder. */
+const OLDER_PAGES = 10;
 
 /** The server's health: 200 while it serves, 503 while it drains or its database is down. */
 export const HEALTH_PATH = "/api/health";
@@ -408,7 +428,10 @@ const artifactQuery = (f: ArtifactFilters) => ({
  */
 export function createHttpApi(options: TransportOptions = {}): HttpApi {
   const request = createRequester(options);
+  const emailDomain = async (orgId: string, init: Parameters<typeof request>[1] = {}, path = "") =>
+    (await request<{ domain: EmailDomain | null }>(`${org(orgId)}/email/domain${path}`, init)).domain;
   const files = createFileRequester(options);
+  const inParts = createPartUploads(request, files);
   // agentes.chat itself, for its public answers (the desktop app's newest build): another origin, no cookie.
   const cloud = createRequester({ baseUrl: CLOUD_SERVER, ...(options.fetch ? { fetch: options.fetch } : {}) });
   /** Prefix for URLs the platform opens itself (file links); "" on the web. */
@@ -418,6 +441,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       return await run();
     } catch (error) {
       if (error instanceof ApiError && error.status === status) return null;
+      throw error;
+    }
+  };
+  // Every category this build has words for (`all=2`). A server from before that number refuses it: what it knows then.
+  const noticePrefs = async (orgId: string, init?: Parameters<typeof request>[1]): Promise<NoticePrefs> => {
+    const ask = (all: 1 | 2) => request<NoticePrefs>(`${org(orgId)}/notification-prefs?all=${all}`, init);
+    try {
+      return await ask(2);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) return ask(1);
       throw error;
     }
   };
@@ -489,6 +522,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       taskSteps: (orgId, runId) => request<TaskSteps>(`${org(orgId)}/task-manager/${enc(runId)}/steps`),
       continueTasks: (orgId, runIds) =>
         request<{ continued: number }>(`${org(orgId)}/task-manager/continue`, { json: { runIds } }),
+      pauseAgents: (orgId) => request<{ paused: AgentsPause | null }>(`${org(orgId)}/agents-pause`, { json: {} }),
+      resumeAgents: (orgId) => request<{ resumed: number }>(`${org(orgId)}/agents-pause`, { method: "DELETE" }),
     },
     mail: {
       providers: (orgId) => request<MailProviders>(`${org(orgId)}/mail/providers`),
@@ -586,15 +621,79 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       cancel: (orgId, handoffId) =>
         request<BrowserHandoff>(`${org(orgId)}/browser/handoffs/${enc(handoffId)}/cancel`, { json: {} }),
-      takeover: (orgId, agentId, runId, screen = "browser", seat) =>
+      takeover: (orgId, agentId, runId, screen = "browser", seat, callId, from) =>
         request<BrowserHandoff>(`${org(orgId)}/agents/${enc(agentId)}/${screen}/takeover`, {
-          json: { ...(runId ? { runId } : {}), ...(seat ? { seat } : {}) },
+          json: {
+            ...(runId ? { runId } : {}),
+            ...(seat ? { seat } : {}),
+            ...(callId ? { callId } : {}),
+            ...(from ? { from } : {}),
+          },
         }),
       open: (orgId, agentId, to) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/open`, { json: pageBody(to) }),
       stop: (orgId, agentId, seat) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/stop`, { json: {}, query: seat ? { seat } : {} }),
       restart: (orgId, agentId) => request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/restart`, { json: {} }),
+    },
+    agentEmail: {
+      list: async (orgId, agentId, { filter, q, cursor } = {}) => {
+        const ask = (filter?: AgentEmailFilter, after = cursor) =>
+          request<AgentEmailPage>(`${org(orgId)}/agents/${enc(agentId)}/email`, {
+            query: { ...(filter ? { filter } : {}), ...(q ? { q } : {}), ...(after ? { cursor: after } : {}) },
+          });
+        try {
+          return await ask(filter);
+        } catch (error) {
+          // A server older than these folders, as for the minutes of an update: what it has of them, never an error.
+          const older = error instanceof ApiError && error.status === 400 && error.params?.field === "filter";
+          if (!older || (filter !== "inbox" && filter !== "sent")) throw error;
+          const its = (page: AgentEmailPage) =>
+            page.threads.filter((row) => (filter === "sent" ? row.lastIsOurs : row.state !== "held"));
+          let page = await ask();
+          const counts = { ...page.counts, all: page.threads.length };
+          // An empty page would say there is nothing at all.
+          for (let n = 1; n < OLDER_PAGES && its(page).length === 0 && page.nextCursor; n++)
+            page = await ask(undefined, page.nextCursor);
+          return { ...page, counts, threads: its(page) };
+        }
+      },
+      thread: (orgId, agentId, threadId) =>
+        request<AgentEmailConversation>(`${org(orgId)}/agents/${enc(agentId)}/email/threads/${enc(threadId)}`),
+      markRead: (orgId, agentId, threadId, read, asOf) =>
+        request<void>(
+          `${org(orgId)}/agents/${enc(agentId)}/email/threads/${enc(threadId)}/read`,
+          read ? { json: { asOf } } : { method: "DELETE" },
+        ),
+      markAllRead: (orgId, agentId, asOf) =>
+        request<void>(`${org(orgId)}/agents/${enc(agentId)}/email/read`, { json: { asOf } }),
+      setSpam: (orgId, agentId, threadId, spam) =>
+        request<AgentEmailConversation>(
+          `${org(orgId)}/agents/${enc(agentId)}/email/threads/${enc(threadId)}/spam`,
+          spam ? { json: {} } : { method: "DELETE" },
+        ),
+      heldText: (orgId, agentId, threadId, itemId) =>
+        request<{ text: string }>(
+          `${org(orgId)}/agents/${enc(agentId)}/email/threads/${enc(threadId)}/items/${enc(itemId)}/text`,
+        ),
+      file: (orgId, agentId, threadId, itemId, n) =>
+        files.bytes(
+          `${org(orgId)}/agents/${enc(agentId)}/email/threads/${enc(threadId)}/items/${enc(itemId)}/files/${n}`,
+        ),
+      release: (orgId, agentId, threadId, itemId) =>
+        request<AgentEmailConversation>(
+          `${org(orgId)}/agents/${enc(agentId)}/email/threads/${enc(threadId)}/items/${enc(itemId)}/release`,
+          { json: {} },
+        ),
+      settings: (orgId, agentId) => request<AgentEmailSettings>(`${org(orgId)}/agents/${enc(agentId)}/email/settings`),
+      update: (orgId, agentId, input) =>
+        request<AgentEmailSettings>(`${org(orgId)}/agents/${enc(agentId)}/email/settings`, {
+          method: "PATCH",
+          json: input,
+        }),
+      workspace: (orgId) => request<WorkspaceEmail>(`${org(orgId)}/email`),
+      updateWorkspace: (orgId, input) =>
+        request<WorkspaceEmail>(`${org(orgId)}/email`, { method: "PATCH", json: input }),
     },
     agentProxies: {
       list: (orgId) => request<AgentProxies>(`${org(orgId)}/agent-proxies`),
@@ -606,6 +705,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ proxy: AgentProxyView; test: AgentProxyTest }>(`${org(orgId)}/agent-proxies/from-card`, {
           json: { messageId },
         }),
+    },
+    emailDomain: {
+      get: (orgId) => emailDomain(orgId),
+      add: (orgId, domain) => emailDomain(orgId, { json: { domain } }),
+      check: (orgId) => emailDomain(orgId, { json: {} }, "/check"),
+      use: (orgId, inUse) => emailDomain(orgId, { method: "PATCH", json: { inUse } }),
+      remove: (orgId) => emailDomain(orgId, { method: "DELETE" }),
     },
     browserProfiles: {
       list: async (orgId, machineId) =>
@@ -822,7 +928,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           ...viewSession(session),
         }),
       endpointModels: (session, input) =>
-        request<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>(
+        request<{ baseURL: string; models: { id: string; label?: string; images?: boolean }[]; error?: string }>(
           "/api/app/view/connect-ai/endpoint-models",
           { json: input, ...viewSession(session) },
         ),
@@ -853,6 +959,18 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       approval: (session) => request<ViewApproval>("/api/app/view/approval", viewSession(session)),
       decide: (session, input) =>
         request<{ status: string }>("/api/app/view/approval/decide", { json: input, ...viewSession(session) }),
+    },
+    meetingGoogle: {
+      get: () => request<MeetingGoogle>("/api/app/me/meeting-google"),
+      start: (orgId, returnTo) =>
+        request<{ authorizeUrl: string }>("/api/app/me/meeting-google", { json: { orgId, returnTo } }),
+      unlink: () => request<void>("/api/app/me/meeting-google", { method: "DELETE" }),
+      offer: (orgId, callId) =>
+        request<{ on: "meeting" | "recap" | null }>(
+          `/api/app/me/meeting-google/offer?${new URLSearchParams({ orgId, callId })}`,
+        ),
+      skip: (orgId, callId) =>
+        request<void>(`/api/app/me/meeting-google/skip?${new URLSearchParams({ orgId, callId })}`, { method: "POST" }),
     },
     surfaces: {
       list: () => request<SurfaceLinks>("/api/app/me/surface-links"),
@@ -1011,8 +1129,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         ),
       usageReport: (orgId, since) => request<UsageReport>(`${org(orgId)}/usage/report`, { query: { since } }),
       planUsage: (orgId) => request<OrgPlanUsage>(`${org(orgId)}/usage/plans`),
-      usageOverview: (orgId, period, account) =>
-        request<UsageOverview>(`${org(orgId)}/usage/overview`, { query: { period, account: account || undefined } }),
+      usageOverview: (orgId, period, account, zone) =>
+        request<UsageOverview>(`${org(orgId)}/usage/overview`, {
+          query: { period, account: account || undefined, zone: zone || undefined },
+        }),
       peopleUsage: (orgId, period = {}) => request<PeopleUsage>(`${org(orgId)}/usage/people`, { query: period }),
       peopleUsageCsvUrl: (orgId, period = {}) => {
         const qs = new URLSearchParams(Object.entries(period).filter((e): e is [string, string] => !!e[1]));
@@ -1106,19 +1226,21 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ previous: AgentLineChange[] }>(`${org(orgId)}/agent-lines`, { method: "PUT", json: { changes } }),
       proposeChannelMove: (orgId, input) => request(`${org(orgId)}/team/channel-move`, { json: input }),
       create: (orgId, input) => request<Agent>(`${org(orgId)}/agents`, { json: input }),
+      duplicate: (orgId, agentId, name) =>
+        request<AgentCopy>(`${org(orgId)}/agents/${enc(agentId)}/duplicate`, { json: { name } }),
       proposal: (orgId, messageId) => request<AgentProposal>(`${org(orgId)}/agent-proposals/${enc(messageId)}`),
       denyProposal: (orgId, messageId) =>
         request<AgentProposal>(`${org(orgId)}/agent-proposals/${enc(messageId)}/deny`, { json: {} }),
       createProposed: (orgId, messageId, options) =>
         request<{ agent: Agent; proposal: AgentProposal; ai: SuggestedAi["kind"]; testChannelId?: string | null }>(
           `${org(orgId)}/agent-proposals/${enc(messageId)}/create`,
-          { json: options?.test ? { test: true } : {} },
+          { json: { ...(options?.test ? { test: true } : {}), ...withAudience(options?.audience) } },
         ),
       askProposal: (orgId, messageId) =>
         request<AgentProposal>(`${org(orgId)}/agent-proposals/${enc(messageId)}/ask`, { json: {} }),
-      createTeam: (orgId, messageId) =>
+      createTeam: (orgId, messageId, audience) =>
         request<{ card: TeamProposalCard; noAi?: string[] }>(`${org(orgId)}/team-proposals/${enc(messageId)}/create`, {
-          json: {},
+          json: withAudience(audience),
         }),
       denyTeam: (orgId, messageId) =>
         request<{ card: TeamProposalCard }>(`${org(orgId)}/team-proposals/${enc(messageId)}/deny`, { json: {} }),
@@ -1135,13 +1257,15 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             ...(locale ? { query: { locale } } : {}),
           })
         ).templates,
-      applyTeamTemplate: (orgId, templateId, locale) =>
+      applyTeamTemplate: (orgId, templateId, locale, audience) =>
         request<{
           channelId: string;
           messageId: string;
           state: TeamProposalCard["state"];
           error: TeamProposalCard["error"] | null;
-        }>(`${org(orgId)}/team-templates/${enc(templateId)}/use`, { json: locale ? { locale } : {} }),
+        }>(`${org(orgId)}/team-templates/${enc(templateId)}/use`, {
+          json: { ...(locale ? { locale } : {}), ...withAudience(audience) },
+        }),
       decideCostly: (orgId, signalId, decision) =>
         request<{ state: CostlyDecision }>(`${org(orgId)}/autonomy-proposals/${enc(signalId)}`, {
           json: { decision },
@@ -1198,7 +1322,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       addCredential: (orgId, input) =>
         request<Credential & { checks?: EndpointCheck[] }>(`${org(orgId)}/credentials`, { json: input }),
       endpointModels: (orgId, input) =>
-        request<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>(
+        request<{ baseURL: string; models: { id: string; label?: string; images?: boolean }[]; error?: string }>(
           `${org(orgId)}/credentials/endpoint-models`,
           { json: input },
         ),
@@ -1229,6 +1353,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ canceled: number; skipped: number }>(`${org(orgId)}/agents/${enc(agentId)}/usage-queue/cancel`, {
           method: "POST",
         }),
+      retryUsageQueue: (orgId, agentId) =>
+        request<{ resumed: number }>(`${org(orgId)}/agents/${enc(agentId)}/usage-queue/retry`, { method: "POST" }),
       importFromGithub: (orgId, url) =>
         request<{ files: { path: string; text: string }[]; skipped?: string[] }>(`${org(orgId)}/agent-imports/github`, {
           json: { url },
@@ -1318,6 +1444,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (input.note) form.append("note", input.note);
         return files.upload<ImportedFile>(`${org(orgId)}/imports/files`, form);
       },
+      exportZip: async (orgId) => {
+        const path = `${org(orgId)}/export/zip`;
+        return { ...(await request<{ name: string }>(`${path}?check=1`)), url: `${base}${path}` };
+      },
       exportUrl: (orgId) => `${base}${org(orgId)}/export`,
     },
     firstAgents: {
@@ -1375,6 +1505,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       idRef: (orgId, id) => request<IdRef>(`${org(orgId)}/refs/${enc(id)}`),
       update: (orgId, channelId, input) =>
         request<Channel>(`${org(orgId)}/channels/${enc(channelId)}`, { method: "PATCH", json: input }),
+      editMessage: (orgId, messageId, body) =>
+        request<Message>(`${org(orgId)}/messages/${enc(messageId)}`, { method: "PATCH", json: { body } }),
+      deleteMessage: (orgId, messageId) =>
+        request<void>(`${org(orgId)}/messages/${enc(messageId)}`, { method: "DELETE" }),
+      restoreMessage: (orgId, messageId) =>
+        request<Message>(`${org(orgId)}/messages/${enc(messageId)}/restore`, { json: {} }),
+      messageVersions: async (orgId, messageId) =>
+        (await request<{ versions: MessageVersion[] }>(`${org(orgId)}/messages/${enc(messageId)}/versions`)).versions,
       reactions: async (orgId, messageId) =>
         (await request<{ reactions: ReactionCount[] }>(`${org(orgId)}/messages/${enc(messageId)}/reactions`)).reactions,
       react: async (orgId, messageId, reaction) =>
@@ -1393,6 +1531,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       correct: async (orgId, messageId, body) => {
         await request<unknown>(`${org(orgId)}/messages/${enc(messageId)}/correction`, { json: { body } });
       },
+      summary: (orgId, channelId, threadId) =>
+        request<{ text: string; agentId: string | null }>(`${org(orgId)}/channels/${enc(channelId)}/summary`, {
+          json: { threadId },
+        }),
       answerNow: (orgId, messageId) =>
         request<{ runs: { agentId: string; runId: string }[] }>(`${org(orgId)}/messages/${enc(messageId)}/answer-now`, {
           json: {},
@@ -1463,12 +1605,15 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       list: async (orgId, filter = {}) =>
         (await request<{ approvals: Approval[] }>(`${org(orgId)}/approvals`, { query: filter })).approvals,
       get: (orgId, id) => request<Approval>(`${org(orgId)}/approvals/${enc(id)}`),
-      approve: (orgId, id, reason, always, via) =>
+      approve: (orgId, id, reason, always, via, read) =>
         request<Approval>(`${org(orgId)}/approvals/${enc(id)}/approve`, {
           json: {
             ...(reason ? { reason } : {}),
             ...(always === "everyone" ? { everyone: true } : always ? { always: true } : {}),
             ...(via ? { via } : {}),
+            ...(read ? { read: true } : {}),
+            // A request's title names the files its email carries (`approvalTitle`).
+            files: true,
           },
         }),
       refuse: (orgId, id, reason, via) =>
@@ -1478,9 +1623,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       cancel: (orgId, id) => request<Approval>(`${org(orgId)}/approvals/${enc(id)}/cancel`, { json: {} }),
       runNow: (orgId, id) => request<Approval>(`${org(orgId)}/approvals/${enc(id)}/run-now`, { json: {} }),
       decideMany: (orgId, input) =>
-        request<{ approvals: Approval[]; skipped: string[] }>(`${org(orgId)}/approvals/decide`, { json: input }),
+        request<{ approvals: Approval[]; skipped: string[] }>(`${org(orgId)}/approvals/decide`, {
+          json: { ...input, files: true },
+        }),
       rules: async (orgId, agentId) =>
         (await request<{ rules: ApprovalRule[] }>(`${org(orgId)}/agents/${enc(agentId)}/approval-rules`)).rules,
+      addRule: (orgId, agentId, input) =>
+        request<void>(`${org(orgId)}/agents/${enc(agentId)}/approval-rules`, { json: input }),
       removeRule: (orgId, agentId, ruleId) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/approval-rules/${enc(ruleId)}`, { method: "DELETE" }),
       covers: (orgId) => request<ApprovalCovers>(`${org(orgId)}/me/approval-cover`),
@@ -1570,8 +1719,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             query: { about: filter?.about },
           })
         ).memories,
-      edit: (orgId, id, text) =>
-        request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { text } }),
+      edit: (orgId, id, to) => request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: to }),
       setPinned: (orgId, id, pinned) =>
         request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { pinned } }),
       setArchived: (orgId, id, archived) =>
@@ -1611,7 +1759,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
     },
     devices: {
-      pairBrowser: (orgId) => request<BrowserPairing>(`${org(orgId)}/devices/browsers`, { json: {} }),
+      pairBrowser: (orgId, input = {}) => request<BrowserPairing>(`${org(orgId)}/devices/browsers`, { json: input }),
       updateBrowser: (orgId, id, input) =>
         request<void>(`${org(orgId)}/devices/browsers/${enc(id)}`, { method: "PATCH", json: input }),
       removeBrowser: (orgId, id) => request<void>(`${org(orgId)}/devices/browsers/${enc(id)}`, { method: "DELETE" }),
@@ -2008,20 +2156,29 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       },
       thumbUrl: (orgId, id, { version, width }) =>
         `${base}${org(orgId)}/artifacts/${enc(id)}/thumb?version=${version}&w=${width}`,
-      upload: (orgId, file, options = {}, upload) => {
+      upload: async (orgId, file, options = {}, upload) => {
+        const sent = goesInParts(file) ? await inParts(org(orgId), file, options, upload) : null;
+        if (sent) return sent;
         const form = new FormData();
         form.append("file", file, file.name);
         if (options.title) form.append("title", options.title);
         if (options.channelId) form.append("channelId", options.channelId);
         if (options.threadId) form.append("threadId", options.threadId);
         if (options.folderId) form.append("folderId", options.folderId);
-        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, upload);
+        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, formOptions(file, upload));
       },
-      uploadVersion: (orgId, id, file, options = {}) => {
+      uploadVersion: async (orgId, id, file, options = {}, upload) => {
+        const target = { artifactId: id, ...options };
+        const sent = goesInParts(file) ? await inParts(org(orgId), file, target, upload) : null;
+        if (sent) return sent;
         const form = new FormData();
         form.append("file", file, file.name);
         if (options.note) form.append("note", options.note);
-        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/files`, form);
+        return files.upload<ArtifactDetail>(
+          `${org(orgId)}/artifacts/${enc(id)}/files`,
+          form,
+          formOptions(file, upload),
+        );
       },
       fileBlob: (orgId, id, version) =>
         files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`),
@@ -2048,6 +2205,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<DriveFolder>(`${org(orgId)}/drive-folders/${enc(id)}`, { method: "PATCH", json: patch }),
       deleteFolder: (orgId, id) =>
         request<{ trashed: number; kept: number }>(`${org(orgId)}/drive-folders/${enc(id)}`, { method: "DELETE" }),
+      zip: async (orgId, { files = [], folders = [] }) => {
+        // Past this the address is longer than servers take: refused here in the server's own words.
+        if (files.length + folders.length > DRIVE_ZIP_IDS) {
+          throw new ApiError(400, "drive.zip_too_big", "Too much for one download");
+        }
+        const query = new URLSearchParams({ files: files.join(","), folders: folders.join(",") });
+        const path = `${org(orgId)}/drive-zip?${query}`;
+        const zip = await request<{ name: string; files: number; bytes: number }>(`${path}&check=1`);
+        return { ...zip, url: `${base}${path}` };
+      },
       trash: async (orgId) => {
         // The server answers `{ files }`.
         const res = await request<{ files?: TrashedArtifact[]; artifacts?: TrashedArtifact[] } | TrashedArtifact[]>(
@@ -2063,9 +2230,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       list: async (orgId, filters = {}) =>
         (
           await request<{ issues: Issue[] }>(`${org(orgId)}/issues`, {
-            query: { q: filters.q, projectId: filters.projectId },
+            query: { q: filters.q, projectId: filters.projectId, idle: filters.idle ? "true" : undefined },
           })
         ).issues,
+      idleCount: async (orgId, projectId) =>
+        (await request<{ count: number }>(`${org(orgId)}/issues/idle`, { query: { projectId } })).count,
       get: (orgId, number) => request<Issue>(`${org(orgId)}/issues/by-number/${number}`),
       create: (orgId, input) => request<Issue>(`${org(orgId)}/issues`, { json: input }),
       update: (orgId, id, patch) => request<Issue>(`${org(orgId)}/issues/${enc(id)}`, { method: "PATCH", json: patch }),
@@ -2281,6 +2450,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       runs: async (orgId, id) => (await request<{ runs: RoutineRun[] }>(`${org(orgId)}/routines/${enc(id)}/runs`)).runs,
       script: async (orgId, id) =>
         (await request<{ script: RoutineScriptDetail | null }>(`${org(orgId)}/routines/${enc(id)}/script`)).script,
+      model: (orgId, id) => request<RoutineModelView>(`${org(orgId)}/routines/${enc(id)}/model`),
       undoScript: (orgId, id) => request<Routine>(`${org(orgId)}/routines/${enc(id)}/script`, { method: "DELETE" }),
       runCalls: async (orgId, id, runId) =>
         (await request<{ calls: RoutineRunCall[] }>(`${org(orgId)}/routines/${enc(id)}/runs/${enc(runId)}/calls`))
@@ -2397,9 +2567,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ ids: string[] }>(`${org(orgId)}/notifications/read-all`, { json: filter ? { filter } : {} }),
       doneAll: (orgId, filter) =>
         request<{ ids: string[] }>(`${org(orgId)}/notifications/done-all`, { json: filter ? { filter } : {} }),
-      prefs: (orgId) => request<NoticePrefs>(`${org(orgId)}/notification-prefs`),
-      setPref: (orgId, category, on) =>
-        request<NoticePrefs>(`${org(orgId)}/notification-prefs`, { method: "PUT", json: { category, on } }),
+      prefs: (orgId) => noticePrefs(orgId),
+      setPref: (orgId, category, on) => noticePrefs(orgId, { method: "PUT", json: { category, on } }),
       askAdmins: (orgId, ask) => request<{ sent: number }>(`${org(orgId)}/admin-asks`, { json: ask }),
       talkAsks: (orgId, channelId) => request<{ asks: TalkAsk[] }>(`${org(orgId)}/channels/${channelId}/talk-asks`),
       askToTalk: (orgId, input) => request<TalkAsk>(`${org(orgId)}/talk-asks`, { json: input }),
@@ -2408,6 +2577,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     calendar: {
       range: (orgId, from, to) => request<CalendarRange>(`${org(orgId)}/calendar`, { query: { from, to } }),
+      external: (orgId, from, to) =>
+        request<ExternalCalendar>(`${org(orgId)}/calendar/external`, { query: { from, to } }),
       create: (orgId, input) => request<CalendarEvent>(`${org(orgId)}/calendar/events`, { json: input }),
       confirmProposal: (orgId, id) =>
         request<CalendarEvent>(`${org(orgId)}/calendar/proposals/${enc(id)}/confirm`, { json: {} }),

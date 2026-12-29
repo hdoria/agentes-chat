@@ -1,15 +1,32 @@
-import type { PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, desc, type Executor, eq, inArray, or, rowsOf, schema, sql } from "@agenteschat/db";
+import { HELD_TURN_PROTOCOL, type PubSub } from "@agenteschat/adapters";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  rowsOf,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { textOf } from "@agenteschat/providers";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { executesHere, RUN_STALE_MS } from "./cancel";
-import { onConsultedRunFinished } from "./consultations";
+import { answersAnotherAgent, onConsultedRunFinished } from "./consultations";
+import { reportRunFailure } from "./continuation";
+import { outcomeUnknown, type Step, unansweredCalls } from "./cut-turn";
 import { ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
+import { machineOnline } from "./machines";
 import { getMessage, insertMessage, messageView } from "./messages";
 import { enqueue, jobsOfRun } from "./outbox";
 import { closeRoutineRun } from "./routine-ledger";
@@ -20,6 +37,7 @@ import {
   type AgentRun,
   addRunStep,
   INTERRUPTED_BY_RESTART,
+  pausedByAdminSql,
   replyThreadOf,
   runErrorDetail,
   shownStatusSql,
@@ -27,13 +45,25 @@ import {
 } from "./runs";
 import { linesSaid, withoutSaidNow } from "./say-now";
 import { cancelSecretRequests, publishSecret, syncSecretMessage } from "./secrets";
+import { agentsOn } from "./standing";
 import { USAGE_WAIT_CODES } from "./usage-pause";
 import { endWork } from "./works";
 
-const { agentRuns, agentRunSteps, outbox, channels, approvals, messages } = schema;
+const { agentRuns, agentRunSteps, outbox, channels, approvals, messages, machines, organizations, runToolTokens } =
+  schema;
 
 /** A run is resumed at most this many times after a dead worker; then it fails. */
 const MAX_RECOVERIES = 2;
+/**
+ * One turn is taken over from dead workers at most this many times: a deploy each, for hours of work, never a turn
+ * whose take-over is what kills the worker. Past it the run goes by the rules of a turn cut.
+ */
+const MAX_TAKEOVERS = 20;
+/**
+ * How long after its computer was last seen a turn may still be held there: the runner's `HELD_TURN_MS` and the time
+ * between two notes of `machines.last_seen_at`.
+ */
+const HELD_AWAY_MS = 3 * 60_000;
 /**
  * A run dead longer than this fails with the notice instead of resuming. A restart's runs are swept within minutes,
  * and a long outage's resume as they were; past this, work went on without the run (another may have done its task
@@ -60,9 +90,21 @@ type RecoveryDeps = { db: Database; pubsub?: PubSub; judge?: Judge | null };
 /**
  * Finds runs whose worker died (a deploy or a crash: no heartbeat for
  * `RUN_STALE_MS`) and recovers them. Called on boot and every minute.
+ * - Running a computer brain's turn that may live on there (`liveTurn`): a dead
+ *   worker doesn't end it, and a command it left running still answers its
+ *   call (`leftCommand` in machine-hub.ts). A new job takes the same turn
+ *   over, whatever call it has open and however long
+ *   (`takeOverTurn`); only the computer saying it no longer has it brings the
+ *   run to the rules below. A turn its worker handed back as it stopped (`turnLeft`) and the computer no longer has
+ *   is always sent again as cut off, naming the calls whose outcome nobody recorded: a restart never ends it.
  * - Running, between steps (no tool call cut in half): resumed in a new job
- *   from the saved transcript. A computer brain's turn is sent again as cut
- *   off, with what it was asked and the tools it already ran.
+ *   from the saved transcript, or from the start when none was saved yet. A computer brain's turn is sent again as cut
+ *   off, with what it was asked, the tools it already ran and the calls whose
+ *   outcome nobody recorded.
+ * - Running with a call begun after its last beat and not answered yet: left
+ *   to the next sweep, since its outcome may still come. That includes a call
+ *   the agent seems past: with subagents it may still be carried out beside the
+ *   others, and a turn sent again meanwhile could do it twice. Past `RUN_STALE_MS` the wait ends.
  * - Running with a tool call cut in half (it may have had effects), or
  *   recovered too often: failed with "Interrupted by a server restart";
  *   what the agent wrote so far is posted (a routine's background run
@@ -106,18 +148,34 @@ export async function recoverStaleRuns(
     // One run that can't be recovered never holds back the others: the next sweep tries it again.
     try {
       const steps = await db
-        .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
+        .select({
+          kind: agentRunSteps.kind,
+          data: agentRunSteps.data,
+          at: agentRunSteps.createdAt,
+          seq: agentRunSteps.seq,
+        })
         .from(agentRunSteps)
         .where(eq(agentRunSteps.runId, run.id))
         .orderBy(desc(agentRunSteps.seq))
         .limit(500);
+      const live = run.transcript && thinksOnComputer(run) ? await liveTurn(db, run, steps, now) : null;
+      if (live === "away") continue;
+      if (live) {
+        if (await takeOverTurn(db, run, at, live.machineId)) out.resumed.push(run.id);
+        continue;
+      }
       const recovered = steps.filter((s) => s.kind === "error" && s.data.reason === "recovered").length;
-      const results = new Set(steps.filter((s) => s.kind === "tool_result").map((s) => String(s.data.toolUseId)));
-      const cutTool = steps.some((s) => s.kind === "tool_call" && !results.has(String(s.data.toolUseId)));
+      const left = unansweredCalls(steps, thinksOnComputer(run));
       const beat = run.heartbeatAt ?? run.startedAt ?? run.updatedAt;
       const recent = now.getTime() - beat.getTime() < RESUME_MAX_AGE_MS;
-      if (!cutTool && recent && recovered < MAX_RECOVERIES && run.transcript) {
-        if (await resume(db, run, at, ranSinceLastCall(steps))) out.resumed.push(run.id);
+      const handedBack = goneAfterHandBack(steps);
+      // With no transcript saved it starts over: it had begun nothing yet.
+      const begun = run.transcript || !steps.some((s) => s.kind === "tool_call");
+      const resumable = recent && (handedBack || recovered < MAX_RECOVERIES) && begun;
+      if (resumable && left.some((c) => c.at > cutoff)) continue;
+      if (resumable && (handedBack || left.every((c) => c.passed))) {
+        const unknown = [...new Set(left.map((c) => c.name))];
+        if (await resume(db, run, at, ranSinceLastCall(steps), unknown, steps[0]?.seq ?? 0)) out.resumed.push(run.id);
       } else if (await failInterrupted(deps, run, at)) {
         out.failed.push(run.id);
       }
@@ -148,9 +206,9 @@ export async function recoverStaleRuns(
     });
     out.requeued.push(run.id);
   }
-  // Waiting on its plan or budget past its time, or for room on a busy computer, with no job left to wake it (that job
-  // failed or was lost): it would wait forever, and Rotinas and the agent's status would say so. Woken now; still
-  // limited or busy, it parks again with a new job.
+  // Waiting on its plan or budget past its time, for room on a busy computer, or to go on after a pause of all agents
+  // that is over, with no job left to wake it (that job failed or was lost): it would wait forever, and Rotinas and the
+  // agent's status would say so. Woken now; still limited, busy or paused, it parks again with a new job.
   const overdue = await db
     .select({
       id: agentRuns.id,
@@ -169,6 +227,11 @@ export async function recoverStaleRuns(
           ),
           and(
             sql`${runState}->'waitingForBrain'->>'code' = 'busy'`,
+            sql`${agentRuns.updatedAt} < ${cutoff.toISOString()}::timestamptz`,
+          ),
+          and(
+            pausedByAdminSql,
+            sql`exists (select 1 from ${organizations} where ${organizations.id} = ${agentRuns.orgId} and ${agentsOn})`,
             sql`${agentRuns.updatedAt} < ${cutoff.toISOString()}::timestamptz`,
           ),
         ),
@@ -193,11 +256,56 @@ export async function recoverStaleRuns(
 const thinksOnComputer = (run: Pick<AgentRun, "brain" | "brainSessionId">) =>
   run.brain ? run.brain !== "model" : Boolean(run.brainSessionId);
 
-/** The tools that ran since the run's last model call (its steps, newest first): what a cut computer turn did. */
+/**
+ * The computer where the run's unfinished turn may still run (its steps, newest first), for a new worker to take it
+ * over there: the one its latest token was made for, unless that turn finished, the computer said it no longer has it
+ * (`turnGone`), or its runner can't hand a turn over. `away`: the computer just dropped and may still hold it.
+ */
+async function liveTurn(db: Database, run: AgentRun, steps: Step[], now: Date) {
+  let takeovers = 0;
+  let since: Date | null = null;
+  for (const s of steps) {
+    if (s.kind === "model_call" || (s.kind === "error" && s.data.reason === "recovered")) {
+      since = s.at;
+      break;
+    }
+    if (s.kind !== "context") continue;
+    if (s.data.turnGone) return null;
+    if (s.data.turnTakenOver) takeovers++;
+  }
+  if (takeovers >= MAX_TAKEOVERS) return null;
+  const [row] = await db
+    .select({ issuedAt: runToolTokens.createdAt, machine: machines })
+    .from(runToolTokens)
+    .innerJoin(machines, eq(machines.id, runToolTokens.machineId))
+    .where(and(eq(runToolTokens.orgId, run.orgId), eq(runToolTokens.runId, run.id), isNull(runToolTokens.revokedAt)))
+    .orderBy(desc(runToolTokens.createdAt))
+    .limit(1);
+  // Its last turn finished: its worker died between two, and nothing runs there.
+  if (!row || (since && row.issuedAt < since)) return null;
+  const { machine } = row;
+  if ((machine.protocol ?? 0) < HELD_TURN_PROTOCOL || machine.deletedAt) return null;
+  if (machineOnline(machine, now)) return { machineId: machine.id };
+  return machine.lastSeenAt && now.getTime() - machine.lastSeenAt.getTime() < HELD_AWAY_MS ? ("away" as const) : null;
+}
+
+/** Whether the run's unfinished turn (its steps, newest first) was handed back by a stopping worker and is gone. */
+function goneAfterHandBack(steps: Step[]) {
+  for (const s of steps) {
+    if (s.kind === "model_call" || (s.kind === "error" && s.data.reason === "recovered")) return false;
+    if (s.kind === "context" && s.data.turnGone) return s.data.handedBack === true;
+  }
+  return false;
+}
+
+/**
+ * The tools that ran since the run's last finished turn (its steps, newest first): what a cut computer turn did, and
+ * before it the turns that paused for a person (`paused`), whose work the pause left half done.
+ */
 function ranSinceLastCall(steps: { kind: string; data: Record<string, unknown> }[]) {
   const names: string[] = [];
   for (const s of steps) {
-    if (s.kind === "model_call") break;
+    if (s.kind === "model_call" && s.data.paused !== true) break;
     if (s.kind === "tool_result" && s.data.isError !== true && typeof s.data.name === "string")
       names.unshift(s.data.name);
   }
@@ -223,25 +331,44 @@ async function claimStale(tx: Executor, runId: string, at: SweepTime) {
   return Boolean(claimed);
 }
 
+/** A call of the dead turn went on record after its run's steps were read: the next sweep judges the run with it. */
+class CallCameIn extends Error {}
+
 /**
- * Hands the run to a new job: the executor continues from the transcript. False when the run was taken first
- * (`claimStale`).
+ * Hands the run to a new job: the executor continues from the transcript. `lastSeq`: the last step `ran` and `unknown`
+ * were read from. False when the run was taken first (`claimStale`), or a call came in since.
  */
-async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[]) {
-  return db.transaction(async (tx) => {
+async function resume(
+  db: Database,
+  run: AgentRun,
+  at: SweepTime,
+  ran: string[],
+  unknown: string[],
+  lastSeq: number,
+): Promise<boolean> {
+  const handOver = async (tx: Executor) => {
     if (!(await claimStale(tx, run.id, at))) return false;
-    // Handed to the dead turn at a tool boundary and never confirmed: read again by the run that goes on.
-    await returnInFlight(tx, run.id);
     if (thinksOnComputer(run)) {
       // The orphaned turn may still run on the computer: its tokens die now, so it can't keep calling our
-      // tools while the turn is sent again (with a new token).
+      // tools while the turn is sent again (with a new token). A call already past its check is on record or refused
+      // (`addRunStep`); first of all here, since its step may hold the token and wait for a lock on the run's row.
       await revokeRunToolTokens(tx, { runId: run.id });
+      const [late] = await tx
+        .select({ id: agentRunSteps.id })
+        .from(agentRunSteps)
+        .where(
+          and(eq(agentRunSteps.runId, run.id), gt(agentRunSteps.seq, lastSeq), eq(agentRunSteps.kind, "tool_call")),
+        )
+        .limit(1);
+      if (late) throw new CallCameIn();
       // Sent again as a turn cut off, with what it was asked and what already ran in it: the request itself again
       // would be done twice.
-      const t = run.transcript as unknown as Transcript;
-      const prev = t.interruptedTurn;
+      const t = run.transcript as unknown as Transcript | null;
+      const prev = t?.interruptedTurn;
+      const asked =
+        prev?.prompt ?? t?.turnPrompt ?? (await getMessage(tx, run.orgId, run.triggerMessageId))?.body ?? "";
       const turn: Transcript["interruptedTurn"] = {
-        prompt: prev?.prompt ?? t.turnPrompt ?? (await getMessage(tx, run.orgId, run.triggerMessageId))?.body ?? "",
+        prompt: unknown.length > 0 ? `${asked}\n\n${outcomeUnknown(unknown)}` : asked,
         executed: [...new Set([...(prev?.executed ?? []), ...ran])],
         drops: prev?.drops ?? 0,
         ...(prev?.early ? { early: prev.early } : {}),
@@ -250,29 +377,64 @@ async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[])
       await tx
         .update(agentRuns)
         .set({
-          transcript: sql`jsonb_set(${agentRuns.transcript}, '{interruptedTurn}', ${JSON.stringify(turn)}::jsonb)`,
+          transcript: sql`jsonb_set(${agentRuns.transcript} - 'reattach', '{interruptedTurn}', ${JSON.stringify(turn)}::jsonb)`,
         })
         .where(eq(agentRuns.id, run.id));
     }
-    // Its jobs end, so a worker that still holds one finds it gone at pickup, and one new job goes on with it. Never
-    // a job for one wait for the computer: it would find the run running and do nothing.
-    await tx
-      .update(outbox)
-      .set({
-        status: "failed",
-        lockedUntil: null,
-        lastError: "its worker stopped: the run went on in a new job",
-        lastErrorStatus: null,
-      })
-      .where(and(jobsOfRun(run.id), eq(outbox.status, "processing")));
-    await enqueue(tx, {
-      orgId: run.orgId,
-      kind: "agent_run.execute",
-      payload: { runId: run.id },
-      dedupeKey: `agent_run.execute:${run.id}:recover:${at.now.getTime()}`,
-      maxAttempts: 4,
-    });
+    // Handed to the dead turn at a tool boundary and never confirmed: read again by the run that goes on.
+    await returnInFlight(tx, run.id);
+    await newJob(tx, run, at);
     await addRunStep(tx, run, "error", { reason: "recovered", message: "worker stopped; resumed from the last step" });
+    return true;
+  };
+  return db.transaction(handOver).catch((error: unknown) => {
+    if (error instanceof CallCameIn) return false;
+    throw error;
+  });
+}
+
+/**
+ * Its jobs end, so a worker that still holds one finds it gone at pickup, and one new job goes on with it. Never a job
+ * for one wait for the computer: it would find the run running and do nothing.
+ */
+async function newJob(tx: Executor, run: AgentRun, at: SweepTime) {
+  await tx
+    .update(outbox)
+    .set({
+      status: "failed",
+      lockedUntil: null,
+      lastError: "its worker stopped: the run went on in a new job",
+      lastErrorStatus: null,
+    })
+    .where(and(jobsOfRun(run.id), eq(outbox.status, "processing")));
+  await enqueue(tx, {
+    orgId: run.orgId,
+    kind: "agent_run.execute",
+    payload: { runId: run.id },
+    dedupeKey: `agent_run.execute:${run.id}:recover:${at.now.getTime()}`,
+    maxAttempts: 4,
+  });
+}
+
+/**
+ * Hands the run to a new job whose first turn is the one still running on its computer (`Transcript.reattach`). That
+ * turn never knew its worker died: its tokens stay good, and nothing is sent to it again. False when the run was taken
+ * first (`claimStale`).
+ */
+async function takeOverTurn(db: Database, run: AgentRun, at: SweepTime, machineId: string) {
+  return db.transaction(async (tx) => {
+    if (!(await claimStale(tx, run.id, at))) return false;
+    // Handed to the turn and not confirmed to anyone listening: read again, rather than maybe never.
+    await returnInFlight(tx, run.id);
+    const beat = (run.heartbeatAt ?? run.startedAt ?? run.updatedAt).toISOString();
+    await tx
+      .update(agentRuns)
+      .set({
+        transcript: sql`jsonb_set(${agentRuns.transcript}, '{reattach}', ${JSON.stringify({ machineId, beat })}::jsonb)`,
+      })
+      .where(eq(agentRuns.id, run.id));
+    await newJob(tx, run, at);
+    await addRunStep(tx, run, "context", { turnTakenOver: true });
     return true;
   });
 }
@@ -298,6 +460,7 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
   const note = `_${INTERRUPTED_BY_RESTART}. Ask again to continue._`;
   const result = await db.transaction(async (tx) => {
     if (!(await claimStale(tx, run.id, at))) return null;
+    if (thinksOnComputer(run)) await revokeRunToolTokens(tx, { runId: run.id });
     const failed = await transitionRun(tx, run.id, "running", "failed", { error: INTERRUPTED_BY_RESTART });
     if (!failed) return null;
     // Handed to the dead turn at a tool boundary and never confirmed: handed on below with the rest.
@@ -311,6 +474,13 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
       .returning();
     const closedSecrets = await cancelSecretRequests(tx, run.id);
     for (const row of closedSecrets) await syncSecretMessage(tx, row);
+    // Work another agent handed it: its asker hears it failed and decides what comes next, so nobody continues it here.
+    const [channel] = await tx
+      .select({ kind: channels.kind, dmKey: channels.dmKey })
+      .from(channels)
+      .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)));
+    const handed = channel ? await answersAnotherAgent(tx, run, channel) : false;
+    const continuable = Boolean(t.messages?.length) && !handed;
     // A routine's background run never posts by itself (ADR 0053 §5): its ledger says it was cut off.
     const post = (thread: string | null) =>
       insertMessage(tx, {
@@ -320,7 +490,8 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
         author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
         body: said ? `${said}\n\n${note}` : note,
         // `text`: what the agent wrote; the app explains the interruption in the person's language.
-        meta: { interrupted: { reason: "deploy", text: said } },
+        // `continuable`: Continuar goes on from here (`continueRun`), when there is a conversation to go on with.
+        meta: { interrupted: { reason: "deploy", text: said, ...(continuable ? { continuable: true } : {}) } },
       });
     let message: Awaited<ReturnType<typeof post>> | null = null;
     // Background work has its own terminal message below. A generic interruption posted first would
@@ -397,6 +568,7 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
     "failed",
     INTERRUPTED_BY_RESTART,
   ).catch(() => {});
+  if (result.message) await reportRunFailure(deps, run, INTERRUPTED_BY_RESTART, { code: "interrupted", posted: true });
   // What was sent to it and not read gets a run of its own.
   await releaseInbox(db, deps.pubsub, run, { reason: "interrupted" }).catch(() => null);
   return true;

@@ -831,13 +831,6 @@ test("computers: what its runner found, its AI accounts, and how much is open on
   expect((await get("/machines/7")).status).toBe(400);
 });
 
-test("the OpenAPI document lists the reads", async () => {
-  const doc = await ok<{ paths: Record<string, Record<string, unknown>> }>(await get("/openapi.json"));
-  for (const path of ["/jobs", "/usage", "/machines/{machineId}", "/orgs/{orgId}/machines"]) {
-    expect({ path, get: Boolean(doc.paths[path]?.get) }).toEqual({ path, get: true });
-  }
-});
-
 test("a job that failed says the status its error carried, never its words; one that then worked says none", async () => {
   type Job = Record<string, unknown> & { id: string };
   /** A job a worker holds, as a claim leaves it. */

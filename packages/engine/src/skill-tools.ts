@@ -17,6 +17,7 @@ import { copyToComputer, type StoredFile } from "./file-pulls";
 import { cutText, formatBytes } from "./format";
 import type { Judge } from "./judge";
 import { insertMessage, messageView } from "./messages";
+import { cardAskGroup, notifyCardWaits } from "./notification-producers";
 import { can, getMembership } from "./organizations";
 import { personBehindCall, personLocale } from "./requester";
 import { bodyCode } from "./run-tools";
@@ -79,6 +80,18 @@ export interface UpdateSkillsCard {
   kind: "update_skills";
   forUserId: string | null;
   params: { skillIds: string[]; why: string };
+}
+
+/** What a skill's GitHub link names, before it is read: its folder, else its repository. */
+function skillNameOfLink(url: string) {
+  const { repo, path } = parseGithubUrl(url);
+  return (
+    path
+      .replace(/(^|\/)SKILL\.md$/i, "")
+      .split("/")
+      .filter(Boolean)
+      .pop() ?? repo
+  );
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -182,6 +195,17 @@ async function skillToRead(ctx: ToolContext, name: string) {
   return skill ? { skill, managed: true } : null;
 }
 
+const OFFSET_INPUT = { type: "integer", minimum: 0, maximum: 2_147_483_647 };
+
+/** A skill's text from `input.offset` on, as much as one call shows; more left says the offset that goes on. */
+function pageOf(text: string, input: Record<string, unknown>): string {
+  const offset = typeof input.offset === "number" ? input.offset : 0;
+  const part = cutText(text.slice(offset), SKILL_LIMITS.fileReadChars);
+  const next = offset + part.length;
+  const left = text.length - next;
+  return left > 0 && part ? `${part}\n[${left} more characters: call this again with offset ${next}]` : part;
+}
+
 /** The files `load_skill` names one by one: the list goes into the conversation of every run that loads the skill. */
 const LISTED_FILES = 100;
 
@@ -273,6 +297,20 @@ export function createSkillToolSource(
     const full = await cardsLeft(ctx);
     if (full) return full;
     const message = await postCard(ctx, at, body, INSTALL_SKILL_CARD, { kind: "install_skill", forUserId, params });
+    await notifyCardWaits(
+      { db: ctx.db, pubsub: deps.pubsub },
+      {
+        orgId: ctx.orgId,
+        messageId: message.id,
+        ...at,
+        agentId: ctx.agentId,
+        forUserId,
+        needs: "manage_agents",
+        groupKey: cardAskGroup(message.id),
+        why: params.why,
+        of: { action: "install_skill", label: "url" in params ? skillNameOfLink(params.url) : params.name },
+      },
+    ).catch(() => {});
     return {
       content: `Posted the card to install the skill: a person picks and installs it in the app's dialog.${acts === "person" ? "" : " The person who asked can't install skills: someone who manages agents here does it from the card. Say so."} Installed from the card, it goes on for you too. Don't install it anywhere yourself, and don't say it's installed until it shows in your skills.`,
       data: { actionCard: { messageId: message.id } },
@@ -407,11 +445,11 @@ export function createSkillToolSource(
     {
       name: LOAD_SKILL_TOOL,
       description:
-        "Load one of your skills (from 'Available skills') before doing a task it covers: returns its instructions and the files you can read. When the person who asked manages skills, it also reads any skill of the workspace, to change it or give it to agents.",
+        "Load one of your skills (from 'Available skills') before doing a task it covers: returns its instructions and the files you can read. When the person who asked manages skills, it also reads any skill of the workspace, to change it or give it to agents. A long one goes on at `offset`.",
       scope: "skills:read",
       inputSchema: {
         type: "object",
-        properties: { name: { type: "string", minLength: 1, maxLength: 64 } },
+        properties: { name: { type: "string", minLength: 1, maxLength: 64 }, offset: OFFSET_INPUT },
         required: ["name"],
         additionalProperties: false,
       },
@@ -421,11 +459,12 @@ export function createSkillToolSource(
           if (!found) return notYours(ctx, str(input.name));
           const { skill } = found;
           const list = skillFileList(await skillFilesOf(ctx.db, skill));
+          const body = pageOf(skill.body, input);
           if (found.managed) {
             const holders = await skillHolders(ctx.db, ctx.orgId, skill.id);
             const on = holders.length ? holders.map((h) => `@${h}`).join(", ") : "no agent";
             return {
-              content: `Skill "${skill.name}" (v${skill.version}) is not on for you: you read it to manage it for the person who asked, never to follow it yourself (to use it yourself, ${ASK_FOR_SKILL.slice(0, -1)}). On for: ${on}. Change it with update_skill; give it to agents or take it away with propose_settings_change (add_skills, remove_skills).\n\n${skill.body}\n\nFiles (read with read_skill_file):\n${list}`,
+              content: `Skill "${skill.name}" (v${skill.version}) is not on for you: you read it to manage it for the person who asked, never to follow it yourself (to use it yourself, ${ASK_FOR_SKILL.slice(0, -1)}). On for: ${on}. Change it with update_skill; give it to agents or take it away with propose_settings_change (add_skills, remove_skills).\n\n${body}\n\nFiles (read with read_skill_file):\n${list}`,
               data: { skill: { id: skill.id, name: skill.name, version: skill.version } },
             };
           }
@@ -437,7 +476,7 @@ export function createSkillToolSource(
             .where(eq(schema.skills.id, skill.id));
           await recordSkillUse(ctx.db, ctx, skill.id);
           return {
-            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n\n${skill.body}\n\nFiles (read with read_skill_file):\n${list}`,
+            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n\n${body}\n\nFiles (read with read_skill_file):\n${list}`,
             data: { skill: { id: skill.id, name: skill.name, version: skill.version } },
           };
         } catch (error) {
@@ -448,13 +487,14 @@ export function createSkillToolSource(
     {
       name: "read_skill_file",
       description:
-        "Read a file of one of your skills (references, templates, examples, images): text comes as text, an image as an image you see; other files are saved to .skills/{name}/ on your computer (in a code session, under .agentes/skills/ in its folder), when you have one. A path ending in / lists that folder.",
+        "Read a file of one of your skills (references, templates, examples, images): text comes as text, an image as an image you see; other files are saved to .skills/{name}/ on your computer (in a code session, under .agentes/skills/ in its folder), when you have one. A path ending in / lists that folder. A long text goes on at `offset`.",
       scope: "skills:read",
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string", minLength: 1, maxLength: 64 },
           path: { type: "string", minLength: 1, maxLength: 300 },
+          offset: OFFSET_INPUT,
         },
         required: ["name", "path"],
         additionalProperties: false,
@@ -468,16 +508,11 @@ export function createSkillToolSource(
             const prefix = path === "./" ? "" : path;
             const inside = (await skillFilesOf(ctx.db, skill)).filter((f) => f.path.startsWith(prefix));
             const list = inside.map((f) => f.path).join("\n");
-            return { content: cutText(list, SKILL_LIMITS.fileReadChars) || `No files in ${path}` };
+            return { content: pageOf(list, input) || `No files in ${path}` };
           }
           const file = await skillFile(deps, skill, path);
           if (file.text) {
-            const text = new TextDecoder().decode(file.data);
-            const shown =
-              text.length > SKILL_LIMITS.fileReadChars
-                ? `${cutText(text, SKILL_LIMITS.fileReadChars)}\n[truncated]`
-                : text;
-            return { content: `${skill.name}/${path}:\n${shown}` };
+            return { content: `${skill.name}/${path}:\n${pageOf(new TextDecoder().decode(file.data), input)}` };
           }
           const about = `${skill.name}/${path} (${file.mime}, ${formatBytes(file.size)})`;
           // By its bytes: a model's API refuses an image sent under another type (a .png that is a JPEG).

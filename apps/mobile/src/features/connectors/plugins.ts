@@ -7,7 +7,7 @@ import {
   type PluginRecipe,
   pluginBusy,
 } from "@agenteschat/client";
-import type { CodingStoreApp } from "@agenteschat/client/lib/coding-store";
+import type { CodingTile } from "@agenteschat/client/lib/coding-store";
 import { pairingCode, pluginKey } from "@agenteschat/client/lib/plugins";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 
@@ -27,11 +27,7 @@ export interface PluginTile {
   on: ReadonlySet<string>;
 }
 
-/** A catalog app with its real accounts or computers. */
-export type CodingTile = CodingStoreApp & {
-  connected: boolean;
-  targets: { id: string; name: string; reconnect?: boolean }[];
-};
+export type { CodingTile };
 
 export type StoreDef = ConnectorDef | PluginTile | CodingTile;
 

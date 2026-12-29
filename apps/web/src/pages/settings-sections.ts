@@ -11,6 +11,10 @@ import type { TFunction } from "i18next";
 // Apart from the settings page so the shell (⌘K, the sidebar) and the settings routes' guards can read
 // the sections without loading the page itself.
 
+/** IA e uso's tabs, as a link opens one (`?tab=`). */
+const USAGE_TABS = ["accounts", "agents", "usage", "people"] as const;
+export type UsageTab = (typeof USAGE_TABS)[number];
+
 export type SettingsSection =
   | "account"
   | "appearance"
@@ -20,6 +24,7 @@ export type SettingsSection =
   | "approvals"
   | "apps"
   | "general"
+  | "email"
   | "members"
   | "invites"
   | "roles"
@@ -55,9 +60,9 @@ export const SETTINGS_SECTIONS: {
   { id: "appearance", icon: "eye", allowed: () => true },
   // What reaches my devices as a notification here (ADR 0071 §8).
   { id: "notifications", icon: "bell", allowed: () => true },
-  // The outside apps linked to my account (ADR 0187, ADR 0322), where the server bridges any. The page also hides it
-  // from an account that may link none of them (`linksShown`).
-  { id: "links", icon: "link", allowed: (_o, server) => server?.surface === true },
+  // The outside apps linked to my account (ADR 0187, ADR 0322) and the Google account Lodi knows me by in meetings. What
+  // lists it asks `useLinksShown` too: neither is known from the server's settings alone.
+  { id: "links", icon: "link", allowed: () => true },
   // The desktop app for this computer and the phone apps, for everyone: a tab of Your account.
   { id: "download", icon: "download", allowed: () => true },
   // Who approves for me, and whom I approve for (ADR 0139): set once and rarely, so no tab of Your account. Its place
@@ -68,6 +73,8 @@ export const SETTINGS_SECTIONS: {
   // The workspace's sections are for who runs it: a member keeps only their own (above) and what they use themselves
   // (the people, where a member who may not invite suggests someone (ADR 0090), connectors, computers, AI accounts).
   { id: "general", icon: "settings", allowed: (o) => can(o, "configure") },
+  // The agents' own email (ADR 0333), where the server gives them one: a tab of Workspace.
+  { id: "email", icon: "mail", allowed: (o) => Boolean(o.agentMail) && can(o, "configure") },
   // GIFs and stickers in chat (ADR 0091): who configures the workspace.
   { id: "media", icon: "sticker", allowed: (o) => can(o, "configure") },
   // Voice messages (ADR 0100): who configures the workspace, on a self-hosted server only. agentes.chat Cloud runs its
@@ -97,7 +104,7 @@ export const SETTINGS_SECTIONS: {
   { id: "storage", icon: "drive", allowed: (o) => can(o, "configure") },
   { id: "import", icon: "archiveBox", allowed: (o) => can(o, "create_agents") },
   // What agents did and people changed: only for who may see it (it shows everyone's work).
-  { id: "audit", icon: "shield", allowed: (o) => can(o, "view_audit") },
+  { id: "audit", icon: "list", allowed: (o) => can(o, "view_audit") },
   // AGPL-3.0's legal notices and the license's required attribution: for everyone on a self-hosted server, never
   // hidden there; none on agentes.chat Cloud (`showsAbout`).
   { id: "about", icon: "info", allowed: (_o, server) => showsAbout(server) },
@@ -182,7 +189,7 @@ export function settingsNavModel(
  * `?request={id}&do=approve|deny` (a request to join, from the admins' email),
  * `?delete=1` (the dialog that deletes the workspace, from Geral or Sua conta), `?create=1` (Cargos' Criar cargo, from ⌘K), `?install={link}` (Skills, back from connecting GitHub
  * in Instalar skill: the link to read again, with `agent` when an agent's card opened it) and `?agent={id}`
- * (Auditoria filtered to that agent).
+ * (Auditoria filtered to that agent, Agentes e acesso with it open).
  */
 export const settingsSearch = (
   search: Record<string, unknown>,
@@ -200,8 +207,8 @@ export const settingsSearch = (
   agent?: string;
   /** Uso › Pessoas: the person whose month opens (ADR 0141). */
   person?: string;
-  /** IA e uso, on Contas de IA: a link about the accounts themselves (Uso opens first, ADR 0296). */
-  tab?: "accounts";
+  /** IA e uso: the tab it opens on (Contas without one). */
+  tab?: UsageTab;
   /** Cargos, with Criar cargo open (⌘K). */
   create?: 1;
   /**
@@ -228,7 +235,7 @@ export const settingsSearch = (
   skill: typeof search.skill === "string" ? search.skill : undefined,
   agent: typeof search.agent === "string" ? search.agent : undefined,
   person: typeof search.person === "string" ? search.person : undefined,
-  tab: search.tab === "accounts" ? "accounts" : undefined,
+  tab: USAGE_TABS.find((x) => x === search.tab),
   create: search.create === undefined ? undefined : 1,
   link: search.link === "asked" ? "asked" : search.link === undefined ? undefined : 1,
   surface: typeof search.surface === "string" && search.surface ? search.surface : undefined,

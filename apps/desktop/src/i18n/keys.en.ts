@@ -79,7 +79,7 @@ export const desktopEn = {
     open: "Open",
     remove: "Remove",
     retry: "Try again",
-    soon: "Soon",
+    soon: "Coming soon",
     less: "Less",
     more: "More",
     /** A ⋯ menu's name for one thing (a program, an account). */
@@ -184,9 +184,11 @@ export const desktopEn = {
     refusedBody: "Reconnect to come back with the same agents and permissions.",
     reconnectMac: "Reconnect this {{device}}",
     incompatibleTitle: "Install the app again",
-    /** The server open in the window speaks an app API this app doesn't: its name as the title, then why. */
-    appTooOldLine: "Needs a newer version of this app.",
-    serverTooOldLine: "Needs an update to work with this app.",
+    /** The server open in the window speaks an app API this app doesn't: which of the two is old, then who updates it. */
+    appTooOldTitle: "Update this app to use {{host}}",
+    serverTooOldTitle: "{{host}} needs an update",
+    appTooOldLine: "The server needs a newer version of the app.",
+    serverTooOldLine: "Ask whoever runs the server to update it.",
     incompatibleBody: "One part of the app doesn't match the other. Download the latest version at agentes.chat.",
     requests: "Requests",
     wantsFolder: "{{agent}} wants to use a folder",
@@ -226,8 +228,6 @@ export const desktopEn = {
     settings: "This {{device}} settings",
     /** The banner for the first of this computer's essentials that needs the person, with its one fix. */
     essential: {
-      turnOn: "Turn on",
-      turnOnAgain: "Turn on again",
       fix: "Fix it",
       launchAtLogin: {
         title: "agentes.chat doesn't open at login",
@@ -327,9 +327,9 @@ export const desktopEn = {
       tailscaleFailed: "Couldn't reach Tailscale. Try again or continue on this device only.",
       installOnly: "Install only on this {{device}}",
       startLocal: "Start only on this {{device}}",
-      installShared: "Install and enable access",
-      startShared: "Start and enable access",
-      enable: "Enable access",
+      installShared: "Install and turn on access",
+      startShared: "Start and turn on access",
+      enable: "Turn on access",
       approve: "Enable HTTPS in Tailscale",
       waitForApproval: "Waiting for Tailscale approval",
       /** "Enable" is the label on Tailscale’s HTTPS page. */
@@ -337,9 +337,8 @@ export const desktopEn = {
       continueLocal: "Continue only on this {{device}}",
       wrongServer: "The address leads to another server",
       wrongHelp:
-        "agentes.chat is running on this {{device}}. Check where your tunnel or proxy points before enabling access.",
+        "agentes.chat is running on this {{device}}. Check where your tunnel or proxy points before turning on access.",
       changeAddress: "Change the address",
-      correct: "Correct address",
       doneTitle: "Sign in on your phone",
       qrPrivate: "This code signs you in. Use it only on your own phone and keep it private.",
       phone1: "Install the agentes.chat app",
@@ -453,8 +452,17 @@ export const desktopEn = {
     unreachableHere: "Nothing answers at {{host}} on this {{device}}. Start agentes.chat here, then try again.",
     certificate: "The certificate of {{host}} isn't valid. Talk to whoever runs the server.",
     notAgentes: "{{host}} isn't an agentes.chat server. Check the address.",
-    serverTooOld: "{{host}} needs an update to work with this app.",
+    serverTooOld: "{{host}} needs an update. Ask whoever runs it.",
     appTooOld: "Update the app to use {{host}}.",
+  },
+  /** This computer's processor lacks what the server here and agents' work need. No new try can help. */
+  oldProcessor: {
+    title: "This {{device}}'s processor is too old",
+    /** "host" is the processor type's name in virtual machine programs (QEMU, Proxmox): keep it as it is. */
+    server:
+      "The local server can't run on it. If this is a virtual machine, set its processor type to host and restart it.",
+    agents:
+      "Agents can't work on this {{device}}. If this is a virtual machine, set its processor type to host and restart it.",
   },
   here: {
     title: "Let's get this {{device}} ready",
@@ -463,7 +471,7 @@ export const desktopEn = {
     nameNeeded: "Write your name.",
     email: "Your email",
     emailNeeded: "Write your email, like ana@example.com.",
-    reach: "Reach it from your phone and teammates",
+    reach: "Access from other devices",
     reachText:
       "Through Tailscale, a free private network for your devices, or through an address of your own: your phone and the people you invite open agentes.chat from anywhere.",
     /** What turning access on or off is doing while it takes. */
@@ -488,7 +496,7 @@ export const desktopEn = {
       start: "Starting the server",
       account: "Creating your account",
       computer: "Connecting this {{device}} to your agents",
-      reach: "Enabling access from other devices",
+      reach: "Turning on access from other devices",
     },
     /** Each step's state in words, for screen readers (the marks are drawn). */
     stepState: {
@@ -518,6 +526,16 @@ export const desktopEn = {
     operatorRun: "Give that permission once, in the terminal:",
     turnOn: "Turn it on",
     copyDetails: "Copy details",
+    /** Another app (one built on agentes.chat) left its data in the data folder: the person says whether it is used. */
+    otherApp: "{{folder}} has data from another app. Use it in agentes.chat, or start with a new database.",
+    /** The server here opens that data. */
+    keepData: "Use this data",
+    /** Another app (one built on agentes.chat) migrated the database in the data folder: nothing of it is changed. */
+    foreign: "{{folder}} holds a database another app made. agentes.chat leaves it as it is.",
+    /** Moves the server here to a folder of the app's own, empty, and sets it up there. */
+    newDatabase: "Start with a new database",
+    /** Under a failure: where help is. */
+    help: "Need help? <report>Send a report</report> or <issues>ask on GitHub</issues>.",
     slow: "Taking a little longer than expected",
     notifyFailed: "Setting up agentes.chat on this {{device}} didn't finish",
     notifyFailedBody: "Open agentes.chat to see what happened.",
@@ -597,7 +615,7 @@ export const desktopEn = {
     phoneOff: "Turn on reach first.",
     showQr: "Show QR code",
     usageRestart: "Changing it restarts agentes.chat for a moment.",
-    jev: "Jev",
+    jev: "Fast model (Jev)",
     jevText:
       "A fast model by TypeSafe that picks who answers, keeps memory tidy and lets agents see the screen. Optional, with your own key.",
     reachFailed: "Access from your devices didn't turn on: {{reason}}.",
@@ -607,8 +625,7 @@ export const desktopEn = {
     revealFiles: "Show in Files",
     start: "Start it",
     stop: "Stop",
-    restart: "Restart",
-    stopHere: "Stop running it here",
+    restart: "Restart agentes.chat",
     stopHereTitle: "Stop agentes.chat on this {{device}}?",
     stopHereBody: "It stops now and no longer starts with the app. Its data stays in {{path}}.",
     stopHereConfirm: "Stop it",
@@ -629,7 +646,6 @@ export const desktopEn = {
     help: "Help",
     gotIt: "Got it",
     notHere: "Not running here. Its data is still in {{path}}.",
-    startHere: "Start it here",
     stoppedBanner: "agentes.chat stopped on this {{device}}",
     stoppedBody: "Nobody can use it until it starts again.",
     failingBanner: "agentes.chat isn't starting on this {{device}}",
@@ -700,8 +716,7 @@ export const desktopEn = {
     allow: "Allow",
     notNow: "Not now",
     /** The offer for a server elsewhere that this computer only opens: pairing lends it, it isn't needed to get in. */
-    offerOnlyIf:
-      "Only if you want this {{device}} to do agents' work too. With Not now you still use {{org}} here as usual.",
+    offerOnlyIf: "Optional. You can use {{org}} here without it.",
     /** Over the pairing's switches (Commands, Claude Code, Codex, Browser), on as they start. */
     canDo: "What agents can do here",
     /** A link from the web asks to connect this computer: who asked, from which server. */
@@ -711,6 +726,7 @@ export const desktopEn = {
     linkBody: "If you didn't ask for this, choose Not now.",
     waiting: "Waiting for {{by}} to let it in…",
     done: "Connected to {{org}}",
+    already: "This {{device}} is already connected to {{org}}",
     doneLead: "Its agents can work on this {{device}} now.",
     /** Once it's in: one switch, off, that lets the whole workspace use it (Preferences › This Mac holds the rest). */
     share: "Let the whole workspace use it",
@@ -746,7 +762,11 @@ export const desktopEn = {
     ready: {
       title: "Get this {{device}} ready for {{org}}'s agents?",
       browser: "The agents' own browser",
-      browserDesc: "Without your logins and passwords.",
+      browserDesc:
+        "Without your logins and passwords. Connect your own Chrome in Devices for them to use when you ask.",
+      /** App control through the system's accessibility (ADR 0258): the way left when no browser can do a task. */
+      apps: "Your apps, when no browser can",
+      appsDesc: "Agents use them through the system's accessibility, never your mouse or keyboard.",
       code: "Commands and coding tools",
       /** `tool`, `a`, `b`: the coding tools found on this computer (Claude Code, Codex). */
       codeOne: "{{tool}}, already here. They run as your user.",
@@ -760,14 +780,15 @@ export const desktopEn = {
       loginDesc: "So agents come back without you having to remember.",
       allow: "Get it ready",
     },
-    /** Right after, on a Mac: the three permissions agents need, one row each. */
+    /** Right after, on a Mac: the four permissions agents need, one row each. */
     prepare: {
-      title: "macOS asks three things, once",
+      title: "macOS asks four things, once",
       /** macOS's notifications, as a row's title. */
       notifications: "Notifications",
       notificationsDesc: "When an agent needs you.",
       screenDesc: "So agents can see what they do on the screen.",
       diskDesc: "To open the folders you allow without macOS asking again.",
+      accessibilityDesc: "So agents can use your apps without your mouse or keyboard.",
       /** Under the row the person is turning on in System Settings, while the app waits for it. */
       waitList: "In the System Settings that opened, turn on agentes.chat in the list.",
       waitNotifications: "In the System Settings that opened, allow notifications for agentes.chat.",
@@ -785,6 +806,8 @@ export const desktopEn = {
     /** macOS's own name for the permission (System Settings › Privacy & Security). */
     disk: "Full Disk Access",
     diskDesc: "Lets agents open your files without macOS asking for each folder.",
+    /** macOS's own name for the permission (System Settings › Privacy & Security). */
+    accessibility: "Accessibility",
     /** macOS's name for the app's notifications (System Settings › Notifications). */
     notifications: "Notifications",
     notificationsDesc: "Tells you when agents need you, and when something on this {{device}} stops working.",
@@ -934,7 +957,6 @@ export const desktopEn = {
   },
   notch: {
     label: "Agents in the notch",
-    here: "On this {{device}}",
     needs: "{{agent}} needs you",
     inBrowser: "{{agent}} in the browser",
     done: "{{agent}} is done",
@@ -1012,7 +1034,6 @@ export const desktopEn = {
       edit: "Edit",
       pickTitle: "Who can use this {{device}}",
       search: "Search people",
-      noMatch: "Nobody matches",
       ownerAlways: "You can always use it, as its owner.",
       save: "Save",
       saved: "Saved",
@@ -1025,6 +1046,7 @@ export const desktopEn = {
         "Only me means you, and agents working for you. Other people's agents run as {{user}} here and can read your files.",
       phoneWho: "{{who}} can use it",
       signedOut: "Sign in to {{server}} in the app to see who can use this {{device}}.",
+      phonesSignedOut: "Sign in to {{server}} in the app to see the phones on this {{device}}.",
       unreachable: "Couldn't reach {{server}}. Check the connection and try again.",
       placeHere: "On this {{device}}",
       placeCloud: "agentes.chat Cloud",
@@ -1085,6 +1107,7 @@ export const desktopEn = {
       failedExpired: "Time to sign in ran out. Try again.",
       failedLogin: "The sign-in didn't finish. Try again.",
       failedError: "Couldn't start the sign-in right now. Try again.",
+      loadFailed: "Couldn't load the accounts.",
     },
     updates: {
       title: "Updates",
@@ -1099,6 +1122,9 @@ export const desktopEn = {
       downloading: "Downloading…",
       installing: "Installing…",
       installFailed: "Couldn't update on its own. Download and install it by hand.",
+      autoInstallAway: "Install updates by itself, when nobody is using the computer",
+      autoInstallAwayDesc: "The app closes and reopens by itself, never during an agent's work or a call.",
+      /** The same switch where agentes.chat's server runs on this computer: only at night, since others use it. */
       autoInstall: "Install updates by itself, at night",
       autoInstallDesc:
         "The server and agents restart for a minute. If the new version doesn't start, it goes back by itself.",
@@ -1184,6 +1210,7 @@ export const desktopEn = {
       brainIdle: "Close an idle conversation after",
       /** Under a limit whose number differs between the workspaces this computer works for. `values`: "Acme 3, Beta 12". */
       mixed: "Not the same everywhere: {{values}}. A change here sets all of them.",
+      loadFailed: "Couldn't load these limits.",
       folder: "Agents' folder",
       folderDesc: "One folder per workspace, with a folder for each agent.",
     },
@@ -1201,7 +1228,6 @@ export const desktopEn = {
       app: "App settings",
       search: "Search settings",
       clearSearch: "Clear search",
-      noResults: "No settings found",
       needs_one: "{{count}} thing needs you",
       needs_other: "{{count}} things need you",
     },
@@ -1225,19 +1251,18 @@ export const desktopEn = {
       optional: "Optional settings",
       active: "Enabled settings",
       turnOn: "Turn on",
-      turnOnAgain: "Turn on again",
       permissions: "macOS permissions",
       /** `names`: the permissions still off, as macOS names them ("Screen Recording and Full Disk Access"). */
       permissionsOff: "Still off: {{names}}.",
       launchAtLogin: "Opens when the {{device}} starts",
-      reach: "Reach from anywhere",
+      reach: "Access from other devices",
       reachDown: "Tailscale isn't connected on this {{device}}.",
       reachApprove: "Tailscale waits for HTTPS to be turned on in your network.",
       reachAddress: "Your address doesn't lead here now.",
       /** Reach asked again (Tailscale connected elsewhere than an app, or the person's address back up). */
       checkAgain: "Check again",
       backup: "Backup every night",
-      autoUpdate: "Updates by itself at night",
+      autoUpdate: "Updates by itself",
       updateRequired: "This version can't keep working.",
       awake: "Doesn't sleep while agents work",
       powerRestart: "Starts by itself after a power cut",
@@ -1259,8 +1284,7 @@ export const desktopEn = {
       /** The page's head: the server's state beside this computer's portrait, then the address and how people get in. */
       headLocal: "Running, only on this {{device}}",
       headStuck: "Running, but nobody outside reaches it",
-      localLine:
-        "Nobody outside reaches it yet. Turn on access to use it on your phone, on another computer and with your team.",
+      localLine: "Turn on access to use it on your phone, on another computer and with your team.",
       wayTailscaleLine: "Through Tailscale, with a lock: only devices on your network reach it.",
       wayAddressLine: "Through your own address.",
       failingLine: "Start it again. If it keeps stopping, its logs say why.",
@@ -1354,8 +1378,10 @@ export const desktopEn = {
     progress: "iPhone setup",
   },
   cover: {
-    offline: "No internet connection · trying again…",
-    unreachable: "Can't reach {{host}} · trying again…",
+    offline: "No internet connection",
+    unreachable: "Can't reach {{host}}",
+    /** Under either: the cover keeps asking by itself. */
+    trying: "Trying again…",
     starting: "Starting agentes.chat on this {{device}}…",
     migrating: "Updating agentes.chat on this {{device}}…",
     stopped: "agentes.chat stopped on this {{device}}",
@@ -1366,7 +1392,7 @@ export const desktopEn = {
     retry: "Try again",
     openTailscale: "Open Tailscale",
     otherServer: "Use another server",
-    stuck: "The page didn't open.",
+    stuck: "The page didn't open",
     /** Something other than agentes.chat answers at the server's address (another program, an error page). */
     notAppTitle: "{{host}} isn't answering as agentes.chat",
     showAnyway: "Show it anyway",
@@ -1384,7 +1410,6 @@ export const desktopEn = {
     privateMissing: "Tailscale isn't on this {{device}} yet.",
     privateTray: "Tailscale is off on this {{device}}. Turn it on from its icon in the taskbar.",
     privateElsewhere: "Tailscale is off on this {{device}}. Turn it on.",
-    useOther: "Use another workspace",
     getTailscale: "Download Tailscale",
   },
   /** "Send a report" from the app (the cover over a server that won't start, Preferences › Activity). */
@@ -1414,7 +1439,6 @@ export const desktopEn = {
   menu: {
     about: "About agentes.chat",
     updates: "Check for updates",
-    prefs: "App preferences",
     orgSettings: "Workspace settings",
     services: "Services",
     hide: "Hide agentes.chat",
@@ -1424,7 +1448,7 @@ export const desktopEn = {
     servers: "Servers",
     file: "File",
     newChannel: "New channel",
-    newAgent: "New agent",
+    newAgent: "Create agent",
     search: "Search or ask",
     print: "Print",
     closeWindow: "Close window",
@@ -1462,6 +1486,7 @@ export const desktopEn = {
     sendFeedback: "Send feedback",
     whatsNew: "What's new",
     downloaded: "Download complete",
+    downloadFailed: "Download failed",
   },
 };
 

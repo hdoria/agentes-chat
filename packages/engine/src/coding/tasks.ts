@@ -15,11 +15,12 @@ import {
   sql,
 } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
-import { codingApps } from "@agenteschat/providers/coding";
+import { codingApps, reportsSteps } from "@agenteschat/providers/coding";
 import { getAgent } from "../agents";
 import { decides } from "../approvals";
 import { recordAudit } from "../audit";
 import { UUID } from "../authority";
+import { caches } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { sha256 } from "../crypto";
 import { eligibleChannelAgents } from "../dispatch";
@@ -29,9 +30,18 @@ import { publishChannelEvent, publishMessageCreated } from "../events";
 import { followThread } from "../follows";
 import { cutText, plainWords } from "../format";
 import { ownTyped } from "../message-origin";
-import { getMessage, insertMessage, insertMessageWithRuns, isThreadArchived, messageView } from "../messages";
+import {
+  getMessage,
+  holdsThreadSql,
+  insertMessage,
+  insertMessageWithRuns,
+  isThreadArchived,
+  messageView,
+  threadRoot,
+} from "../messages";
 import { can } from "../organizations";
 import { enqueue } from "../outbox";
+import { type AgentQuestionRow, QUESTION_TTL_MS } from "../questions";
 import { endsWithSentinel } from "../reply-policy";
 import { lineLocale, personBehindCall } from "../requester";
 import { NOT_FOR_PEOPLE, SAY_NOW_MAX } from "../say-now";
@@ -45,10 +55,18 @@ import {
   type Destination,
   resolveCoding,
 } from "./access";
-import { readChecks } from "./github";
-import { codingRequestTexts, requestedApp } from "./project-request";
+import { mayMergePull, mergePull, readChecks } from "./github";
+import { allowsRequestedApp, codingRequestTexts } from "./project-request";
 import { mayReferenceProject, projectName, requestedProject, resolveLaunch, resolveProject } from "./projects";
-import { CodingLaunchRejected, type CodingSession } from "./provider";
+import {
+  CodingLaunchRejected,
+  type CodingModelQuestion,
+  type CodingProject,
+  type CodingSession,
+  type PendingCodingLaunch,
+} from "./provider";
+import { awaitsChecks, sessionAppOf } from "./steps";
+import { chosenT3Model, type T3Model } from "./t3-models";
 import { visibleCodingTask } from "./visibility";
 
 const { codingTasks: tasks } = schema;
@@ -73,7 +91,8 @@ function nextPoll(row: CodingTask) {
   const age = Date.now() - row.createdAt.getTime();
   if (row.state === "starting") return LEASE_MS + 1000;
   if (row.state === "working") return age < DAY ? 12_000 : 120_000;
-  if (row.state === "waiting") return 60_000;
+  // A model choice resumes through the question card. Only guard against a lost pause.
+  if (row.state === "waiting") return row.session ? 60_000 : QUESTION_TTL_MS + LEASE_MS;
   if (row.state === "disconnected" && age < 7 * DAY) return 120_000;
   if (watchesPull(row) && age < 14 * DAY) return row.ci === "pending" || row.session?.checkRetry ? 60_000 : 300_000;
   return null;
@@ -123,7 +142,7 @@ export function codingView(row: CodingTask, canControl: boolean, targetLabel: st
     branch: session?.branch ?? session?.prDetails?.branch ?? null,
     changes: session?.prDetails?.changes ?? null,
     state,
-    waitingFor: waitingFor(state, !!session?.approvalRequired, !!session?.text),
+    waitingFor: waitingFor(state, !!session?.approvalRequired, !session || !!session.text),
     text: session?.text ?? null,
     url: session?.url ?? null,
     prUrl: session?.prUrl ?? null,
@@ -134,19 +153,37 @@ export function codingView(row: CodingTask, canControl: boolean, targetLabel: st
   };
 }
 
-async function requireVisibleOrigin(db: Database, task: CodingTask) {
+/** What the apps' card and panel add to the task an agent reads. */
+export function codingCard(
+  row: CodingTask,
+  options: { canControl: boolean; canMerge?: boolean; targetLabel?: string | null },
+) {
+  const view = codingView(row, options.canControl, options.targetLabel ?? null);
+  return {
+    ...view,
+    app: sessionAppOf(row),
+    canStop: view.canControl,
+    kind: "task" as const,
+    startedAt: row.createdAt.toISOString(),
+    /** Whether the app reports each step. The others only say how the turn stands. */
+    tracksSteps: reportsSteps(row.provider),
+    canMerge: options.canMerge === true && row.prState === "open" && !active(row.state),
+  };
+}
+
+export async function requireVisibleOrigin(db: Database, task: CodingTask) {
   const [visible] = await db
     .select({ id: tasks.id })
     .from(tasks)
     .where(and(match(task.orgId, task.id), visibleCodingTask));
   if (!visible) throw new NotFoundError();
   if (task.threadId) {
-    const root = await getMessage(db, task.orgId, task.threadId);
-    if (!root || root.channelId !== task.channelId || root.deletedAt || root.threadId) throw new NotFoundError();
+    const root = await threadRoot(db, task.orgId, task.threadId);
+    if (root?.channelId !== task.channelId) throw new NotFoundError();
   }
 }
 
-async function currentAccess(deps: CodingDeps, task: CodingTask) {
+export async function currentAccess(deps: CodingDeps, task: CodingTask) {
   const { db } = deps;
   const { orgId, agentId, createdBy, channelId } = task;
   await requireVisibleOrigin(db, task);
@@ -169,7 +206,12 @@ async function accessOrDisconnect(deps: CodingDeps, task: CodingTask) {
     if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error;
     await deps.db
       .update(tasks)
-      .set({ state: "disconnected", revision: task.revision + 1, leaseUntil: null, updatedAt: new Date() })
+      .set({
+        state: task.state === "waiting" && !task.session ? "stopped" : "disconnected",
+        revision: task.revision + 1,
+        leaseUntil: null,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           match(task.orgId, task.id),
@@ -182,7 +224,7 @@ async function accessOrDisconnect(deps: CodingDeps, task: CodingTask) {
 }
 
 /** Direct controls are the requester's. A protected write still needs decision rights. Others ask the agent in chat. */
-async function readFor(db: Database, actorId: string, orgId: string, id: string) {
+export async function readFor(db: Database, actorId: string, orgId: string, id: string) {
   const row = await findTask(db, orgId, id);
   if (!row) throw new NotFoundError();
   const { membership } = await requireChannelAccess(db, actorId, orgId, row.channelId);
@@ -215,9 +257,70 @@ export async function getCodingTask(
   id: string,
 ) {
   const { row, canControl } = await readFor(deps.db, actorId, orgId, id);
+  if (!canControl || !("connectors" in deps)) return codingCard(row, { canControl: false });
   // A read-only app has no controls. The chat may offer them only with current access.
-  const allowed = canControl && "connectors" in deps && !!(await currentAccess(deps, row).catch(() => null));
-  return codingView(row, allowed, allowed ? await codingTargetLabel(deps.db, actorId, row) : null);
+  const allowed = !!(await currentAccess(deps, row).catch(() => null));
+  return controlledCard(deps, actorId, row, allowed);
+}
+
+async function controlledCard(deps: CodingDeps, actorId: string, row: CodingTask, allowed: boolean) {
+  if (!allowed) return codingCard(row, { canControl: false });
+  const [targetLabel, canMerge] = await Promise.all([
+    codingTargetLabel(deps.db, actorId, row),
+    row.prState === "open" && decidesMerge(deps.db, actorId, row).then((may) => may && mayMergePull(deps, row)),
+  ]);
+  return codingCard(row, { canControl: true, canMerge: canMerge === true, targetLabel });
+}
+
+/** Whoever could approve this agent's merge. An agent that never asks still leaves this button to them. */
+async function decidesMerge(db: Database, actorId: string, row: CodingTask) {
+  const [{ membership }, agent] = await Promise.all([
+    requireChannelAccess(db, actorId, row.orgId, row.channelId),
+    getAgent(db, row.orgId, row.agentId),
+  ]);
+  return (
+    !!agent &&
+    decides(
+      { tool: "github_merge_pull_request", ownerUserId: agent.ownerUserId, ownerRoleId: agent.ownerRoleId },
+      actorId,
+      membership,
+      null,
+    )
+  );
+}
+
+/** A person merges the session's pull request from its card, with the grants its agent has on GitHub. */
+export async function mergeCodingTask(deps: CodingDeps, actorId: string, orgId: string, id: string) {
+  const { row, canControl } = await readFor(deps.db, actorId, orgId, id);
+  if (!canControl || !(await decidesMerge(deps.db, actorId, row))) throw new ForbiddenError();
+  const access = await currentAccess(deps, row);
+  if (active(row.state) || !row.session?.prUrl) throw new ConflictError("There is no pull request to merge yet");
+  // A person merges what they were shown: checks that turned red or started again since then stop it.
+  const checks = await readChecks(deps, row, row.session.prUrl);
+  if (checks?.prState !== "open" || checks.ci === "failed" || checks.ci === "pending")
+    throw new ConflictError("The pull request changed. Check it before merging");
+  const outcome = await mergePull(deps, row, checks.head);
+  if (outcome === "refused") throw new ConflictError("GitHub didn't merge this pull request");
+  await recordAudit(deps.db, {
+    orgId,
+    actor: { type: "person", id: actorId },
+    action: "coding.merged",
+    target: { type: "coding_task", id: row.id },
+    channelId: row.channelId,
+    details: { provider: row.provider, queued: outcome === "queued" },
+  });
+  const updated = await changeTask(deps, row, access, { action: "refresh" }, { type: "person", id: actorId });
+  return { ...(await controlledCard(deps, actorId, updated, true)), queued: outcome === "queued" };
+}
+
+/** A read of its steps saw the session in another state than the card's. The usual refresh settles and announces it. */
+export async function reconcileCodingTask(deps: CodingDeps, orgId: string, id: string, state: CodingTask["state"]) {
+  const row = await findTask(deps.db, orgId, id);
+  if (!row?.session || row.state === "starting") return;
+  if (row.state === state && !awaitsChecks({ kind: "task", row })) return;
+  if (row.leaseUntil && row.leaseUntil > new Date()) return;
+  const access = await currentAccess(deps, row);
+  await changeTask(deps, row, access, { action: "refresh" }, { type: "agent", id: row.agentId });
 }
 
 function clean(text: string, limit: number) {
@@ -251,6 +354,8 @@ async function announce(
   cause: { before: CodingTask; launchFailure?: LaunchFailure | undefined } | { trigger: string; message?: string },
 ) {
   const { orgId, channelId, threadId, agentId, title, session, prState, ci, state } = row;
+  // The run posts a native question for the requester. There is no remote session to open yet.
+  if (state === "waiting" && !session) return;
   const before = "before" in cause ? cause.before : undefined;
   const started = !before;
   const changed = before?.state !== state || (state === "waiting" && before.session?.text !== session?.text);
@@ -417,7 +522,12 @@ export async function startCodingTask(
   dest: Destination,
   access: CodingAccess,
   input: { title: string; prompt: string; message?: string; projectId?: string; project?: string },
-): Promise<{ row: CodingTask; posted?: { messageId: string; text: string }; error?: string }> {
+): Promise<{
+  row: CodingTask;
+  posted?: { messageId: string; text: string };
+  error?: string;
+  modelQuestion?: CodingModelQuestion;
+}> {
   const { orgId, agentId, channelId, runId } = ctx;
   const createdBy = await personBehindCall(ctx);
   if (!createdBy || !UUID.test(runId) || ctx.confidential || ctx.background || ctx.codeSession)
@@ -428,8 +538,8 @@ export async function startCodingTask(
   const existingThread = ctx.threadRootId === ctx.triggerMessageId ? null : ctx.threadRootId;
   if (existingThread) {
     if (await isThreadArchived(deps.db, orgId, existingThread)) throw new ForbiddenError();
-    const root = await getMessage(deps.db, orgId, existingThread);
-    if (!root || root.channelId !== channelId || root.threadId || root.deletedAt) throw new NotFoundError();
+    const root = await threadRoot(deps.db, orgId, existingThread);
+    if (root?.channelId !== channelId) throw new NotFoundError();
     // Tasks launched inside an ordinary discussion keep the person's message as their thread root.
     const [bound] = await deps.db
       .select({ id: tasks.id })
@@ -451,12 +561,14 @@ export async function startCodingTask(
   }
   // Recheck the live list after approval, before writing a task, opening a thread or touching a checkout.
   const request = await codingRequestTexts(ctx);
-  const app = requestedApp(request);
-  if (app && app !== dest.provider)
+  if (!allowsRequestedApp(request, dest.provider))
     throw new ValidationError(
-      "The person requested a different coding app. Ask before changing apps. No task started.",
+      "This coding app conflicts with the person's request. Ask before changing apps. No task started.",
     );
-  const projects = await access.provider.projects().catch(() => null);
+  const projects = await access.provider.projects({ forLaunch: true }).catch((error) => {
+    if (error instanceof ValidationError) throw error;
+    return null;
+  });
   if (!projects) throw new ValidationError("Couldn't list projects. Check the connection and access. No task started.");
   const selected = resolveLaunch(projects, { ...input, defaultProjectId: dest.projectId }, request);
   if (selected.status !== "matched") {
@@ -538,6 +650,7 @@ export async function startCodingTask(
   });
   const { row, message } = result;
   if (!message) return { row };
+  caches.codingSessionsHere.delete(`${orgId}:${channelId}`);
   await publishMessageCreated(deps.pubsub, messageView(message)).catch(() => {});
   if (!existingThread)
     await publishChannelEvent(deps.pubsub, {
@@ -546,7 +659,23 @@ export async function startCodingTask(
       threadId: message.id,
       change: "created",
     }).catch(() => {});
-  // Never replay a launch after an uncertain result. Some providers cannot deduplicate across connections.
+  const pending: PendingCodingLaunch = {
+    taskId: row.id,
+    prompt: input.prompt,
+    approved: ctx.approved === true,
+    ...(!existingThread && { posted: { messageId: message.id, text: message.body } }),
+  };
+  const opened = await launch(deps, row, project, pending);
+  return { ...opened, ...(pending.posted && opened.row.state === "working" && { posted: pending.posted }) };
+}
+
+async function launch(
+  deps: CodingDeps,
+  row: CodingTask,
+  project: CodingProject,
+  pending: PendingCodingLaunch,
+  modelSelection?: T3Model,
+) {
   const fresh = await accessOrDisconnect(deps, row);
   if (!fresh) throw new ForbiddenError();
   let session: CodingSession;
@@ -556,21 +685,138 @@ export async function startCodingTask(
       title: row.title,
       projectId: project.id,
       project,
-      prompt: input.prompt,
+      prompt: pending.prompt,
+      ...(modelSelection && { modelSelection }),
     });
   } catch (error) {
     const launchFailure = error instanceof CodingLaunchRejected ? error.reason : "unconfirmed";
+    // T3 alone knows whether an environment default applies. This exact refusal precedes thread creation.
+    if (row.provider === "t3" && launchFailure === "missingModel" && !modelSelection && row.createdBy) {
+      const choices = await fresh.listModels?.().catch(() => []);
+      const locale = await lineLocale(deps.db, row.orgId, row.createdBy, row.runId);
+      return {
+        row: await settle(deps, row, { state: "waiting", session: null }),
+        modelQuestion: {
+          kind: "coding" as const,
+          text: serverText(locale, "coding.launch.chooseModel", {
+            project: cutText(row.project, 80).replaceAll("@", "@\u200b"),
+          }),
+          choices: choices?.length ? choices.slice(0, 4) : null,
+          requestedForUserId: row.createdBy,
+          launch: pending,
+        },
+      };
+    }
     return {
       row: await settle(deps, row, { state: "failed", session: null, launchFailure }),
       error: serverText("en", `coding.launch.${launchFailure}`, { app: codingApps[row.provider].label }),
     };
   }
-  const updated = await settle(deps, row, await withChecks(deps, row, session, true));
+  return { row: await settle(deps, row, await withChecks(deps, row, session, true)) };
+}
+
+/** A missing default was a definite refusal. Resume only this request, once, with the requester's selection. */
+export async function resumeCodingLaunch(
+  deps: CodingDeps,
+  ctx: ToolContext,
+  pending: PendingCodingLaunch,
+  question: AgentQuestionRow | undefined,
+  mayLaunch: (connectionId: string) => boolean,
+) {
+  const refused = {
+    content: "This coding request cannot be resumed. Check its status. Do not retry or choose a model for the person.",
+    isError: true,
+  };
+  const row = await findTask(deps.db, ctx.orgId, pending.taskId);
+  if (
+    row?.provider !== "t3" ||
+    row.runId !== ctx.runId ||
+    row.agentId !== ctx.agentId ||
+    row.channelId !== ctx.channelId ||
+    !row.createdBy ||
+    row.state !== "waiting" ||
+    row.session ||
+    row.requestKey !== sha256(JSON.stringify([row.provider, row.targetId, row.projectId, pending.prompt]))
+  )
+    return refused;
+  const access = await accessOrDisconnect(deps, row);
+  if (!access) return refused;
+  const stop = async (reason = "The project or access changed.") => {
+    await settle(deps, row, { state: "stopped", session: null });
+    return { content: `No session started. ${reason} Do not retry or choose a model for the person.`, isError: true };
+  };
+  if (question?.status !== "answered" || !question.answer) return stop("The model question closed without a choice.");
+  if (
+    ctx.confidential ||
+    ctx.background ||
+    ctx.codeSession ||
+    ctx.signal?.aborted ||
+    question.orgId !== row.orgId ||
+    question.runId !== row.runId ||
+    question.toolUseId !== ctx.toolUseId ||
+    question.requestedForUserId !== row.createdBy ||
+    question.agentId !== row.agentId ||
+    question.answeredByUserId !== row.createdBy ||
+    !mayLaunch(row.targetId) ||
+    (await personBehindCall(ctx)) !== row.createdBy ||
+    (row.threadId && (await isThreadArchived(deps.db, row.orgId, row.threadId)))
+  )
+    return stop();
+  const model = await chosenT3Model(question.answer.trim(), question.choices, access.listModels);
+  if (!model) return stop("The model is unavailable or ambiguous. An exact provider/model is needed.");
+  const projects = await access.provider.projects().catch(() => []);
+  const project = projects.find((p) => p.id === row.projectId);
+  if (!project || ctx.signal?.aborted) return stop();
+  const requesterId = row.createdBy;
+  // Consume the pause before writing to T3. A lost response may only time out, never repeat the launch.
+  const claimed = await deps.db.transaction(async (tx) => {
+    const [claimed] = await tx
+      .update(tasks)
+      .set({
+        state: "starting",
+        leaseUntil: new Date(Date.now() + LEASE_MS),
+        revision: row.revision + 1,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          match(row.orgId, row.id),
+          eq(tasks.revision, row.revision),
+          eq(tasks.state, "waiting"),
+          isNull(tasks.session),
+        ),
+      )
+      .returning();
+    if (claimed) {
+      await schedule(tx, claimed);
+      await recordAudit(tx, {
+        orgId: row.orgId,
+        actor: { type: "person", id: requesterId },
+        action: "coding.model_selected",
+        target: { type: "coding_task", id: row.id },
+        runId: row.runId,
+        channelId: row.channelId,
+        details: { provider: row.provider },
+      });
+    }
+    return claimed;
+  });
+  if (!claimed) return refused;
+  const opened = await launch(deps, claimed, project, pending, model).catch((error: unknown) => {
+    // The destination or the person can lose access while T3 is answering.
+    if (error instanceof ForbiddenError || error instanceof NotFoundError || error instanceof ConflictError)
+      return null;
+    throw error;
+  });
+  if (!opened) return refused;
   return {
-    row: updated,
-    ...(!existingThread && updated.state === "working"
-      ? { posted: { messageId: message.id, text: message.body } }
-      : {}),
+    content: JSON.stringify({
+      id: row.id,
+      state: opened.row.state,
+      error: opened.error,
+      ...(pending.posted && opened.row.state === "working" && { acknowledged: true }),
+    }),
+    isError: opened.row.state !== "working",
   };
 }
 
@@ -646,7 +892,7 @@ export async function controlCodingTask(
   if (!canControl) throw new ForbiddenError();
   const access = await currentAccess(deps, row);
   const updated = await changeTask(deps, row, access, input, { type: "person", id: actorId });
-  return codingView(updated, true, await codingTargetLabel(deps.db, actorId, updated));
+  return controlledCard(deps, actorId, updated, true);
 }
 
 export async function pollCodingTask(deps: CodingDeps, orgId: string, id: string, revision: number) {
@@ -658,10 +904,28 @@ export async function pollCodingTask(deps: CodingDeps, orgId: string, id: string
     await settle(deps, abandoned, { state: "failed", session: null });
     return;
   }
+  if (row.state === "waiting" && !row.session && Date.now() - row.updatedAt.getTime() >= QUESTION_TTL_MS) {
+    await settle(deps, row, { state: "stopped", session: null });
+    return;
+  }
   if (!row.session || (!active(row.state) && !watchesPull(row))) return;
   const access = await accessOrDisconnect(deps, row);
   if (!access) return;
   await changeTask(deps, row, access, { action: "refresh" }, { type: "agent", id: row.agentId }, true);
+}
+
+/** An agent brings a task's own requester's words to it, with what they could do on its card. */
+export async function sendToCodingTask(
+  deps: CodingDeps,
+  personId: string,
+  { orgId, agentId }: Pick<ToolContext, "orgId" | "agentId">,
+  id: string,
+  prompt: string,
+) {
+  const { row, canControl } = await readFor(deps.db, personId, orgId, id);
+  if (!canControl) throw new ForbiddenError();
+  const access = await currentAccess(deps, row);
+  await changeTask(deps, row, access, { action: "send", prompt }, { type: "agent", id: agentId });
 }
 
 type Chat = Pick<ToolContext, "agentId" | "orgId" | "channelId" | "threadRootId" | "triggerMessageId">;
@@ -715,10 +979,9 @@ export async function taskFromChat(
   const access = await currentAccess(deps, row);
   if (input.action === "send") {
     const texts = await codingRequestTexts(ctx);
-    const app = requestedApp(texts);
     const separate =
       "This thread is bound to one coding session. Ask the person to start separate work in the main conversation.";
-    if (app && app !== row.provider) throw new ValidationError(separate);
+    if (!allowsRequestedApp(texts, row.provider)) throw new ValidationError(separate);
     if (mayReferenceProject(texts)) {
       const projects = await access.provider.projects().catch(() => null);
       if (!projects) throw new ValidationError("Couldn't verify the project. Nothing sent. Check the connection.");
@@ -760,7 +1023,7 @@ export async function channelCodingTasks(db: Database, actorId: string, orgId: s
       state: tasks.state,
       // The list never needs to fetch the full session, credentials or the body of a question.
       approval: sql<boolean>`coalesce(${tasks.session}->>'approvalRequired' = 'true', false)`,
-      question: sql<boolean>`coalesce(${tasks.session}->>'text', '') <> ''`,
+      question: sql<boolean>`${tasks.session} is null or coalesce(${tasks.session}->>'text', '') <> ''`,
       prState: tasks.prState,
       ci: tasks.ci,
       updatedAt: tasks.updatedAt,
@@ -785,7 +1048,7 @@ export async function channelCodingTasks(db: Database, actorId: string, orgId: s
         sql`${threads.state} is distinct from 'archived'`,
         or(
           isNull(tasks.threadId),
-          and(sql`${messages.id} is not null`, isNull(messages.deletedAt), isNull(messages.threadId)),
+          and(sql`${messages.id} is not null`, holdsThreadSql(orgId), isNull(messages.threadId)),
         ),
         or(
           running,

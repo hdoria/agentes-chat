@@ -17,7 +17,7 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, routineRow, screen, settle } from "./render";
 
 /*
  * "Who can edit" (ADR 0085, addendum of 2026-11-17): who changes how an agent works (its instructions, role, skills and
@@ -67,7 +67,7 @@ const click = async (el: Element) => {
 };
 const updates = (state: FakeState) => state.calls.filter((c) => c.method === "agents.update").map((c) => c.args[2]);
 /** The overview's "Who it works with" card. */
-const withWhom = () => screen().getByRole("region", { name: "Com quem" });
+const withWhom = () => screen().getByRole("region", { name: "Com quem a Ada trabalha" });
 /** Its "Who can edit" row, if shown. */
 const editorsRow = () => within(withWhom()).queryByRole("button", { name: /^Quem pode editar/ });
 const rowValue = (row: Element | null) => row?.querySelector(".ac-setrow__value")?.textContent;
@@ -193,11 +193,11 @@ describe("Who can edit in Settings", () => {
     expect(updates(state)).toEqual([{ editors: { userIds: ["u-walter"], roleIds: [] } }]);
   });
 
-  test("in a personal workspace it is under Advanced", async () => {
+  test("in a personal workspace it is in Settings too", async () => {
     await go("?tab=settings&sec=editors", alone());
     expect(
       within(screen().getByRole("tablist", { name: "Seções da Ada" }))
-        .getByRole("tab", { name: "Avançado" })
+        .getByRole("tab", { name: "Configurações" })
         .getAttribute("aria-selected"),
     ).toBe("true");
     expect(screen().getByRole("region", { name: "Quem pode editar a Ada" })).toBeTruthy();
@@ -311,12 +311,12 @@ describe("Who can edit, for someone it names who doesn't talk to it", () => {
     await visit("routines", namedOnly());
     // No agent answers me and lets me set up its routines: nothing to make one for, no New routine, and N opens nothing
     // (the server's createRoutine).
-    expect(screen().queryByRole("button", { name: "Nova rotina" })).toBeNull();
+    expect(screen().queryByRole("button", { name: /^(Criar|Nova rotina)$/ })).toBeNull();
     await act(async () => fireEvent.keyDown(window, { key: "n" }));
     await settle(2);
     expect(screen().queryByRole("dialog")).toBeNull();
     // One of hers: Edit, never Duplicate.
-    await rightClick(screen().getByRole("article", { name: "Revisar PR aberto" }));
+    await rightClick(routineRow("Revisar PR aberto"));
     const items = within(screen().getByRole("menu", { name: "Ações" }))
       .getAllByRole("menuitem")
       .map((i) => i.textContent);
@@ -328,10 +328,10 @@ describe("Who can edit, for someone it names who doesn't talk to it", () => {
     const state = namedOnly();
     meWithRole(state, ["manage_routines"]);
     await visit("routines", state);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Nova rotina" })));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Criar" })));
     await settle(4);
     const field = within(screen().getByRole("dialog", { name: "Nova rotina" })).getByRole("combobox", {
-      name: "Agente",
+      name: "Quem faz",
     });
     field.focus();
     await act(async () => fireEvent.keyDown(field, { key: "Enter" }));

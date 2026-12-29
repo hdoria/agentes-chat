@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { Proposal } from "@agenteschat/client";
+import { ApiError, type Proposal } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedRoles, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
@@ -79,7 +79,7 @@ describe("Requests in the inbox (ADR 0218)", () => {
 
   test("waiting rows, one open beside them; refusing sends the reason and moves it to the decided requests", async () => {
     const { state } = await go("notifications", waiting());
-    const list = screen().getByRole("region", { name: "Precisa da sua atenção" });
+    const list = screen().getByRole("region", { name: "Esperando você" });
     expect(list.contains(row("ap-merge"))).toBe(true);
     expect(list.contains(row("ap-deploy"))).toBe(true);
     expect(row("ap-merge").textContent).toContain("Ada");
@@ -297,10 +297,56 @@ describe("Memória e propostas (fase 5)", () => {
     expect([...unverified.querySelectorAll(".ac-chip")].map((c) => c.textContent)).toEqual(["Fato"]);
   });
 
+  test("many at once: the picked ones archive, the ones refused stay picked, Undo brings the others back", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const setArchived = api.memory.setArchived;
+    api.memory.setArchived = async (org, id, archived) => {
+      if (id === "mem-5") throw new ApiError(409, "conflict", "Changed meanwhile");
+      return setArchived(org, id, archived);
+    };
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}/memory`, { api });
+    await settle(8);
+    const rows = () => screen().getAllByRole("article");
+    const before = rows().length;
+    await click(within(rows()[0] as HTMLElement).getByRole("checkbox"));
+    const bar = () => screen().getByRole("toolbar", { name: "Seleção" });
+    await click(within(bar()).getByRole("checkbox", { name: `Selecionar os ${before}` }));
+    await click(within(bar()).getByRole("button", { name: "Arquivar" }));
+    await settle(6);
+    expect(rows().map((r) => r.getAttribute("data-item-id"))).toEqual(["mem-5"]);
+    expect(document.body.textContent).toContain("1 memória não mudou.");
+    expect(document.body.textContent).toContain(
+      before === 2 ? "1 memória arquivada." : `${before - 1} memórias arquivadas.`,
+    );
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    await settle(6);
+    expect(rows()).toHaveLength(before);
+  });
+
   test("pin calls PATCH /memories/{id}", async () => {
     const { state } = await go(`agents/${ADA_ID}/memory`);
     await memoryAction(screen().getByRole("article", { name: /tokens de 15 minutos/ }), "Fixar");
     expect(state.calls.find((c) => c.method === "memory.patch")?.args).toEqual([ORG_ID, "mem-5", { pinned: true }]);
+  });
+
+  test("the editor holds a memory's title beside its text, and saving sends both", async () => {
+    const state = seedState();
+    const saved = state.memories.find((m) => m.id === "mem-5");
+    if (!saved) throw new Error("a memory expected");
+    saved.summary = "Login";
+    await go(`agents/${ADA_ID}/memory`, state);
+    await memoryAction(screen().getByRole("article", { name: /tokens de 15 minutos/ }), "Editar");
+    const dialog = screen().getByRole("dialog", { name: "Editar fato" });
+    const title = within(dialog).getByLabelText("Título") as HTMLInputElement;
+    expect(title.value).toBe("Login");
+    await type(title, "Como o login funciona");
+    await click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(state.calls.find((c) => c.method === "memory.patch")?.args).toEqual([
+      ORG_ID,
+      "mem-5",
+      { text: saved.text, title: "Como o login funciona" },
+    ]);
   });
 
   test("Undo puts back a change its review applied; one that changed since says so", async () => {
@@ -439,7 +485,7 @@ describe("Membros", () => {
     expect(within(joao).queryByRole("button", { name: "Cargos de João" })).toBeNull();
     expect(within(joao).getByRole("button", { name: "Mais de João" })).toBeTruthy();
     const agents = screen().getByRole("region", { name: "Agentes" });
-    expect(agents.textContent).toContain("Ada · Dev");
+    expect(agents.textContent).toContain("AdaDev");
     expect(agents.textContent).toContain("Responsável: João");
     expect(agents.textContent).toMatch(/31% do orçamento de \S+/);
     expect(agents.textContent).not.toContain("US$");
@@ -469,8 +515,8 @@ describe("Membros", () => {
     const [adaRow, atlasRow] = screen()
       .getByRole("region", { name: "Agentes" })
       .querySelectorAll(".ac-disclosure--row");
-    expect(adaRow?.querySelector(".ac-planmeter__line")?.textContent).toBe("Claude Team · semana 40% · 5h 12%");
-    expect(adaRow?.textContent).toMatch(/Claude Team · semana 40% · 5h 12%31% do orçamento de \S+Ver perfil$/);
+    expect(adaRow?.querySelector(".ac-planmeter__line")?.textContent).toBe("Claude Team · semana 40% · 5h 12% usado");
+    expect(adaRow?.textContent).toMatch(/Claude Team · semana 40% · 5h 12% usado31% do orçamento de \S+Ver perfil$/);
     expect(atlasRow?.querySelector(".ac-planmeter")).toBeNull();
     expect(atlasRow?.textContent).not.toMatch(/orçamento|%/);
   });
@@ -515,7 +561,7 @@ describe("Membros", () => {
     expect(rafa.getAttribute("data-off")).toBe("true");
     // An expired link opens nothing: no Copy; Renovar sends it again, with the same link.
     expect(within(rafa).queryByRole("button", { name: "Copiar link" })).toBeNull();
-    expect(within(rafa).getByRole("button", { name: "Tirar" })).toBeTruthy();
+    expect(within(rafa).getByRole("button", { name: "Mais ações para rafa@acme.com.br" })).toBeTruthy();
     await click(within(rafa).getByRole("button", { name: "Renovar" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "orgs.resendInvitation")?.args).toEqual([ORG_ID, "inv-old"]);
@@ -585,12 +631,12 @@ describe("Criar agente", () => {
 describe("Equipe (ADR 0148)", () => {
   afterEach(() => localStorage.removeItem("agentes.team.view"));
   const view = async (name: string) => {
-    await click(screen().getByRole("radio", { name }));
+    await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name }), { button: 0 }));
     await settle(3);
   };
   const rows = () =>
     [...document.querySelectorAll(".team-table tbody tr.team-table__row")].map(
-      (r) => r.querySelector(".team-who b")?.textContent,
+      (r) => r.querySelector(".ac-mediarow__head b")?.textContent,
     );
 
   test("Lista: each agent with its role, who looks after it, where it is and what it does now", async () => {
@@ -613,6 +659,17 @@ describe("Equipe (ADR 0148)", () => {
     const head = document.querySelector(".ac-pagehead") as HTMLElement;
     // It opens the new agent's dialog over the page (ADR 0164).
     expect(within(head).getByRole("button", { name: "Criar agente" })).toBeTruthy();
+    // So does importing, behind the head's "…", never Settings.
+    const more = head.querySelector('[aria-haspopup="menu"]') as Element;
+    await act(async () => {
+      fireEvent.keyDown(more, { key: "Enter" });
+      fireEvent.keyUp(more, { key: "Enter" });
+    });
+    await act(async () => fireEvent.click(screen().getByRole("menuitem", { name: "Trazer agentes de outro app" })));
+    await settle(6);
+    const importing = screen().getByRole("dialog", { name: "Trazer agentes de outro app" });
+    await act(async () => fireEvent.click(within(importing).getAllByRole("button", { name: "Fechar" })[0] as Element));
+    await settle(4);
     const table = screen().getByRole("table");
     const ada = within(table).getByRole("link", { name: /Ada/ }).closest("tr") as HTMLElement;
     expect(ada.textContent).toContain("Dev");
@@ -687,7 +744,7 @@ describe("Equipe (ADR 0148)", () => {
       }),
     );
     expect(rows()).toEqual([]);
-    expect(screen().getByText("Nenhum agente encontrado.")).toBeTruthy();
+    expect(screen().getByText(/^Nada encontrado com/)).toBeTruthy();
     await act(async () =>
       fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
         target: { value: "" },
@@ -777,7 +834,7 @@ describe("Equipe (ADR 0148)", () => {
       within(usage)
         .getByRole("link", { name: /Também nas Configurações/ })
         .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/settings/usage`);
+    ).toBe(`/org/${ORG_ID}/settings/usage?tab=people`);
     await settle(4);
     expect(usage.textContent).toContain("Uso por pessoa");
   });
@@ -787,7 +844,7 @@ describe("Equipe (ADR 0148)", () => {
     await view("Setores");
     cleanup();
     await go("team");
-    expect(screen().getByRole("radio", { name: "Setores" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen().getByRole("tab", { name: "Setores" }).getAttribute("aria-selected")).toBe("true");
   });
   describe("several agents picked, changed together", () => {
     const BENTO = "b0000000-0000-4000-8000-0000000000b1";
@@ -953,7 +1010,7 @@ describe("Equipe (ADR 0148)", () => {
       await pick("Ada");
       await click(within(bar()).getByRole("button", { name: "Mudar IA" }));
       await settle(6);
-      const own = screen().getByRole("dialog", { name: "Mudar o modelo de Ada" });
+      const own = screen().getByRole("dialog", { name: "Quem pensa pela Ada" });
       expect(within(own).getByRole("combobox", { name: "Conta" })).toBeTruthy();
       expect(within(own).queryByRole("button", { name: /^Aplicar/ })).toBeNull();
       await act(async () => fireEvent.keyDown(own, { key: "Escape" }));
@@ -970,7 +1027,7 @@ describe("Equipe (ADR 0148)", () => {
       };
       await click(within(await open()).getByRole("menuitem", { name: "Mudar IA" }));
       await settle(6);
-      expect(screen().getByRole("dialog", { name: "Mudar o modelo de Atlas" })).toBeTruthy();
+      expect(screen().getByRole("dialog", { name: "Quem pensa pelo Atlas" })).toBeTruthy();
       await act(async () => fireEvent.keyDown(screen().getByRole("dialog"), { key: "Escape" }));
       await settle(2);
       await click(within(await open()).getByRole("menuitem", { name: "Mudar responsável" }));

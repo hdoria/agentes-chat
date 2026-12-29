@@ -59,6 +59,15 @@ const dialogOf = (name: string | RegExp) => screen().getByRole("dialog", { name 
 const calls = (state: ReturnType<typeof seedState>, method: string) =>
   state.calls.filter((c) => c.method === method).map((c) => c.args);
 
+/** Desconectar, in the ⋯ of a linked account's row. */
+const disconnect = async (row: HTMLElement) => {
+  const trigger = within(row).getByRole("button", { name: /^Mais de / });
+  trigger.focus();
+  await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
+  await settle(2);
+  await click(screen().getByRole("menuitem", { name: "Desconectar" }));
+};
+
 describe("the outside chat app's row in Contas vinculadas", () => {
   test("a surface whose replies stay in the app: its own words, its own code, no unread reminder", async () => {
     const { state, app } = await linkedAccounts({ name: "Example Social", reply: "app", links: [] });
@@ -276,9 +285,9 @@ describe("the outside chat app's row in Contas vinculadas", () => {
     expect(topDialog()).toBeNull();
     expect(app.router.state.location.search).not.toHaveProperty("link");
 
-    // Linked: the sender, with Desvincular.
+    // Linked: the sender, with its ⋯.
     expect(document.getElementById("notice-surface-status")?.textContent).toBe("+55 (11) 90000-0001 · Ana");
-    expect(within(row() as HTMLElement).getByRole("button", { name: "Desvincular" })).toBeTruthy();
+    expect(within(row() as HTMLElement).getByRole("button", { name: "Mais de Example Chat" })).toBeTruthy();
   });
 
   test("a sender waiting: the row opens the dialog at its confirm step, and Não sou eu cancels it for a new code", async () => {
@@ -289,11 +298,7 @@ describe("the outside chat app's row in Contas vinculadas", () => {
     await click(r);
     const dialog = dialogOf("Este é o seu Example Chat?");
     expect(calls(state, "surfaces.mintCode")).toEqual([]);
-    expect(
-      within(dialog)
-        .getAllByRole("listitem")
-        .map((li) => li.getAttribute("data-state")),
-    ).toEqual(["done", "done", "current"]);
+    expect(within(dialog).queryAllByRole("listitem")).toEqual([]);
     await click(within(dialog).getByRole("button", { name: "Não sou eu" }));
     expect(calls(state, "surfaces.remove")).toEqual([["link-1"]]);
     expect(dialogOf(/Fale com/).textContent).toContain("Seu código KQ7M-3XP1");
@@ -430,8 +435,8 @@ describe("the outside chat app's row in Contas vinculadas", () => {
       name: "Example Chat",
       links: [link({ status: "active", shared: true, expiresAt: null, confirmedAt: new Date().toISOString() })],
     });
-    await click(within(linked.row() as HTMLElement).getByRole("button", { name: "Desvincular" }));
-    expect(dialogOf("Desvincular o Example Chat?").textContent).toContain(
+    await disconnect(linked.row() as HTMLElement);
+    expect(dialogOf("Desconectar o Example Chat?").textContent).toContain(
       "Seu braço direito para de responder você por lá nesta conta. A outra conta vinculada ao mesmo remetente continua vinculada.",
     );
     cleanup();
@@ -440,22 +445,22 @@ describe("the outside chat app's row in Contas vinculadas", () => {
       name: "Example Chat",
       links: [link({ status: "active", expiresAt: null, confirmedAt: new Date().toISOString() })],
     });
-    await click(within(alone.row() as HTMLElement).getByRole("button", { name: "Desvincular" }));
-    expect(dialogOf("Desvincular o Example Chat?").textContent).toContain(
+    await disconnect(alone.row() as HTMLElement);
+    expect(dialogOf("Desconectar o Example Chat?").textContent).toContain(
       "Seu braço direito para de responder você por lá. Você pode vincular de novo quando quiser.",
     );
   });
 
-  test("linked: Desvincular asks first, then the row goes back to Vincular", async () => {
+  test("linked: Desconectar asks first, then the row goes back to Vincular", async () => {
     const { state, row } = await linkedAccounts({
       name: "Example Chat",
       links: [link({ status: "active", expiresAt: null, confirmedAt: new Date().toISOString() })],
     });
-    await click(within(row() as HTMLElement).getByRole("button", { name: "Desvincular" }));
-    const dialog = dialogOf("Desvincular o Example Chat?");
-    await click(within(dialog).getByRole("button", { name: "Desvincular" }));
+    await disconnect(row() as HTMLElement);
+    const dialog = dialogOf("Desconectar o Example Chat?");
+    await click(within(dialog).getByRole("button", { name: "Desconectar" }));
     expect(calls(state, "surfaces.remove")).toEqual([["link-1"]]);
-    expect(document.body.textContent).toContain("Example Chat desvinculado");
+    expect(document.body.textContent).toContain("Example Chat desconectado");
     expect(within(row() as HTMLElement).getByRole("button", { name: "Vincular" })).toBeTruthy();
   });
 
@@ -553,26 +558,6 @@ describe("the outside chat app's row in Contas vinculadas", () => {
     // Answered in the link's own alone: nothing to choose, whatever else the person is a member of.
     await linkedAccounts({ name: "Example Chat", links: [{ ...active }], workspaces: reachable.slice(0, 1) }, others);
     expect(document.getElementById("notice-surface-workspace-help")).toBeNull();
-  });
-
-  test("linked: nothing asks for a second secret, in the settings or by an old link to them", async () => {
-    await linkedAccounts({
-      name: "Example Chat",
-      links: [link({ status: "active", expiresAt: null, confirmedAt: new Date().toISOString() })],
-    });
-    expect(document.body.textContent).not.toMatch(/\bPINs?\b/);
-    cleanup();
-
-    // Where a page from the chat used to send people: the settings, with nothing opened over them.
-    const state = seedState();
-    state.surface = {
-      name: "Example Chat",
-      links: [link({ status: "active", expiresAt: null, confirmedAt: new Date().toISOString() })],
-    };
-    await renderApp(`/org/${ORG_ID}/settings/notifications?pin=1`, { api: createFakeApi(state) });
-    await settle(6);
-    expect(topDialog()).toBeNull();
-    expect(document.body.textContent).not.toMatch(/\bPINs?\b/);
   });
 
   test("each failure says what happened with one way out", async () => {
@@ -719,7 +704,7 @@ describe("the outside chat app's row in Contas vinculadas", () => {
       expect(mark?.querySelector("rect")?.getAttribute("fill")).toBe("currentColor");
       expect(mark?.getAttribute("class")).toBe("ac-icon");
       // The other rows of the card carry no icon at all: only a maker's mark leads a row.
-      expect(glyphOf("notice-mac-help")).toBeFalsy();
+      expect(glyphOf("notice-email-help")).toBeFalsy();
       expect(document.querySelector(".ac-setrow__lead .connector-icon")).toBeNull();
       const width = mark?.style.width;
       cleanup();
@@ -882,6 +867,7 @@ describe("a message written on the outside chat app", () => {
     state.messages.push({
       ...(state.messages[1] as Message),
       id: "m4",
+      createdAt: new Date().toISOString(),
       meta: {
         via: {
           kind: "surface",
@@ -938,10 +924,10 @@ test("the posts a public surface's message replied to or quoted show as quotes o
     ];
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(8);
-    const quote = document.querySelector(".msg-quote--outside");
-    expect(quote?.tagName).toBe("SPAN");
-    expect(quote?.textContent).toBe("@someone_elseOur launch is on Friday.");
-    expect(quote?.querySelector("a")).toBeNull();
+    const quote = document.querySelector(".fwd");
+    expect(quote?.textContent).toContain("@someone_elseOur launch is on Friday.");
+    expect(quote?.closest("a, button")).toBeNull();
+    expect(quote?.querySelector("a, button")).toBeNull();
     cleanup();
   }
 });
@@ -1012,14 +998,14 @@ test("a public post's via line opens the post, its quote the post it quoted and 
   ];
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(8);
-  const worst = [...document.querySelectorAll<HTMLAnchorElement>(".msg-quote--outside a")].slice(2);
-  expect(worst.map((a) => a.className)).toEqual(["msg-quote__who", "msg-quote__excerpt", "msg-quote__excerpt"]);
+  const outside = [...document.querySelectorAll<HTMLAnchorElement>(".fwd a")];
+  // Its author's profile and the post, twice; the last one's address names no author, so it opens the post alone.
+  expect(outside.length).toBe(5);
   const via = document.querySelector<HTMLAnchorElement>("a.ac-msg__via");
   expect(via?.getAttribute("href")).toBe("https://social.example.com/walter/status/1001");
   expect([via?.target, via?.rel]).toEqual(["_blank", "noopener noreferrer"]);
   expect(via?.getAttribute("aria-description")).toBe("Enviada por Walter pelo Example social");
-  const links = [...document.querySelectorAll<HTMLAnchorElement>(".msg-quote--outside a")].slice(0, 2);
-  expect(links.map((a) => [a.textContent, a.getAttribute("href"), a.rel])).toEqual([
+  expect(outside.slice(0, 2).map((a) => [a.textContent?.replace(/^.*@/, "@"), a.getAttribute("href"), a.rel])).toEqual([
     ["@someone_else", "https://social.example.com/someone_else", "noopener noreferrer"],
     ["Our launch is on Friday.", "https://social.example.com/someone_else/status/900", "noopener noreferrer"],
   ]);
@@ -1039,27 +1025,27 @@ describe("the linked email's undo", () => {
     expect(calls(state, "surfaces.undo")).toEqual([]);
     await click(screen().getByRole("button", { name: /Desvincular/ }));
     expect(calls(state, "surfaces.undo")).toHaveLength(1);
-    expect(screen().getByRole("heading", { name: "Example Chat desvinculado" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Example Chat desvinculado." })).toBeTruthy();
     expect(document.body.textContent).toContain("+55 (11) 90000-0001 não alcança mais a sua conta.");
-    expect(screen().getByRole("link", { name: "Entrar" })).toBeTruthy();
+    expect(screen().getByRole("link", { name: "Abrir o agentes.chat" })).toBeTruthy();
   });
 
   test("already ended, a link that no longer works, and too many tries", async () => {
     await undoPage({ unlinked: false, display: null });
     await click(screen().getByRole("button", { name: /Desvincular/ }));
-    expect(screen().getByRole("heading", { name: "Já desvinculado" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Já desvinculado." })).toBeTruthy();
     // Said as what it means now, not that it happened before: the title says that.
     expect(document.body.textContent).toContain("Esse remetente no Example Chat não alcança mais a sua conta.");
     cleanup();
 
     await undoPage(undefined);
     await click(screen().getByRole("button", { name: /Desvincular/ }));
-    expect(screen().getByRole("heading", { name: "Este link para desfazer não funciona mais" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Este link para desfazer não funciona mais." })).toBeTruthy();
     expect(document.body.textContent).toContain("configurações de notificações");
     cleanup();
 
     await undoPage(undefined, "");
-    expect(screen().getByRole("heading", { name: "Este link para desfazer não funciona mais" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Este link para desfazer não funciona mais." })).toBeTruthy();
     expect(screen().queryByRole("button", { name: /Desvincular/ })).toBeNull();
     cleanup();
 

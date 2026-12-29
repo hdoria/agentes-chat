@@ -10,7 +10,7 @@ import type {
 import { maintenanceLine, maintenanceShort } from "@agenteschat/client/lib/computer-maintenance";
 import { offlineCauseText } from "@agenteschat/client/lib/devices";
 import { clockAt, firstName, namesText } from "@agenteschat/client/lib/format";
-import { computerKind, toolWords } from "@agenteschat/client/lib/machines";
+import { computerKind, computerShape, toolWords } from "@agenteschat/client/lib/machines";
 import type { TFunction } from "i18next";
 import type { ComputerState, PortraitKind } from "@/computer/cells";
 import type { IconName } from "@/ui";
@@ -38,6 +38,7 @@ export interface StatusView {
  * since a phone with no driver needs its maker's on Windows and udev rules on Linux.
  */
 export function reasonText(t: TFunction, reason: string | null | undefined, os?: string | null): string {
+  if (reason === "work_failed") return t("devices.reason.work_failed");
   const other = t("mobile.devices.reason.other");
   const key = reason === "no_driver" && os && computerKind(os) === "linux" ? "no_driverLinux" : reason;
   return key ? t(`mobile.devices.reason.${key}`, { defaultValue: other }) : other;
@@ -109,12 +110,12 @@ export function statusView(
 /** Ready to take work (ready, in use by someone, or running tasks). */
 export const isUp = (s: DeviceStatus) => s.kind === "ready" || s.kind === "in_use" || s.kind === "busy";
 
-export function computerPortrait(d: Pick<ComputerDevice, "os" | "status">): {
+export function computerPortrait(d: Pick<ComputerDevice, "os" | "model" | "formFactor" | "status">): {
   kind: PortraitKind;
   state: ComputerState;
 } {
   const state = d.status.kind === "offline" ? "offline" : d.status.kind === "paused" ? "paused" : "online";
-  return { kind: computerKind(d.os), state };
+  return { kind: computerShape(d), state };
 }
 
 /** A phone that waits on someone, or can't be used, is drawn dimmed. */
@@ -130,7 +131,7 @@ export function phonePortrait(p: Pick<PhoneDevice, "platform" | "status">): {
 /** "Android 16 · on Sam's MacBook Pro". */
 export function phoneFacts(t: TFunction, p: Pick<PhoneDevice, "platform" | "osVersion">, hostName: string | null) {
   const os = t(p.platform === "ios" ? "mobile.devices.os.ios" : "mobile.devices.os.android", { version: p.osVersion });
-  return [os, hostName ? t("mobile.devices.onHost", { host: hostName }) : null].filter(Boolean).join(" · ");
+  return [os.trim(), hostName ? t("mobile.devices.onHost", { host: hostName }) : null].filter(Boolean).join(" · ");
 }
 
 /** A join request's facts: "Linux · 203.0.113.7 · Lisbon". */
@@ -352,9 +353,15 @@ export interface DeviceWaitInfo {
   device: string;
   host: string | null;
   reason: string | null;
+  /** With `permission`: the OS permission (`devices.permission.names`). */
+  detail: string | null;
   lastSeenAt: string | null;
   /** It came back, or the wait ended: the card is a decided pill. */
   over: boolean;
+  /** The device's owner, whom the agent works for, and with `asked` the request its owner answers on the card. */
+  ownerUserId: string | null;
+  requesterUserId: string | null;
+  requestId: string | null;
 }
 
 export function deviceWaitOf(meta: Record<string, unknown> | null | undefined): DeviceWaitInfo | null {
@@ -368,7 +375,11 @@ export function deviceWaitOf(meta: Record<string, unknown> | null | undefined): 
     device: str(w.deviceName) ?? str(w.device) ?? "",
     host: str(w.hostName) ?? str(w.host),
     reason: str(w.reason) ?? str(w.code),
+    detail: str(w.detail),
     lastSeenAt: str(w.lastSeenAt),
     over: state !== null && state !== "waiting",
+    ownerUserId: str((w.device as Record<string, unknown> | undefined)?.ownerUserId),
+    requesterUserId: str(w.requesterUserId),
+    requestId: str(w.requestId),
   };
 }

@@ -8,6 +8,7 @@ import {
   describeRule,
   describeWhen,
   duplicateRoutine,
+  getRoutineModel,
   getRoutineScript,
   getRoutineView,
   HOOK_METHODS,
@@ -59,6 +60,7 @@ import {
   routineHookDeps,
   security,
 } from "./context";
+import { BrainKind, BrainOption } from "./schemas";
 
 const tags = ["Routines"];
 const Event = z.enum(ROUTINE_EVENTS);
@@ -216,7 +218,9 @@ const RoutineRun = z
       description:
         "Why it was skipped, missed, failed or stopped (`previous_running`, `waiting_computer`, `stopped`, `budget_exceeded`…): the app translates it.",
     }),
-    codeParams: z.record(z.string(), z.string()).optional().openapi({ description: "`stopped`: `by` (a name)." }),
+    codeParams: z.record(z.string(), z.string()).optional().openapi({
+      description: "`stopped`: `by` (a name). `cli_failed`: `brain`, `error` and `detail` (what it said).",
+    }),
     summary: z.string().openapi({
       description: "Its record or report, cut in a routine's `recentRuns`; empty when you may not read it.",
     }),
@@ -309,6 +313,24 @@ const ConnectorFilterSchema = z
   })
   .openapi("RoutineConnectorFilter");
 
+/** What a routine may think with (ADR 0331). */
+const RoutineModel = z
+  .object({
+    brain: BrainKind.openapi({ description: "Its agent's brain, which a routine never changes." }),
+    agentModel: z.string().nullable().openapi({
+      description:
+        "Its agent's model, used while the routine has none: `auto`, a model, or null for its brain's default.",
+    }),
+    options: z.array(BrainOption).openapi({ description: "Its computer brain with its models; empty on the API." }),
+    provider: z.string().nullable().openapi({
+      description: "The coding plan of its agent's account; on the API, the provider whose models its key calls.",
+    }),
+    endpointKey: z.string().nullable().openapi({
+      description: "On the API through an endpoint of the workspace: the key its models belong to.",
+    }),
+  })
+  .openapi("RoutineModel");
+
 const Routine = z
   .object({
     id: z.uuid(),
@@ -327,7 +349,15 @@ const Routine = z
         description: z.string(),
         rule: ScheduleRuleSchema.nullable(),
       }),
-      z.object({ type: z.literal("event"), event: Event, github: GitHubFilterSchema.optional() }),
+      z.object({
+        type: z.literal("event"),
+        event: Event,
+        github: GitHubFilterSchema.optional(),
+        lacks: z.enum(["bot", "access"]).nullish().openapi({
+          description:
+            "`telegram.message`: what keeps it from starting. `bot`: its creator has no Telegram bot here. `access`: its agent can't read the bot's messages.",
+        }),
+      }),
       z.object({
         type: z.literal("once"),
         at: z.string(),
@@ -383,7 +413,7 @@ const Routine = z
     ownActions: OwnActions,
     pausedReason: z.string().nullable().openapi({
       description:
-        "Why it paused itself (`creator_left`, `creator_no_access`, `agent_archived`, `agent_not_in_channel`, `audience`, `failing`); null when a person paused it.",
+        "Why it paused itself (`creator_left`, `creator_no_access`, `agent_archived`, `agent_not_in_channel`, `audience`, `failing`, `done`: its agent ended it, what it waited for happened); null when a person paused it.",
     }),
     failuresInRow: z.number().int(),
     state: z
@@ -402,9 +432,12 @@ const Routine = z
           "`needs_webhook`: its event comes through a webhook this workspace doesn't have yet. `usage_paused`: its run waits on its plan or budget, paused near the limit or stopped at it (`usagePause`).",
       }),
     waitingFor: z
-      .object({ machineId: z.uuid(), machineName: z.string(), since: z.string() })
+      .object({ machineId: z.uuid(), machineName: z.string(), since: z.string(), ai: z.boolean() })
       .nullable()
-      .openapi({ description: "Its run waits for the agent's computer since then." }),
+      .openapi({
+        description:
+          "Its run waits for the agent's computer since then. `ai`: the computer is there and the agent's AI can't run on it (signed out, turned off or out of date).",
+      }),
     usagePause: z
       .object({
         source: z.enum(["plan", "budget"]),
@@ -431,6 +464,13 @@ const Routine = z
       kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]),
       machineName: z.string().nullable().openapi({ description: "The computer a computer brain runs on." }),
     }),
+    model: z
+      .object({
+        value: z.string(),
+        label: z.string().nullable().openapi({ description: "Its name; null on `auto`." }),
+      })
+      .nullable()
+      .openapi({ description: "The model its runs think with (ADR 0331); null: its agent's." }),
     health: z
       .object({
         ok: z.number().int(),
@@ -859,6 +899,10 @@ export function routineRoutes(deps: AppDeps) {
               description:
                 "Whether its agent may make it a habit (ADR 0317), a widget's routine's too (off by default): `true` lets its next firing ask for one, `false` retires its habit at once.",
             }),
+            model: z.string().max(200).nullable().optional().openapi({
+              description:
+                "The model its runs think with (ADR 0331), a widget's routine's too: `auto` or one of `GET …/model`; null: its agent's. Moving it to another agent clears it.",
+            }),
           }),
         ),
       },
@@ -1031,6 +1075,22 @@ export function routineRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json({ script: await getRoutineScript(db, c.get("user").id, orgId, routineId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/routines/{routineId}/model",
+      tags,
+      security,
+      summary: "What it may think with (its creator or who manages the agent's routines), set with `model` in PATCH",
+      request: { params: RoutineParams },
+      responses: { 200: json(RoutineModel), ...errors },
+    }),
+    async (c) => {
+      const { orgId, routineId } = c.req.valid("param");
+      return c.json(await getRoutineModel(routines, c.get("user").id, orgId, routineId), 200);
     },
   );
 

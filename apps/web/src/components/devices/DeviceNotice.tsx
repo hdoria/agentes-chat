@@ -6,12 +6,13 @@ import { installableCli, toolWords } from "@agenteschat/client/lib/machines";
 import { Button, cx, ProviderLogo } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { CliInstallButton } from "@/components/ai/CliMissing";
 import type { Dir } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
 import { JoinRequestDialog } from "./dialogs";
 import { osMark } from "./parts";
@@ -113,7 +114,7 @@ export function deviceNoticeLine(t: TFunction, n: AppNotification): string | nul
 }
 
 /**
- * A device notice's own decision, in the row: Let it join or Deny a computer, Stop an agent on the person's phone,
+ * A device notice's own decision, in the row: Let it join or Refuse a computer, Stop an agent on the person's phone,
  * Allow once, Always or No to someone's agent asking for a device, Turn off a computer's internet lent to the agents,
  * No to a folder an agent waits for, and where the agentes.chat app runs that computer, Allow on the computer, which
  * opens the request there (it is allowed only on the computer itself).

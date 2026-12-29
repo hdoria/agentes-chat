@@ -14,24 +14,22 @@
 .tm-search > .ac-searchfield {
   width: 100%;
 }
+/* The mark centres on its words, so the row's baseline is the words' and the count sits on the title's. */
 .tm-sum {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-.tm-sum__item {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
   font-weight: 600;
   color: var(--ink2);
 }
-/* The mark centres on its words, so the row's baseline is the words' and the count sits on the title's. */
-.tm-sum__item > :first-child {
-  align-self: center;
+.tm-sum + .tm-sum {
+  margin-inline-start: var(--space-4);
 }
-.tm-sum__item--wait {
+.tm-sum--wait {
   color: var(--warn);
+}
+.tm-sum > :first-child {
+  align-self: center;
 }
 
 /* The agents as filter chips in a row that slides: face, name, how many tasks. */
@@ -75,7 +73,7 @@
 }
 .tm-tools h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--text-h3);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -119,7 +117,7 @@
   /* A 32px button, the kit's row air (`--row-py`) above and below it, and the hairline over it. */
   min-height: calc(var(--control-h-sm) + 2 * var(--row-py) + 1px);
   border-top: 1px solid var(--line);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
 }
 .tm-row[data-look="grouped"] {
@@ -129,7 +127,7 @@
 .tm-row--head {
   min-height: 0;
   border-top: 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--faint);
 }
@@ -200,7 +198,11 @@ html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
 .tm-row--agent .tm-hit {
   font-weight: 650;
 }
-.tm-cell--act > * {
+.tm-cell--go {
+  justify-content: flex-end;
+}
+.tm-cell--act > *,
+.tm-cell--go > * {
   position: relative;
   z-index: 1;
 }
@@ -241,7 +243,7 @@ html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
   margin: 0;
   padding: var(--space-3) var(--space-3) var(--space-1);
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 650;
   color: var(--faint);
 }
@@ -254,7 +256,7 @@ html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
 .tm-none {
   margin: 0;
   padding: var(--space-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--faint);
 }
 
@@ -264,9 +266,15 @@ html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
   flex-direction: column;
   gap: var(--space-2);
 }
+.tm-ended__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
 .tm-more {
   display: inline-flex;
-  align-self: flex-start;
   align-items: center;
   gap: 8px;
   height: var(--control-h-sm);
@@ -276,7 +284,7 @@ html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
   border-radius: var(--control-r-sm);
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 650;
   color: var(--muted);
   cursor: pointer;
@@ -295,13 +303,18 @@ html:not([data-pointer]) .tm-more:focus-visible {
   transform: rotate(90deg);
 }
 .tm-row--ended {
-  grid-template-columns: minmax(0, 1fr) 190px 96px;
+  /* How it ended on one line, then a time or Continue whole, in every language. */
+  grid-template-columns: minmax(0, 1fr) 216px 144px;
 }
 .tm-row--ended:first-child {
   border-top: 0;
 }
 .tm-row--ended .tm-hit {
   color: var(--ink2);
+}
+/* The day it ended, on the line's end; under the words where there are no columns. */
+.tm-row--ended .tm-hit > .tm-hit__state {
+  display: inline;
 }
 
 @media (max-width: 760px) {
@@ -323,9 +336,8 @@ html:not([data-pointer]) .tm-more:focus-visible {
 }
 
 /* No room for the columns (a phone, a small window beside the sidebar): no column names, and each row is still one
-   line: its words, its time and its ⋯. A task's mark says how it stands; an agent's row, one that ended and one its
-   agent's face leads (`flat`) show theirs as a mark after the words. Estado and Usando agora are in the row's tip, the
-   actions in its ⋯: the words keep the room. */
+   line: its words, its time and its ⋯, with how it stands in words under its own (one that ended shows a mark after
+   them). Estado and Usando agora are in the row's tip, the actions in its ⋯, an agent's count on its card above. */
 @container tm (max-width: 760px) {
   .tm-row--head {
     display: none;
@@ -334,17 +346,14 @@ html:not([data-pointer]) .tm-more:focus-visible {
     --tm-act: calc(var(--control-h-sm) + 2 * var(--action-clear));
     grid-template-columns: minmax(0, 1fr) auto var(--tm-act);
   }
-  .tm-row--agent,
-  .tm-row[data-look="flat"] {
-    grid-template-columns: minmax(0, 1fr) auto auto var(--tm-act);
-  }
   .tm-row--ended {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
   .tm-row[data-look="grouped"] {
     --tm-indent: 26px;
   }
-  .tm-row:not(.tm-row--agent, .tm-row--ended, [data-look="flat"]) > .tm-cell--state,
+  .tm-row:not(.tm-row--ended) > .tm-cell--state,
+  .tm-row--agent .ac-countchip,
   .tm-cell--use,
   .tm-cell--state > :not(.tm-mark) {
     display: none;
@@ -352,10 +361,27 @@ html:not([data-pointer]) .tm-more:focus-visible {
   .tm-cell--state > .tm-mark {
     display: inline-grid;
   }
+  /* What leads the words stands on their first line. */
+  .tm-cell--name {
+    align-self: center;
+    align-items: flex-start;
+  }
+  .tm-cell--name > :is(.tm-twist, .tm-mark) {
+    height: 18px;
+  }
+  /* How it stands, in words under the row's own. */
+  .tm-row .tm-hit > .tm-hit__state {
+    display: block;
+    margin-left: 0;
+    white-space: normal;
+  }
+  /* A wait's mark leads its words, on the middle of their capitals. */
+  .tm-hit__state > .tm-mark {
+    margin-inline-end: var(--space-1);
+    vertical-align: calc(var(--cap-top) - var(--cap-mid) - 6px);
+  }
   /* The mark keeps the kit's 8 from the time's shaded box after it. */
-  .tm-row--agent > .tm-cell--state,
-  .tm-row--ended > .tm-cell--state,
-  .tm-row[data-look="flat"] > .tm-cell--state {
+  .tm-row--ended > .tm-cell--state {
     padding-inline: var(--space-1) var(--space-2);
   }
 }
@@ -401,13 +427,13 @@ html:not([data-pointer]) .tm-more:focus-visible {
   text-overflow: ellipsis;
 }
 .tm-computer__text b {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--ink);
 }
 .tm-computer__text small {
   margin-left: var(--space-2);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .tm-computer > .ac-btn {

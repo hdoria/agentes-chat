@@ -127,6 +127,13 @@ export type ActivityKind =
   | "settingReplyStyle"
   | "settingVoice"
   | "sharingScreen"
+  | "joiningMeeting"
+  | "leavingMeeting"
+  | "speakingInMeeting"
+  | "showingInMeeting"
+  | "writingInMeeting"
+  | "invitingToCall"
+  | "callingPerson"
   | "settingCommitLine"
   | "sendingFeedback"
   | "offeringFeedback"
@@ -246,6 +253,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   notebook_write: "updatingMemory",
   propose_instruction_change: "updatingMemory",
   list_events: "checkingCalendar",
+  get_event: "checkingCalendar",
   find_free_time: "checkingCalendar",
   propose_event: "schedulingEvent",
   ask_user: "askingQuestion",
@@ -389,6 +397,13 @@ const BUILTIN: Record<string, ActivityKind> = {
   set_reply_style: "settingReplyStyle",
   set_call_voice: "settingVoice",
   share_call_screen: "sharingScreen",
+  join_meeting: "joiningMeeting",
+  leave_meeting: "leavingMeeting",
+  say_in_meeting: "speakingInMeeting",
+  show_in_meeting: "showingInMeeting",
+  write_in_meeting: "writingInMeeting",
+  invite_to_call: "invitingToCall",
+  call_person: "callingPerson",
   commit_co_author: "settingCommitLine",
   send_feedback: "sendingFeedback",
   offer_feedback: "offeringFeedback",
@@ -415,7 +430,9 @@ const CODING_ACTIVITIES = new Map<string, ActivityKind>([
   ["import_coding_project", "addingProject"],
   ["start_coding_task", "startingTask"],
   ["coding_task_status", "checkingTask"],
+  ["read_coding_session", "checkingTask"],
   ["send_coding_message", "sendingInstructions"],
+  ["write_to_coding_session", "sendingInstructions"],
   ["stop_coding_task", "cancelingTask"],
 ]);
 
@@ -439,6 +456,8 @@ const OWN_TOOLS: Record<string, ActivityKind> = {
   bash: "runningCommandAny",
   shell: "runningCommandAny",
   toolsearch: "findingTools",
+  websearch: "searchingWeb",
+  webfetch: "readingWeb",
 };
 
 /** Catalog connectors (packages/engine/src/connectors/catalog.ts): tools are exposed as `<id>_<tool>`. */

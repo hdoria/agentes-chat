@@ -18,6 +18,7 @@ const meta = {
         "components/ChatCards.tsx",
         "components/MessageMore.tsx",
         "components/ConversationMenu.tsx",
+        "components/TalkAsks.tsx",
       ],
     },
   },
@@ -266,3 +267,87 @@ export const StoppedReplies: StoryObj = screen(ENG, {
     await listStill();
   },
 });
+
+/** Two small questions under messages: letting João talk to Ada, and a report Ada wrote about the app. */
+export const TalkRequestAndReport: StoryObj = screen(ENG, {
+  state: (s) => {
+    s.messages.push(
+      said("msg-talk", { type: "person", id: "u-joao" }, "@ada can you look at the draft?", 4, {
+        mentionedAgentIds: [ADA_ID],
+      }),
+      said("msg-report", { type: "agent", id: ADA_ID }, "The search didn't answer me twice today.", 2, {
+        meta: {
+          feedbackOffer: {
+            id: "report-1",
+            forUserId: "u-walter",
+            summary: "Search timed out",
+            text: "Two searches in a row ended with no answer.",
+            state: "offered",
+          },
+        },
+      } as never),
+    );
+    s.talkAsks = [
+      {
+        id: "ask-1",
+        agentId: ADA_ID,
+        channelId: ENG_ID,
+        messageId: "msg-talk",
+        requesterUserId: "u-joao",
+        status: "pending",
+        decidedByUserId: null,
+        sentTo: [],
+        canDecide: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    return s;
+  },
+  play: async () => {
+    await expect(await page().findByRole("group", { name: /João/ }, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** A channel whose agents don't answer me: the message field says so the first time I write there. */
+export const NobodyAnswers: StoryObj = screen(ENG, {
+  state: (s) => {
+    for (const a of s.agents) a.audience = { mode: "owner", userIds: [] };
+    return s;
+  },
+  play: async () => {
+    const box = await page().findByRole("combobox", { name: /Message/ }, { timeout: 5000 });
+    await userEvent.type(box, "Has anyone seen the report?");
+    await expect(await page().findByText(/No agent here answers you yet/)).toBeVisible();
+  },
+});
+
+/** Writes a question, then picks an agent that isn't in #general from the "@" list (typed after it, words replace the pick). */
+const askOutsider = async () => {
+  const box = await page().findByRole("combobox", { name: "Message #general" }, { timeout: 5000 });
+  await userEvent.type(box, "Why does this page load slowly on phones, @atl");
+  await userEvent.click(await page().findByRole("option", { name: /Atlas/ }));
+};
+
+/** An agent named from outside the channel: over the field, ask it this once or add it. */
+export const OutsideAgent: StoryObj = screen(`/org/${ORG_ID}/c/${GENERAL_ID}`, {
+  play: async () => {
+    await askOutsider();
+    await expect(await page().findByRole("button", { name: "Ask once" })).toBeVisible();
+  },
+});
+
+/** The same with a long name, once "Ask once" is pressed. */
+export const OutsideAgentAskedOnce: StoryObj = {
+  ...screen(`/org/${ORG_ID}/c/${GENERAL_ID}`, {
+    state: (s) => {
+      for (const a of s.agents) if (a.id === ATLAS_ID) a.name = "Atlas the performance and accessibility reviewer";
+      return s;
+    },
+    play: async () => {
+      await askOutsider();
+      await userEvent.click(await page().findByRole("button", { name: "Ask once" }));
+      await expect(await page().findByText(/will answer this message only/)).toBeVisible();
+    },
+  }),
+  tags: ["long-text"],
+};

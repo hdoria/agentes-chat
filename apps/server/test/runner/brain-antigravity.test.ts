@@ -43,13 +43,13 @@ import {
   isOurAgyTool,
   parseAgyError,
 } from "../../runner/brain-antigravity";
-import type { CodexBrainEvent } from "../../runner/brain-codex";
+import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
 import { detectExecutors, inHomeDirs, parseAgyModels } from "../../runner/executors";
 import { addUsualDirs } from "../../runner/login-path";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
 import { antigravityUsage, resetFromWords } from "../../runner/plan-usage";
 import type { Spawn } from "../../runner/scope-gate";
-import { removeDirs, tempDir, waitFor } from "./helpers";
+import { LINUX_ARGUMENT_BYTES, LONG_INSTRUCTIONS, longestArgument, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const managers: AccountManager[] = [];
@@ -62,6 +62,7 @@ afterEach(async () => {
   delete process.env.FAKE_AGY_REFRESH_MS;
   delete process.env.FAKE_AGY_CHECK;
   delete process.env.FAKE_AGY_NO_EFFORT;
+  delete process.env.FAKE_AGY_RESULT_FIRST;
   removeDirs(dirs);
 });
 
@@ -223,6 +224,55 @@ test("a chat turn's guard: init with our server's tools alone; a tool of its own
   expect(antigravityChatBreach(lazyCall(CODEX_MCP_SERVER), true)).toBeNull();
   expect(antigravityChatBreach(lazyCall("evil_server"), true)).toContain("call_mcp_tool");
   expect(antigravityChatBreach(lazyCall(undefined), true)).toContain("call_mcp_tool");
+});
+
+test("a chat turn's guard: a call_mcp_tool written wrong, which the CLI refuses, passes; one that ran, or another server's, stops it", () => {
+  const step = (state: unknown, parameters?: Record<string, unknown>, name = "call_mcp_tool") => ({
+    event: "step_update",
+    step_update: { state, step_type: "tool", tool_name: name, tool_info: { name, ...(parameters && { parameters }) } },
+  });
+  const misspelt = [
+    undefined,
+    {},
+    { ToolName: "post_message" },
+    { ServerName: "", ToolName: "post_message" },
+    { ServerName: null, ToolName: "post_message" },
+    { server_name: CODEX_MCP_SERVER, ToolName: "post_message" },
+    { ServerName: ` ${CODEX_MCP_SERVER}`, ToolName: "post_message" },
+    { ServerName: "agenteschat-agentes", ToolName: "post_message" },
+    { ServerName: "Agenteschat_Agentes", ToolName: "post_message" },
+    { ServerName: "agentes", ToolName: "post_message" },
+    { ServerName: "agenteschat", ToolName: "post_message" },
+  ];
+  for (const parameters of misspelt) {
+    for (const state of ["ACTIVE", "ERROR"]) expect(antigravityChatBreach(step(state, parameters), true)).toBeNull();
+    // Answered: by whom, nobody says.
+    for (const state of ["DONE", undefined, "WAITING"])
+      expect(antigravityChatBreach(step(state, parameters), true)).toContain("of its own (call_mcp_tool");
+    // Without a bridge no tool may be called at all.
+    expect(antigravityChatBreach(step("ACTIVE", parameters), true, false)).toContain("used a tool (call_mcp_tool");
+  }
+  for (const server of ["linear", "evil_agenteschat_agentes", "agentes2", "agent"])
+    expect(antigravityChatBreach(step("ACTIVE", { ServerName: server, ToolName: "save_issue" }), true)).toContain(
+      `of its own (call_mcp_tool: ${server}/save_issue)`,
+    );
+  // The name in the reason is cut and kept to a name's characters, and nothing else of the call is in it.
+  const odd = { ServerName: `x\n<b>${"y".repeat(100)}`, ToolName: "a b", Arguments: { key: "secret_value" } };
+  const why = antigravityChatBreach(step("ACTIVE", odd), true) ?? "";
+  expect(why).toContain("call_mcp_tool: x?b?yyy");
+  expect(why).toContain("/a?b)");
+  expect(why).not.toContain("secret_value");
+  expect(why.length).toBeLessThan(180);
+  expect(antigravityChatBreach(step("ACTIVE", {}, "view_file"), true)).toContain("(view_file)");
+  expect(antigravityChatBreach(step("ERROR", {}, "view_file"), true)).toContain("(view_file)");
+});
+
+test("a chat turn's guard: the CLI saying it couldn't start comes before init; an answer there stops it", () => {
+  const result = (over: Record<string, unknown>) => ({ event: "result", result: { status: "ERROR", ...over } });
+  expect(antigravityChatBreach(result({ num_turns: 0, error: "model x is not recognized" }), false)).toBeNull();
+  expect(antigravityChatBreach(result({ num_turns: 1 }), false)).toContain("before listing");
+  expect(antigravityChatBreach(result({ status: "SUCCESS", num_turns: 0 }), false)).toContain("before listing");
+  expect(antigravityChatBreach({ event: "result" }, false)).toContain("before listing");
 });
 
 test("a turn that went wrong: AGY_ERROR's quota is a plan limit with its reset, a refused sign-in, anything else", () => {
@@ -600,6 +650,84 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "a chat turn that couldn't start (its conversation gone, an effort refused) runs again; any other reason is the CLI's own",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, home, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    process.env.FAKE_AGY_RESULT_FIRST = "1";
+    process.env.FAKE_AGY_NO_EFFORT = "gemini-9-krypton";
+    mkdirSync(path.dirname(antigravityChatsFile(home)), { recursive: true });
+    writeFileSync(
+      antigravityChatsFile(home),
+      JSON.stringify({ [`${ACCOUNT}:${SESSION}`]: "c3b60000-0000-4000-8000-0000000000ff" }),
+    );
+    const chat = { permissions: { mode: "chat" as const }, prompt: "BRIDGE_ONLY and now?" };
+    const lost = await run(
+      ctx,
+      turn({ ...chat, session: { id: SESSION, resume: true }, promptFresh: "So far: hi. BRIDGE_ONLY and now?" }),
+    );
+    expect(lost.at(-1)).toMatchObject({ type: "done" });
+    expect(lost.filter((e) => e.type === "session_fresh")).toHaveLength(1);
+    expect(logOf(log).map((l) => l.args.includes("--conversation"))).toEqual([true, false]);
+    const effort = await run(
+      ctx,
+      turn({ ...chat, runId: RUN.replace(/1$/, "2"), model: "gemini-9-krypton", effort: "medium" }),
+    );
+    expect(effort.at(-1)).toMatchObject({ type: "done" });
+    expect(logOf(log).map((l) => l.args.includes("--effort"))).toEqual([false, false, true, false]);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a conversation the CLI refused for quota is never resumed: a new one reads the whole conversation",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx: bare, home, accountDir } = turnContext(root);
+    const chats = new CodexThreads(antigravityChatsFile(home));
+    const ctx = { ...bare, chats };
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    const resumed = (n: string, prompt: string) =>
+      run(
+        ctx,
+        turn({
+          runId: RUN.replace(/1$/, n),
+          session: { id: SESSION, resume: true },
+          prompt,
+          promptFresh: `So far: hi. ${prompt}`,
+        }),
+      );
+    const refusal = await run(ctx, turn({ prompt: "LIMIT" }));
+    expect(refusal.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+    expect((await resumed("2", "one")).at(-1)).toMatchObject({ type: "done" });
+    expect(logOf(log)).toHaveLength(2);
+    expect(logOf(log).at(-1)?.args).not.toContain("--conversation");
+
+    // One refused before: its first turn goes again on a new conversation, told once.
+    chats.set(`${ACCOUNT}:${SESSION}`, FIRST);
+    const again = await resumed("3", "two");
+    expect(again.at(-1)).toMatchObject({ type: "done" });
+    expect(again.some((e) => e.type === "limit" || e.type === "error")).toBe(false);
+    expect(again.filter((e) => e.type === "session_fresh")).toHaveLength(1);
+    const [old, fresh] = logOf(log).slice(2);
+    expect(old?.args).toContain(FIRST);
+    expect(fresh?.args[1]).toEndWith("So far: hi. two");
+
+    // Out of quota for real: asked twice at most, then the plan's limit.
+    expect((await resumed("4", "LIMIT")).at(-1)).toMatchObject({ code: "plan_limit" });
+    expect(logOf(log)).toHaveLength(6);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
   "an account's turn: none or gone refused, signed out is not_logged_in, a quota is plan_limit, elsewhere than Linux refused",
   async () => {
     const root = tempDir("brain-agy-");
@@ -671,6 +799,21 @@ test.skipIf(!posix)(
       type: "error",
       code: "tools_not_locked",
       message: expect.stringContaining("call_mcp_tool"),
+    });
+    // A call written wrong, which the CLI refuses, then written right: the turn goes on. One answered by nobody named: no.
+    const misspelt = await run(
+      ctx,
+      turn({ ...chat, runId: RUN.replace(/1$/, "e"), prompt: "BRIDGE_ONLY LAZY_MCP MISSPELT" }),
+    );
+    expect(misspelt.at(-1)).toMatchObject({ type: "done" });
+    expect(misspelt.filter((e) => e.type === "tool_call")).toEqual([]);
+    const unsaid = await run(
+      ctx,
+      turn({ ...chat, runId: RUN.replace(/1$/, "f"), prompt: "BRIDGE_ONLY LAZY_MCP UNSAID" }),
+    );
+    expect(unsaid.at(-1)).toMatchObject({
+      code: "tools_not_locked",
+      message: expect.stringContaining("(call_mcp_tool: post_message)"),
     });
     // With the locked agent confirmed at init, a built-in tool or a subagent is still stopped at its step.
     const lazyOwn = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "c"), prompt: "LAZY_MCP" }));
@@ -1104,4 +1247,23 @@ test.skipIf(!posix)(
     expect((await m.list()).find((a) => a.id === offline.id)).toMatchObject({ loggedIn: true, shared: true });
   },
   45_000,
+);
+
+test.skipIf(!posix)(
+  "200 KB of instructions: Antigravity starts, with their beginning and their end",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    const events = await run(ctx, turn({ system: LONG_INSTRUCTIONS }));
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    const args = logOf(log)[0]?.args ?? [];
+    expect(longestArgument(args)).toBeLessThan(LINUX_ARGUMENT_BYTES);
+    expect(args[1]?.startsWith("Rule 0:")).toBe(true);
+    expect(args[1]?.endsWith(`${LONG_INSTRUCTIONS.slice(-200)}\n\nrun the tests`)).toBe(true);
+  },
+  20_000,
 );

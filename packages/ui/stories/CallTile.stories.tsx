@@ -3,7 +3,7 @@ import type { AgentColorName } from "../src/agent/engine.js";
 import { AgentCamera } from "../src/components/AgentCamera";
 import { Avatar } from "../src/components/Avatar";
 import { Button } from "../src/components/Button";
-import { CallTile, type CallTileState } from "../src/components/CallTile";
+import { CallTile, CallTileNotice, type CallTileState } from "../src/components/CallTile";
 import { CallTileSky } from "../src/components/CallTileSky";
 import { HandFace } from "../src/components/PixelHand";
 
@@ -14,6 +14,7 @@ const voice = { current: 0.2 };
 const meta = {
   title: "Kit/Calls/CallTile",
   component: CallTile,
+  subcomponents: { CallTileNotice },
   parameters: { layout: "centered" },
   // The tile takes its size from the call's grid: a 16:9 cell as wide as the stage gives it (`parameters.cell`, 360 by
   // default). A story that draws its own grid sets `cell: false`: Storybook stacks a story's decorators in the meta's.
@@ -98,8 +99,8 @@ export const SilencedAndQuiet: Story = {
     hand: "Hand raised",
   },
 };
-export const Joining: Story = {
-  args: { state: "joining", chip: "Ada will join in a moment", backdrop: sky("sky", "joining") },
+export const Ringing: Story = {
+  args: { state: "ringing", chip: "Ringing", backdrop: sky("sky", "ringing") },
 };
 export const VoiceTimeUsedUp: Story = {
   name: "Voice time used up",
@@ -108,6 +109,15 @@ export const VoiceTimeUsedUp: Story = {
     muted:
       "Voice time for this month is used up. Ada still listens, takes notes and answers in the chat. Voice comes back on January 1.",
   },
+};
+export const Notice: Story = {
+  name: "Why it can't answer",
+  args: { state: "listening", notice: <CallTileNotice icon="alert" words="Claude is signed out" /> },
+};
+export const NoticeNarrow: Story = {
+  name: "Why it can't answer, on a narrow tile",
+  parameters: { cell: 150 },
+  args: { state: "listening", notice: <CallTileNotice plain icon="clock" words="Out of plan usage until 6:20 PM" /> },
 };
 export const Person: Story = {
   args: {
@@ -134,6 +144,18 @@ export const Camera: Story = {
     video: <div style={{ background: "linear-gradient(160deg, #c9d1db, #7d8899)" }} />,
   },
 };
+/** A shared screen: its name and what it is in a band under the picture, whose own foot stays whole. */
+export const SharedScreen: Story = {
+  args: {
+    name: "Maya Demo",
+    foot: "under",
+    chip: "Sharing their screen",
+    face: <Avatar name="Maya Demo" size="fill" />,
+    video: <div style={{ background: "linear-gradient(160deg, #c9d1db, #7d8899)" }} />,
+  },
+};
+/** Someone who just joined, before the workspace's lists have them: a bar where the name goes. */
+export const Naming: Story = { args: { name: "Agent", naming: true, state: "listening" } };
 /** An agent's camera: its room, its face in it, listening. */
 export const AgentCameraOn: Story = {
   name: "Agent camera",
@@ -267,8 +289,8 @@ export const LongNames: Story = {
   parameters: { cell: 200 },
   args: {
     name: "Maximiliana Wolfeschlegelsteinhausenberger",
-    state: "joining",
-    chip: "Maximiliana Wolfeschlegelsteinhausenberger will join in a moment",
+    state: "ringing",
+    chip: "Ringing",
     muted: "Muted",
   },
 };

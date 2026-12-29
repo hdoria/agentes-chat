@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   type BrowserInputEvent,
+  CHROME_FAILURES,
   channelTopic,
   createFakePushSender,
   type MachineRequest,
@@ -11,6 +12,7 @@ import type { ModelRequest } from "@agenteschat/providers";
 import {
   BROWSER_HANDOFF_TOPIC,
   BROWSER_SCOPE,
+  type BrowserLive,
   type BrowserLiveDeps,
   type BrowserLiveMessage,
   browserMachineOf,
@@ -22,6 +24,8 @@ import {
   createBrowserHandoffToolSource,
   createBrowserLive,
   createJobHandlers,
+  createMachineHub,
+  deleteMachine,
   drainOutbox,
   endHandoffForRestart,
   expireBrowserHandoffs,
@@ -34,6 +38,7 @@ import {
   handoffResultText,
   listMessages,
   type MachineCaller,
+  type MachineHub,
   MachineRequestError,
   type MachineStatus,
   markPageRead,
@@ -46,6 +51,7 @@ import {
   requireBrowserAccess,
   requireBrowserControl,
   requirePageRead,
+  setAgentComputerTarget,
   setMessageLinkBase,
   startTakeover,
   stopAgentBrowser,
@@ -57,7 +63,7 @@ import {
 } from "../src";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 import { until } from "./live-fixtures";
-import { pairMachine } from "./machine-fixtures";
+import { dialingComputer, pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -71,6 +77,9 @@ const lastText = (req: ModelRequest) => JSON.stringify(req.messages.at(-1)?.cont
 /** "sign in" asks a person; "probe" acts in the browser (waits while a person is in control). */
 const reply = (req: ModelRequest) => {
   const last = lastText(req);
+  // The person couldn't, and the agent asks again for the same step.
+  if (last.includes("tool_result") && last.includes("the check came back"))
+    return { chunks: [], toolUses: [{ name: "browser_ask_person", input: { instructions: "Sign in to Stripe" } }] };
   if (last.includes("tool_result")) return { chunks: ["Ok."] };
   if (last.includes("start over")) {
     const instructions = "Entre no agentes.chat com a conta administradora; deixe o painel aberto para eu continuar.";
@@ -238,6 +247,19 @@ describe("browser_ask_person", () => {
     await drainOutbox(f.db, f.handlers);
     expect((await handoffs())[0]).toMatchObject({ status: "failed", note: "it asked for Ana's code" });
     expect(lastText(f.provider.calls.at(-1)?.request as ModelRequest)).toContain("it asked for Ana's code");
+  });
+
+  test("after Couldn't, the same run asks nobody again: the agent is pointed to the person's own browser", async () => {
+    await start();
+    await post("@dev sign in please");
+    await drainOutbox(f.db, f.handlers);
+    const [h] = await handoffs();
+    await finishHandoff(deps(), f.owner.id, f.org.id, h?.id ?? "", { result: "failed", note: "the check came back" });
+    await drainOutbox(f.db, f.handlers);
+    expect(await handoffs()).toHaveLength(1);
+    const said = lastText(f.provider.calls.at(-1)?.request as ModelRequest);
+    expect(said).toContain("Nothing was asked: a person already couldn't do it in your browser.");
+    expect(said).toContain("/settings/devices)");
   });
 
   test("Couldn't from someone who never took control releases the browser: the agent acts at once, told who answered", async () => {
@@ -523,7 +545,16 @@ describe("browser_ask_person", () => {
       runId: "00000000-0000-7000-8000-000000000000",
     });
     expect(other).toMatchObject({ isError: true });
-    expect(other?.content).toContain("has been asked to take it");
+    expect(other?.content).toContain("Nobody is using your browser");
+    expect(other?.content).toContain("withdraw_request");
+    const [h] = await handoffs();
+    await claimHandoff(deps(), f.owner.id, f.org.id, h?.id ?? "");
+    const taken = await waitIfPersonInControl(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      runId: crypto.randomUUID(),
+    });
+    expect(taken?.content).toBe("A person has control of your browser. Try again later, or say so in your reply.");
   });
 
   test("a person's message woke the asking run and it ended: the next run's browser call waits on the open help", async () => {
@@ -617,6 +648,58 @@ describe("browser_ask_person", () => {
     // An open handoff wins.
     await f.db.update(schema.agents).set({ browserMachineId: null }).where(eq(schema.agents.id, f.agent.id));
     expect(await browserMachineOf(f.db, f.org.id, f.agent.id)).toBe(other.machineId);
+  });
+
+  test("a pointer to another computer holds only while a mission or a run has its browser there", async () => {
+    const own = await start();
+    const other = await pairMachine(deps(), f.owner.id, f.org.id, { name: "Old box" });
+    const at = () => browserMachineOf(f.db, f.org.id, f.agent.id);
+    await f.db.update(schema.agents).set({ browserMachineId: other.machineId }).where(eq(schema.agents.id, f.agent.id));
+    // Left behind by a move: nothing of the agent's is there.
+    expect(await at()).toBe(own.machineId);
+
+    const { runId } = await runFor(f.owner.id);
+    const run = (values: Partial<typeof schema.agentRuns.$inferInsert>) =>
+      f.db.update(schema.agentRuns).set(values).where(eq(schema.agentRuns.id, runId));
+    await run({ status: "running" });
+    expect(await at()).toBe(own.machineId);
+    await run({ browserMachineId: other.machineId, status: "waiting_input" });
+    expect(await at()).toBe(other.machineId);
+    // Its computer changes meanwhile: the run's browser stays where the run took it.
+    const next = await pairMachine(deps(), f.owner.id, f.org.id, { name: "New box" });
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, next.machineId);
+    expect(await at()).toBe(other.machineId);
+    // A server that restarted never cleared the pointer as the run ended.
+    await run({ status: "done" });
+    expect(await at()).toBe(next.machineId);
+  });
+
+  test("an agent's browser leaves the computer it leaves, unless its mission is there, and one that is removed", async () => {
+    const own = await start();
+    const next = await pairMachine(deps(), f.owner.id, f.org.id, { name: "New box" });
+    const at = () => browserMachineOf(f.db, f.org.id, f.agent.id);
+    await f.db.update(schema.agents).set({ browserMachineId: own.machineId }).where(eq(schema.agents.id, f.agent.id));
+    // Started on the agent's own computer, where it stays: its browser commands still go there.
+    await f.db.insert(schema.missions).values({
+      orgId: f.org.id,
+      threadRootId: crypto.randomUUID(),
+      channelId: f.general.id,
+      agentId: f.agent.id,
+      machineId: own.machineId,
+      title: "t",
+      goal: "g",
+      status: "active",
+      mainSessionId: "s",
+    });
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, next.machineId);
+    expect(await at()).toBe(own.machineId);
+    await f.db.update(schema.missions).set({ status: "done" }).where(eq(schema.missions.agentId, f.agent.id));
+    expect(await at()).toBe(next.machineId);
+
+    // On another computer than the agent's own when that one goes.
+    await deleteMachine(deps(), f.owner.id, f.org.id, own.machineId);
+    const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
+    expect(agent?.browserMachineId).toBeNull();
   });
 
   test("never a hand-off to sign in to our own app: named in the instructions, or the page open on it", async () => {
@@ -875,8 +958,9 @@ describe("take over", () => {
       handoffResultText({ result: "done", note: "Entrei com a conta da loja" }, "takeover", {
         person: "Ana",
         forMs: 125_000,
-        taken: { url: "https://shop.example.com/login", title: "Entrar" },
-        returned: { url: "https://shop.example.com/orders" },
+        // What follows the address may be a sign-in's code or token: it never reaches the agent.
+        taken: { url: "https://shop.example.com/login?next=%2F", title: "Entrar" },
+        returned: { url: "https://shop.example.com/orders?code=fake-code#access_token=fake-token" },
       }),
     ).toBe(
       "A person used your browser and handed it back. The page may have changed: read it again (browser_read) before acting.\n" +
@@ -1542,14 +1626,57 @@ describe("live view", () => {
     const b = viewer(f.owner.id);
     expect((await remote.watch(b.viewer, f.org.id, f.agent.id)).streaming).toBe(false);
     expect(b.got[0]).toMatchObject({ type: "browser.unavailable", reason: "offline" });
+    // Just gone, its runner dialing again (a hand-over, a blip): coming back.
+    await f.db.update(schema.machines).set({ lastSeenAt: new Date() }).where(eq(schema.machines.id, machine.machineId));
+    const gap = viewer(f.owner.id);
+    await remote.watch(gap.viewer, f.org.id, f.agent.id);
+    expect(gap.got[0]).toMatchObject({ type: "browser.unavailable", reason: "reconnecting" });
     // The workspace's own computer asleep in standby: coming back, never offline (ADR 0161).
     await f.db
       .update(schema.machines)
-      .set({ kind: "managed", standbyAt: new Date() })
+      .set({ kind: "managed", standbyAt: new Date(), lastSeenAt: null })
       .where(eq(schema.machines.id, machine.machineId));
     const c = viewer(f.owner.id);
     expect((await remote.watch(c.viewer, f.org.id, f.agent.id)).streaming).toBe(false);
     expect(c.got[0]).toMatchObject({ type: "browser.unavailable", reason: "reconnecting" });
+  });
+
+  test("watched on the process without the computer's link: the link comes and frames flow; not from who watches there", async () => {
+    const machine = await start();
+    const [a, b] = ["a", "b"].map((replicaId) => {
+      const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId, handsOver: true });
+      const live = createBrowserLive({ db: f.db, pubsub: f.pubsub, hub, stopDelayMs: 1 });
+      hub.setBrowserHooks({ ...live.hubHooks, watched: live.watchingOn });
+      return { hub, live };
+    }) as [{ hub: MachineHub; live: BrowserLive }, { hub: MachineHub; live: BrowserLive }];
+    let on = a;
+    const c = await dialingComputer(
+      machine,
+      () => on.hub,
+      {},
+      () => ({ mode: "watch" }),
+    );
+    c.upAMinute();
+    on = b;
+    const mine = viewer(f.owner.id);
+    const { stop, streaming } = await b.live.watch(mine.viewer, f.org.id, f.agent.id);
+    expect(streaming).toBe(true);
+    expect(c.closes.map((x) => x.code)).toEqual([1012]);
+    await c.links[1]?.frame(frame(f.agent.id, 1));
+    await until(() => mine.got.some((m) => m.type === "browser.frame"), "a frame");
+
+    c.upAMinute();
+    on = a;
+    const theirs = viewer("someone-else");
+    expect((await a.live.watch(theirs.viewer, f.org.id, f.agent.id)).streaming).toBe(false);
+    expect(theirs.got).toMatchObject([{ type: "browser.unavailable", reason: "reconnecting" }]);
+    expect(c.closes).toHaveLength(1);
+    expect(mine.got.some((m) => m.type === "browser.unavailable")).toBe(false);
+    stop();
+    for (const { hub, live } of [a, b]) {
+      live.close();
+      await hub.stop();
+    }
   });
 
   test("a browser a person drives from here gets no keep-alive read in front of their clicks", async () => {
@@ -1582,24 +1709,67 @@ describe("live view", () => {
     elsewhere.close();
   });
 
-  test("when the browser moves to another computer, the old stream stops and its viewers reconnect", async () => {
+  test("a computer without Google Chrome is said at once, with its code and which computer it is", async () => {
+    const own = await start();
+    const { hub } = fakeHub((request) => {
+      if (request.op === "browser.stream.start")
+        throw new MachineRequestError("browser_closed", "The agent's browser isn't open");
+      if (request.op === "browser.act") throw new MachineRequestError("browser_unavailable", CHROME_FAILURES.missing);
+      return undefined;
+    });
+    const live = createBrowserLive({ db: f.db, pubsub: f.pubsub, hub });
+    const a = viewer(f.owner.id);
+    await live.watch({ ...a.viewer, open: () => true }, f.org.id, f.agent.id);
+    await until(() => a.got.some((m) => m.type === "browser.unavailable"), "the refusal");
+    expect(a.got.find((m) => m.type === "browser.unavailable")).toMatchObject({
+      reason: "unavailable",
+      code: "browser.chrome_missing",
+      machineId: own.machineId,
+    });
+    live.close();
+  });
+
+  test("when the agent's computer changes, the old stream stops and its viewers reconnect", async () => {
     const own = await start();
     const { hub, calls } = fakeHub();
     const live = createBrowserLive({ db: f.db, pubsub: f.pubsub, hub });
     const a = viewer(f.owner.id);
     await live.watch(a.viewer, f.org.id, f.agent.id);
-    const other = await pairMachine(deps(), f.owner.id, f.org.id, { name: "Mission box" });
-    await f.db.update(schema.agents).set({ browserMachineId: other.machineId }).where(eq(schema.agents.id, f.agent.id));
+    await f.db.update(schema.agents).set({ browserMachineId: own.machineId }).where(eq(schema.agents.id, f.agent.id));
+    const other = await pairMachine(deps(), f.owner.id, f.org.id, { name: "New box" });
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, other.machineId);
+    // Told at once, with nobody watching again first.
+    await until(() => a.got.some((m) => m.type === "browser.unavailable" && m.reason === "reconnecting"), "the move");
     const b = viewer(f.owner.id);
     await live.watch(b.viewer, f.org.id, f.agent.id);
-    await Bun.sleep(5);
-    expect(a.got.some((m) => m.type === "browser.unavailable" && m.reason === "reconnecting")).toBe(true);
     expect(calls.some((c) => c.op === "browser.stream.stop")).toBe(true);
     // Frames from the old computer no longer reach anyone; the new one's do.
     live.hubHooks.frame(own.machineId, frame(f.agent.id, 1));
     live.hubHooks.frame(other.machineId, frame(f.agent.id, 2));
     expect(a.got.filter((m) => m.type === "browser.frame")).toHaveLength(0);
     expect(b.got.filter((m) => m.type === "browser.frame")).toHaveLength(1);
+    live.close();
+  });
+
+  test("the agent's computer changes while a person is in control: the view follows once they hand back", async () => {
+    const own = await start();
+    const { hub, calls } = fakeHub();
+    const live = createBrowserLive({ db: f.db, pubsub: f.pubsub, hub });
+    const a = viewer(f.owner.id);
+    await live.watch(a.viewer, f.org.id, f.agent.id);
+    const moved = () => a.got.some((m) => m.type === "browser.unavailable" && m.reason === "reconnecting");
+    const takeover = await startTakeover(live.handoffDeps, f.owner.id, f.org.id, f.agent.id);
+    const next = await pairMachine(deps(), f.owner.id, f.org.id, { name: "New box" });
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, next.machineId);
+    await Bun.sleep(20);
+    expect(moved()).toBe(false);
+    await finishHandoff(live.handoffDeps, f.owner.id, f.org.id, takeover.id, { result: "done" });
+    await until(moved, "the move");
+    expect(calls.at(-1)?.op).toBe("browser.stream.stop");
+    await live.watch(a.viewer, f.org.id, f.agent.id);
+    live.hubHooks.frame(own.machineId, frame(f.agent.id, 1));
+    live.hubHooks.frame(next.machineId, frame(f.agent.id, 2));
+    expect(a.got.flatMap((m) => (m.type === "browser.frame" ? [m.seq] : []))).toEqual([2]);
     live.close();
   });
 

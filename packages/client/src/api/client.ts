@@ -76,9 +76,15 @@ import type {
   AgentBrowserSettings,
   AgentChannel,
   AgentComputer,
+  AgentCopy,
   AgentDatabase,
   AgentDatabaseInput,
   AgentDetail,
+  AgentEmailConversation,
+  AgentEmailFilter,
+  AgentEmailInput,
+  AgentEmailPage,
+  AgentEmailSettings,
   AgentForYou,
   AgentGroup,
   AgentGroupPatch,
@@ -103,6 +109,7 @@ import type {
   AgentSkill,
   AgentStatus,
   AgentStyle,
+  AgentsPause,
   AgentUsage,
   AiAccounts,
   AiStatus,
@@ -139,6 +146,7 @@ import type {
   BrainScope,
   BrowserHandoff,
   BrowserPairing,
+  BrowserPairingInput,
   BrowserProfile,
   CalendarEvent,
   CalendarEventInput,
@@ -196,9 +204,11 @@ import type {
   DriveLinkInspection,
   DriveLinkTarget,
   EmailChange,
+  EmailDomain,
   EndpointCheck,
   EndpointModel,
   EndpointStyle,
+  ExternalCalendar,
   FeedbackFile,
   FeedbackInput,
   FeedbackOffer,
@@ -282,12 +292,14 @@ import type {
   MailImapInput,
   MailProviders,
   Me,
+  MeetingGoogle,
   Member,
   Memory,
   Message,
   MessageCard,
   MessageCards,
   MessagePin,
+  MessageVersion,
   Mission,
   MissionBrain,
   MissionCommand,
@@ -363,6 +375,7 @@ import type {
   Routine,
   RoutineHook,
   RoutineInput,
+  RoutineModelView,
   RoutinePatch,
   RoutineRun,
   RoutineRunCall,
@@ -468,6 +481,8 @@ import type {
   WorkspaceActionCardView,
   WorkspaceBoot,
   WorkspaceBootPart,
+  WorkspaceEmail,
+  WorkspaceEmailInput,
   WorkspaceLimits,
   WorkspaceMode,
   WorkThreadResult,
@@ -687,7 +702,7 @@ export interface ApiClient {
     endpointModels(
       session: string,
       input: { style: EndpointStyle; baseURL: string; apiKey?: string },
-    ): Promise<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>;
+    ): Promise<{ baseURL: string; models: { id: string; label?: string; images?: boolean }[]; error?: string }>;
     /** Uses a row of what the person already has (`ViewConnectAi.have`), and ends the page. */
     pickHave(session: string, input: ViewHaveUse): Promise<{ label: string }>;
     /** Begins a plan's sign-in on the workspace's computer. `view.no_computer` (409) where there is none. */
@@ -707,6 +722,21 @@ export interface ApiClient {
     approval(session: string): Promise<ViewApproval>;
     /** Approves or refuses the page's request, and ends the page. */
     decide(session: string, input: { decision: "approve" | "refuse"; reason?: string }): Promise<{ status: string }>;
+  };
+  /** The Google account Lodi knows me by in a Google Meet (ADR 0298). Per person, for all my workspaces. */
+  meetingGoogle: {
+    get(): Promise<MeetingGoogle>;
+    /**
+     * Google's page to open. Back as a connector's sign-in: `connected=meeting-google` on `returnTo`, or
+     * `connector_error=meeting_google.taken`; the phone app and the desktop app's window finish it with
+     * `connectors.completeOAuth(orgId)`. `meeting_google.off` (404).
+     */
+    start(orgId: string, returnTo?: string): Promise<{ authorizeUrl: string }>;
+    unlink(): Promise<void>;
+    /** Which card of a Google Meet offers it to me, by the meeting's call. */
+    offer(orgId: string, callId: string): Promise<{ on: "meeting" | "recap" | null }>;
+    /** Not now, beside that call's meeting: `offer` ends with the second. */
+    skip(orgId: string, callId: string): Promise<void>;
   };
   /** Linking an outside chat surface to my account (ADR 0187). Per person, not per organization. */
   surfaces: {
@@ -837,7 +867,7 @@ export interface ApiClient {
      * Absent from fakes; an older server answers 404 and each list is read on its own.
      */
     boot?(orgId: string, parts?: readonly WorkspaceBootPart[]): Promise<WorkspaceBoot>;
-    /** Replaces my sidebar view here; answers with what the server kept. */
+    /** Changes the parts given of my sidebar view here, a part left out stays; answers with what the server kept. */
     setSidebarView(orgId: string, view: SidebarView): Promise<SidebarView>;
     /** My profile photo: a square image (JSON only: base64), already cropped. */
     /** `portrait`: the recipe of a portrait drawn in the app; it comes back on the address as a `#px=` fragment. */
@@ -935,7 +965,13 @@ export interface ApiClient {
      * Configurações › IA e uso › Uso (ADR 0296): will the AI last until it renews, and a period's use; `account` (a
      * `sources` key) narrows it to one account, null or absent is every one.
      */
-    usageOverview(orgId: string, period?: UsageOverviewPeriod, account?: string | null): Promise<UsageOverview>;
+    /** `zone`: the reader's time zone, for the hours of each part. */
+    usageOverview(
+      orgId: string,
+      period?: UsageOverviewPeriod,
+      account?: string | null,
+      zone?: string | null,
+    ): Promise<UsageOverview>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */
     peopleUsage(orgId: string, period?: { since?: string; until?: string }): Promise<PeopleUsage>;
     /** Where the CSV of `peopleUsage` downloads from, one row per person per day. */
@@ -1016,16 +1052,22 @@ export interface ApiClient {
       input: { agentId: string; fromChannelId: string | null; toChannelId: string; reason: string },
     ): Promise<{ channelId: string; messageId: string; rightHandId: string }>;
     create(orgId: string, input: AgentInput): Promise<Agent>;
+    /**
+     * A new agent with its settings, skills and apps, never its memories, chats, channels, routines or files
+     * (`duplicatesAgent`). `left`: what the source has and the person may not give, kept out of the copy.
+     */
+    duplicate(orgId: string, agentId: string, name: string): Promise<AgentCopy>;
     /** An agent's proposal of a new agent, by its card's message (ADR 0081). */
     proposal(orgId: string, messageId: string): Promise<AgentProposal>;
     /**
      * "Criar" on the card: the agent as proposed, with each line the person may give it. With `test` ("Criar e
      * testar", ADR 0137) the clicker's DM with it opens (`testChannelId`), its `firstTask` in the composer, unsent.
+     * `audience`: who talks to it, as chosen on the card; without it, who the draft says, else only me.
      */
     createProposed(
       orgId: string,
       messageId: string,
-      options?: { test?: boolean },
+      options?: { test?: boolean; audience?: AgentAudience },
     ): Promise<{ agent: Agent; proposal: AgentProposal; ai: SuggestedAi["kind"]; testChannelId?: string | null }>;
     /** "Pedir a um admin" on a card the person it is for can't create (ADR 0137): to whoever may, once. */
     askProposal(orgId: string, messageId: string): Promise<AgentProposal>;
@@ -1033,8 +1075,15 @@ export interface ApiClient {
     proposalRoutine(orgId: string, messageId: string): Promise<AgentProposal>;
     /** Says no to it (who may create agents): the card stays, marked denied. */
     denyProposal(orgId: string, messageId: string): Promise<AgentProposal>;
-    /** "Criar o time" on the right hand's team card: everything at once, or nothing and the card's `error`. */
-    createTeam(orgId: string, messageId: string): Promise<{ card: TeamProposalCard; noAi?: string[] }>;
+    /**
+     * "Criar o time" on the right hand's team card: everything at once, or nothing and the card's `error`. `audience`:
+     * who talks to its agents, as chosen on the card; without it, who the card says, else only me.
+     */
+    createTeam(
+      orgId: string,
+      messageId: string,
+      audience?: AgentAudience,
+    ): Promise<{ card: TeamProposalCard; noAi?: string[] }>;
     denyTeam(orgId: string, messageId: string): Promise<{ card: TeamProposalCard }>;
     /** "Desfazer" on the team's receipt, within a day. */
     undoTeam(orgId: string, messageId: string): Promise<{ card: TeamProposalCard }>;
@@ -1054,6 +1103,8 @@ export interface ApiClient {
       orgId: string,
       templateId: string,
       locale?: string,
+      /** Who talks to its agents; without it, only me. */
+      audience?: AgentAudience,
     ): Promise<{
       channelId: string;
       messageId: string;
@@ -1118,7 +1169,7 @@ export interface ApiClient {
     endpointModels(
       orgId: string,
       input: { style: EndpointStyle; baseURL: string; apiKey?: string },
-    ): Promise<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>;
+    ): Promise<{ baseURL: string; models: { id: string; label?: string; images?: boolean }[]; error?: string }>;
     /** Changes an endpoint's models and prices, then tests each again. */
     setEndpointModels(
       orgId: string,
@@ -1152,6 +1203,8 @@ export interface ApiClient {
     usageQueue(orgId: string, agentId: string): Promise<UsageQueue>;
     /** "Don't run any": nothing waiting on its plan or budget runs (the agent's owner and admins). */
     cancelUsageQueue(orgId: string, agentId: string): Promise<{ canceled: number; skipped: number }>;
+    /** "Try now": what waits at its plan's limit asks the plan again; still there, it waits as before (`mayContinueUsage`). */
+    retryUsageQueue(orgId: string, agentId: string): Promise<{ resumed: number }>;
     /** The team file / agent definitions behind a GitHub link, read by the backend (onboarding import; nothing saved). */
     importFromGithub(
       orgId: string,
@@ -1228,7 +1281,12 @@ export interface ApiClient {
      * folder is never overwritten (`exists`); a credential store is refused (`import.secret_file`).
      */
     copyFile(orgId: string, input: ImportFileInput): Promise<ImportedFile>;
-    /** Same-origin URL that downloads this workspace as a bundle (`.json`). */
+    /**
+     * This workspace as a zip (its bundle, the wiki and the Drive): asks whether it can be downloaded (429
+     * `rate_limited`) and gives the address that does.
+     */
+    exportZip(orgId: string): Promise<{ url: string; name: string }>;
+    /** Same-origin URL that downloads this workspace as a bundle (`.json`), with no wiki and no files. */
     exportUrl(orgId: string): string;
   };
   /**
@@ -1343,6 +1401,8 @@ export interface ApiClient {
         attachments?: string[];
         /** Sent from the thread panel ("Responder"), with `threadId`: the thread gets `openedByReplyAt`. */
         openThread?: boolean;
+        /** Agents `body` names that aren't in the channel, to answer this one message without joining it. */
+        askOnce?: string[];
         /** "Parar e mandar": an agent working here stops its current step and reads this now. */
         steer?: "now";
         /**
@@ -1358,13 +1418,37 @@ export interface ApiClient {
         liveRef?: LiveRefInput;
         /** "Citar": the passages quoted in `body`, in order, each with its message or file. Stored as `meta.quotes`. */
         quotes?: { text: string; messageId?: string; artifactId?: string }[];
+        /**
+         * "Encaminhar" (ADR 0337): a message I can read, passed on here with `body` as my comment (may be empty). The
+         * server stores `meta.forwarded` and brings its files. 404 `message.forward_not_found`, 403
+         * `message.forward_confidential`, 400 `message.forward_nothing`.
+         */
+        forward?: string;
+        /** Coding sessions of mine `body` names as `#handle`. The server stores the ones it links in `meta.codingRefs`. */
+        codingRefs?: { handle: string; connectionId: string; sessionId: string }[];
+        /** An app or an agent worded `body`, even in part, and I sent it with a button (`UNTYPED`). */
+        untyped?: true;
       },
     ): Promise<Message>;
+    /** Changes the words of a message I wrote. 409 `message.not_editable`: a voice message, a card's answer… */
+    editMessage(orgId: string, messageId: string, body: string): Promise<Message>;
+    /** Deletes a message I wrote; `restoreMessage` brings it back for 30 days. */
+    deleteMessage(orgId: string, messageId: string): Promise<void>;
+    /** Undo of `deleteMessage`. 404 `message.erased` once its words were erased. */
+    restoreMessage(orgId: string, messageId: string): Promise<Message>;
+    /** What a message said: its words now first, then each earlier one, newest first. */
+    messageVersions(orgId: string, messageId: string): Promise<MessageVersion[]>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
     react(orgId: string, messageId: string, reaction: string): Promise<ReactionCount[]>;
     unreact(orgId: string, messageId: string, reaction: string): Promise<ReactionCount[]>;
     /** Corrects an agent's reply: it becomes a lesson for that agent. */
     correct(orgId: string, messageId: string, body: string): Promise<void>;
+    /**
+     * The conversation, or one thread of it, summed up for me alone: nothing is posted or stored. `text` is Markdown;
+     * `agentId` is the agent to show it from (null: none here I may talk to). 409 `summary.no_model` (its
+     * `params.agentId` is that agent, to ask them instead) or `summary.nothing`; 5 a minute.
+     */
+    summary(orgId: string, channelId: string, threadId?: string): Promise<{ text: string; agentId: string | null }>;
     /**
      * "Responder agora" once an AI is connected: the agent answers what it couldn't. `messageId` is its
      * no-AI card or the person's message. 409 `ai.still_missing` while there's still no AI.
@@ -1399,6 +1483,8 @@ export interface ApiClient {
       reason?: string,
       always?: boolean | "everyone",
       via?: string,
+      /** The person was shown the whole of it: a request that is `readFirst` takes it (else 409 `approval.read_first`). */
+      read?: boolean,
     ): Promise<Approval>;
     refuse(orgId: string, approvalId: string, reason?: string, via?: string): Promise<Approval>;
     /** Withdraws an action approved ahead before its time: its routine's run won't do it. */
@@ -1415,7 +1501,9 @@ export interface ApiClient {
     ): Promise<{ approvals: Approval[]; skipped: string[] }>;
     /** What the agent runs without asking ("Aprovar sempre"), oldest first. */
     rules(orgId: string, agentId: string): Promise<ApprovalRule[]>;
-    /** The agent asks again for that kind (admins and the agent's owner). */
+    /** Approves a connected app's tool for good before it asks (`AccessTool.rule`); what already waits stays. */
+    addRule(orgId: string, agentId: string, input: { connectionId: string; tool: string }): Promise<void>;
+    /** The agent asks again for that kind (admins, the agent's owner, a personal connection's person). */
     removeRule(orgId: string, agentId: string, ruleId: string): Promise<void>;
     /** Who approves for me, and whom I approve for (ADR 0139). */
     covers(orgId: string): Promise<ApprovalCovers>;
@@ -1437,7 +1525,8 @@ export interface ApiClient {
     list(orgId: string, options?: { others?: boolean }): Promise<Connection[]>;
     /**
      * `personal`: the person's own connection, which any member adds. `serverUrl`: a git host at an address of one's
-     * own (a company's GitLab, a git server).
+     * own (a company's GitLab, a git server). `initialAgentIds`: the agents a first connection is for (none with an
+     * empty list), every one when absent.
      */
     connectWithKey(
       orgId: string,
@@ -1449,16 +1538,18 @@ export interface ApiClient {
         serverUrl?: string;
         /** "Reconectar" on one account of a connector that takes several: that connection is the one replaced. */
         connectionId?: string;
+        initialAgentIds?: string[];
       },
     ): Promise<Connection>;
     /**
      * Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own.
      * `viaComputer`: an MCP sign-in returns through the person's desktop app (ADR 0299); the answer says when it does.
+     * `initialAgentIds`: as in `connectWithKey`.
      */
     startOAuth(
       orgId: string,
       connector: string,
-      input: { returnTo: string; personal?: boolean; viaComputer?: boolean },
+      input: { returnTo: string; personal?: boolean; viaComputer?: boolean; initialAgentIds?: string[] },
     ): Promise<OAuthStart>;
     /**
      * The desktop app's window listens for a sign-in through the computer (`connector.relay.arm`) on `device`, or its
@@ -1481,7 +1572,8 @@ export interface ApiClient {
       orgId: string,
       input: { state: string; code: string; iss?: string },
     ): Promise<{
-      connectionId: string;
+      /** Absent for `meeting-google` (`meetingGoogle`), which makes no connection. */
+      connectionId?: string;
       connector: string;
       /** Absent from an older server. */
       outcome?: ConnectOutcome;
@@ -1548,8 +1640,13 @@ export interface ApiClient {
   /** Bring your own devices: computers people connect and the phones they reach, as agents' targets. */
   devices: {
     list(orgId: string): Promise<DevicesList>;
-    pairBrowser(orgId: string): Promise<BrowserPairing>;
-    updateBrowser(orgId: string, id: string, input: { name?: string; agentIds?: string[] }): Promise<void>;
+    /** A server older than `input` ignores it: the browser then joins with no agent. */
+    pairBrowser(orgId: string, input?: BrowserPairingInput): Promise<BrowserPairing>;
+    updateBrowser(
+      orgId: string,
+      id: string,
+      input: { name?: string; agentIds?: string[]; machineId?: string | null },
+    ): Promise<void>;
     removeBrowser(orgId: string, id: string): Promise<void>;
     updateComputer(orgId: string, machineId: string, input: ComputerDeviceInput): Promise<ComputerDevice>;
     /** Admins: people's computers may help when the workspace's is full or away, or none may. */
@@ -1875,7 +1972,8 @@ export interface ApiClient {
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
     /** "Forget all" on the right hand's Memory tab: what it learned from me on its own, for me alone. */
     forgetRightHandLearned(orgId: string): Promise<{ forgotten: number }>;
-    edit(orgId: string, memoryId: string, text: string): Promise<Memory>;
+    /** Its text and its title (`summary`) together: a new text sent alone clears the title. */
+    edit(orgId: string, memoryId: string, to: { text: string; title: string }): Promise<Memory>;
     setPinned(orgId: string, memoryId: string, pinned: boolean): Promise<Memory>;
     setArchived(orgId: string, memoryId: string, archived: boolean): Promise<Memory>;
     /** Confirmar (ADR 0167): trusted and verified, by who may edit it or the person who said it. */
@@ -1920,9 +2018,12 @@ export interface ApiClient {
         headers?: RequestHeader[];
         /** The person's own connection, which any member adds. */
         personal?: boolean;
+        /** The agents a new account is for (none with an empty list); every one when absent. */
         initialAgentIds?: string[];
         /** Its sign-in returns through the person's desktop app (ADR 0299). */
         viaComputer?: boolean;
+        /** A one-click server typed at an address of one's own: its catalog id, kept on the connection. */
+        preset?: string;
       },
     ): Promise<CustomConnectStart>;
     /** Lists the server's tools again; new ones come in at the classifier's level. */
@@ -2008,8 +2109,10 @@ export interface ApiClient {
     ): Promise<SecretRequest>;
   };
   issues: {
-    /** `projectId`: only that project's tasks, or `none` for the ones with no project. */
-    list(orgId: string, filters?: { q?: string; projectId?: string }): Promise<Issue[]>;
+    /** `projectId`: only that project's tasks, or `none` for the ones with no project. `idle`: only the idle ones. */
+    list(orgId: string, filters?: { q?: string; projectId?: string; idle?: boolean }): Promise<Issue[]>;
+    /** How many tasks nobody touched for a month, those past the list's cap too. */
+    idleCount(orgId: string, projectId?: string): Promise<number>;
     get(orgId: string, number: number): Promise<Issue>;
     create(orgId: string, input: IssueInput): Promise<Issue>;
     update(orgId: string, id: string, patch: IssuePatch): Promise<Issue>;
@@ -2233,6 +2336,8 @@ export interface ApiClient {
     runs(orgId: string, id: string): Promise<RoutineRun[]>;
     /** Its script with its code (ADR 0317), for who reads its prompt; null without one. */
     script(orgId: string, id: string): Promise<RoutineScriptDetail | null>;
+    /** What it may think with (ADR 0331), for who may change it; picked with `update`. */
+    model(orgId: string, id: string): Promise<RoutineModelView>;
     /** "Voltar ao agente": retires its script, and its agent does every run again. */
     undoScript(orgId: string, id: string): Promise<Routine>;
     /** The calls a webhook routine's run carried, as kept (who manages it). */
@@ -2292,11 +2397,11 @@ export interface ApiClient {
       slug: string,
       access: Partial<WikiAccess> & Pick<WikiAccess, "audience">,
     ): Promise<WikiPage>;
-    /** A folder's audience, and the closest limited folder above it. */
+    /** A folder's audience, the closest limited folder above it and the agent that wrote most of its pages. */
     folderAudience(
       orgId: string,
       folder: string,
-    ): Promise<{ own: WikiFolderAudience | null; above: WikiFolderAudience | null }>;
+    ): Promise<{ own: WikiFolderAudience | null; above: WikiFolderAudience | null; writerAgentId?: string | null }>;
     /** Reaches the pages in it and its subfolders, and the pages that land in it later. */
     setFolderAudience(orgId: string, folder: string, access: WikiAccess): Promise<{ folder: string; pages: number }>;
     /** To the trash (restored from the Lixeira for 30 days). */
@@ -2373,6 +2478,8 @@ export interface ApiClient {
   calendar: {
     /** Events, routine runs, reminders, issue deadlines and proposals between `from` and `to` (ISO). */
     range(orgId: string, from: string, to: string): Promise<CalendarRange>;
+    /** The viewer's own Google Calendar between `from` and `to` (ISO, at most two months). */
+    external(orgId: string, from: string, to: string): Promise<ExternalCalendar>;
     create(orgId: string, input: CalendarEventInput): Promise<CalendarEvent>;
     /** Confirms an agent's proposal: creates the event and invites the people. */
     confirmProposal(orgId: string, id: string): Promise<CalendarEvent>;
@@ -2446,15 +2553,24 @@ export interface ApiClient {
       orgId: string,
       input: { title: string; channelId?: string | null; folderId?: string | null; content: ArtifactContent },
     ): Promise<ArtifactDetail>;
-    /** Uploads a file as is (multipart, ≤ 256 MB) to the Drive or to a channel; `upload` reports the share sent. */
+    /**
+     * Uploads a file as is to the Drive or to a channel, up to the server's limit (`AuthConfig.maxFileBytes`): in parts
+     * past 8 MB (ADR 0328), where the same `File` sent again goes on from what arrived. `upload` reports the share sent.
+     */
     upload(
       orgId: string,
       file: File,
       options?: { title?: string; channelId?: string | null; threadId?: string | null; folderId?: string | null },
       upload?: UploadOptions,
     ): Promise<ArtifactDetail>;
-    /** A new version of an uploaded file (multipart, ≤ 256 MB). */
-    uploadVersion(orgId: string, id: string, file: File, options?: { note?: string }): Promise<ArtifactDetail>;
+    /** A new version of an uploaded file, sent as `upload` sends one. */
+    uploadVersion(
+      orgId: string,
+      id: string,
+      file: File,
+      options?: { note?: string },
+      upload?: UploadOptions,
+    ): Promise<ArtifactDetail>;
     /** The bytes of a file version (inline previews of images and PDFs). */
     fileBlob(orgId: string, id: string, version?: number): Promise<Blob>;
     /** Always a new version. `baseVersion` stale → 409. */
@@ -2488,6 +2604,14 @@ export interface ApiClient {
     updateFolder(orgId: string, id: string, patch: { name?: string; parentId?: string | null }): Promise<DriveFolder>;
     /** The folder and its folders go; my files in them to the trash, the rest move up (`kept`). */
     deleteFolder(orgId: string, id: string): Promise<{ trashed: number; kept: number }>;
+    /**
+     * Folders, with all inside them, and files as one zip: asks whether it can be downloaded (400 `drive.zip_too_big`)
+     * and gives the address that does, at most `DRIVE_ZIP_IDS` ids in all.
+     */
+    zip(
+      orgId: string,
+      picked: { files?: string[]; folders?: string[] },
+    ): Promise<{ url: string; name: string; files: number; bytes: number }>;
     trash(orgId: string): Promise<TrashedArtifact[]>;
     /** Back from the trash (409 `artifact.purged` after 30 days). */
     restore(orgId: string, id: string): Promise<ArtifactDetail | undefined>;
@@ -2650,8 +2774,12 @@ export interface ApiClient {
     taskManager?(orgId: string, since?: string, doneToday?: boolean): Promise<TaskManagerView>;
     /** A task's steps for "Ver passos", to whoever sees it in the task manager (no inputs, no outputs). */
     taskSteps?(orgId: string, runId: string): Promise<TaskSteps>;
-    /** Continuar agora on runs paused near a limit (`wait.canContinue`). */
+    /** Continues runs paused near a limit (`wait.canContinue`) or stopped for lack of credit (`canContinue`). */
     continueTasks?(orgId: string, runIds: string[]): Promise<{ continued: number }>;
+    /** Pauses every agent and routine of the workspace (administrators, ADR 0340). */
+    pauseAgents?(orgId: string): Promise<{ paused: AgentsPause | null }>;
+    /** Lets them go on: only what that pause stopped. */
+    resumeAgents?(orgId: string): Promise<{ resumed: number }>;
   };
   /** People's mailboxes for agents (ADR 0038): Gmail/Outlook through Composio, the rest by IMAP/SMTP. */
   mail: {
@@ -2733,9 +2861,19 @@ export interface ApiClient {
     cancel(orgId: string, handoffId: string): Promise<BrowserHandoff>;
     /**
      * Take over while watching; the agent waits until handed back. `runId`: the run whose card it
-     * was taken from (the take over is bound to it, so its card stays in that conversation).
+     * was taken from (the take over is bound to it, so its card stays in that conversation). `callId`: a desktop taken
+     * from that live call, for its people to go on watching; only the answer's `callId` says it is shared. `from`: who
+     * has control of it in that call now, taken over from them (409 once it is someone else's).
      */
-    takeover(orgId: string, agentId: string, runId?: string, screen?: ScreenKind, seat?: Seat): Promise<BrowserHandoff>;
+    takeover(
+      orgId: string,
+      agentId: string,
+      runId?: string,
+      screen?: ScreenKind,
+      seat?: Seat,
+      callId?: string,
+      from?: string,
+    ): Promise<BrowserHandoff>;
     /**
      * The person in control opens a site (a bare host gets https://), or goes back, forward or reloads; a closed
      * browser opens. 409 `browser.not_in_control`, 403 `browser.not_allowed` (outside the agent's sites), 400
@@ -2751,6 +2889,47 @@ export interface ApiClient {
     restart(orgId: string, agentId: string): Promise<void>;
   };
   /**
+   * The agents' own email addresses (ADR 0333), where the workspace has them (`OrgSummary.agentMail`); 404
+   * `agent_mail.off` elsewhere. Only who edits an agent (`Agent.canEdit`) reads and sets its email (403 otherwise).
+   * Optional so older fakes type-check (`createHttpApi` has it).
+   */
+  agentEmail?: {
+    list(
+      orgId: string,
+      agentId: string,
+      query?: { filter?: AgentEmailFilter; q?: string; cursor?: string },
+    ): Promise<AgentEmailPage>;
+    /** 404 `agent_mail.thread_not_found`. Reading it doesn't mark it read. */
+    thread(orgId: string, agentId: string, threadId: string): Promise<AgentEmailConversation>;
+    /** Read or unread, for me alone. `asOf`: of the answer it was read in; what came after stays unread. */
+    markRead(orgId: string, agentId: string, threadId: string, read: boolean, asOf?: string): Promise<void>;
+    /** The whole inbox, for me alone. */
+    markAllRead(orgId: string, agentId: string, asOf?: string): Promise<void>;
+    /**
+     * `true`: what came in it goes to Spam, and so does later email from who wrote it. `false` undoes that, and leaves
+     * alone what was held for another reason.
+     */
+    setSpam(orgId: string, agentId: string, threadId: string, spam: boolean): Promise<AgentEmailConversation>;
+    /** The text of an email held as spam, asked for by a person. 410 `agent_mail.held_gone`. */
+    heldText(orgId: string, agentId: string, threadId: string, itemId: string): Promise<{ text: string }>;
+    /**
+     * A file of an email that came in, `n` as the conversation says it. 400 `agent_mail.file_too_large`, 409
+     * `agent_mail.file_held` and `agent_mail.file_virus`, 410 `agent_mail.file_gone`, 503 `agent_mail.service_down`.
+     */
+    file(orgId: string, agentId: string, threadId: string, itemId: string, n: number): Promise<Uint8Array<ArrayBuffer>>;
+    /**
+     * "Not spam": out of Spam, for the agent to read and answer. One that is out already answers the same. 409 `agent_mail.still_held` (the mail service holds it
+     * all the same), `agent_mail.release_off` (the agent takes no email now); 410 `agent_mail.held_gone`.
+     */
+    release(orgId: string, agentId: string, threadId: string, itemId: string): Promise<AgentEmailConversation>;
+    settings(orgId: string, agentId: string): Promise<AgentEmailSettings>;
+    /** 422 `agent_mail.rule` (`params.entry`: the one that is neither an address nor a domain); nothing is saved. */
+    update(orgId: string, agentId: string, input: AgentEmailInput): Promise<AgentEmailSettings>;
+    /** The workspace's, for who may `configure`. */
+    workspace(orgId: string): Promise<WorkspaceEmail>;
+    updateWorkspace(orgId: string, input: WorkspaceEmailInput): Promise<WorkspaceEmail>;
+  };
+  /**
    * Proxies for agents (ADR 0262): the workspace's and each computer's own, never with their user or password. A
    * computer's own wins there; either comes before a person's lent internet and the usual way.
    */
@@ -2763,6 +2942,24 @@ export interface ApiClient {
     test(orgId: string, input: { machineId: string | null; url?: string }): Promise<AgentProxyTest>;
     /** Saves the proxy an agent's card offers, then tests it. */
     fromCard(orgId: string, messageId: string): Promise<{ proxy: AgentProxyView; test: AgentProxyTest }>;
+  };
+  /**
+   * The workspace's own domain for its agents' email (ADR 0333), for who may configure it. 404 `agent_mail.off` where
+   * agents have no email; each call answers how the domain is now, null without one.
+   */
+  emailDomain?: {
+    get(orgId: string): Promise<EmailDomain | null>;
+    /**
+     * Also starts an expired one again. 400 `agent_mail.domain_invalid`; 409 `agent_mail.domain_taken`,
+     * `agent_mail.domain_exists`, `agent_mail.domain_has_email` (`params.suggestion`: a name to use instead); 429
+     * `agent_mail.domain_limit`.
+     */
+    add(orgId: string, domain: string): Promise<EmailDomain | null>;
+    /** Looks for its records now. */
+    check(orgId: string): Promise<EmailDomain | null>;
+    /** Puts the agents' addresses on it, or back. 409 `agent_mail.domain_not_ready`. */
+    use(orgId: string, inUse: boolean): Promise<EmailDomain | null>;
+    remove(orgId: string): Promise<EmailDomain | null>;
   };
   /**
    * Browser profiles (ADR 0110): named, shared logins on one computer. Everyone sees the list; creating, choosing
@@ -2807,9 +3004,9 @@ export interface ApiClient {
     finishXSignIn(orgId: string, search: string): Promise<PluginInstall>;
   };
   /**
-   * The Vault (ADR 0144): logins, keys and contacts agents use without seeing a password or a key. No answer carries
-   * a value: once saved, it never comes back to an app (§2). Personal items are their owner's alone; team items take
-   * `manage_credentials` to create and edit. Optional so older fakes type-check (`createHttpApi` has it).
+   * The Vault (ADR 0144): logins, keys, certificates and contacts agents use without seeing a password or a key. No
+   * answer carries a value: once saved, it never comes back to an app (§2). Personal items are their owner's alone;
+   * team items take `manage_credentials` to create and edit. Optional so older fakes type-check (`createHttpApi` has it).
    */
   vault?: {
     overview(orgId: string): Promise<VaultOverview>;

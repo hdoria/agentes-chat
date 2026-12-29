@@ -10,20 +10,24 @@ import {
   rowsOf,
   schema,
   sql,
+  type Transaction,
   untimedTransaction,
 } from "@agenteschat/db";
 import { type AgentDeletionDeps, eraseAgent } from "./agent-deletion";
+import { releaseAddresses } from "./agent-mail/addresses";
+import { releaseOwnDomain } from "./agent-mail/domains";
 import { recordAudit } from "./audit";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError } from "./errors";
 import { publishAgentsChanged, publishChannelsChanged, publishListChanged, publishOrgEvent } from "./events";
 import { transcriptKey } from "./file-reader";
+import { abortParts, openUploads } from "./file-uploads";
 import { publishMachineAgentsChanged } from "./machines";
 import { lockOrgMembers } from "./organizations";
 import { enqueue } from "./outbox";
 import { ensureRightHand } from "./right-hand";
 import { closedRefusal, STANDING_COLUMNS } from "./standing";
-import { keptFromDeletion, keptOrg } from "./workspace-deletion";
+import { eraseInBatches, eraseRuns, keptFromDeletion, keptOrg, RUN_BATCH } from "./workspace-deletion";
 
 const { agents, channels, channelMembers, organizations, organizationMembers, rightHandSeats } = schema;
 
@@ -43,7 +47,7 @@ const KEPT_COLUMNS = { ...STANDING_COLUMNS, deletionHoldAt: organizations.deleti
 /**
  * Tenant tables a reset leaves as they are: the workspace's settings, its people and how they join (and the apps they
  * have open), their own settings there, AI accounts and what their keys' models may write, computers, connectors, the
- * Vault (people's own logins among them) and storage, usage and the audit. `blobs` is a storage: the
+ * Vault (people's own logins among them) and storage, usage and the audit. `blobs` (with `blob_parts`) is a storage: the
  * erased files' bytes leave it through their store. `outbox` keeps only the jobs of `RESET_KEEPS_JOBS`, and
  * `outbox_dedupe` every key, as the outbox's finished rows do.
  */
@@ -100,6 +104,7 @@ export const RESET_KEEPS = [
   "integration_apps",
   "oauth_app_requests",
   "blobs",
+  "blob_parts",
   "usage_records",
   "connector_usage_days",
   "composio_usage",
@@ -146,11 +151,17 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
 export const RESET_ERASES = [
   "integration_app_channels",
   "agent_actions",
+  "agent_addresses",
   "agent_budget_periods",
   "agent_checkouts",
   "agent_consultations",
   "agent_groups",
   "agent_learning_days",
+  "agent_mail_domains",
+  "agent_mail_items",
+  "agent_mail_reads",
+  "agent_mail_spam_senders",
+  "agent_mail_threads",
   "agent_notebook_versions",
   "agent_pictures",
   "agent_plugins",
@@ -183,6 +194,7 @@ export const RESET_ERASES = [
   "calendar_attendees",
   "calendar_events",
   "calendar_proposals",
+  "call_meetings",
   "call_participants",
   "call_recordings",
   "call_utterances",
@@ -192,6 +204,8 @@ export const RESET_ERASES = [
   "channel_reads",
   "code_sessions",
   "coding_destinations",
+  "coding_steps",
+  "coding_links",
   "coding_tasks",
   "messages",
   "channels",
@@ -211,6 +225,7 @@ export const RESET_ERASES = [
   "drive_public_items",
   "drive_public_links",
   "drive_folders",
+  "file_uploads",
   "first_agent_proposals",
   "first_deliveries",
   "github_items",
@@ -236,9 +251,12 @@ export const RESET_ERASES = [
   "mail_seen",
   "mail_sends",
   "mail_watches",
+  "meeting_invites",
   "message_client_ids",
+  "message_forwards",
   "message_pins",
   "message_reactions",
+  "message_versions",
   "mission_decisions",
   "mission_deliveries",
   "mission_events",
@@ -297,6 +315,7 @@ export const RESET_STORED_FILES = [
   "voice_clips",
   "skill_files",
   "machine_file_pulls",
+  "file_uploads",
 ] as const;
 
 /** Messages deleted per statement before the reset's transaction. */
@@ -354,13 +373,17 @@ export async function requestReset(db: Database, actorId: string, orgId: string)
 /**
  * The `org.reset` job: a no-op unless a reset is under way, and while the workspace is kept as a deletion past its
  * date is (`keptFromDeletion`): it waits, and `enqueueWaitingResets` comes back for it. Every agent goes as deleting it does (its work stops, its
- * secrets and sign-ins leave its computer, its row stays as a tombstone), the right hand included. Its messages go
- * in batches; then one transaction empties `RESET_ERASES` and its jobs for them, marks the right hand's places removed, makes the right hand and #general again
+ * secrets and sign-ins leave its computer, its row stays as a tombstone), the right hand included. Its messages and
+ * its runs go in batches; then one transaction empties `RESET_ERASES` and its jobs for them, marks the right hand's places removed, makes the right hand and #general again
  * (everyone in it, its maker the same), opens the onboarding and clears the reset. After it commits, the erased files'
  * bytes and browser profiles leave their stores and computers, and every member's apps hear `org.reset`. Safe to run
  * again: each step only takes what is still there. Returns whether it reset.
  */
-export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBatch = MESSAGE_BATCH } = {}) {
+export async function resetWorkspace(
+  deps: ResetDeps,
+  orgId: string,
+  { messageBatch = MESSAGE_BATCH, runBatch = RUN_BATCH } = {},
+) {
   const { db } = deps;
   const [org] = await db
     .select({ at: organizations.resetRequestedAt, by: organizations.resetRequestedBy, ...KEPT_COLUMNS })
@@ -377,14 +400,17 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
   for (const agent of live) await eraseAgent(deps, actorId, orgId, agent.id);
 
   const files = deps.blobs ? await storedFiles(db, orgId) : [];
+  const uploads = deps.blobs ? await openUploads(db, orgId) : [];
   const profiles = await db
     .select({ id: schema.browserProfiles.id, machineId: schema.browserProfiles.machineId })
     .from(schema.browserProfiles)
     .where(and(eq(schema.browserProfiles.orgId, orgId), isNull(schema.browserProfiles.deletedAt)));
   // Ahead of the transaction, each batch its own: a crash leaves the reset asked for, and the next run deletes the rest.
-  if (!(await eraseMessages(db, orgId, org.at, messageBatch))) return false;
+  const allowed = stillAsked(orgId, org.at);
+  if (!(await eraseMessages(db, orgId, messageBatch, allowed))) return false;
+  if (!(await eraseRuns(db, orgId, runBatch, allowed))) return false;
 
-  // Untimed: it empties every table the workspace has rows in, its runs' steps included.
+  // Untimed: it empties every other table the workspace has rows in.
   const done = await untimedTransaction(db, async (tx) => {
     await lockOrgMembers(tx, orgId);
     const [still] = await tx
@@ -416,13 +442,18 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
           notInArray(schema.outbox.kind, [...RESET_KEEPS_JOBS]),
         ),
       );
-    // ponytail: one transaction for every table but the messages' bulk; batch others if a reset outlives the job's lease.
+    // Of an agent made while the ones above went: theirs were released as they were erased.
+    await releaseAddresses(tx, eq(schema.agentAddresses.orgId, orgId));
+    await releaseOwnDomain(tx, orgId);
+    // ponytail: one transaction for every table but the bulk of messages and runs; batch others if a reset outlives
+    // the job's lease.
     for (const table of RESET_ERASES) {
       if (table === "messages") {
         await tx.execute(
           sql`delete from messages where channel_id in (select id from channels where org_id = ${orgId}::uuid)`,
         );
-      } else {
+        // Steps go with their runs: no index of them starts with `org_id`, so asking by it reads every workspace's.
+      } else if (table !== "agent_run_steps") {
         await tx.execute(sql`delete from ${sql.identifier(table)} where org_id = ${orgId}::uuid`);
       }
     }
@@ -437,7 +468,14 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
       select org_id, ${made.id}::uuid, user_id from ${organizationMembers} where org_id = ${orgId}::uuid`);
     await tx
       .update(organizations)
-      .set({ onboardingStep: "context", onboardedAt: null, resetRequestedAt: null, resetRequestedBy: null })
+      .set({
+        onboardingStep: "context",
+        onboardedAt: null,
+        resetRequestedAt: null,
+        resetRequestedBy: null,
+        agentsPausedAt: null,
+        agentsPausedByUserId: null,
+      })
       .where(eq(organizations.id, orgId));
     await recordAudit(tx, {
       orgId,
@@ -455,6 +493,8 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
     const store = await deps.blobs?.forConfig(orgId, file.storageConfigId).catch(() => null);
     await store?.delete(file.blobKey).catch(() => undefined);
   }
+  // An upload under way has no file yet, only the parts that arrived.
+  for (const upload of uploads) if (deps.blobs) await abortParts(deps.blobs, upload).catch(() => undefined);
   for (const profile of profiles) {
     await deps.hub
       ?.call(profile.machineId, { op: "browser.profile.delete", profile: { id: profile.id } }, { timeoutMs: 30_000 })
@@ -519,29 +559,26 @@ async function storedFiles(db: Database, orgId: string) {
 }
 
 /**
- * Each batch checks, with the workspace's row held, that this reset is still under way and nothing keeps it: a hold
- * placed meanwhile keeps the rest, and a second `org.reset` job running late never takes what the workspace posted
- * after the first one finished. False when it stopped for that.
+ * Asked in each batch, holding the workspace's row: whether this reset is still under way and nothing keeps it. A hold
+ * placed meanwhile keeps the rest, and a second `org.reset` job running late never takes what the workspace made after
+ * the first one finished.
  */
-async function eraseMessages(db: Database, orgId: string, at: Date, batch: number) {
+const stillAsked = (orgId: string, at: Date) => async (tx: Transaction) => {
+  const [still] = await tx
+    .select({ at: organizations.resetRequestedAt, ...KEPT_COLUMNS })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .for("share");
+  return still?.at?.getTime() === at.getTime() && !keptFromDeletion(still);
+};
+
+/** Its messages, a channel at a time (no index of them starts with `org_id`). False when it stopped (`stillAsked`). */
+async function eraseMessages(db: Database, orgId: string, batch: number, allowed: ReturnType<typeof stillAsked>) {
   const all = await db.select({ id: channels.id }).from(channels).where(eq(channels.orgId, orgId));
   for (const { id } of all) {
-    for (;;) {
-      const gone = await db.transaction(async (tx) => {
-        const [still] = await tx
-          .select({ at: organizations.resetRequestedAt, ...KEPT_COLUMNS })
-          .from(organizations)
-          .where(eq(organizations.id, orgId))
-          .for("share");
-        if (still?.at?.getTime() !== at.getTime() || keptFromDeletion(still)) return null;
-        return rowsOf(
-          await tx.execute(sql`delete from messages where (id, created_at) in
-            (select id, created_at from messages where channel_id = ${id}::uuid limit ${batch}) returning 1 as gone`),
-        ).length;
-      });
-      if (gone === null) return false;
-      if (gone < batch) break;
-    }
+    const statement = sql`delete from messages where (id, created_at) in
+      (select id, created_at from messages where channel_id = ${id}::uuid limit ${batch}) returning 1 as gone`;
+    if (!(await eraseInBatches(db, statement, batch, allowed))) return false;
   }
   return true;
 }

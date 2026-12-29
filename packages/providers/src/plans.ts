@@ -361,7 +361,8 @@ export function readPlanModels(plan: CodingPlan, body: unknown): PlanModel[] {
     const needs = known?.needs ?? (maker === "deepseek" ? "globalRegion" : trains);
     const textOnly = known ? known.images === false : maker === "deepseek";
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
-    const { reasoningContent: _chatOnly, ...limits } = readModelLimits(raw);
+    // Whether it reads pictures is the table's or the maker's (`textOnly`), not the list's.
+    const { reasoningContent: _chatOnly, images: _listed, ...limits } = readModelLimits(raw);
     listed.set(id, {
       id,
       ...limits,
@@ -621,10 +622,22 @@ export const ACCOUNT_ONLY_BRAINS = ["antigravity", "grok", "devin"] as const;
 export const accountOnlyBrain = (kind: string) => (ACCOUNT_ONLY_BRAINS as readonly string[]).includes(kind);
 
 /**
- * The kinds whose subscriptions a run may go on with at a plan's limit, each within its own kind (ADR 0041 §6). Never
- * Antigravity: Google forbids automating account rotation (ADR 0143). Not Grok, Cursor or OpenCode.
+ * The kinds whose subscriptions a run may go on with at a plan's limit, whatever its own (ADR 0041 §6). Not Grok,
+ * Cursor or OpenCode.
  */
-export const NEXT_ACCOUNT_KINDS: readonly string[] = ["claude_code", "codex"];
+export const NEXT_ACCOUNT_KINDS: readonly string[] = ["claude_code", "codex", "antigravity"];
+const NO_ROTATION_KIND = "antigravity";
+
+/**
+ * The kinds of account a run on `kind` may go on with at its limit: every one of `NEXT_ACCOUNT_KINDS`, Gemini's
+ * (Antigravity) only while the run used no Gemini account yet (`usedKinds`: what it started on and every account it
+ * tried), as Google forbids automating the rotation of its accounts (ADR 0143). `sameKind`: its own kind's alone.
+ */
+export function nextAccountKinds(kind: string, usedKinds: readonly string[] = [], sameKind = false): string[] {
+  if (!NEXT_ACCOUNT_KINDS.includes(kind)) return [];
+  const geminiUsed = kind === NO_ROTATION_KIND || usedKinds.includes(NO_ROTATION_KIND);
+  return NEXT_ACCOUNT_KINDS.filter((k) => (!sameKind || k === kind) && (k !== NO_ROTATION_KIND || !geminiUsed));
+}
 
 /**
  * The computer's own sign-in where a run's accounts and sign-ins go by id (a move's `from`, the accounts it tried, a

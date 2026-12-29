@@ -22,8 +22,8 @@ import { WORKSPACE_COMPUTER_KIND } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { usdSign } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { computerKind } from "@agenteschat/client/lib/machines";
-import { handleAfterRename, workspaceBudgetText } from "@agenteschat/client/lib/new-agent";
+import { computerShape } from "@agenteschat/client/lib/machines";
+import { workspaceBudgetText } from "@agenteschat/client/lib/new-agent";
 import { planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { brainPlan } from "@agenteschat/client/lib/plans";
@@ -35,6 +35,7 @@ import {
   rightHandComputerLine,
   rightHandNoComputer,
   rightHandPlaceFacts,
+  tellsNameStory,
 } from "@agenteschat/client/lib/right-hand";
 import {
   type LodiPrefs,
@@ -57,8 +58,8 @@ import {
   DialogFooter,
   GroupHeading,
   Icon,
-  Input,
   ProviderLogo,
+  Section,
   Select,
   type SelectOption,
   SettingRow,
@@ -68,8 +69,8 @@ import {
 
 import { Link } from "@tanstack/react-router";
 
-import { type ReactNode, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { type ReactNode, type RefObject, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
@@ -85,15 +86,15 @@ import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { RightHandFacts } from "@/components/RightHandFacts";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
-
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
+import { Trans } from "@/i18n/Trans";
 
 import { fullLook, lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 
 /**
- * The right hand's page (ADR 0137): what it is (its computer when it has one, what only it does), then its settings in
+ * The right hand's page (ADR 0137): its computer when it has one and how it works (a dialog), then its settings in
  * three groups. "Só para você": the AI the viewer's own conversation thinks with, and what it creates and adjusts for
  * them without asking. What it does by itself, each with its switch. "Para todo o workspace", only for who manages
  * agents: its name and look, the AI of people with no plan of their own, and who may use it. Its instructions are on
@@ -104,16 +105,10 @@ export function RightHandSettingsSection({ agent }: { agent: Agent }) {
   const { org } = useOrg();
   return (
     <div className="ac-groups">
-      <section className="rh-group" aria-labelledby="rh-group-how">
-        <GroupHeading id="rh-group-how" title={t("rightHand.profile.how")} />
-        <Card>
-          <RightHandFacts ai={false} />
-        </Card>
-      </section>
       <Card id="agp-sec-computer">
         <SettingRows>
           <RightHandComputerRow agent={agent} />
-          <RightHandPowersRow />
+          <RightHandHowRow agent={agent} />
         </SettingRows>
       </Card>
       <section className="rh-group" aria-labelledby="rh-group-mine">
@@ -174,9 +169,12 @@ export function RightHandMinePicker({
   agent,
   header = false,
   form,
+  opener,
 }: {
   agent: Agent;
   header?: boolean;
+  /** Opened from a phone header's ⋯: it draws no button and hands over how it opens. */
+  opener?: RefObject<(() => void) | null> | undefined;
   /** In the header: how much its button says (`ModelPickerForm`), as the header has room. */
   form?: ModelPickerForm;
 }) {
@@ -198,7 +196,7 @@ export function RightHandMinePicker({
   const connectMine = connect
     ? () => {
         setOpen(false);
-        connect.open({ agentId: agent.id, onBack: () => setOpen(true) });
+        connect.open({ account: true, agentIds: [agent.id], onBack: () => setOpen(true) });
       }
     : null;
   let face: ReactNode = null;
@@ -245,9 +243,10 @@ export function RightHandMinePicker({
     </span>
   );
   const g = agentGrammar(agent.name);
+  if (opener) opener.current = () => setOpen(true);
   return (
     <>
-      {header ? (
+      {opener ? null : header ? (
         <ModelPickerTrigger
           agent={agent}
           className="channel__brain"
@@ -266,8 +265,8 @@ export function RightHandMinePicker({
         agent={agent}
         target={{ kind: "lodi", agentId: agent.id, scope: "mine" }}
         title={t("rightHand.settings.mineTitle", g)}
-        // "Adicionar conta", at the account list's foot: Connect, its Back opening this again. On a billing hold nothing
-        // connects before the plan, whose one way in is the hold's banner (ADR 0162).
+        // At the account list's foot, "Adicionar IA", its Back opening this again. On a billing hold nothing connects
+        // before the plan, whose one way in is the hold's banner (ADR 0162).
         {...(connectMine && !held ? { onAdd: connectMine } : {})}
       />
     </>
@@ -317,7 +316,7 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
       value: m.machineId,
       label: m.name,
       description: `${m.online ? t("rightHand.place.online") : t("rightHand.place.offline")} · ${t(placeAudienceKey(m.audience), g)}`,
-      leading: <ComputerIcon kind={computerKind(m.os)} size={16} />,
+      leading: <ComputerIcon kind={computerShape(m)} size={16} />,
     })),
   ];
   const picker =
@@ -391,6 +390,7 @@ export function useRightHandNoComputer(reason: string | null | undefined) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const auth = useAuthConfig();
+  const connect = useConnectAi();
   const none = rightHandNoComputer(reason, selfHosted(auth.data));
   if (!none) return null;
   return {
@@ -401,39 +401,46 @@ export function useRightHandNoComputer(reason: string | null | undefined) {
         t(none)
       ),
     action: none === "rightHand.computerNoHome" && can(org, "pair_computers") && (
-      <Button asChild size="sm" icon="plus">
-        <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "devices" }} search={{}}>
-          {t("rightHand.addComputer")}
-        </Link>
+      <Button size="sm" icon="plus" onClick={() => connect?.pairComputer()}>
+        {t("rightHand.addComputer")}
       </Button>
     ),
   };
 }
 
-/** "Poderes do workspace": one row that opens what only the right hand does, in words (`RIGHT_HAND_POWERS`). */
-function RightHandPowersRow() {
+/**
+ * "Como funciona": one row that opens what the right hand is, in words: whose permissions it acts with, what only it
+ * does (`RIGHT_HAND_POWERS`) and where its name comes from.
+ */
+function RightHandHowRow({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <SettingRow id="rh-powers" title={t("rightHand.powers.title")} onOpen={() => setOpen(true)} />
+      <SettingRow id="rh-powers" title={t("rightHand.profile.how")} onOpen={() => setOpen(true)} />
       <Dialog
         open={open}
         onOpenChange={setOpen}
-        title={t("rightHand.powers.title")}
-        description={t("rightHand.powers.help")}
+        title={t("rightHand.profile.how")}
+        description={tellsNameStory(agent) ? t("rightHand.profile.nameStory") : undefined}
         closeLabel={t("common.close")}
         size="sm"
       >
         <DialogBody>
-          <ul className="rh-powers">
-            {RIGHT_HAND_POWERS.map((p) => (
-              <li key={p.id} className="ac-iconline">
-                <Icon name="check" size={16} />
-                <span>{t(`rightHand.powers.${p.id}`)}</span>
-              </li>
-            ))}
-          </ul>
+          <RightHandFacts ai={false} />
+          <Section
+            title={t("rightHand.powers.title")}
+            info={{ name: t("common.about", { label: t("rightHand.powers.title") }), text: t("rightHand.powers.help") }}
+          >
+            <ul className="rh-powers">
+              {RIGHT_HAND_POWERS.map((p) => (
+                <li key={p.id} className="ac-iconline">
+                  <Icon name="check" size={16} />
+                  <span>{t(`rightHand.powers.${p.id}`)}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
         </DialogBody>
       </Dialog>
     </>
@@ -451,7 +458,6 @@ function RightHandForm({ agent }: { agent: Agent }) {
   const usesApi = useWorkspaceUsesApi(org.id);
   const defaultBudget = useSettings(org.id).data?.defaultAgentBudgetUsd;
   const { solo } = usePersonalView();
-  const [name, setName] = useState(agent.name);
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const [looking, setLooking] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -471,11 +477,6 @@ function RightHandForm({ agent }: { agent: Agent }) {
   const firstOf = (id: string | null | undefined) => (id ? dir.memberById.get(id)?.name.split(" ")[0] : undefined);
   const save = (patch: Parameters<typeof update.mutate>[0], onSuccess?: () => void) =>
     update.mutate(patch, { onSuccess, onError: (e) => toast.show(errorText(t, e), "error") });
-  const rename = () => {
-    const next = name.trim();
-    if (!next || next === agent.name) return setName(agent.name);
-    save({ name: next, handle: handleAfterRename(agent, next) });
-  };
   const saveBudget = () => {
     const typed = budget.trim().replace(",", ".");
     const amount = typed === "" ? null : Number(typed);
@@ -515,14 +516,11 @@ function RightHandForm({ agent }: { agent: Agent }) {
               >
                 <AgentAvatar agentId={agent.id} name={agent.name} size="md" />
               </button>
-              <Input
-                aria-label={t("rightHand.settings.name")}
-                value={name}
-                maxLength={60}
-                onChange={(e) => setName(e.target.value)}
-                onBlur={rename}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              />
+              {/* Fixed (ADR 0137, addendum of 2026-12-21): linked chats and help pages reach it by these. */}
+              <span className="rh-set__fixed">
+                <b>{agent.name}</b>
+                <span className="muted">@{agent.handle}</span>
+              </span>
             </span>
           </SettingRow>
           <SettingRow
@@ -593,6 +591,7 @@ function RightHandForm({ agent }: { agent: Agent }) {
             onChange={(next) => save({ audience: audiencePatch(next) })}
             ownerUserId={agent.ownerUserId}
             agentName={agent.name}
+            agent={agent}
             idPrefix="rh-audience"
           />
         </Card>
@@ -605,7 +604,9 @@ function RightHandForm({ agent }: { agent: Agent }) {
         title={t("rightHand.settings.workspaceTitle", g)}
         note={t("rightHand.settings.workspaceOnly")}
         {...(connect && !hold
-          ? { onAdd: () => connect.open({ agentId: agent.id, onBack: () => setChoosing(true) }) }
+          ? {
+              onAdd: () => connect.open({ account: true, agentIds: [agent.id], onBack: () => setChoosing(true) }),
+            }
           : {})}
         // On a billing hold nothing changes before the plan (ADR 0162).
         disabled={!!hold}

@@ -121,7 +121,7 @@ function fakeRunner() {
 }
 
 test("Orca from a chat thread: choose a repo, launch, poll, answer, receive PR, follow up and stop", async () => {
-  const prompt = "Fix checkout. Run tests and open a PR.";
+  const prompt = "Fix checkout. Run tests and check the git branch. Do not push.";
   type AgentCall = { name: string; input: Record<string, string> };
   let ask: AgentCall | undefined = {
     name: "start_coding_task",
@@ -240,7 +240,8 @@ test("Orca from a chat thread: choose a repo, launch, poll, answer, receive PR, 
   expect(JSON.stringify(first)).not.toMatch(/run_checkout|dispatch_1|term_1|\/src\/store|Run tests/);
   expect(runner.commands("worker-start")).toHaveLength(1);
   expect(runner.commands("worker-start")[0]).toContain("'--repo' 'id:repo_1' '--worktree' 'new-top-level'");
-  expect(runner.commands("worker-start")[0]).toContain(`\n${prompt}\n`);
+  expect(runner.commands("worker-start")[0]).not.toContain(prompt);
+  expect(runner.calls.find((c) => c.orcaInput)?.orcaInput).toBe(prompt);
 
   await poll();
   expect(await read()).toMatchObject({
@@ -259,7 +260,7 @@ test("Orca from a chat thread: choose a repo, launch, poll, answer, receive PR, 
   expect(await act("send", "New checkout")).toMatchObject({ state: "working", waitingFor: null });
   expect(await listing()).toMatchObject({ tasks: [{ state: "working", waitingFor: null }] });
   expect(runner.commands("reply")[0]).toContain("'--id' 'msg_question' '--from' 'term_1'");
-  expect(runner.commands("reply")[0]).toContain("\nNew checkout\n");
+  expect(runner.commands("reply")[0]).not.toContain("New checkout");
   expect((await thread()).filter((m) => m.meta.codingReply)).toMatchObject([
     { authorType: "person", body: "New checkout", meta: { codingReply: { id } } },
   ]);
@@ -310,7 +311,8 @@ test("Orca from a chat thread: choose a repo, launch, poll, answer, receive PR, 
   expect(await read()).toMatchObject({ id, state: "working" });
   expect(runner.commands("worker-start")).toHaveLength(1);
   expect(runner.commands("send")).toHaveLength(1);
-  expect(runner.commands("send")[0]).toContain("\nCheck discounts\n");
+  expect(runner.commands("send")[0]).not.toContain("Check discounts");
+  expect(runner.calls.flatMap((c) => c.orcaInput ?? [])).toEqual([prompt, "New checkout", "Check discounts"]);
   expect(runner.commands("send")[0]).toContain("'--run' 'run_checkout' '--to' 'dispatch:dispatch_1'");
   expect((await thread()).filter((m) => m.meta.codingReply)).toHaveLength(1);
   await poll();

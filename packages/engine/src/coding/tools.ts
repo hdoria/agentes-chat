@@ -1,4 +1,4 @@
-import { codingApps } from "@agenteschat/providers/coding";
+import { codingApps, isPairedCodingApp } from "@agenteschat/providers/coding";
 import { UUID } from "../authority";
 import { customScope } from "../connectors/custom";
 import { exposedToolName } from "../connectors/mcp";
@@ -7,10 +7,14 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { personBehindCall } from "../requester";
 import { RUN_CODE_TOOL } from "../sandbox";
 import type { ToolDefinition, ToolSource } from "../tools/types";
+import { untrustedBlock } from "../untrusted";
 import { type CodingDeps, codingOptions } from "./access";
-import { importActions, projectImportTool } from "./project-import";
+import { writeSessionTool } from "./bridge";
+import { hasCodingSessions } from "./links";
 import { codingRequestTexts } from "./project-request";
 import { publicProject, requestedProject, resolveProject } from "./projects";
+import { codingAdapters } from "./registry";
+import { mentionedCodingSession } from "./sessions";
 import { codingTasksHere, codingView, startCodingTask, taskFromChat } from "./tasks";
 
 const text = (maxLength: number, description: string) => ({ type: "string", minLength: 1, maxLength, description });
@@ -70,6 +74,29 @@ const operations = {
   },
 } as const;
 
+/** Reads a session a person named. It asks its app as that person, so it takes no grant of the agent's. */
+function readSessionTool(deps: CodingDeps): ToolDefinition {
+  return {
+    name: "read_coding_session",
+    description:
+      "Read a coding session someone named with # in this conversation: how it stands, what it said last, the files it changed and its pull request. The session belongs to the person who named it.",
+    inputSchema: {
+      type: "object",
+      properties: { session_id: text(36, "The session id given under the message that names it.") },
+      required: ["session_id"],
+      additionalProperties: false,
+    },
+    scope: "",
+    external: false,
+    async execute(input, call) {
+      const session = await mentionedCodingSession(deps, call.orgId, call.channelId, String(input.session_id ?? ""));
+      return session
+        ? { content: untrustedBlock("a coding app", JSON.stringify(session), 12_000) }
+        : { content: "No coding session with this id was named in this conversation.", isError: true };
+    },
+  };
+}
+
 export function createCodingToolSource(deps: CodingDeps): ToolSource {
   return {
     name: "coding",
@@ -84,8 +111,12 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
         return [];
       const userId = run ? (await run.authority)?.personId : await personBehindCall(ctx);
       if (!userId) return [];
-      const options = await codingOptions(deps, ctx, userId);
-      return options.flatMap(({ dest, access, preferred, target }) => {
+      const [options, mentioned] = await Promise.all([
+        codingOptions(deps, ctx, userId),
+        hasCodingSessions(deps.db, ctx.orgId, ctx.channelId),
+      ]);
+      const reader = mentioned ? [readSessionTool(deps), writeSessionTool(deps, ctx)] : [];
+      const own = options.flatMap(({ dest, access, preferred, target }) => {
         const app = codingApps[dest.provider].label;
         const { mcp } = access;
         // The approved action includes the exact tool name. Bind it to its original
@@ -95,10 +126,11 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
         const tools = (Object.keys(operations) as (keyof typeof operations)[]).map((op): ToolDefinition => {
           const { name, description, properties, required } = operations[op];
           const reads = op === "read" || op === "projects";
+          const guidance = op === "projects" && codingAdapters[dest.provider].projectGuidance;
           return {
             name: name + tag,
             connectorLabel: app,
-            description: `[${label}${preferred ? ", preferred for new work" : ""}] ${description}`,
+            description: `[${label}${preferred ? ", preferred for new work" : ""}] ${description}${guidance ? ` ${guidance}` : ""}`,
             inputSchema: { type: "object", properties, required, additionalProperties: false },
             ...(mcp
               ? {
@@ -109,18 +141,23 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
                   connector: { key: mcp.key, via: "mcp", tool: mcp.adapter.actions[op] },
                   wraps: [
                     exposedToolName(mcp.prefix, mcp.adapter.actions[op]),
-                    ...(op === "projects" && dest.provider === "t3"
-                      ? importActions.map((action) => exposedToolName(mcp.prefix, action))
+                    ...(op === "projects" && mcp.adapter.projectImport
+                      ? mcp.adapter.projectImport.actions.map((action) => exposedToolName(mcp.prefix, action))
                       : []),
                     ...(op === "send" && mcp.adapter.question
                       ? [exposedToolName(mcp.prefix, mcp.adapter.question.name)]
                       : []),
                   ] as const,
                 }
-              : { scope: RUN_CODE_TOOL.scope, needs: RUN_CODE_TOOL }),
+              : {
+                  scope: RUN_CODE_TOOL.scope,
+                  needs: RUN_CODE_TOOL,
+                  ...(isPairedCodingApp(dest.provider) && {
+                    connector: { key: dest.provider, via: "native" as const, tool: name },
+                  }),
+                }),
             external: true,
-            // Orca's project list runs a fixed command too. Respect the computer's
-            // command approval policy even though this operation only lists repos.
+            // Listing projects can run a local command and requires the computer's approval policy.
             sensitive: op === "projects" ? !mcp && access.asks("start") : op !== "read" && access.asks(op),
             describe: (input) => ({
               title: `${label} · ${input.title ?? input.task_id ?? name}`,
@@ -190,6 +227,7 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
                 const { canControl: _, ...view } = codingView(row, false);
                 return {
                   content: JSON.stringify({ ...view, error: opened?.error, ...(posted ? { acknowledged: true } : {}) }),
+                  ...(opened?.modelQuestion && { waitForAnswer: opened.modelQuestion }),
                   data: {
                     codingTaskId: row.id,
                     state: row.state,
@@ -211,9 +249,9 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
             },
           };
         });
-        if (access.projectImport && mcp)
+        if (access.projectImport && mcp?.adapter.projectImport)
           tools.push(
-            projectImportTool(
+            mcp.adapter.projectImport.tool(
               access.projectImport,
               { prefix: mcp.prefix, key: mcp.key, targetId: dest.targetId, label, tag },
               access.provider,
@@ -221,6 +259,7 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
           );
         return tools;
       });
+      return [...reader, ...own];
     },
   };
 }

@@ -31,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import { useDefaultDashboardAction } from "@/components/dashboards/DefaultDashboard";
 import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { ProposalBanner } from "@/components/dashboards/ProposalBanner";
-import { BoardInfo } from "@/components/dashboards/parts";
+import { useBoardInfo } from "@/components/dashboards/parts";
 import { ShareDashboardDialog } from "@/components/dashboards/ShareDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -46,7 +46,7 @@ import { useToast } from "@/lib/toast";
 import "./dashboards.css";
 
 /**
- * One board (ADR 0135 §14): back to Dashboards, its title with Share, Organize and "+", a line with who sees it, who
+ * One board (ADR 0135 §14): back to Dashboards, its title with Share and "+" (Organize in its ⋯), a line with who sees it, who
  * made it, how many widgets and when it was updated, an agent's request to publish it, then its widgets (the
  * 4-column grid, Organize to drag and resize) or an empty state. `?widget=<id>` opens a widget's side panel, so a
  * notification or a link opens it. A home board belongs on Home, unless Início shows another board ("Use on Home",
@@ -128,6 +128,7 @@ function Board({
   const update = useUpdateDashboard(org.id);
   const toast = useToast();
   const count = board.widgets.length;
+  const info = useBoardInfo(board, count);
   const empty = count === 0;
   // The empty state's agent: who made the board when an agent did, else the first one.
   const artAgent = dir.anyAgent(board.owner?.kind === "agent" ? board.owner.id : (dir.agents[0]?.id ?? ""));
@@ -154,7 +155,7 @@ function Board({
         <BackCrumb />
         <PageHeader
           title={title}
-          count={<BoardInfo board={board} widgets={count} />}
+          hint={info}
           {...(board.about ? { meta: board.about } : {})}
           actions={
             <>
@@ -169,13 +170,14 @@ function Board({
               )}
               {/* Empty, the board's own "Add widget" is the one way in. */}
               {board.canEdit && !empty && (
-                <BoardActions
-                  arranging={arranging}
-                  onArrange={() => setArranging((a) => !a)}
-                  onAdd={() => setAdding(true)}
-                />
+                <BoardActions arranging={arranging} onDone={() => setArranging(false)} onAdd={() => setAdding(true)} />
               )}
               <MoreMenu label={t("widgets.menu.label")}>
+                {board.canEdit && !empty && !arranging && (
+                  <MenuItem icon="grid" onSelect={() => setArranging(true)}>
+                    {t("widgets.organize.start")}
+                  </MenuItem>
+                )}
                 {!(isHome && onHome) && (
                   <MenuItem icon="home" onSelect={toggleHome}>
                     {onHome ? t("dashboards.stopOnHome") : t("dashboards.useOnHome")}
@@ -229,10 +231,15 @@ function Board({
           board={board}
           arranging={arranging}
           onOpen={(id) => onWidget(id)}
-          onChangeSchedule={(id) => onWidget(id)}
+          openId={widgetId}
         />
       )}
-      <WidgetPanel orgId={org.id} widgetId={widgetId} onClose={() => onWidget(null)} />
+      <WidgetPanel
+        orgId={org.id}
+        widgetId={widgetId}
+        onClose={() => onWidget(null)}
+        onArrange={board.canEdit && board.widgets.some((w) => w.id === widgetId) ? () => setArranging(true) : undefined}
+      />
       <NewWidgetDialog
         orgId={org.id}
         open={adding}

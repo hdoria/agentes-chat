@@ -5,7 +5,7 @@ import {
   type AgentDraft,
   type AgentProposalCard,
   type AiStatus,
-  type AppNotification,
+  type ApprovalsLevel,
   type AudienceMode,
   type CalendarProposal,
   type CardDelegate,
@@ -25,7 +25,8 @@ import type { Level } from "./access-levels";
 import { alwaysKindOfWords, workspaceActionContext, workspaceActionWords } from "./actions";
 import { type AppPage, isAppPage } from "./app-pages";
 import { approveAlwaysHint } from "./approval-words";
-import type { ConnectedItem } from "./connected";
+import { approvalsLevelText } from "./approvals-level";
+import { type ConnectedItem, connectionActs } from "./connected";
 import { isHttpsUrl, serverCovers } from "./custom-tools";
 import { formatUsd, joinNames } from "./format";
 import { agentGrammar } from "./grammar";
@@ -59,77 +60,6 @@ export interface ConnectAiCard {
 }
 
 const STEPS: ReadonlySet<string> = new Set<ConnectAiStep>(["claude", "chatgpt", "api_key"]);
-
-/**
- * A stretch's pause card (ADR 0089): agents did what they may do on their own since a person last acted, and wait
- * here. Continuar (`api.chat.answerNow` on the card) lets them go on; the card then says who did, and when.
- */
-export interface StretchCard {
-  kind: "stretch_paused";
-  state: "paused" | "continued";
-  /** `runs`: the steps agents may take on their own ran out (`limit`, never shown); `spend`: `limit`% of an agent's monthly budget. */
-  reason: "runs" | "spend";
-  limit: number;
-  /** The person behind the work (else the routine's creator): with the agents' owners and admins, who may go on. */
-  forUserId: string | null;
-  /** The agents that stopped. */
-  agentIds: string[];
-  continuedByUserId: string | null;
-  continuedAt: string | null;
-}
-
-export function stretchCardOf(meta: Record<string, unknown> | null | undefined): StretchCard | null {
-  const raw = meta?.actionCard as Partial<StretchCard> | undefined;
-  if (raw?.kind !== "stretch_paused" || !Array.isArray(raw.agentIds) || typeof raw.limit !== "number") return null;
-  return {
-    kind: "stretch_paused",
-    state: raw.state === "continued" ? "continued" : "paused",
-    reason: raw.reason === "spend" ? "spend" : "runs",
-    limit: raw.limit,
-    forUserId: typeof raw.forUserId === "string" ? raw.forUserId : null,
-    agentIds: raw.agentIds.filter((id): id is string => typeof id === "string"),
-    continuedByUserId: typeof raw.continuedByUserId === "string" ? raw.continuedByUserId : null,
-    continuedAt: typeof raw.continuedAt === "string" ? raw.continuedAt : null,
-  };
-}
-
-/**
- * The pause card an inbox row still open tells of (the server's `stretch_paused:` rows), so Continuar is one tap there
- * too: its message id, else null.
- */
-export function stretchPauseMessageOf(n: Pick<AppNotification, "kind" | "doneAt" | "latest" | "source">) {
-  const code = n.latest.meta?.bodyCode;
-  return n.kind === "agent_reply" && !n.doneAt && typeof code === "string" && code.startsWith("stretch_paused")
-    ? (n.source.messageId ?? null)
-    : null;
-}
-
-/**
- * "Ada e Theo pararam para checar com você antes de continuar", in the reader's language. A budget pause says the
- * share it used, and `cost` that share in money for people who may see it ("US$ 10,00"). No step count: it means
- * nothing to the person (an old card's `limit` on a run pause is never shown).
- */
-export function stretchCardText(t: TFunction, card: StretchCard, names: string[], cost?: string | null) {
-  // Plurals by `count` and the `_cost` context are past what the typed keys can check here.
-  const say = t as unknown as (key: string, options: Record<string, unknown>) => string;
-  const agents = joinNames(names, t);
-  const count = names.length;
-  if (card.reason === "runs") return say("chat.body.stretch_paused_runs", { agents, count });
-  return say("chat.body.stretch_paused_spend", {
-    agents,
-    count,
-    percent: card.limit,
-    ...(cost ? { context: "cost", amount: cost } : {}),
-  });
-}
-
-/** Continuar is for whoever asked, the agents' owners or an admin: the same people as Continuar under a stopped reply. */
-export const mayContinueStretch = (
-  card: StretchCard,
-  meId: string | null,
-  ownerOf: (agentId: string) => string | null | undefined,
-  admin: boolean,
-) => admin || (meId !== null && (card.forUserId === meId || card.agentIds.some((id) => ownerOf(id) === meId)));
 
 /**
  * "Conectar Linear" / "Adicionar MCP" (`offer_connect_app`): the connect dialog at a catalog entry, or at connecting by
@@ -384,7 +314,6 @@ export type ActionCard =
   | SettingsProposalCard
   | AgentProposalCard
   | TeamProposalCard
-  | StretchCard
   | UsagePauseCard
   | CostlyProposalCard
   | PersonLimitCard
@@ -596,6 +525,26 @@ export function proposalLines(card: AgentProposalCard, viewer: { userId: string;
   ];
 }
 
+/** The draft as it was made: who talks to it is what its creator chose on the card, over what the draft said. */
+export function madeDraft(card: AgentProposalCard): AgentDraft {
+  const { draft } = card.params;
+  const chosen = card.state === "created" ? card.applied?.audience : undefined;
+  if (!chosen) return draft;
+  const rest = (draft.settings ?? []).filter((l) => l.field !== "audience");
+  return { ...draft, settings: [{ field: "audience", to: chosen }, ...rest] };
+}
+
+/** Who a proposal's agent answers to once made: whom its draft names (a person or a role), else whoever creates it. */
+export function proposedOwner(
+  draft: AgentDraft,
+  meId: string,
+): { ownerUserId: string | null; ownerRoleId: string | null } {
+  const role = draft.settings?.find((l) => l.field === "owner_role")?.to as { roleId?: string } | undefined;
+  if (role?.roleId) return { ownerUserId: null, ownerRoleId: role.roleId };
+  const person = draft.settings?.find((l) => l.field === "owner")?.to;
+  return { ownerUserId: typeof person === "string" ? person : meId, ownerRoleId: null };
+}
+
 /** Who a proposal says may talk to its agent, as "Criar agente" sends it; null: it didn't say. */
 export function proposedAudience(
   draft: AgentDraft | undefined,
@@ -626,19 +575,13 @@ function routineLine(
 }
 
 /**
- * Whether a card's message words carry what it means, so they show with it: Lodi's week in words. Every other card
- * says it all itself (an Open card with no line of its own leads with those words, `openPageWords`), its message's
- * text only the fallback for pushes and the conversation list.
+ * A message's action card. The card says it all itself (an Open card with no line of its own and Lodi's week lead with
+ * the message's words): the message's text is the fallback for pushes and the conversation list.
  */
-export function cardKeepsWords(card: ActionCard | null): boolean {
-  return card?.kind === "team_week";
-}
-
 export function actionCardOf(meta: Record<string, unknown> | null | undefined): ActionCard | null {
   const proposal =
     agentProposalOf(meta) ??
     teamProposalOf(meta) ??
-    stretchCardOf(meta) ??
     usagePauseCardOf(meta) ??
     costlyProposalOf(meta) ??
     personLimitCardOf(meta) ??
@@ -813,27 +756,42 @@ export function connectAiDone(
  * Done once the workspace has it working: a connection of its catalog entry, or a server at its address, whose sign-in
  * still works (one to reconnect opens the card again).
  */
-export const connectAppDone = (
-  card: ConnectAppCard,
-  items: readonly (Pick<ConnectedItem, "def" | "server"> & Partial<Pick<ConnectedItem, "needsReconnect" | "id">>)[],
-) => connectAppItem(card, items) !== undefined;
+export const connectAppDone = (card: ConnectAppCard, items: readonly CardItem[]) =>
+  connectAppItem(card, items) !== undefined;
 
-/** The connection that does what the card asks, working now (the one that settled it first), or undefined. */
-export const connectAppItem = <
-  T extends Pick<ConnectedItem, "def" | "server"> & Partial<Pick<ConnectedItem, "needsReconnect" | "id">>,
->(
-  card: ConnectAppCard,
-  items: readonly T[],
-): T | undefined => {
-  const working = items.filter((i) => !i.needsReconnect);
-  const settled = card.connectionId ? working.find((i) => i.id === card.connectionId) : undefined;
+type CardItem = Pick<ConnectedItem, "def" | "server"> & Partial<Pick<ConnectedItem, "needsReconnect" | "id">>;
+
+/** Of `items`, the one the card is about (the one that settled it first), or undefined. */
+const cardConnection = <T extends CardItem>(card: ConnectAppCard, items: readonly T[]): T | undefined => {
+  const settled = card.connectionId ? items.find((i) => i.id === card.connectionId) : undefined;
   if (settled) return settled;
   return card.connector
-    ? working.find((i) => i.def?.id === card.connector)
+    ? items.find((i) => i.def?.id === card.connector)
     : card.url
-      ? working.find((i) => serverCovers(i.server?.serverUrl, card.url))
+      ? items.find((i) => serverCovers(i.server?.serverUrl, card.url))
       : undefined;
 };
+
+/** The connection that does what the card asks, working now, or undefined. */
+export const connectAppItem = <T extends CardItem>(card: ConnectAppCard, items: readonly T[]) =>
+  cardConnection(
+    card,
+    items.filter((i) => !i.needsReconnect),
+  );
+
+/**
+ * With none working, the one whose sign-in stopped working and the viewer may sign in again: the card's button does
+ * that, so it keeps its agents. Connecting afresh would make a second connection beside it.
+ */
+export const connectAppToRenew = <T extends CardItem & Pick<ConnectedItem, "ownerUserId">>(
+  card: ConnectAppCard,
+  items: readonly T[],
+  viewer: { userId: string; managesConnectors: boolean },
+) =>
+  cardConnection(
+    card,
+    items.filter((i) => i.needsReconnect && connectionActs(i, viewer.userId, viewer.managesConnectors).change),
+  );
 
 /** How a server by address signs in and what it asks, in one line ("Signs in with an account · Asks for: read, write"). */
 export function connectSignInLine(t: TFunction, card: Pick<ConnectAppCard, "signIn" | "scopes">) {
@@ -1015,7 +973,13 @@ export const actionCardWords = (card: WorkspaceActionCard, t: TFunction): Record
  * the sentence says it all. An invite card's lines are each their own (a line break between them), its roles a
  * sentence ("Com os cargos Vendas e Suporte.").
  */
-export function actionCardDetail(card: WorkspaceActionCard, t: TFunction, locale = "en"): string {
+export function actionCardDetail(
+  card: WorkspaceActionCard,
+  t: TFunction,
+  locale = "en",
+  /** As `approvalsLevelText`'s. */
+  asked = false,
+): string {
   const input = card.params.input;
   const keys = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
   const short = (k: string) => t(`permissions.${k}.short` as never, { defaultValue: k }) as string;
@@ -1092,6 +1056,19 @@ export function actionCardDetail(card: WorkspaceActionCard, t: TFunction, locale
       ]
         .filter(Boolean)
         .join("\n");
+    // Its icon has no name in words: the card draws it (`words.icon`).
+    case "department": {
+      const who = (label: string, id: unknown, name: string | undefined) => {
+        const person = id === null ? t("team.sectors.nobody") : name;
+        return Boolean(person) && `${label}: ${person}`;
+      };
+      return parts(
+        card.params.words.variant !== "create" && renamed,
+        who(t("team.sectors.leadLabel"), input.leadUserId, card.params.words.lead),
+        who(t("team.sectors.backupLabel"), input.backupUserId, card.params.words.backup),
+        text(input.color) && `${t("look.color")}: ${t(`look.colors.${text(input.color)}` as never)}`,
+      );
+    }
     case "remove_ai_key":
       return text(card.params.words.provider);
     // Each number named, a line each: where it is read, and when less is the good way.
@@ -1104,7 +1081,7 @@ export function actionCardDetail(card: WorkspaceActionCard, t: TFunction, locale
           return k.higherIsBetter === false ? `${from} · ${t("rightHand.action.kpiLower")}` : from;
         })
         .join("\n");
-    // What it covers and where to undo it, the line under the approval card's own "Aprovar sempre".
+    // What it covers, as the line under the approval card's own "Aprovar sempre".
     case "approve_always":
       return approveAlwaysHint(
         t,
@@ -1114,7 +1091,7 @@ export function actionCardDetail(card: WorkspaceActionCard, t: TFunction, locale
     // What the level means, in the same line as its choice on the agent's page.
     case "set_approvals_level":
     case "set_agent_approvals_level":
-      return text(input.level) ? (t(`approvalsLevel.${text(input.level)}.text` as never) as string) : "";
+      return text(input.level) ? approvalsLevelText(t, text(input.level) as ApprovalsLevel, asked) : "";
     default:
       return "";
   }
@@ -1173,8 +1150,12 @@ export function packageFan(total: number, active: number) {
   };
 }
 
+/** The problems of a file whoever received it can't mend. */
+const PACKAGE_DAMAGED: ReadonlySet<string> = new Set(["manifest", "archive", "files", "reference"]);
+
 /** The same counts and outcome on both screens. */
 export function packageWords(t: TFunction, card: PackageCard) {
+  const problem = card.state === "invalid" ? (card.problem ?? "archive") : null;
   const { skills, pages, columns, tasks, routines, scripts } = card.totals;
   const counts = [
     { label: t("skills.title"), total: skills },
@@ -1188,9 +1169,11 @@ export function packageWords(t: TFunction, card: PackageCard) {
       ? t("agentPackage.installed", { name: card.name })
       : card.state === "declined"
         ? t("agentPackage.declined")
-        : card.state === "invalid"
-          ? t(`agentPackage.${card.problem ?? "archive"}`)
+        : problem
+          ? t(PACKAGE_DAMAGED.has(problem) ? "agentPackage.damaged" : `agentPackage.${problem}`)
           : null;
   const notes = scripts ? [t("agentPackage.scripts", { total: scripts })] : [];
-  return { counts, notes, end };
+  /** What is wrong inside a damaged file, for whoever makes packages. */
+  const detail = problem && PACKAGE_DAMAGED.has(problem) ? t(`agentPackage.${problem}`) : null;
+  return { counts, notes, end, detail };
 }

@@ -1,7 +1,11 @@
+import { NO_AI_REASONS } from "@agenteschat/engine";
 import { z } from "@hono/zod-openapi";
 
 const Iso = z.string().max(40);
 const Who = z.enum(["person", "agent"]);
+
+/** How fast an agent speaks in calls. */
+export const CallPace = z.enum(["slower", "normal", "faster"]);
 
 export const CallMedia = z
   .object({
@@ -18,6 +22,10 @@ export const CallParticipant = z
     kind: Who,
     id: z.string().max(64),
     state: z.enum(["ringing", "joining", "in", "left", "declined", "missed"]),
+    joinedAt: Iso.nullable().openapi({
+      description:
+        "When they first came in, kept as they come back from a drop; null: not yet. An agent `joining` without it is still being called.",
+    }),
     voice: z.enum(["on", "capped"]).nullable().openapi({
       description: "Agents only: `capped` once the workspace's voice time for the month is used up; it still listens.",
     }),
@@ -25,8 +33,32 @@ export const CallParticipant = z
       description:
         "Agents only: its office group. Agents of one group whose rooms are offices sit in one office on camera; null keeps its own room.",
     }),
+    screenAsked: z.boolean().optional().openapi({
+      description: "Agents only: someone asked for its screen, so it goes before one its work opened by itself.",
+    }),
+    controlledBy: z.string().max(64).nullable().optional().openapi({
+      description: "Agents only: the person in control of its desktop from this call; null while nobody is.",
+    }),
+    ai: z
+      .object({
+        code: z.enum(["no_ai", "limit", "budget", "not_yours", "getting_ready", "offline", "failing"]),
+        reason: z.enum(NO_AI_REASONS).optional(),
+        resetsAt: Iso.optional(),
+        people: z.array(z.string().max(64)).optional(),
+      })
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Agents only: why its AI can't answer in the call now; null while it can. `people`: the only ones it can't answer (absent: everyone).",
+      }),
   })
-  .extend(CallMedia.shape)
+  .extend({
+    ...CallMedia.shape,
+    guest: z.literal(true).optional().openapi({
+      description: "A person brought into a direct conversation's call who isn't in the conversation.",
+    }),
+  })
   .openapi("CallParticipant");
 
 export const CallView = z
@@ -36,6 +68,13 @@ export const CallView = z
     kind: z.enum(["dm", "channel"]),
     state: z.enum(["live", "ended"]),
     startedAt: Iso,
+    startedBy: z
+      .object({ kind: Who, id: z.string().max(64) })
+      .nullable()
+      .openapi({
+        description:
+          "Who started it; null when their account or agent is gone, or for a guest when they aren't in it now.",
+      }),
     endedAt: Iso.nullable(),
     endReason: z.enum(["empty", "idle", "service", "deleted", "stale"]).nullable(),
     participants: z.array(CallParticipant).max(200),
@@ -51,6 +90,14 @@ export const CallView = z
       .object({ id: z.uuid(), startedAt: Iso.nullable(), state: z.enum(["starting", "recording"]) })
       .nullable()
       .openapi({ description: "The recording running now (`startedAt`: when filming began); null: none." }),
+    meetingId: z.uuid().nullable().openapi({
+      description:
+        "The call is this outside meeting (`GET /meetings/{meetingId}`), which people only watch; null: none.",
+    }),
+    guest: z.literal(true).optional().openapi({
+      description:
+        "You are a guest in this direct conversation's call: `channelId` opens nothing for you, and the call is gone for you once it ends.",
+    }),
   })
   .openapi("Call");
 
@@ -158,6 +205,7 @@ export const CallMediaRequest = z
         .nullable()
         .optional()
         .openapi({ description: "My raised hand: when it went up (ms since the epoch), null while down." }),
+      weak: z.boolean().optional().openapi({ description: "My connection has been poor for a while." }),
     }),
     z.object({ op: z.literal("agent_camera"), sessionId: SessionId, agentId: z.uuid(), on: z.boolean() }).openapi({
       description: "Turns an agent's camera on or off for everyone in the call.",
@@ -176,6 +224,7 @@ const CallTrack = z.object({
 export const CallMarks = z
   .object({
     hand: z.number().nullable().optional().openapi({ description: "When the hand went up (ms), null while down." }),
+    weak: z.boolean().optional().openapi({ description: "A person on a weak connection." }),
     quiet: z.boolean().optional().openapi({ description: "An agent stopped from speaking." }),
     screen: z.boolean().optional().openapi({ description: "An agent showing its computer's screen." }),
     camera: z.boolean().optional().openapi({ description: "An agent's camera: on unless turned off." }),
@@ -234,12 +283,66 @@ export const CallPresence = z
   })
   .openapi("CallPresence");
 
+export const AgentCallClosed = z
+  .object({ closed: z.boolean().openapi({ description: "False takes it back." }) })
+  .openapi("AgentCallClosed");
+
+const CallRing = z
+  .object({
+    ringId: z.uuid().openapi({
+      description: "One ring of one person: being rung again is another. The ring's push has it as `notificationId`.",
+    }),
+    callId: z.uuid(),
+    orgId: z.uuid(),
+    orgName: z.string(),
+    channelId: z.uuid().optional().openapi({ description: "Absent for a guest: the conversation isn't theirs." }),
+    kind: z.enum(["dm", "channel"]),
+    from: z.object({
+      kind: Who,
+      id: z.string().max(64),
+      name: z.string(),
+      image: z.string().nullable(),
+      appearance: z.record(z.string(), z.string()).optional().openapi({
+        description: "An agent's look, for an app that is in another workspace.",
+      }),
+    }),
+    reason: z.string().optional().openapi({
+      description: "Why, in the person's language: one line under the caller's name. Only when an agent calls.",
+    }),
+    endsAt: Iso.openapi({ description: "When it stops by itself, unanswered." }),
+  })
+  .openapi("CallRing");
+
+export const CallsRinging = z
+  .object({
+    rings: z.array(CallRing),
+    over: z
+      .enum(["answered", "declined", "missed", "ended", "removed"])
+      .nullable()
+      .openapi({
+        description:
+          "How the ring asked about (`ring`) ended. Null: it goes on, or none was asked about. `ended`: the call was over " +
+          "first, or no such ring is the person's.",
+      }),
+  })
+  .openapi("CallsRinging");
+
 export const CallsAvailable = z
   .object({
     available: z.boolean().openapi({
       description: "Calls can be started in this workspace now. False: hide every call button.",
     }),
     recording: z.boolean().openapi({ description: "Calls here can be recorded. False: hide Record." }),
+    guests: z.boolean().openapi({
+      description: "Anyone in the workspace can be brought into a direct call. False: only its conversation's people.",
+    }),
+    ownAi: z.boolean().openapi({
+      description:
+        "Agents here speak on their own AI in calls. False: one without AI answers there too, so don't say it won't.",
+    }),
+    agentCalls: z.boolean().openapi({
+      description: "Agents here may call a person. False: hide the switches for it (`callPeople`, `agentCalls`).",
+    }),
   })
   .openapi("CallsAvailable");
 
@@ -260,6 +363,12 @@ export const CallUtterance = z
     mark: z.enum(["cut", "hand", "hand_down"]).nullable().openapi({
       description:
         "`cut`: an agent's line cut short by someone talking (`text` is what played); `hand`, `hand_down`: a raised hand going up or down (`text` is empty).",
+    }),
+    name: z.string().max(80).optional().openapi({
+      description: "In an outside meeting, the name it showed as this was said. Absent: nobody could tell who spoke.",
+    }),
+    outside: z.literal(true).optional().openapi({
+      description: "Said by someone of that meeting who isn't known to be of the workspace.",
     }),
   })
   .openapi("CallUtterance");
@@ -294,6 +403,13 @@ export const CallRecapCard = z
       .max(30),
     words: z.number().int(),
     state: z.enum(["writing", "posted", "tasks_made", "failed"]),
+    outsiders: z
+      .array(z.object({ name: z.string().max(80) }))
+      .max(100)
+      .optional()
+      .openapi({
+        description: "People of an outside meeting who aren't known to be of the workspace, by the name it showed.",
+      }),
   })
   .openapi("CallRecapCard");
 

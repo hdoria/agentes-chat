@@ -4,12 +4,15 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActivityRow } from "@/features/activity/ActivityScreen";
 import { SetupAsks } from "@/features/agents/setup/SetupCard";
 import { WorkspaceRowData } from "@/features/chat/row-data";
 import { ConversationItem } from "@/features/chats/ConversationRowView";
+import { ROW_KEYS, type RowKey } from "@/features/chats/row-keys";
 import { BoardRow } from "@/features/dashboards/parts";
 import { silentApi } from "@/features/preview/me-stand-in";
 import {
@@ -21,6 +24,7 @@ import {
   PREVIEW_PLACE_ROWS,
   PREVIEW_STEPS,
   PREVIEW_TASKS,
+  PREVIEW_USAGE,
   rowsStandInCache,
 } from "@/features/preview/rows-stand-in";
 import { useTour } from "@/features/preview/tour";
@@ -32,6 +36,7 @@ import { ActionList, PushedHeader } from "@/features/shared/parts";
 import { rowState } from "@/features/task-manager/logic";
 import { StateLine } from "@/features/task-manager/parts";
 import { StepMark, StepRow, WhoRow } from "@/features/task-manager/TaskScreen";
+import { PlanMeter } from "@/features/usage/parts";
 import { i18n, setLocale } from "@/providers/i18n";
 import { useOrgId } from "@/providers/org";
 import {
@@ -44,12 +49,16 @@ import {
   LIST_AVATAR,
   LIST_PREVIEW,
   ListRow,
+  ProviderLogo,
   Row,
   SCREEN_X,
   SectionHeader,
   Text,
 } from "@/ui";
 import { ReorderList } from "@/ui/ReorderList";
+import { SwipeBehind } from "@/ui/SwipeBehind";
+import { SwipeKeys } from "@/ui/SwipeKeys";
+import { keysWidth } from "@/ui/swipe";
 import { TextScaleProvider } from "@/ui/text-scale";
 import { useTheme } from "@/ui/theme";
 import { APP_TEXT_SCALE, type AppTextSize } from "@/ui/type-scale";
@@ -66,6 +75,7 @@ const WALK_FROM_MS = 3500;
 const PARTS = [
   "rows-search",
   "rows-chats",
+  "rows-swipe",
   "rows-inbox",
   "rows-kit",
   "rows-settings",
@@ -82,7 +92,8 @@ const NONE: ReadonlySet<string> = new Set();
 /**
  * Measuring builds only: the rows the app draws beside a face, with one to four lines of words, each list as its screen
  * draws it: the search's empty state with the places I was ("Where you were", `SearchBody`), Chats' rows
- * (`ConversationItem`), the Inbox's (`ActivityRow`) and the kit's row (`ListRow`) with its dot and its chevron; a
+ * (`ConversationItem`), the same as a finger holds them mid swipe, on the iPhone's keys and on Android's, the Inbox's
+ * (`ActivityRow`) and the kit's row (`ListRow`) with its dot and its chevron; a
  * grouped list's, a sheet's and a card's rows; a task's screen (its agent's row and its steps), people, pinned
  * messages, boards and an order that moves by its handles. On stand-in agents, people and conversations
  * (`rows-stand-in`); nothing reaches the server: the page has a cache of its own and an API that never answers. It
@@ -174,6 +185,7 @@ function Rows({ from, count, wait, ms }: { from: string | undefined; count: numb
       >
         {part("rows-search", <EmptySearch />)}
         {part("rows-chats", <Chats />)}
+        {part("rows-swipe", <SwipedRows />)}
         {part("rows-inbox", <Inbox />)}
         {part("rows-kit", <KitRows />)}
         {part("rows-settings", <OtherRows />)}
@@ -200,10 +212,71 @@ function Chats() {
   return (
     <>
       <SectionHeader title="Conversas" />
-      {PREVIEW_CHATS.map((c, i) => (
-        <ConversationItem key={c.row.key} row={c.row} facts={c.facts} divider={i > 0} fresh={Boolean(c.fresh)} />
+      {PREVIEW_CHATS.map((c) => (
+        <ConversationItem key={c.row.key} roomy row={c.row} facts={c.facts} fresh={Boolean(c.fresh)} />
       ))}
     </>
+  );
+}
+
+/** What stands under a swiped row, held still: both systems' on either phone, so one picture shows them all. */
+const SWIPED: { name: string; keys: RowKey[]; moved: number; full: boolean; armed?: boolean; android?: boolean }[] = [
+  { name: "coming in", keys: ["mute", "favorite", "read"], moved: 110, full: true },
+  { name: "open", keys: ["mute", "favorite", "read"], moved: keysWidth(3), full: true },
+  { name: "taken", keys: ["mute", "favorite", "read"], moved: 280, full: true, armed: true },
+  { name: "nothing to mark", keys: ["unmute", "unfavorite"], moved: keysWidth(2), full: false },
+  { name: "android, near", keys: ["favorite"], moved: 48, full: true, android: true },
+  { name: "android, taken", keys: ["favorite"], moved: 120, full: true, armed: true, android: true },
+];
+
+function SwipedRows() {
+  return (
+    <>
+      <SectionHeader title="Conversas · deslizar" />
+      {SWIPED.map((swiped, i) => (
+        <SwipedRow key={swiped.name} {...swiped} index={i} />
+      ))}
+    </>
+  );
+}
+
+function SwipedRow({
+  keys,
+  moved,
+  full,
+  armed = false,
+  android = false,
+  index,
+}: (typeof SWIPED)[number] & { index: number }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const x = useSharedValue(-moved);
+  const taken = useSharedValue(armed);
+  const width = useSharedValue(0);
+  const at = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const chat = PREVIEW_CHATS[index % PREVIEW_CHATS.length];
+  const actions = keys.map((key) => ({
+    label: t(ROW_KEYS[key].label),
+    word: t(ROW_KEYS[key].word),
+    icon: ROW_KEYS[key].icon,
+    filled: key === "unfavorite",
+    onAction: () => {},
+  }));
+  const [first] = actions;
+  if (!chat || !first) return null;
+  return (
+    <View>
+      {android ? (
+        <SwipeBehind action={first} toward={-1} x={x} armed={taken} />
+      ) : (
+        <SwipeKeys actions={actions} full={full} toward={-1} x={x} armed={taken} row={width} open onKey={() => {}} />
+      )}
+      <Animated.View style={at}>
+        <View style={{ backgroundColor: colors.bg }}>
+          <ConversationItem roomy row={chat.row} facts={chat.facts} />
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -494,11 +567,28 @@ function PeopleRows() {
   );
 }
 
-/** An order moved by its handles (`ReorderList`), as the AI accounts' order: one, two and three lines. */
+/**
+ * The AI accounts' rows (`AccountsTab`): the button beside the name, the meter under both to the row's end. Then their
+ * order moved by its handles (`ReorderList`): one, two and three lines.
+ */
 function OrderRows() {
   const { colors } = useTheme();
   return (
     <View style={[styles.grouped, { backgroundColor: colors.grouped }]}>
+      <GroupedHeader>Contas</GroupedHeader>
+      <GroupedList>
+        <GroupedRow
+          leading={<ProviderLogo id="anthropic" size="row" />}
+          label="Trabalho"
+          labelLines={2}
+          sub="Claude Max · Mac do estúdio"
+          subLines={0}
+          below={<PlanMeter usage={PREVIEW_USAGE} compact />}
+          action={{ label: "3 agentes", onPress: () => {} }}
+          chevron
+          onPress={() => {}}
+        />
+      </GroupedList>
       <GroupedHeader>Ordem de uso</GroupedHeader>
       <GroupedList>
         <ReorderList

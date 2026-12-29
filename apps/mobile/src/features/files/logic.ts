@@ -120,7 +120,7 @@ export function fileFacts(name: string, size: number | undefined, locale: string
   const ext = extensionOf(name).toUpperCase();
   return [ext, size === undefined ? "" : formatBytes(locale, size)].filter(Boolean).join(" · ");
 }
-const TEXT_EXT = new Set(["txt", "log", "csv", "tsv", "json", "yml", "yaml", "toml", "xml", "ini", "env"]);
+const TEXT_EXT = new Set(["txt", "log", "csv", "tsv", "json", "yml", "yaml", "toml", "xml", "ini", "env", "mmd"]);
 
 /** Non-file artifacts: the extension their download gets (as the server names them). */
 const KIND_EXT: Record<Exclude<ArtifactKind, "file">, string> = {
@@ -371,9 +371,15 @@ export function safeFileName(name: string, fallback = "file"): string {
   const MAX = 120;
   if (base.length <= MAX) return base;
   const ext = extensionOf(base);
-  if (!ext) return base.slice(0, MAX).trim();
+  // Never half of an emoji, which no path can hold.
+  const cut = (text: string, max: number) =>
+    text
+      .slice(0, max)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trim();
+  if (!ext) return cut(base, MAX);
   const stem = base.slice(0, base.length - ext.length - 1);
-  return `${stem.slice(0, MAX - ext.length - 1).trim()}.${ext}`;
+  return `${cut(stem, MAX - ext.length - 1)}.${ext}`;
 }
 
 /** The web Drive opened at this file (`filePath`), the address a file's link carries. */
@@ -494,8 +500,8 @@ export const BAR_TAP_MS = 600;
 
 /**
  * The page's tap was the bars' own (`BAR_TAP_MS`). Both times come from a clock that only runs forward
- * (`performance.now()`): the wall clock can stand still or jump (the picture builds fix it), and then a touch on the
- * bars kept every later tap.
+ * (`performance.now()`): the wall clock can stand still or jump, and then a touch on the bars kept every later
+ * tap.
  */
 export const barsTookTap = (now: number, barsTouchedAt: number | null) =>
   barsTouchedAt !== null && now - barsTouchedAt <= BAR_TAP_MS;

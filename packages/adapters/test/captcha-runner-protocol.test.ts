@@ -90,7 +90,7 @@ test("protocol 118 shows the verification as it goes: the cursor on its widget, 
 
 test("protocol 120: a detection that couldn't read the page says so, with a code and never the page's words", () => {
   expect(BROWSER_CAPTCHA_ERROR_PROTOCOL).toBe(120);
-  expect(MACHINE_PROTOCOL_VERSION).toBe(BROWSER_CAPTCHA_ERROR_PROTOCOL);
+  expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(BROWSER_CAPTCHA_ERROR_PROTOCOL);
   const reply: MachineReplies["browser.captcha.detect"] = { status: "unsupported", kind: "unknown", error: "timeout" };
   expect(Object.keys(reply).sort()).toEqual(["error", "kind", "status"]);
 });

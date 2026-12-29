@@ -1,6 +1,8 @@
 import type { PubSub } from "@agenteschat/adapters";
 import type { Database, schema } from "@agenteschat/db";
+import type { WidgetLook, WidgetLookInput } from "@agenteschat/ui/widgets/look";
 import type {
+  CustomPress,
   WidgetFormat,
   WidgetHeight,
   WidgetKind,
@@ -22,9 +24,12 @@ import type { WidgetRecipeRequest } from "./recipe-field";
  */
 
 export type {
+  CustomPress,
   WidgetFormat,
   WidgetHeight,
   WidgetKind,
+  WidgetLook,
+  WidgetLookInput,
   WidgetSchedule,
   WidgetSize,
   WidgetSpec,
@@ -111,6 +116,8 @@ export const DASHBOARD_ERRORS = {
   proposalNotYours: "dashboard.proposal_not_yours",
   /** 404. */
   widgetNotFound: "widget.not_found",
+  /** 409: what the person was shown to allow isn't what the widget needs any more, or isn't theirs to allow. */
+  allowChanged: "widget.allow_changed",
   /** 400: the board has `WIDGETS_PER_DASHBOARD_MAX` widgets. */
   widgetTooMany: "widget.too_many",
   /** 400: the workspace already keeps `WIDGET_SCHEDULED_MAX` scheduled widgets (`params.max`). */
@@ -134,6 +141,12 @@ export const DASHBOARD_ERRORS = {
    * nothing can run it sooner (`params`: the wait's `code`, `source`, `resetsAt`, `scope` and `model`, and `agentName`).
    */
   waiting: "widget.waiting",
+  /** 400: a look that isn't one of the palette's (ADR 0324 §1). */
+  invalidLook: "widget.invalid_look",
+  /** 400: a press its widget doesn't take: no such button or item, or a button that changes nothing (ADR 0324 §5). */
+  pressInvalid: "widget.press_invalid",
+  /** 409: nothing to press yet: it is being built, or it isn't a custom widget. */
+  pressNotReady: "widget.press_not_ready",
 } as const;
 
 /**
@@ -232,13 +245,18 @@ export interface WidgetView {
   format: WidgetFormat;
   kind: WidgetKind | null;
   spec: WidgetSpec | null;
+  /** How it is drawn (ADR 0324): a ground, an optional layout, a voice and a texture; null for the standard look. */
+  look: WidgetLook | null;
   sources: string[];
   layout: { position: number; w: WidgetWidth; h: WidgetHeight };
   schedule: WidgetSchedule;
   alert: { enabled: boolean; condition: string };
   status: WidgetStatus;
-  /** `cause`: with `failing` (stopped after failing in a row), the code of the last of those failures. */
-  failure: { code: string; detail: string | null; cause?: string } | null;
+  /**
+   * `cause`: with `failing` (stopped after failing in a row), the code of the last of those failures. `allow`: what the
+   * viewer may allow so its next update works; absent when nothing is theirs to allow.
+   */
+  failure: { code: string; detail: string | null; cause?: string; allow?: WidgetAllowView[] } | null;
   /** While it is `building` or `updating`: what its run waits on, the apps say it in place of a spinner. */
   wait: WidgetWaitView | null;
   refreshedAt: string | null;
@@ -264,6 +282,23 @@ export interface WidgetView {
   lastRun: WidgetLastRunView | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A connected app's tool its last update was refused only for want of people's word, for a viewer who may give it
+ * ("Permitir", `allowWidgetTools`): the agent then uses it without asking, on this widget and everywhere else.
+ */
+export interface WidgetAllowView {
+  /** What the button sends back: exactly what the person read. */
+  key: string;
+  /** The connection's name. */
+  app: string;
+  /** The tool as the workspace labels it, else its own name. */
+  tool: string;
+  /** Only what the database guard proves read-only, on `target`; else every call of the tool. */
+  reads: boolean;
+  /** The SQL call's other arguments (`project_id=abc`); null when it has none, or for a whole tool. */
+  target: string | null;
 }
 
 export interface WidgetLastRunView {
@@ -308,7 +343,15 @@ export interface WidgetUpdateView {
   change: string | null;
   /** Null on a plan, or before its cost was known. */
   costUsd: number | null;
+  /** A person's press on a custom widget (ADR 0324 §5): who and what; null for its agent's update. */
+  press: WidgetPressView | null;
 }
+
+/** Who pressed a custom widget's button (its label) or ticked its checklist's item (its text, ticked now or not). */
+export type WidgetPressView = { by: { id: string; name: string } | null } & (
+  | { button: string }
+  | { check: string; done: boolean }
+);
 
 /**
  * The tool call a widget's refresh run is in right now, for the building card's step line: the fields the chat's live
@@ -445,6 +488,8 @@ export interface UpdateWidgetInput {
   schedule?: WidgetSchedule;
   alert?: { enabled: boolean; condition: string };
   size?: WidgetSize;
+  /** Its look (ADR 0324 §2): null brings the standard look back. A person's choice stays: its agent never changes it. */
+  look?: WidgetLookInput | null;
   /** Move it to another board the person edits. */
   dashboardId?: string;
   /**
@@ -467,6 +512,8 @@ export interface WidgetUpdateInput {
   sources?: string[];
   /** Only on a first build or a change request. */
   title?: string;
+  /** Its look, only on a first build or a change request, never over a person's choice (ADR 0324 §2); null: standard. */
+  look?: unknown;
   /** Only on a change request: the instructions the next runs follow. */
   prompt?: string;
   /** The alert condition was met: what to tell the person. */

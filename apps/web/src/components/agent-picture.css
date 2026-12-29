@@ -14,6 +14,16 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
+/*
+ * What stands under every tab, on the panes' own inset: a finger's target reaches past these small buttons, and stays
+ * inside the popover with it. The gap keeps one's target off the next.
+ */
+.agpic__acts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) var(--space-2);
+}
 .agpic__hint {
   margin: 0;
   color: var(--muted);

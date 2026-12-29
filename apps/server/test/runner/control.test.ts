@@ -1,5 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import {
@@ -8,15 +9,20 @@ import {
   type ServerFrame,
 } from "@agenteschat/adapters/machine-protocol";
 import { CONTROL_PROTOCOL_VERSION, type ControlEvent, type ControlOut } from "@agenteschat/adapters/runner-control";
+import { BrowserManager } from "../../runner/browser";
 import { windowsCodexSandbox } from "../../runner/codex-windows";
 import { configPath, readStoredConfig, type StoredConfig, writeConfig } from "../../runner/config";
 import type { Dial, Socket, SocketHandlers } from "../../runner/connection";
 import { EXIT_LOCKED, type RunControlOptions, runControl } from "../../runner/control";
 import { brainLimitsFor, DEFAULT_LIMITS, RunnerDaemon, sizedTaskLimit } from "../../runner/daemon";
+import { egressProxyChromeArgs, egressProxyEnv, setEgressProxy } from "../../runner/egress-relay";
 import { RUNNER_VERSION } from "../../runner/errors";
+import type { MachineDevice } from "../../runner/model";
 import { logoDataUrl, ORG_LOGO_MAX_BYTES, orgLogoPath } from "../../runner/org-logo";
 import type { FetchFn } from "../../runner/pairing";
-import { askStandby, standbyAcked } from "../../runner/standby";
+import { PhoneManager } from "../../runner/phones";
+import { askStandby, standbyAcked, standbyAnswer } from "../../runner/standby";
+import { Terminals } from "../../runner/terminal";
 import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
@@ -123,6 +129,7 @@ function control(
       // Never this computer's own phones or tools.
       phones: false,
       toolchains: () => undefined,
+      device: async () => ({ model: "" }),
       ...daemon,
     },
   });
@@ -495,7 +502,84 @@ test("a service with no app still looks for the CLIs on a new install, and tells
   await daemon.stop();
 });
 
-test("desktops installed while the runner runs: it connects again, and the new hello says they're available", async () => {
+test("a borrowing computer's agents reach the server directly at its public address too, not just where it is paired", async () => {
+  const { home } = pairedHome({ server: "http://127.0.0.1:3000" });
+  const c = control(home);
+  await waitFor(() => c.sockets.length === 1);
+  const s = c.sockets[0] as FakeSocket;
+  s.handlers.onOpen();
+  await waitFor(() => s.of("hello").length === 1);
+  const welcome = { type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000, egressProxy: true } as const;
+  s.frame({ ...welcome, publicHost: "chat.tailnet.example" });
+  try {
+    await waitFor(() => egressProxyEnv().HTTPS_PROXY !== undefined);
+    const env = egressProxyEnv();
+    expect(env.NO_PROXY?.split(",")).toContain("chat.tailnet.example");
+    expect(env.no_proxy).toBe(env.NO_PROXY as string);
+    expect(egressProxyChromeArgs().find((a) => a.startsWith("--proxy-bypass-list="))).toContain("chat.tailnet.example");
+    // That host alone: its neighbours still go through the proxy, which refuses private addresses.
+    expect(env.NO_PROXY?.split(",")).not.toContain(".tailnet.example");
+  } finally {
+    setEgressProxy(null);
+  }
+});
+
+test("a model read after the hello reaches the server on the same socket, once; the next hello carries it", async () => {
+  const { home } = pairedHome();
+  const mini: MachineDevice = { model: "Mac mini", formFactor: "desktop" };
+  let land: (d: MachineDevice) => void = () => {};
+  const c = control(home, { device: () => new Promise((resolve) => (land = resolve)) });
+  const open = async (n: number) => {
+    await waitFor(() => c.sockets.length === n);
+    const s = c.sockets[n - 1] as FakeSocket;
+    s.handlers.onOpen();
+    await waitFor(() => s.of("hello").length === 1);
+    return s;
+  };
+  const welcome = { type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000 } as const;
+  const told = (s: FakeSocket) => s.of("runner.state").filter((f) => f.device);
+
+  // It lands between the hello and the welcome: said with the welcome.
+  const first = await open(1);
+  expect(first.of("hello")[0]?.size).not.toHaveProperty("model");
+  land(mini);
+  await Bun.sleep(20);
+  expect(told(first)).toEqual([]);
+  first.frame(welcome);
+  await waitFor(() => told(first).length === 1);
+  expect(told(first)[0]).toEqual({ type: "runner.state", paused: { paused: false }, device: mini });
+
+  // A new link says it in its hello, and nothing after.
+  first.close();
+  const second = await open(2);
+  expect(second.of("hello")[0]?.size).toMatchObject(mini);
+  second.frame(welcome);
+  await Bun.sleep(50);
+  expect(told(second)).toEqual([]);
+  expect(c.sockets).toHaveLength(2);
+});
+
+test("a model that lands with the link up is said then; one that can't be read says nothing", async () => {
+  for (const [device, said] of [
+    [{ model: "ThinkPad X1 Carbon Gen 9", formFactor: "laptop" }, 1],
+    [{ model: "" }, 0],
+  ] as [MachineDevice, number][]) {
+    let land: (d: MachineDevice) => void = () => {};
+    const c = control(pairedHome().home, { device: () => new Promise((resolve) => (land = resolve)) });
+    await waitFor(() => c.sockets.length === 1);
+    const s = c.sockets[0] as FakeSocket;
+    s.handlers.onOpen();
+    await waitFor(() => s.of("hello").length === 1);
+    s.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000 });
+    await Bun.sleep(20);
+    land(device);
+    await Bun.sleep(50);
+    expect(s.of("runner.state").filter((f) => f.device)).toHaveLength(said);
+    expect(s.closed).toBe(false);
+  }
+});
+
+test("desktops installed while the runner runs: it connects again, the new hello says they're available and on", async () => {
   const { home } = pairedHome();
   const sockets: FakeSocket[] = [];
   const daemon = new RunnerDaemon({
@@ -507,6 +591,7 @@ test("desktops installed while the runner runs: it connects again, and the new h
     self: SELF,
     caffeinate: false,
     screensLookMs: 20,
+    installDesktops: () => true,
     dial: (_url, handlers) => {
       const s = new FakeSocket(handlers);
       sockets.push(s);
@@ -515,6 +600,10 @@ test("desktops installed while the runner runs: it connects again, and the new h
     fetch: async () => new Response(null, { status: 404 }),
   });
   daemon.desktops.info = () => ({ available: false, reason: "Install the agents' desktops", code: "desktop_install" });
+  let installs = 0;
+  daemon.desktops.installMissing = async () => {
+    installs++;
+  };
   void daemon.runStart();
   await waitFor(() => sockets.length === 1);
   const first = sockets[0] as FakeSocket;
@@ -530,12 +619,95 @@ test("desktops installed while the runner runs: it connects again, and the new h
   const second = sockets[1] as FakeSocket;
   second.handlers.onOpen();
   await waitFor(() => second.of("hello").length === 1);
-  expect(second.of("hello")[0]).toMatchObject({ desktop: { available: true } });
+  // Out of the box: the runner tried to install them itself, and the desktop switch, never chosen, came on.
+  expect(installs).toBeGreaterThan(0);
+  expect(second.of("hello")[0]).toMatchObject({ desktop: { available: true }, access: { tools: { desktop: true } } });
+  await daemon.stop();
+});
+
+test("a desktop switch the person turned off stays off: the runner neither installs the desktops nor turns it on", async () => {
+  const { home } = pairedHome({
+    access: { folders: [], tools: { claude: false, codex: false, commands: false, desktop: false } },
+  });
+  const sockets: FakeSocket[] = [];
+  const daemon = new RunnerDaemon({
+    home,
+    mode: "start",
+    log: () => {},
+    print: () => {},
+    watch: false,
+    self: SELF,
+    caffeinate: false,
+    installDesktops: () => true,
+    dial: (_url, handlers) => {
+      const s = new FakeSocket(handlers);
+      sockets.push(s);
+      return s;
+    },
+    fetch: async () => new Response(null, { status: 404 }),
+  });
+  let installs = 0;
+  daemon.desktops.installMissing = async () => {
+    installs++;
+  };
+  daemon.desktops.info = () => ({ available: true, width: 1280, height: 900 });
+  void daemon.runStart();
+  await waitFor(() => sockets.length === 1);
+  const first = sockets[0] as FakeSocket;
+  first.handlers.onOpen();
+  await waitFor(() => first.of("hello").length === 1);
+  expect(first.of("hello")[0]).toMatchObject({ access: { tools: { desktop: false } } });
+  expect(installs).toBe(0);
+  await daemon.stop();
+});
+
+test("a computer with no browser installs no desktops by itself, and still turns on the ones someone installs", async () => {
+  const { home } = pairedHome();
+  const sockets: FakeSocket[] = [];
+  const daemon = new RunnerDaemon({
+    home,
+    mode: "start",
+    log: () => {},
+    print: () => {},
+    watch: false,
+    self: SELF,
+    caffeinate: false,
+    screensLookMs: 20,
+    installDesktops: () => false,
+    dial: (_url, handlers) => {
+      const s = new FakeSocket(handlers);
+      sockets.push(s);
+      return s;
+    },
+    fetch: async () => new Response(null, { status: 404 }),
+  });
+  let installs = 0;
+  daemon.desktops.installMissing = async () => {
+    installs++;
+  };
+  daemon.desktops.info = () => ({ available: false, reason: "Install the agents' desktops", code: "desktop_install" });
+  void daemon.runStart();
+  await waitFor(() => sockets.length === 1);
+  const first = sockets[0] as FakeSocket;
+  first.handlers.onOpen();
+  await waitFor(() => first.of("hello").length === 1);
+  first.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000 });
+  await Bun.sleep(100);
+  expect(installs).toBe(0);
+  daemon.desktops.info = () => ({ available: true, width: 1280, height: 900 });
+  await waitFor(() => first.closed && sockets.length === 2, 3000);
+  const second = sockets[1] as FakeSocket;
+  second.handlers.onOpen();
+  await waitFor(() => second.of("hello").length === 1);
+  expect(second.of("hello")[0]).toMatchObject({ desktop: { available: true }, access: { tools: { desktop: true } } });
   await daemon.stop();
 });
 
 test("an operator's standby: the link drops and stays down with the rest running; resume dials at once", async () => {
-  const { home } = pairedHome();
+  const { home } = pairedHome({
+    exec: true,
+    access: { folders: [], tools: { claude: false, codex: false, commands: true } },
+  });
   const sockets: FakeSocket[] = [];
   const daemon = new RunnerDaemon({
     home,
@@ -557,6 +729,16 @@ test("an operator's standby: the link drops and stays down with the rest running
   const s = sockets[0] as FakeSocket;
   s.handlers.onOpen();
   s.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000 });
+  // Not while a command runs that would outlive the link: a sleep after it would freeze it.
+  s.frame({ type: "request", id: "e1", op: "exec", command: "sleep 30", timeoutSeconds: 60, stream: false, hold: "k" });
+  const early = askStandby(home, 5);
+  await waitFor(() => standbyAcked(home, early.id), 3000);
+  expect(standbyAnswer(home, early.id)?.refused).toBe(
+    "An agent's command is running on this computer: no standby now.",
+  );
+  expect(s.closed).toBe(false);
+  s.frame({ type: "cancel", id: "e1" });
+  await waitFor(() => s.sent.some((f) => f.type === "result" && f.id === "e1"));
   const ask = askStandby(home, 5);
   await waitFor(() => s.closed && standbyAcked(home, ask.id), 3000);
   await Bun.sleep(1500);
@@ -672,6 +854,59 @@ test("jobs and the activity log: each request is a job while it runs and a line 
   await waitFor(() => c.events("activity").some((e) => e.kind === "activity" && e.entry.result === "refused"));
 });
 
+test("the status says what quitting would cut besides the jobs: an agent between two steps, a terminal, a program being installed", async () => {
+  const { home } = pairedHome();
+  let ahead = 0;
+  let installed: () => void = () => {};
+  const c = control(home, {
+    now: () => Date.now() + ahead,
+    cliInstall: { fetch: () => new Promise<void>((done) => (installed = done)) },
+    phones: { env: { PATH: "" }, platform: "linux", home, dirs: [], adbServer: async () => null },
+  });
+  const s = await c.connect();
+  const live = async () => (await c.data<{ live?: true }>({ type: "status" })).live;
+  expect(await live()).toBeUndefined();
+  // Its model runs elsewhere: nothing goes on here while it thinks of the next step.
+  s.frame({ type: "request", id: "l1", op: "list", path: ".", depth: 1, agent: AGENT });
+  await waitFor(() => s.sent.some((f) => f.id === "l1"));
+  expect((await c.data<{ jobs: unknown[] }>({ type: "jobs" })).jobs).toEqual([]);
+  expect(await live()).toBe(true);
+  ahead = 3 * 60_000;
+  expect(await live()).toBeUndefined();
+  await c.data({ type: "cli.install", action: "start", tool: "codex" });
+  expect(await live()).toBe(true);
+  installed();
+  for (let i = 0; i < 100 && (await live()); i++) await Bun.sleep(5);
+  expect(await live()).toBeUndefined();
+  for (const spy of [
+    () => spyOn(Terminals.prototype, "count").mockReturnValue(1),
+    () => spyOn(PhoneManager.prototype, "buildingHelper").mockReturnValue(true),
+    () => spyOn(BrowserManager.prototype, "installingChrome").mockReturnValue(true),
+  ]) {
+    const going = spy();
+    expect(await live()).toBe(true);
+    going.mockRestore();
+    expect(await live()).toBeUndefined();
+  }
+});
+
+test.skipIf(process.platform === "win32")("agents' work goes behind the person's own programs", async () => {
+  const { home } = pairedHome({
+    exec: true,
+    access: { folders: [], tools: { claude: false, codex: false, commands: true } },
+  });
+  const c = control(home);
+  const s = await c.connect();
+  // A process the command starts, once it runs.
+  const command = "sleep 0.2; ps -o nice= -p $$; sh -c 'ps -o nice= -p $$'";
+  s.frame({ type: "request", id: "x1", op: "exec", command, timeoutSeconds: 10, stream: false, agent: AGENT });
+  await waitFor(() => s.sent.some((f) => f.id === "x1"));
+  const { data } = s.sent.find((f) => f.id === "x1") as { data: { stdout: string } };
+  expect(data.stdout.split("\n").filter(Boolean).map(Number)).toEqual([10, 10]);
+  // The runner itself, which keeps the link to the server, stays where it was.
+  expect(os.getPriority()).toBeLessThan(10);
+});
+
 test("run_code's own script stays out of the activity, and its command reads as its language and first line", async () => {
   const { home } = pairedHome();
   const c = control(home);
@@ -696,6 +931,21 @@ test("run_code's own script stays out of the activity, and its command reads as 
     ["bash: ls -la", "bash: ls -la"],
   ]);
   expect(c.events("job.started").map((e) => e.kind === "job.started" && e.job.id)).toEqual(["x1"]);
+});
+
+test("the desktop also shows Accessibility waits for its local server's host runner", async () => {
+  const { home } = pairedHome({ managedBy: "host" });
+  const fail = 'console.log(JSON.stringify({ok:false,error:{code:"PERM_DENIED",message:"denied"}}))';
+  const c = control(home, { platform: "darwin", appCommand: [process.execPath, "-e", fail, "--"] });
+  const s = await c.connect();
+  s.frame({ type: "request", id: "a1", op: "apps.run", agent: AGENT, command: "snapshot", args: ["--app", "Finder"] });
+  await waitFor(() => s.sent.some((f) => f.id === "a1"));
+  expect(s.sent.find((f) => f.id === "a1")).toMatchObject({ data: { ok: false, error: { code: "PERM_DENIED" } } });
+  const wait = { permission: "accessibility", agentId: AGENT.id, trigger: "agent-desktop snapshot" };
+  expect(await c.data({ type: "status" })).toMatchObject({ permissions: [wait] });
+  expect(s.of("permissions.changed")).toMatchObject([{ permissions: [wait] }]);
+  expect(await c.data({ type: "permission.clear", permission: "accessibility" })).toEqual({ cleared: true });
+  expect(s.of("permissions.changed").at(-1)).toMatchObject({ permissions: [], allowed: ["accessibility"] });
 });
 
 test("a command macOS refused: the reply names the permission, the app and the server hear the wait until it's allowed", async () => {
@@ -891,6 +1141,103 @@ test("access requests: pending until the person answers on the machine; the answ
   expect(s.of("access.changed").at(-1)).toMatchObject({ access: { folders: [sharedGrant(), { path: other }] } });
   // Terminal mode would print the command; the app gets the event instead (both kept in sync).
   expect(lines.some((l) => l.includes(`agentes-runner folders allow ${other} --agent dev`))).toBe(true);
+});
+
+test("a Mac without the app asks in a window: one at a time, the answer is the person's, no answer stays pending", async () => {
+  const { home } = pairedHome();
+  const [first, second, third, target, links] = ["one-", "two-", "three-", "real-", "links-"].map((n) =>
+    tempDir(n),
+  ) as [string, string, string, string, string];
+  dirs.push(first, second, third, target, links);
+  const link = path.join(links, "link");
+  symlinkSync(target, link);
+  const shown: { path: string; answer: (a: "granted" | "denied" | null) => void; signal: AbortSignal }[] = [];
+  const c = control(home, {
+    askFolder: (q, signal) => new Promise((answer) => shown.push({ path: q.path, answer, signal })),
+  });
+  const s = await c.connect();
+  s.frame({ type: "agents", agents: [AGENT] });
+  const ask = (n: number, p: string) =>
+    s.frame({
+      type: "request",
+      id: `a${n}`,
+      op: "access.request",
+      requestId: `req-0000000${n}`,
+      path: p,
+      reason: "",
+      agent: AGENT,
+    });
+  const decided = () => s.of("access.decided").map((d) => [d.requestId, d.decision]);
+  const folders = () => ((stored(home).access as { folders: { path: string }[] })?.folders ?? []).map((f) => f.path);
+
+  ask(1, first);
+  ask(2, second);
+  ask(3, second);
+  await waitFor(() => c.events("access.requested").length === 3);
+  expect(shown.map((w) => w.path)).toEqual([realpathSync(first)]);
+  shown[0]?.answer("granted");
+  await waitFor(() => shown.length === 2);
+  expect(folders()).toEqual([realpathSync(first)]);
+
+  // One no answers the same request made again meanwhile.
+  shown[1]?.answer("denied");
+  await waitFor(() => decided().length === 3);
+  expect(decided()).toEqual([
+    ["req-00000001", "granted"],
+    ["req-00000002", "denied"],
+    ["req-00000003", "denied"],
+  ]);
+
+  // The window names the real folder, and a link moved while it is open is not allowed.
+  ask(4, link);
+  await waitFor(() => shown.length === 3);
+  expect(shown[2]?.path).toBe(realpathSync(target));
+  rmSync(link);
+  symlinkSync(second, link);
+  shown[2]?.answer("granted");
+  await Bun.sleep(20);
+  expect(folders()).toEqual([realpathSync(first)]);
+
+  // Closed without an answer: pending. Answered with the command: its window goes.
+  ask(5, third);
+  await waitFor(() => shown.length === 4);
+  await c.data({ type: "access.answer", requestId: "req-00000005", decision: "granted", scope: "agent" });
+  expect(shown[3]?.signal.aborted).toBe(true);
+  shown[3]?.answer(null);
+  expect(decided()).toHaveLength(4);
+});
+
+test("a folder window nobody answered: once for the same request made twice, and again after the runner restarts", async () => {
+  const { home } = pairedHome();
+  const folder = tempDir("wait-");
+  dirs.push(folder);
+  const before: ((a: null) => void)[] = [];
+  const c = control(home, { askFolder: () => new Promise((answer) => before.push(answer)) });
+  const s = await c.connect();
+  s.frame({ type: "agents", agents: [AGENT] });
+  for (const n of [1, 2])
+    s.frame({
+      type: "request",
+      id: `a${n}`,
+      op: "access.request",
+      requestId: `req-0000000${n}`,
+      path: folder,
+      reason: "",
+      agent: AGENT,
+    });
+  await waitFor(() => c.events("access.requested").length === 2);
+  before[0]?.(null);
+  await Bun.sleep(20);
+  expect(before).toHaveLength(1);
+  expect(s.of("access.decided")).toEqual([]);
+  await c.data({ type: "shutdown" });
+
+  let after = 0;
+  const next = control(home, { askFolder: async () => (++after ? "granted" : null) });
+  const s2 = await next.connect();
+  await waitFor(() => s2.of("access.decided").length === 2);
+  expect(after).toBe(1);
+  expect(s2.of("access.decided").map((d) => d.decision)).toEqual(["granted", "granted"]);
 });
 
 test("a folder past the cap can't be allowed from a request: it says why and the request stays pending", async () => {
@@ -1488,6 +1835,20 @@ test.if(process.platform !== "win32")(
     expect(state).toBe("done");
     const listed = await c.data<{ accounts: { id: string }[] }>({ type: "accounts.list" });
     expect(listed.accounts.map((a) => a.id).sort()).toEqual([existing, begun.loginId].sort());
+
+    // Claude Code waits for the code Claude's page shows: the app hands it over the socket, unsealed.
+    const claude = await c.data<{ loginId: string; url: string }>({ type: "account.begin", kind: "claude_code" });
+    expect(await c.data({ type: "account.code", loginId: claude.loginId, code: "good-code" })).toEqual({ sent: true });
+    let claudeState = "waiting";
+    for (let i = 0; i < 100 && claudeState === "waiting"; i++) {
+      claudeState = (await c.data<{ state: string }>({ type: "account.status", loginId: claude.loginId })).state;
+      if (claudeState === "waiting") await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(claudeState).toBe("done");
+    expect(await c.request({ type: "account.code", loginId: "../x", code: "good-code" })).toMatchObject({
+      ok: false,
+      error: { code: "bad_request" },
+    });
 
     expect(await c.data({ type: "account.remove", kind: "codex", accountId: existing })).toEqual({ removed: true });
     expect(existsSync(dir)).toBe(false);

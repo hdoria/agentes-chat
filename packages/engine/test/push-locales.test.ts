@@ -50,6 +50,8 @@ test("every push kind in every language: words, within the phone's limits (ADR 0
         // A personal workspace's words (ADR 0159), with no words of the agent's own to stand in for them.
         { actorName: "Ana", actorType: "user" as const, title: "Deploy", reason: "creator_left", personal: true },
         { actorType: "agent" as const, suggestedBy: "Bia", personal: true },
+        // A routine whose agent's AI can't run on its computer.
+        { actorType: "agent" as const, title: "Deploy", text: "Build box", reason: "waiting_ai" },
       ]) {
         const { title, body } = renderPush(locale, { kind, waiting: true, ...variant });
         expect({ locale, kind, title: title.length > 0 }).toEqual({ locale, kind, title: true });
@@ -89,6 +91,17 @@ test("a language without a word says it in English", () => {
   }
   expect(pushStrings("ru").questionBody).not.toBe(pushStrings("en").questionBody);
   expect(pushStrings("pt-BR").questionBody).not.toBe(pushStrings("en").questionBody);
+});
+
+test("routines waiting on a plan: how many, and no promise of a reset already past", () => {
+  const push = (more: object) =>
+    renderPush("en", { kind: "routine_waiting_plan", waiting: false, title: "Deploys", ...more });
+  expect(push({ routines: 1 }).body).toBe("Deploys · It runs when the plan resets.");
+  expect(push({ routines: 1, overdue: true }).body).toBe("Deploys");
+  expect(push({ routines: 3, overdue: true })).toEqual({
+    title: "3 routines are waiting for their plan to reset",
+    body: "Tap to open.",
+  });
 });
 
 test("a computer's disk almost full: its name, and the way out", () => {

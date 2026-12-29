@@ -16,7 +16,7 @@ Two causes, both general: the run had no means, and nothing made it use the mean
 The owner's decision: **one permission model, the agent's own.** It overrides the design's links-only rule, URL caps and read tiers for routines.
 
 1. **No more read-only runs.** Every run of an agent can do what the agent can do, whatever started it (a person, a routine, a webhook, a task's end, another agent). `routineAccessOf` reads every routine as `act`; the column stays (no data migration) and an old client's `read` is accepted and ignored. The access choice is gone from the routine form on the web and the phone and from `create_routine`/`update_routine`. The computer's `plan` profile is only a mission's (before Start and while a write item runs, ADR 0044): routine and unattended turns work. Governance stays at the agent: its tools and connectors, scopes, computer, audience, and each tool's approvals; sensitive or outward actions still ask a person; a routine still never manages routines, reminders, channels, secrets or permissions and still reaches only its creator's rooms and agents; text a routine read (`fedByRoutine`) keeps credentials refused and masked and every connected-app write and mail send asking; injected text never grants permissions. A routine's prompt now may be changed only by its creator (anyone else takes it over first), since every routine reaches what its creator reaches.
-2. **Web reading for every agent.** A core `web` source, no scope, so every agent has it and a person can still deny one tool (`deny:web_fetch`): `web_search` (titles, links, snippets) and `web_fetch` (one GET through the public-URL guard on every redirect hop, 10 s, 2 MB, HTML to text, a block or captcha said as such with the alternatives; 20,000 characters a call, a cut saying how many are left, `offset` to read on and `find` for the passages that mention some words, with their offsets: whole words, accents ignored, the exact phrase in page order, else the places where most of the words meet, a word weighing less the more often the page has it; `offset` and `find` calls reuse the run's last download of that address for 5 minutes, so offsets point into one text). Both are `external` (their output reaches the model as data). Search providers, the first that answers: `BRAVE_SEARCH_API_KEY`, `SEARXNG_URL`, the agent's own browser when it may use one (Google, then Bing, then DuckDuckGo on a captcha, a block or a page that didn't open, a site off the agent's list included), DuckDuckGo's HTML page. Computer brains reach them through the engine's MCP bridge, and Claude Code's own `WebSearch`/`WebFetch` are allowed in `plan` too. Every call is a run step (the Tool Gateway's) and a usage row (`kind` `agent`, provider `web`, cost 0, `billedTo` `platform`: never the agent's budget; the readers of model calls, the model line under a reply, the usage summary, plan usage and telemetry, leave provider `web` out). Provider-native search (a model's server tools) is not used.
+2. **Web reading for every agent.** A core `web` source, no scope, so every agent has it and a person can still deny one tool (`deny:web_fetch`): `web_search` (titles, links, snippets) and `web_fetch` (one GET through the public-URL guard on every redirect hop, 10 s, 2 MB, HTML to text, a block or captcha said as such with the alternatives, which is a refusing status or a short HTML page that asks for a check, never a page that only speaks of one; 20,000 characters a call, a cut saying how many are left, `offset` to read on and `find` for the passages that mention some words, with their offsets: whole words, accents ignored, the exact phrase in page order, else the places where most of the words meet, a word weighing less the more often the page has it; `offset` and `find` calls reuse the run's last download of that address for 5 minutes, so offsets point into one text). Both are `external` (their output reaches the model as data). Search providers, the first that answers: `BRAVE_SEARCH_API_KEY`, `SEARXNG_URL`, the agent's own browser when it may use one (Google, then Bing, then DuckDuckGo on a captcha, a block or a page that didn't open, a site off the agent's list included), DuckDuckGo's HTML page. Computer brains reach them through the engine's MCP bridge, and Claude Code's own `WebSearch`/`WebFetch` are allowed in `plan` too. Every call is a run step (the Tool Gateway's) and a usage row (`kind` `agent`, provider `web`, cost 0, `billedTo` `platform`: never the agent's budget; the readers of model calls, the model line under a reply, the usage summary, plan usage and telemetry, leave provider `web` out). Provider-native search (a model's server tools) is not used.
 3. **The browser** is every run's wherever the agent has browser access; no routine-specific hold.
 4. **One prompt for every brain.** `HOW_YOU_WORK` says: an empty or blocked result means change the words, the source or the tool; check your tools, computer, browser, terminal and teammates before saying you can't; a real blocker is only something a person must give (a code, a sign-in, a payment, a permission, a decision); say what you tried. A generated `## Your means` block lists what the run really has (`turnMeans`: web, browser, terminal, tool directory, teammates), never a means it lacks.
 5. **`find_tools`** with no match, or only weak ones (the best match has under half the query's words), lists the general means, with the teammates the person behind the run (or the routine's creator) may talk to and their roles.
@@ -69,3 +69,45 @@ have one").
 4. **Not done here.** API brains still search with our tool: the providers' server-side search tools change the
    transcript's blocks and are priced per search. The Cloud's fallback is a real search service only once
    `BRAVE_SEARCH_API_KEY` or `SEARXNG_URL` is set.
+
+## Addendum (2026-12-24): several pages at the same time
+
+Asked to research a subject, an agent read ten pages one after another. Claude Code and Codex run the calls of one step
+at the same time only for MCP tools marked `readOnlyHint`, and ours marked only `get_context`. Measured on Claude Code
+2.1.353 and Codex 0.177.3 with a made-up `web_fetch` that takes 3 s, ten calls in one step: 30 s without the mark, 5 s
+and 3 s with it. API brains already ran a step's reads side by side, four at a time.
+
+1. **The mark.** The runner's bridge lists `web_search`, `web_fetch` and `image_search` as read only
+   (`READ_ONLY_TOOLS` in `runner/mcp.ts`). `show_image` saves a file, so it isn't. An older runner goes on as before.
+2. **API brains read ten web pages at a time** (`PARALLEL_WEB_READS`); a step that also reads a connected app keeps the
+   four, because of the app's rate limits.
+3. **One call reads up to ten pages** (`urls` on `web_fetch`), opened at the same time on the server, so it depends
+   neither on how an AI runs its calls nor on how fast it writes them. They share 44,000 characters: the short ones come
+   whole and the long ones get equal parts, each cut saying where to read on. A page that fails says why under its own
+   address and the others stand. One the outbound check refuses is told by its place in the list, never by its address:
+   an address in a web result counts as seen and could be opened next.
+4. **What can't be shared waits its turn.** A search that falls to the agent's browser has one tab, so an agent's
+   searches there go one at a time; a run makes at most four at once on DuckDuckGo's page, where a burst gets a bot
+   check. The text of recent pages, kept for `offset` and `find`, is bounded by its size and no longer by eight pages,
+   which ten read together would already push out.
+5. **Claude Code's own search is found.** Claude Code 2.1.353 only names its `WebSearch` among its deferred tools, while
+   ours is always listed, so agents called ours first and, with no search service set and a bot check on DuckDuckGo's
+   page, guessed page addresses. The text of `web_search`, and its answer when it finds nothing, now say to load
+   `WebSearch` with ToolSearch and never to guess an address.
+6. **People see the sites while it looks.** Each page tells the conversation as it opens and as it ends (`agent.web`,
+   `web-looks.ts`), by its site alone, never its path or query string: our `web_fetch` and the pages an AI opens itself
+   alike (Claude Code's `WebFetch`, and what Codex opens in its own search, which was dropped before). The row that says
+   the agent works counts them ("reading 6 sites…") and lists them under it, on the web and the phone (`webSites` in
+   `packages/client/src/lib/web-sites.ts`): each site once, the first 12 by name and the others as a number. One that
+   didn't open turns quiet in its place. The list only grows until the reply takes the row's place, so nothing in it
+   moves. A search's results are not listed: the agent hasn't read them.
+
+Measured with the real app and Claude Sonnet on one research question, no search service set: 53 of 90 pages failed to
+open over four runs before point 5 (404 on guessed addresses, 403), 1 of 16 over three runs after it. Reading at the same
+time saves what slow pages cost and little else: Claude Code starts each call as the model writes it, about 0.4 s
+apart, so quick pages end before the next one starts, and one to three were open at once. Codex reads pages mostly
+through its own search and rarely calls ours.
+
+With `urls` (point 3), on the same day and one run each: Claude Code read ten given pages in two calls of five and
+Codex and OpenCode asked for theirs together too, so what opens at once no longer hangs on the AI. OpenCode has no
+search of its own: with no search service set, it looked for one for over three minutes.

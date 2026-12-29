@@ -47,6 +47,7 @@ const deviceOf = (m: Machine): ComputerDevice => ({
   id: m.id,
   machineKind: m.kind ?? "connected",
   name: m.name,
+  description: "",
   os: m.os,
   arch: m.arch,
   hostname: m.hostname,
@@ -105,8 +106,8 @@ export function createFakeDevices(
       record("devices.list", orgId);
       return clone({ browsers: [], browserAgents: [], ...current(), devicesHelp: help });
     },
-    pairBrowser: async (orgId) => {
-      record("devices.pairBrowser", orgId);
+    pairBrowser: async (orgId, input) => {
+      record("devices.pairBrowser", orgId, input);
       return {
         id: "browser-pair",
         server: "https://example.com",
@@ -293,6 +294,7 @@ export function createFakeDevices(
         platform: "ios",
         phoneKind: "device",
         name: picked.name ?? picked.model,
+        description: "",
         model: picked.model,
         osVersion: picked.osVersion,
         hostMachineId: machineId,

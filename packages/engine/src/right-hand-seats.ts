@@ -587,7 +587,12 @@ export type ScopeContext = Pick<ToolContext, "orgId" | "agentId"> &
   Partial<Pick<ToolContext, "channelId" | "runId" | "triggerMessageId">> & { db: Database };
 
 /** The conversation, run and message behind a tool's call, from which the right hand's seat is chosen (`runSeat`). */
-export type RunRef = Partial<Pick<ToolContext, "channelId" | "runId" | "triggerMessageId">>;
+export type RunRef = Partial<Pick<ToolContext, "channelId" | "runId" | "triggerMessageId">> & {
+  /** This run's `toolMachineId`, shared by the sources of one listing (`ListedFor.computer`). */
+  computer?: () => Promise<string | null>;
+  /** This run's `runBrowserMachine`, shared the same way (`ListedFor.browserMachine`). */
+  browserMachine?: () => Promise<string | null>;
+};
 
 /**
  * The computer an agent's tools act on: its own, or for the right hand, which is on none (ADR 0137 §1), the one the
@@ -601,6 +606,7 @@ export async function toolMachineId(
 ): Promise<string | null> {
   if (!agent) return null;
   if (agent.machineId || !isRightHand(agent)) return agent.machineId;
+  if (run?.computer) return run.computer();
   if (!agent.id || !run?.channelId) return workspaceHomeId(db, agent.orgId);
   const owner = await runSeat({
     db,

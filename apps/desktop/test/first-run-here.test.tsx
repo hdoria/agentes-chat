@@ -164,8 +164,8 @@ const stepOf = (el: HTMLElement, name: string) =>
 /** Run here up to the setup, on this computer's own Tailscale (connected), with an email. */
 async function toSetup(screen: Screen) {
   await toNetwork(screen);
-  await until(() => screen.button("Install and enable access"));
-  await screen.press("Install and enable access");
+  await until(() => screen.button("Install and turn on access"));
+  await screen.press("Install and turn on access");
   await until(() => screen.step() === "setup");
 }
 
@@ -338,8 +338,8 @@ describe("A server by its address", () => {
       expect(foot()).toEqual(["Back", "Sign in"]);
       await act(async () => typeInto(el.querySelector(".dk-first__address input"), "not an address"));
       await submit("dk-first-connect");
-      await until(() => el.querySelector(".dk-first__problem"));
-      expect(el.querySelector(".dk-first__problem")?.textContent).toBe(
+      await until(() => el.querySelector(".ac-field__error"));
+      expect(el.querySelector(".ac-field__error")?.textContent).toBe(
         "Check the address, something like agentes.example.com.",
       );
       await press("Back");
@@ -431,9 +431,9 @@ describe("Preparing the agents' programs", () => {
       "first",
       async (screen) => {
         await toNetwork(screen);
-        await until(() => screen.button("Install and enable access"));
+        await until(() => screen.button("Install and turn on access"));
         expect(calls).toEqual([]);
-        await screen.press("Install and enable access");
+        await screen.press("Install and turn on access");
         await until(() => screen.step() === "programs");
         expect(screen.choices).toHaveLength(0);
         expect(screen.title()).toBe("What should we install for your agents?");
@@ -543,7 +543,7 @@ describe("Preparing the agents' programs", () => {
       async (screen) => {
         await toPrograms(screen);
         const text = () => screen.el.querySelector(".dk-first__rowtext");
-        expect(text()?.querySelector("small")?.textContent).toBe("Chrome for Testing");
+        expect(text()?.querySelector("small")?.textContent).toBe("Google Chrome");
         await screen.press("Install and continue");
         expect(text()?.children).toHaveLength(2);
         expect(text()?.querySelector("small")?.textContent).toBe("Installing…");
@@ -596,7 +596,7 @@ describe("Preparing the agents' programs", () => {
         await toNetwork(screen);
         await act(async () => el.querySelector<HTMLElement>("#way-address")?.click());
         await act(async () => typeInto(el.querySelector("#way-address-url"), "https://agentes.example.com/"));
-        await press("Install and enable access");
+        await press("Install and turn on access");
         await until(() => step() === "programs");
         await press("Back");
         await until(() => step() === "net");
@@ -769,7 +769,7 @@ describe("Local setup", () => {
       expect(el.querySelectorAll('[role="alert"]')).toHaveLength(1);
       host.tailscale = read;
       await press("Check again");
-      await until(() => screen.button("Install and enable access"));
+      await until(() => screen.button("Install and turn on access"));
       expect(el.querySelector('[role="alert"]')).toBeNull();
       expect(choices).toEqual([]);
     }));
@@ -821,10 +821,10 @@ describe("Local setup", () => {
         await until(() => el.querySelector(".dk-way__now")?.textContent === "Waiting for Tailscale…");
         // Installed and signed in: only the footer changes.
         state = { state: "on", device: "ana-mac.tail1234.ts.net" };
-        await until(() => screen.button("Install and enable access"));
+        await until(() => screen.button("Install and turn on access"));
         expect(step()).toBe("net");
         expect(choices).toEqual([]);
-        await press("Install and enable access");
+        await press("Install and turn on access");
         expect(choices).toEqual([
           { name: "Ana Souza", email: "ana@example.com", place: "everywhere", way: { kind: "tailscale" }, usage: true },
         ]);
@@ -847,7 +847,7 @@ describe("Local setup", () => {
         await act(async () => (el.querySelector("#way-address") as HTMLElement).click());
         expect(el.querySelector(".dk-way__tunnel")?.textContent).toBe("Point it at http://127.0.0.1:4310Copy");
         await act(async () => typeInto(el.querySelector("#way-address-url"), "https://agentes.example.com/chat"));
-        await press("Install and enable access");
+        await press("Install and turn on access");
         expect(step()).toBe("net");
         expect(el.querySelector(".ac-field__error")?.textContent).toContain("without a path");
         expect(document.activeElement).toBe(el.querySelector("#way-address-url"));
@@ -855,7 +855,7 @@ describe("Local setup", () => {
         // Typing again clears it.
         await act(async () => typeInto(el.querySelector("#way-address-url"), "https://agentes.example.com/"));
         expect(el.querySelector(".ac-field__error")).toBeNull();
-        await press("Install and enable access");
+        await press("Install and turn on access");
         await until(() => step() === "setup");
         expect(choices).toEqual([
           {
@@ -887,7 +887,7 @@ describe("Local setup", () => {
         await toNetwork(screen);
         await act(async () => (el.querySelector("#way-address") as HTMLElement).click());
         await act(async () => typeInto(el.querySelector("#way-address-url"), "https://agentes.example.com"));
-        await press("Install and enable access");
+        await press("Install and turn on access");
         await until(() => step() === "setup" && !!el.querySelector(".dk-first__ask .dk-honest"));
         const reach = stepOf(el, "Other devices") as HTMLElement;
         expect(reach.dataset.state).toBe("warn");
@@ -907,9 +907,9 @@ describe("Local setup", () => {
         await press("Change the address");
         await until(() => step() === "net");
         expect((el.querySelector("#way-address-url") as HTMLInputElement).value).toBe("https://agentes.example.com");
-        expect(foot()).toEqual(["Continue only on this Mac", "Enable access"]);
+        expect(foot()).toEqual(["Continue only on this Mac", "Turn on access"]);
         await act(async () => typeInto(el.querySelector("#way-address-url"), "https://chat.example.org"));
-        await press("Enable access");
+        await press("Turn on access");
         await until(() => reaches.length === 2 && !!button("Continue only on this Mac"));
         expect(reaches[1]).toEqual({ kind: "address", url: "https://chat.example.org" });
         expect(screen.choices).toHaveLength(1);
@@ -937,20 +937,20 @@ describe("Local setup", () => {
         await toNetwork(screen);
         await act(async () => (el.querySelector("#way-address") as HTMLElement).click());
         await act(async () => typeInto(el.querySelector("#way-address-url"), "https://other.example.com"));
-        await press("Install and enable access");
-        await until(() => screen.button("Correct address"));
+        await press("Install and turn on access");
+        await until(() => screen.button("Change the address"));
         expect(screen.title()).toBe("The address leads to another server");
-        expect(foot()).toEqual(["Continue only on this Mac", "Check again", "Correct address"]);
-        expect(el.querySelector(".ac-btn--primary")?.textContent).toBe("Correct address");
+        expect(foot()).toEqual(["Continue only on this Mac", "Try again", "Change the address"]);
+        expect(el.querySelector(".ac-btn--primary")?.textContent).toBe("Change the address");
         expect(el.querySelector('[role="alert"]')?.textContent).toContain("tunnel or proxy");
-        await press("Correct address");
+        await press("Change the address");
         await until(() => step() === "net");
         const field = el.querySelector<HTMLInputElement>("#way-address-url");
         expect(field?.value).toBe("https://other.example.com");
         expect(document.activeElement).toBe(field);
         await act(async () => typeInto(field, "https://chat.example.com/"));
         host.checkAddress = async (url) => ({ ok: true, url });
-        await press("Enable access");
+        await press("Turn on access");
         await until(() => step() === "done");
         expect(choices).toHaveLength(1);
         expect((await host.localServer()).publicUrl).toBe("https://chat.example.com");
@@ -968,7 +968,7 @@ describe("Local setup", () => {
         await until(() => step() === "setup");
         expect(choices[0]?.place).toBe("here");
         expect(choices[0]?.way).toBeUndefined();
-        expect(stepOf(el, "Enabling access from other devices")).toBeUndefined();
+        expect(stepOf(el, "Turning on access from other devices")).toBeUndefined();
       },
       { here: { tailscale: "off", hold: "account", pace: 10 } },
     ));
@@ -978,10 +978,10 @@ describe("Local setup", () => {
       "first",
       async (screen) => {
         await toNetwork(screen);
-        await until(() => screen.button("Install and enable access"));
-        expect(screen.foot()).toEqual(["Back", "Install only on this Mac", "Install and enable access"]);
+        await until(() => screen.button("Install and turn on access"));
+        expect(screen.foot()).toEqual(["Back", "Install only on this Mac", "Install and turn on access"]);
         expect(screen.choices).toEqual([]);
-        await screen.press("Install and enable access");
+        await screen.press("Install and turn on access");
         expect(screen.choices).toEqual([
           { name: "Ana Souza", email: "ana@example.com", place: "everywhere", way: { kind: "tailscale" }, usage: true },
         ]);
@@ -1090,6 +1090,27 @@ describe("Setting everything up", () => {
     );
   });
 
+  test("a Cancel that didn't go through says so, and can be pressed again", () =>
+    firstRun(
+      "first",
+      async (screen) => {
+        const { el, step, button, press, host } = screen;
+        await toSetup(screen);
+        await until(() => stepOf(el, "Creating your account")?.dataset.state === "active");
+        const cancel = host.cancelLocalSetup;
+        host.cancelLocalSetup = async () => {
+          throw new Error("not now");
+        };
+        await press("Cancel");
+        await until(() => document.querySelector(".dk-toast")?.textContent === "Something went wrong. Try again.");
+        expect(button("Cancel")?.getAttribute("aria-busy")).not.toBe("true");
+        host.cancelLocalSetup = cancel;
+        await press("Cancel");
+        await until(() => step() === "net");
+      },
+      { here: { hold: "account", pace: 10 } },
+    ));
+
   test("Esc is Cancel while it runs, and after a failure", async () => {
     await firstRun(
       "first",
@@ -1113,7 +1134,7 @@ describe("Setting everything up", () => {
     );
   });
 
-  test("a failed step: what happened, then Cancel, Copy details and Try again", async () => {
+  test("a failed step: what happened, then Cancel and Try again", async () => {
     let runs = 0;
     await firstRun(
       "first",
@@ -1126,7 +1147,7 @@ describe("Setting everything up", () => {
         expect(failed.querySelector(".dk-honest")?.textContent).toBe("agentes.chat didn't start on this Mac.");
         // The title says how it ended, never that it is still getting ready.
         expect(title()).toBe("Setup didn't finish");
-        expect(foot()).toEqual(["Cancel", "Copy details", "Try again"]);
+        expect(foot()).toEqual(["Cancel", "Try again"]);
         expect(document.activeElement).toBe(button("Try again") ?? null);
         await press("Try again");
         await until(() => runs === 2 && button("Try again"));
@@ -1147,6 +1168,133 @@ describe("Setting everything up", () => {
     );
   });
 
+  test("a failed step says where help is: Send a report shows the report over the window, GitHub its issues", async () => {
+    await firstRun(
+      "first",
+      async (screen) => {
+        const { el, button, press, opened } = screen;
+        await toSetup(screen);
+        await until(() => button("Try again"));
+        const failed = stepOf(el, "Starting the server") as HTMLElement;
+        expect(failed.querySelector(".dk-fr__stepline")?.textContent).toBe(
+          "Need help? Send a report or ask on GitHub.",
+        );
+        await press("ask on GitHub");
+        expect(opened).toEqual(["https://github.com/agentes-chat/agentes-chat/issues"]);
+        await press("Send a report");
+        await until(() => document.querySelector(".dk-report-scrim .dk-report"));
+      },
+      { here: { fail: "start", pace: 10 } },
+    );
+  });
+
+  test("another app's database in the folder: nothing touched, Quit or a new database, which sets it up there", async () => {
+    const quits: number[] = [];
+    let folders = 0;
+    await firstRun(
+      "first",
+      async (screen) => {
+        const { el, button, press, foot, title, choices, host } = screen;
+        await toSetup(screen);
+        await until(() => button("Start with a new database"));
+        const { dir } = await host.localServer();
+        const failed = el.querySelector('.dk-first__steps > li[data-state="failed"]') as HTMLElement;
+        expect(failed.querySelector(".dk-honest")?.textContent).toBe(
+          `${dir} holds a database another app made. agentes.chat leaves it as it is.`,
+        );
+        expect(title()).toBe("Setup didn't finish");
+        expect(foot()).toEqual(["Quit agentes.chat", "Start with a new database"]);
+        await press("Quit agentes.chat");
+        expect(quits).toHaveLength(1);
+        await press("Start with a new database");
+        // The setup runs again at once, in the app's own folder, with the same owner and access.
+        await until(() => choices.length === 2 && !button("Start with a new database"));
+        expect(folders).toBe(1);
+        expect(choices[1]).toEqual(choices[0] as LocalChoice);
+        const moved = (await host.localServer()).dir;
+        expect(moved).not.toBe(dir);
+        expect(moved).toEndWith("/chat.agentes.desktop/server");
+      },
+      {
+        here: { fail: "foreign", pace: 10 },
+        host: (host) => {
+          host.quit = async () => {
+            quits.push(1);
+          };
+          const next = host.newLocalFolder;
+          host.newLocalFolder = () => {
+            folders++;
+            return next();
+          };
+        },
+      },
+    );
+  });
+
+  test("a processor too old for the server is said before anything is set up, with another server as the way on", () =>
+    firstRun(
+      "first",
+      async (screen) => {
+        await screen.press("Run free on this Mac");
+        await until(() => screen.step() === "old-processor");
+        expect(screen.title()).toBe("This Mac's processor is too old");
+        expect(screen.lead()).toBe(
+          "The local server can't run on it. If this is a virtual machine, set its processor type to host and restart it.",
+        );
+        expect(screen.foot()).toEqual(["Use another server"]);
+        await screen.press("Use another server");
+        expect(screen.step()).toBe("welcome");
+        expect(screen.choices).toHaveLength(0);
+      },
+      { here: { oldProcessor: true } },
+    ));
+
+  test("a setup the runner refuses on this processor ends on the same words, never on Try again", () =>
+    firstRun(
+      "first",
+      async (screen) => {
+        await toSetup(screen);
+        await until(() => screen.step() === "old-processor");
+        expect(screen.title()).toBe("This Mac's processor is too old");
+        expect(screen.foot()).toEqual(["Use another server"]);
+      },
+      { here: { fail: "oldProcessor", pace: 10 } },
+    ));
+
+  test("another app's data in the folder is used only once the person says so", async () => {
+    let kept = 0;
+    await firstRun(
+      "first",
+      async (screen) => {
+        const { el, button, press, foot, choices, host } = screen;
+        await toSetup(screen);
+        await until(() => button("Use this data"));
+        const { dir } = await host.localServer();
+        const failed = el.querySelector('.dk-first__steps > li[data-state="failed"]') as HTMLElement;
+        expect(failed.querySelector(".dk-honest")?.textContent).toBe(
+          `${dir} has data from another app. Use it in agentes.chat, or start with a new database.`,
+        );
+        expect(foot()).toEqual(["Use this data", "Start with a new database"]);
+        expect(kept).toBe(0);
+        await press("Use this data");
+        await until(() => choices.length === 2 && !button("Use this data"));
+        expect(kept).toBe(1);
+        expect(choices[1]).toEqual(choices[0] as LocalChoice);
+        expect((await host.localServer()).dir).toBe(dir);
+      },
+      {
+        here: { fail: "otherApp", pace: 10 },
+        host: (host) => {
+          const keep = host.keepLocalFolder;
+          host.keepLocalFolder = () => {
+            kept++;
+            return keep();
+          };
+        },
+      },
+    );
+  });
+
   test("the click left on Tailscale's page: that page a button away, no time limit, and Continue only on this Mac ends on this Mac", () =>
     firstRun(
       "first",
@@ -1157,7 +1305,7 @@ describe("Setting everything up", () => {
         const reach = stepOf(el, "Waiting for Tailscale approval") as HTMLElement;
         expect(reach.dataset.state).toBe("active");
         expect(screen.title()).toBe("Enable HTTPS in Tailscale");
-        expect(screen.foot()).toEqual(["Cancel", "Continue only on this Mac", "Open Tailscale's page"]);
+        expect(screen.foot()).toEqual(["Continue only on this Mac", "Cancel", "Open Tailscale's page"]);
         expect(reach.querySelector(".dk-first__ask")?.textContent).toStartWith(
           "On the Tailscale page that opened, click Enable.",
         );
@@ -1172,6 +1320,14 @@ describe("Setting everything up", () => {
         } finally {
           setSystemTime();
         }
+        // The wait couldn't be ended: it says so and goes on, the button still there.
+        const stop = host.stopLocalReach;
+        host.stopLocalReach = async () => {
+          throw new Error("not now");
+        };
+        await press("Continue only on this Mac");
+        await until(() => document.querySelector(".dk-toast")?.textContent === "Something went wrong. Try again.");
+        host.stopLocalReach = stop;
         await press("Continue only on this Mac");
         await until(() => host.layer.route === null);
       },
@@ -1403,8 +1559,8 @@ describe("Run here as it already is", () => {
         await until(() => step() === "net");
         const url = (el.querySelector("#way-address-url") as HTMLInputElement).value;
         expect(url).toBe("https://agentes.example.com");
-        expect(foot()).toEqual(["Back", "Start only on this Mac", "Start and enable access"]);
-        await press("Start and enable access");
+        expect(foot()).toEqual(["Back", "Start only on this Mac", "Start and turn on access"]);
+        await press("Start and turn on access");
         expect(choices).toEqual([{ place: "everywhere", usage: false, way: { kind: "address", url } }]);
       },
       { here: { run: false, reach: true, way: "address", usage: false, hold: "start", pace: 10 } },
@@ -1418,13 +1574,13 @@ describe("Run here as it already is", () => {
         await until(() => step() === "where");
         await submit("dk-first-owner");
         await until(() => step() === "net");
-        await press("Start and enable access");
+        await press("Start and turn on access");
         await until(() => foot().includes("Try again"));
         expect(title()).toBe("agentes.chat already runs on this Mac");
         expect(foot()).toEqual(["Open agentes.chat", "Change the address", "Try again"]);
         await press("Change the address");
         await until(() => step() === "net");
-        expect(foot()).toEqual(["Open agentes.chat", "Enable access"]);
+        expect(foot()).toEqual(["Open agentes.chat", "Turn on access"]);
       },
       { here: { run: false, reach: true, way: "address", addr: "unreachable", pace: 10 } },
     ));

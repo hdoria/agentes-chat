@@ -110,7 +110,7 @@ export const serverProcesses = pgTable("server_processes", {
  * The installation's own, so no `org_id`.
  */
 export const serverTasks = pgTable("server_tasks", {
-  /** `once:<name>` or `sweep:<name>`. */
+  /** `once:<name>`, `sweep:<name>`, or `clis.read:<cli>` (a coding CLI's vendor release last read, ADR 0327). */
   name: text().primaryKey(),
   /** When the one-off finished, or the sweep last started. */
   ranAt: timestamp({ withTimezone: true }).notNull(),

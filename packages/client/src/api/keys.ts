@@ -1,5 +1,5 @@
 import { hashKey } from "@tanstack/react-query";
-import type { ScreenKind } from "./types";
+import type { AgentEmailFilter, ScreenKind } from "./types";
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
 export const keys = {
@@ -20,6 +20,7 @@ export const keys = {
   phoneSignIn: ["phone-sign-in"] as const,
   /** My outside chat surface links (ADR 0187): per account, not per workspace. */
   surfaceLinks: ["surface-links"] as const,
+  meetingGoogle: ["meeting-google"] as const,
   /** The server's Web Push key (ADR 0071); `null` = Web Push off on this server. */
   webPushKey: ["push", "web-key"] as const,
   models: ["models"] as const,
@@ -28,6 +29,9 @@ export const keys = {
   org: (orgId: string) => ["org", orgId] as const,
   conversationCoding: (orgId: string, channelId: string) => ["org", orgId, "conversation-coding", channelId] as const,
   codingTask: (orgId: string, id: string) => ["org", orgId, "coding-task", id] as const,
+  codingActivity: (orgId: string, id: string) => ["org", orgId, "coding-activity", id] as const,
+  codingFiles: (orgId: string, id: string) => ["org", orgId, "coding-files", id] as const,
+  codingSessions: (orgId: string) => ["org", orgId, "coding-sessions"] as const,
   /** The workspace's first-screen read (`GET …/boot`, ADR 0268): when it last landed; it writes each list's own key. */
   boot: (orgId: string) => ["org", orgId, "boot"] as const,
   members: (orgId: string) => ["org", orgId, "members"] as const,
@@ -62,6 +66,7 @@ export const keys = {
   archivedChannels: (orgId: string) => ["org", orgId, "channels", "archived"] as const,
   channelCard: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "card"] as const,
   messageCard: (orgId: string, messageId: string) => ["org", orgId, "message", messageId, "card"] as const,
+  messageVersions: (orgId: string, messageId: string) => ["org", orgId, "message", messageId, "versions"] as const,
   idRef: (orgId: string, id: string) => ["org", orgId, "ref", id] as const,
   channelMembers: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "members"] as const,
   channelPermissions: (orgId: string, channelId: string) =>
@@ -203,7 +208,9 @@ export const keys = {
   agentAccess: (orgId: string, agentId: string) => ["org", orgId, "access", "agent", agentId] as const,
   issues: (orgId: string) => ["org", orgId, "issues"] as const,
   /** `project`: a project's id, `none`, or "" for every task. */
-  issueList: (orgId: string, q: string, project = "") => ["org", orgId, "issues", "list", q, project] as const,
+  issueList: (orgId: string, q: string, project = "", idle = false) =>
+    ["org", orgId, "issues", "list", q, project, ...(idle ? ["idle"] : [])] as const,
+  idleTasks: (orgId: string, project: string) => ["org", orgId, "issues", "idle", project] as const,
   issue: (orgId: string, number: number) => ["org", orgId, "issues", "one", number] as const,
   issueActivity: (orgId: string, id: string) => ["org", orgId, "issues", "activity", id] as const,
   issueColumns: (orgId: string) => ["org", orgId, "issues", "columns"] as const,
@@ -237,10 +244,13 @@ export const keys = {
   routineRuns: (orgId: string, id: string) => ["org", orgId, "routines", "runs", id] as const,
   routineHook: (orgId: string, id: string) => ["org", orgId, "routines", "hook", id] as const,
   routineScript: (orgId: string, id: string) => ["org", orgId, "routines", "script", id] as const,
+  routineModel: (orgId: string, id: string) => ["org", orgId, "routines", "model", id] as const,
   routineRunCalls: (orgId: string, id: string, runId: string) =>
     ["org", orgId, "routines", "runs", id, "calls", runId] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
   calendar: (orgId: string) => ["org", orgId, "calendar"] as const,
+  /** Apart from `calendar`: no change of the workspace's calendar changes it. */
+  externalCalendar: (orgId: string, from: string, to: string) => ["org", orgId, "external-calendar", from, to] as const,
   calendarRange: (orgId: string, from: string, to: string) => ["org", orgId, "calendar", from, to] as const,
   artifactList: (orgId: string, filters: object) => ["org", orgId, "artifacts", "list", filters] as const,
   driveFolders: (orgId: string) => ["org", orgId, "artifacts", "folders"] as const,
@@ -297,6 +307,21 @@ export const keys = {
   mailFolders: (orgId: string, accountId: string) => ["org", orgId, "mail", "folders", accountId] as const,
   mailSuggested: (orgId: string, accountId: string) => ["org", orgId, "mail", "suggested", accountId] as const,
   agentMail: (orgId: string, agentId: string) => ["org", orgId, "mail", "agent", agentId] as const,
+  /** Every read of the agents' own email (prefix). */
+  email: (orgId: string) => ["org", orgId, "email"] as const,
+  workspaceEmail: (orgId: string) => ["org", orgId, "email", "workspace"] as const,
+  /** Every agent's own (prefix), without the workspace's settings. */
+  agentsEmail: (orgId: string) => ["org", orgId, "email", "agent"] as const,
+  /** One agent's (prefix). */
+  agentEmail: (orgId: string, agentId: string) => ["org", orgId, "email", "agent", agentId] as const,
+  /** Every view of one agent's list (prefix). */
+  agentEmailLists: (orgId: string, agentId: string) => ["org", orgId, "email", "agent", agentId, "list"] as const,
+  agentEmailList: (orgId: string, agentId: string, filter: AgentEmailFilter, q: string) =>
+    ["org", orgId, "email", "agent", agentId, "list", filter, q] as const,
+  agentEmailThread: (orgId: string, agentId: string, threadId: string) =>
+    ["org", orgId, "email", "agent", agentId, "thread", threadId] as const,
+  agentEmailSettings: (orgId: string, agentId: string) =>
+    ["org", orgId, "email", "agent", agentId, "settings"] as const,
   /** Every database read (prefix). */
   databases: (orgId: string) => ["org", orgId, "databases"] as const,
   databaseList: (orgId: string) => ["org", orgId, "databases", "list"] as const,
@@ -312,6 +337,8 @@ export const keys = {
   browserProfiles: (orgId: string) => ["org", orgId, "browser", "profiles"] as const,
   /** Under the devices list: `devices.changed` reads it again too. */
   agentProxies: (orgId: string) => ["org", orgId, "machines", "devices", "proxies"] as const,
+  /** The workspace's own domain for its agents' email (ADR 0333). */
+  emailDomain: (orgId: string) => ["org", orgId, "email", "domain"] as const,
   /** Plugins (ADR 0280): the catalog, the workspace's installs (the prefix `plugins.changed` refreshes) and one. */
   plugins: (orgId: string) => ["org", orgId, "plugins"] as const,
   pluginCatalog: (orgId: string) => ["org", orgId, "plugins", "catalog"] as const,
@@ -345,6 +372,16 @@ export const keys = {
   widgetSuggestions: (orgId: string, agentId: string) => ["org", orgId, "dashboards", "suggestions", agentId] as const,
   widgetPinnable: (orgId: string) => ["org", orgId, "dashboards", "pinnable"] as const,
 };
+
+/** The lists that say which AI each agent thinks with (`credentials` takes `aiStatus` along): read again once one changes. */
+export const aiLists = (orgId: string) => [
+  keys.agents(orgId),
+  keys.agentPages(orgId),
+  keys.credentials(orgId),
+  keys.aiAccounts(orgId),
+  keys.planUsage(orgId),
+  [...keys.missions(orgId), "eligible"],
+];
 
 /** `keys.me` as the query cache names it, for telling its events apart. */
 export const ME_HASH = hashKey(keys.me);

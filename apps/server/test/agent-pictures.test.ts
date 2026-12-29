@@ -226,8 +226,8 @@ test("the model a picture would be made with: none without a key, the conservati
   await owner(`/api/app/organizations/${org.orgId}/credentials`, {
     json: { provider: "openai", label: "pictures", apiKey: "sk-test-openai-key-1234567890" },
   });
-  // With OpenAI, its cheapest picture model, not the catalog's first (GPT Image 2).
-  expect(await model()).toEqual({ id: "gpt-image-1-mini", label: "GPT Image 1 Mini" });
+  // With OpenAI, the one it replaced its cheapest with, not the retiring GPT Image 2.
+  expect(await model()).toEqual({ id: "gpt-image-2.5-flare", label: "GPT Image 2.5 Flare" });
   const ana = await joinByInvitation(t, owner, org.orgId, "ana@example.com");
   expect((await ana(`${base}/model`)).status).toBe(403);
 });

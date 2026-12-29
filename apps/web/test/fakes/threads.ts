@@ -3,7 +3,7 @@
  * list of `ThreadInfo` per organization, empty unless a test creates one.
  * Lists are not logged (channels read them on every open); changes are.
  */
-import type { ApiClient, ThreadAfterReturn, ThreadFilters, ThreadInfo } from "@agenteschat/client";
+import type { ApiClient, ThreadAfterReturn, ThreadFilters, ThreadFollow, ThreadInfo } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
 import { clone, type MockContext, mockId, perOrg } from "./context";
 
@@ -17,6 +17,8 @@ export function createFakeThreads(
   syncWorkThread(orgId: string, threadId: string, inThread: boolean): Promise<ThreadAfterReturn | undefined>;
   /** The server closing a thread when the run that answered there ends with nothing waiting: by nobody. */
   closeByItself(orgId: string, threadId: string): Promise<void>;
+  /** `threadFollows.follow` / `unfollow`: my choice on a thread. */
+  setFollowing(orgId: string, threadId: string, following: boolean): Promise<ThreadFollow>;
 } {
   const store = perOrg(async () => [] as ThreadInfo[]);
   const find = async (orgId: string, threadId: string) => {
@@ -101,6 +103,12 @@ export function createFakeThreads(
       }
       const view = await fromMessage(orgId, threadId);
       if (view) all.push({ ...view, openedByReplyAt: at });
+    },
+    setFollowing: async (orgId, threadId, following) => {
+      log(following ? "threadFollows.follow" : "threadFollows.unfollow", orgId, threadId);
+      const thread = await find(orgId, threadId);
+      thread.following = following;
+      return { threadId, channelId: thread.channelId, following };
     },
     syncWorkThread: async (orgId, threadId, inThread) => {
       const view = await fromMessage(orgId, threadId);

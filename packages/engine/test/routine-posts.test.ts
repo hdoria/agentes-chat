@@ -1,12 +1,21 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
-import { addChannelMember, createAgent, drainOutbox, openDm, runRoutineNow } from "../src";
+import {
+  addChannelMember,
+  createAgent,
+  drainOutbox,
+  listChannels,
+  listMembers,
+  messageView,
+  openDm,
+  runRoutineNow,
+} from "../src";
 import { runAuthorityById } from "../src/authority";
 import { reachNote, reachOf } from "../src/reach";
 import { routineCreatorOf } from "../src/requester";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { channelRoutine, messagesIn, notificationsOf, routineDeps } from "./routine-fixtures";
+import { channelRoutine, fire, messagesIn, notificationsOf, routineDeps } from "./routine-fixtures";
 
 /** ADR 0053 §4 (amended): a routine's message is the message; hand-off only when the agent must act there. */
 
@@ -66,15 +75,19 @@ test("a routine that posts again in the same place the same day adds to its firs
     },
   });
   const routine = await channelRoutine(f, { name: "Testes", prompt: "Rode os testes e diga como foram." });
-  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await fire(f, routine.id, new Date(), "schedule");
   await drainOutbox(f.db, f.handlers);
   const notified = (await f.db.select().from(schema.notifications)).length;
-  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await fire(f, routine.id, new Date(), "schedule");
   await drainOutbox(f.db, f.handlers);
 
   const posted = await messagesIn(f, f.general.id);
   expect(posted.map((m) => m.body)).toEqual([`${said[0]}\n\n${said[1]}`]);
   expect(posted[0]?.editedAt).not.toBeNull();
+  // Each addition says when it came and where it starts, so an app can show the day's reports apart.
+  expect(posted[0]?.meta.routineAdds).toEqual([
+    { at: posted[0]?.editedAt?.toISOString(), from: `${said[0]}\n\n`.length },
+  ]);
   const runs = await f.db.select().from(schema.routineRuns);
   expect(runs.map((r) => [r.status, r.messageId])).toEqual([
     ["reported", posted[0]?.id ?? null],
@@ -89,9 +102,22 @@ test("a routine that posts again in the same place the same day adds to its firs
     .update(schema.messages)
     .set({ meta: { ...posted[0]?.meta, confidential: true } })
     .where(eq(schema.messages.id, posted[0]?.id ?? ""));
+  await fire(f, routine.id, new Date(), "schedule");
+  await drainOutbox(f.db, f.handlers);
+  const all = await messagesIn(f, f.general.id);
+  expect(all.map((m) => m.body)).toEqual([`${said[0]}\n\n${said[1]}`, night]);
+  // Started by hand: who asked is waiting, so its answer is a message of its own.
+  const asked = "Testes agora: 43 passaram.";
+  said.push(asked);
+  await f.db
+    .update(schema.messages)
+    .set({ meta: { ...all[1]?.meta, confidential: false } })
+    .where(eq(schema.messages.id, all[1]?.id ?? ""));
   await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
   await drainOutbox(f.db, f.handlers);
-  expect((await messagesIn(f, f.general.id)).map((m) => m.body)).toEqual([`${said[0]}\n\n${said[1]}`, night]);
+  expect((await messagesIn(f, f.general.id)).map((m) => m.body)).toEqual([`${said[0]}\n\n${said[1]}`, night, asked]);
+  // The apps are told which of them grew after it was posted, and when.
+  expect(all.map((m) => messageView(m).editedAt)).toEqual([posted[0]?.editedAt?.toISOString() ?? "", null]);
 });
 
 test("a watch routine with news that needs the agent hands off once: one notice, one run that tells the people", async () => {
@@ -122,10 +148,63 @@ test("a watch routine with news that needs the agent hands off once: one notice,
   ]);
 });
 
+/** A routine in #general hands off `messages`, one a run, with Bia (@bia) and Érica (@erica) reading there. */
+async function handsOff(messages: string[], wake: boolean) {
+  let n = 0;
+  f = await setup({
+    handOff: true,
+    reply: (req) => {
+      if (!isRoutine(req)) return { chunks: ["Vou ver isso."] };
+      if (/Posted\.|Handed off/.test(seen(req))) return { chunks: ["Feito."] };
+      return { chunks: [], toolUses: [{ name: "hand_off", input: { message: messages[n++], wake_me: wake } }] };
+    },
+  });
+  const bia = await addMember(f.db, f.org.id, "member", "bia");
+  const erica = await addMember(f.db, f.org.id, "member", "Érica Lima");
+  await listMembers(f.db, f.org.id); // assigns handles
+  for (const p of [bia, erica]) await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: p.id });
+  await Bun.sleep(2); // PGlite counts whole milliseconds: the routine's message lands after they joined.
+  const routine = await channelRoutine(f, { prompt: "Vigie os erros." });
+  for (const _ of messages) {
+    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await drainOutbox(f.db, f.handlers);
+  }
+  return { bia, erica };
+}
+
+test("a routine's note to its own agent rings nobody it names, and still wakes the agent with the handles", async () => {
+  const text = "3 new errors, ask @bia whether to roll back";
+  const { bia } = await handsOff([text], true);
+  const [note] = await messagesIn(f, f.general.id);
+  expect(note?.body).toBe("3 new errors, ask bia whether to roll back");
+  expect(note?.meta.notice).toMatchObject({ text });
+  expect(note?.mentionedUserIds).toEqual([]);
+  expect(await notificationsOf(f, "mention")).toEqual([]);
+  const general = (await listChannels(f.db, bia.id, f.org.id)).find((c) => c.id === f.general.id);
+  expect(general?.mentionCount).toBe(0);
+  expect(general?.unreadCount).toBeGreaterThan(0);
+  const runs = await f.db.select().from(schema.agentRuns);
+  expect(runs.filter((r) => r.triggerMessageId === note?.id)).toHaveLength(1);
+});
+
+test("the same words posted to the people ring who they name", async () => {
+  const { bia } = await handsOff(["3 new errors, ask @bia whether to roll back"], false);
+  expect((await notificationsOf(f, "mention")).map((n) => n.userId)).toEqual([bia.id]);
+});
+
+test("a repeat that calls someone by an accented @Name is a message of its own, which rings them", async () => {
+  const { erica } = await handsOff(["Tudo certo.", "@Érica, decide se volta a versão?"], false);
+  expect((await messagesIn(f, f.general.id)).map((m) => m.body)).toEqual([
+    "Tudo certo.",
+    "@erica, decide se volta a versão?",
+  ]);
+  expect((await notificationsOf(f, "mention")).map((n) => n.userId)).toEqual([erica.id]);
+});
+
 test("a when-new routine that found nothing posts nothing", async () => {
   f = await setup({ handOff: true, reply: () => ({ chunks: ["Nada novo: 0 erros desde ontem."] }) });
   const routine = await channelRoutine(f);
-  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await fire(f, routine.id, new Date(), "schedule");
   await drainOutbox(f.db, f.handlers);
 
   // Its final text is its record, and the routine is told that record is never posted.

@@ -25,7 +25,7 @@ export const DesktopStatus = z
     available: z.boolean(),
     reason: z.string().nullable().openapi({
       description:
-        "Why it can't be shown now: `no_desktop`, `no_computer`, `offline`, `runner_outdated`, `not_allowed` (its switch is off), `desktop_unavailable`, `browser_only` (this person's roles give them its browser, not its whole computer).",
+        "Why it can't be shown now: `no_desktop`, `no_computer`, `offline`, `runner_outdated`, `not_allowed` (its switch is off), `desktop_unavailable`, `browser_only` (this person's roles give them its browser, not its whole computer; with `available`, they see the screen only on the agent's tile in a call they are in), `busy_elsewhere` (seen only through a call, and hidden there while the agent works in a confidential thread).",
     }),
     detail: z.string().nullable().openapi({ description: "What the computer says it lacks (what to install)." }),
     running: z.boolean().openapi({
@@ -33,6 +33,9 @@ export const DesktopStatus = z
     }),
     startedAt: z.string().nullable(),
     controllerUserId: z.string().nullable(),
+    controlShared: z.boolean().openapi({
+      description: "Someone else is in control, from a live call this person is in: they go on watching the desktop.",
+    }),
     handoff: BrowserHandoff.nullable().openapi({
       description:
         "The open handoff holding the desktop: its own, or the browser's when the agent's browser runs on its desktop (`screen`).",
@@ -47,6 +50,10 @@ export const DesktopStatus = z
       description: "The agent is held, or its workspace is on hold: people may watch, nobody takes control.",
     }),
     browserOnDesktop: z.boolean().openapi({ description: "The agent's browser runs on this desktop (ADR 0058 §7)." }),
+    viaCall: z.literal(true).optional().openapi({
+      description:
+        "This person watches it only while the agent shares its screen in a call they are in: the live screen on its tile, and no other view of the computer.",
+    }),
   })
   .openapi("DesktopStatus");
 

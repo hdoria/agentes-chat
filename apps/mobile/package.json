@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start --dev-client",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
   },
   "license": "AGPL-3.0-only",
   "dependencies": {
@@ -44,11 +44,12 @@
     "expo-document-picker": "~58.0.4",
     "expo-file-system": "~58.0.9",
     "expo-font": "~58.0.8",
-    "expo-glass-effect": "~58.0.4",
+    "expo-glass-effect": "~58.0.6",
     "expo-haptics": "~58.0.7",
     "expo-image": "~58.0.15",
     "expo-image-manipulator": "58.0.14",
     "expo-image-picker": "~58.0.10",
+    "expo-keep-awake": "~58.0.3",
     "expo-linear-gradient": "~58.0.3",
     "expo-linking": "~58.0.13",
     "expo-localization": "~58.0.4",
@@ -80,7 +81,7 @@
     "react-native-nitro-modules": "0.37.2",
     "react-native-pager-view": "9.0.7",
     "react-native-pdf-light": "3.2.1",
-    "react-native-reanimated": "4.7.1",
+    "react-native-reanimated": "4.7.2",
     "react-native-safe-area-context": "~5.10.1",
     "react-native-screens": "~4.30.0",
     "react-native-svg": "15.16.0",
@@ -91,6 +92,7 @@
     "yjs": "13.6.33"
   },
   "devDependencies": {
+    "@types/babel__core": "^7.20.5",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "babel-preset-expo": "~58.0.17"
@@ -101,6 +103,12 @@
         "buildFromSource": [
           "ExpoVideo",
           "react-native-screens"
+        ]
+      },
+      "android": {
+        "buildFromSource": [
+          "expo-notifications",
+          "expo-video"
         ]
       }
     }

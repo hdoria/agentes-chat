@@ -1,3 +1,4 @@
+import { PAGE_X } from "./page";
 import type { OS } from "./type-scale";
 
 /**
@@ -11,16 +12,23 @@ import type { OS } from "./type-scale";
 /** A list, its loading rows and its footer all share the same text edge. */
 export const SIDE = 16;
 export const GAP = 12;
-function rowSize(avatar: number, minHeight: number, paddingVertical: number) {
+function rowSize(avatar: number, minHeight: number, side: number, gap: number) {
   return {
     avatar,
-    inset: SIDE + avatar + GAP,
-    row: { minHeight, paddingVertical },
+    gap,
+    side,
+    /** Where the words start: a hairline, a footer and a "See all" start there too. */
+    inset: side + avatar + gap,
+    row: { minHeight, paddingVertical: 12, paddingHorizontal: side },
     portrait: { width: avatar, height: avatar, borderRadius: Math.round(avatar * 0.3) },
   };
 }
-export const LIST_ROW = rowSize(40, 72, 12);
-export const ROOMY_ROW = rowSize(44, 80, 16);
+export const LIST_ROW = rowSize(40, 72, SIDE, GAP);
+/**
+ * A conversation's row (ADR 0035, addendum of 2026-12-22): its face is a step larger and stands on the conversation's
+ * own margins, so the list and what it opens share one edge; 26 from one face to the next, with no hairline between.
+ */
+export const ROOMY_ROW = rowSize(50, 76, PAGE_X, 14);
 
 /** A line of words as `textLineOf` gives it: its height and where the eye reads it, from its top. */
 export interface LineBox {
@@ -66,7 +74,11 @@ export function listRowBand(os: OS, lead: number, words: ListRowWords): number {
   return os === "android" && words.lines < 3 ? Math.max(first, words.twoLine) : first;
 }
 
-/** A full-title link can give all its width to the words. Keep conversation faces next to their previews. */
+/**
+ * A full-title link can give all its width to the words. Keep conversation faces next to their previews. The air
+ * between two faces parts the rows on both systems: the iPhone's hairline comes back only at the largest text
+ * (`fullWidth`), where a row's words take many lines.
+ */
 export function listRowAccessories(
   os: OS,
   {
@@ -79,7 +91,7 @@ export function listRowAccessories(
   const separate = fullWidth && titleLines === 0 && chevron;
   return {
     separate,
-    showDivider: os === "ios" && divider,
+    showDivider: os === "ios" && divider && fullWidth,
     showChevron: os === "ios" && chevron,
   };
 }
@@ -99,3 +111,19 @@ export function listRowPlaces(lead: number, text: number, band: number) {
   const column = Math.min(line, band);
   return { lead: (column - lead) / 2, words: (line - text) / 2, end: column / 2 };
 }
+
+/**
+ * A grouped row's word button (`GroupedRow`'s `action`) leaves the words' side once it squeezes the label or the small
+ * line past two lines: it goes under them, at their start, and they have the row's width. `words` is what the lines were
+ * counted on (the row's words and width), and the button stays there while they are the same: with the width back they
+ * take fewer lines, which would call it beside them again. Null: beside them.
+ */
+export const buttonUnder = (was: string | null, words: string, lines: number) =>
+  was === words || lines > 2 ? words : null;
+
+/**
+ * A grouped row's name asked whole (`wholeValue`) leaves the row's end for the line under the label once it takes more
+ * than one line there, and stays there while the words and the width it was counted on (`words`) are the same.
+ */
+export const valueUnder = (was: string | null, words: string, lines: number) =>
+  was === words || lines > 1 ? words : null;

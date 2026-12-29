@@ -82,7 +82,14 @@ test("B3: rarely used conversation tools wait behind find_tools; the team block 
     f.db,
     f.owner.id,
     f.org.id,
-    { name: "Ops", handle: "ops", role: "DevOps", instructions: "", credentialId: f.credential.id },
+    {
+      name: "Ops",
+      handle: "ops",
+      role: "DevOps",
+      instructions: "",
+      credentialId: f.credential.id,
+      audienceMode: "everyone",
+    },
     { model: "claude-sonnet-5-5" },
   );
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
@@ -106,7 +113,14 @@ test("B5: two agents of a workspace send the same bytes up to the organization's
     f.db,
     f.owner.id,
     f.org.id,
-    { name: "Ops", handle: "ops", role: "DevOps", instructions: "Keep it up.", credentialId: f.credential.id },
+    {
+      name: "Ops",
+      handle: "ops",
+      role: "DevOps",
+      instructions: "Keep it up.",
+      credentialId: f.credential.id,
+      audienceMode: "everyone",
+    },
     { model: "claude-sonnet-5-5" },
   );
   // Each one's first message in its DM: no history yet, so the organization's breakpoint is sent (with history the
@@ -529,7 +543,7 @@ test("B12: expand reopens a cut call from an earlier run of the same computer se
   expect((await expand(later))?.content).toBe(
     `Tool call read_log {"note":"xxxxxxxxxx","page":4}\n\nResult:\n${"linha 4 ".repeat(400)}`,
   );
-  expect(await expand(other)).toMatchObject({ isError: true, content: "Not found." });
+  expect((await expand(other))?.content).toStartWith("Nothing you can open here has that id");
   if (!first.runId) throw new Error("missing first run");
   const ids = new Set(["toolu_4"]);
   const messages = compactToolResults(original, ids, new Set(), ids);
@@ -539,10 +553,10 @@ test("B12: expand reopens a cut call from an earlier run of the same computer se
     .set({ transcript: { messages, savedTools } })
     .where(eq(schema.agentRuns.id, first.runId));
   expect((await expand(first))?.content).toContain("linha 4 ".repeat(400));
-  expect(await expand(later)).toMatchObject({ isError: true, content: "Not found." });
+  expect((await expand(later))?.content).toStartWith("Nothing you can open here has that id");
   // An evicted call must not tell the model to expand the same id again.
   await f.db.update(schema.agentRuns).set({ transcript: { messages } }).where(eq(schema.agentRuns.id, first.runId));
-  expect(await expand(first)).toMatchObject({ isError: true, content: "Not found." });
+  expect((await expand(first))?.content).toStartWith("Nothing you can open here has that id");
 });
 
 test("B10: while the person is still typing, the first call's prompt is pre-warmed: the same request with no output", async () => {
@@ -609,7 +623,14 @@ async function claudeCodeTurns(fx: Fixture, loadIssues: () => void) {
     fx.db,
     fx.owner.id,
     fx.org.id,
-    { name: "Ops", handle: "ops", role: "DevOps", instructions: "", credentialId: fx.credential.id },
+    {
+      name: "Ops",
+      handle: "ops",
+      role: "DevOps",
+      instructions: "",
+      credentialId: fx.credential.id,
+      audienceMode: "everyone",
+    },
     { model: "claude-sonnet-5-5" },
   );
   const status = (id: string): MachineStatus => ({

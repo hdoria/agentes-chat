@@ -1,19 +1,46 @@
 /**
  * Keys and tokens pasted into a message: everyone in the chat reads it, agents included, so the composer asks
  * before sending one, and a message from an outside chat has its key taken out before anyone reads it. Shapes only, checked on this device: AI providers' keys (`sk-ant-…`, `sk-proj-…`, the other
- * `sk-…` keys with 20+ characters after `sk-`, Google's `AIza…`) and a few other services' secrets whose prefixes
- * ordinary words never have (GitHub, Slack, Stripe live keys, AWS access key ids).
+ * `sk-…` keys with 20+ characters after `sk-`, Google's `AIza…`), a few other services' secrets whose prefixes
+ * ordinary words never have (GitHub, GitLab, Slack, Stripe live keys, AWS access key ids, npm, Hugging Face, SendGrid,
+ * Shopify, a Telegram bot's token), and a database's address with its password in it.
  */
-const KEY_SHAPES =
-  /(^|[^\w-])(sk-[\w-]{20,}|AIza[\w-]{35}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{22,}|xox[baprs]-[\w-]{10,}|[rs]k_live_[A-Za-z0-9]{24,}|AKIA[0-9A-Z]{16})(?![\w-])/g;
+const KEY_SHAPES = new RegExp(
+  `(^|[^\\w-])(${[
+    /sk-[\w-]{20,}/,
+    /AIza[\w-]{35}/,
+    /gh[pousr]_[A-Za-z0-9]{36}/,
+    /github_pat_\w{22,}/,
+    /glpat-[\w-]{20,}/,
+    /xox[baprs]-[\w-]{10,}/,
+    /[rs]k_live_[A-Za-z0-9]{24,}/,
+    /AKIA[0-9A-Z]{16}/,
+    /npm_[A-Za-z0-9]{36}/,
+    /hf_[A-Za-z0-9]{34}/,
+    /SG\.[\w-]{22}\.[\w-]{43}/,
+    /shp(?:at|ca|pa|ss)_[a-f0-9]{32}/,
+    /\d{8,10}:AA[\w-]{33}/,
+    /(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?):\/\/[^\s:@/]*:[^\s:@/<>{}$*[\]]{8,}@[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:\/[\w.?=&%+~-]*[\w=])?/,
+  ]
+    .map((shape) => shape.source)
+    .join("|")})(?![\\w-])`,
+  "g",
+);
+const DATABASE_URL = /^[a-z+]+:\/\/[^:]*:([^@]+)@([^:/?]+)/;
 
 /**
  * A key is random: for `sk-`, one run of 16+ characters with a digit in it, which a hyphenated word (`sk-learn-…`)
- * lacks; past the other prefixes, a digit anywhere.
+ * lacks; in a database's address, a digit in the password (`user:password@` is what docs write) of a server that is
+ * not this machine or a made-up one; past the other prefixes, a digit anywhere.
  */
-const random = (token: string) =>
-  token.startsWith("AIza") ||
-  (token.startsWith("sk-") ? token.split("-").some((part) => part.length >= 16 && /\d/.test(part)) : /\d/.test(token));
+const random = (token: string) => {
+  const [, password, host] = DATABASE_URL.exec(token) ?? [];
+  if (password && host) return /\d/.test(password) && !/^127\.|(^|\.)example\.(com|org|net)$/.test(host);
+  return (
+    token.startsWith("AIza") ||
+    (token.startsWith("sk-") ? token.split("-").some((part) => part.length >= 16 && /\d/.test(part)) : /\d/.test(token))
+  );
+};
 
 /**
  * The Vault name offered for each shape, and whether an AI provider takes it. The AI names stay off the prefixes the
@@ -30,6 +57,13 @@ const KINDS: [RegExp, string, boolean][] = [
   [/^sk_live_/, "STRIPE_SECRET_KEY", false],
   [/^rk_live_/, "STRIPE_RESTRICTED_KEY", false],
   [/^AKIA/, "AWS_ACCESS_KEY_ID", false],
+  [/^glpat-/, "GITLAB_TOKEN", false],
+  [/^npm_/, "NPM_TOKEN", false],
+  [/^hf_/, "HF_TOKEN", false],
+  [/^SG\./, "SENDGRID_API_KEY", false],
+  [/^shp/, "SHOPIFY_ACCESS_TOKEN", false],
+  [/^\d+:AA/, "TELEGRAM_BOT_TOKEN", false],
+  [/^[a-z+]+:\/\//, "DATABASE_URL", false],
 ];
 
 export interface FoundKey {
@@ -40,21 +74,24 @@ export interface FoundKey {
   name: string;
 }
 
-/** The first key-shaped token in `text`, or null. */
-export function looksLikeApiKey(text: string): FoundKey | null {
-  for (const m of text.matchAll(KEY_SHAPES)) {
-    const key = m[2];
-    if (!key || !random(key)) continue;
+/** Every key-shaped token in `text`, in its order. */
+export function apiKeysIn(text: string): FoundKey[] {
+  return [...text.matchAll(KEY_SHAPES)].flatMap(([, , key]) => {
+    if (!key || !random(key)) return [];
     const kind = KINDS.find(([shape]) => shape.test(key));
-    return { key, ai: kind?.[2] ?? false, name: kind?.[1] ?? "" };
-  }
-  return null;
+    return [{ key, ai: kind?.[2] ?? false, name: kind?.[1] ?? "" }];
+  });
 }
 
+/** `text` as it is, with each key-shaped token put as `mark`. */
+export const maskApiKeys = (text: string, mark: string) =>
+  text.replace(KEY_SHAPES, (all, before: string, token: string) => (random(token) ? `${before}${mark}` : all));
+
+/** The first key-shaped token in `text`, or null. */
+export const looksLikeApiKey = (text: string): FoundKey | null => apiKeysIn(text)[0] ?? null;
+
 /** `text` with its key-shaped tokens taken out ("Tirar do texto"), or each put as `mark`. */
-export function withoutApiKeys(text: string, mark = ""): string {
-  return text
-    .replace(KEY_SHAPES, (all, before: string, token: string) => (random(token) ? `${before}${mark}` : all))
+export const withoutApiKeys = (text: string, mark = "") =>
+  maskApiKeys(text, mark)
     .replace(/[ \t]{2,}/g, " ")
     .trim();
-}

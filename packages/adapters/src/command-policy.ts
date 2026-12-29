@@ -1368,6 +1368,56 @@ export function readOnlyCall(
   return Boolean(cmds && cmds.length > 0 && cmds.every((s) => readOnlySimple(s, scope, profile === "plan")));
 }
 
+/** What inline Python may import and still only compute: none reaches a file, a program or the network by itself. */
+const PURE_PYTHON =
+  /^(calendar|collections|datetime|decimal|fractions|functools|itertools|json|math|re|statistics|string|sys|textwrap|time|unicodedata|zoneinfo)$/;
+const PYTHON_REACHES =
+  /\b(open|exec|eval|compile|getattr|setattr|globals|locals|vars|input|breakpoint)\s*\(|\b(os|io|codecs|modules|subprocess|socket)\s*[.[]|__/;
+const JS_REACHES =
+  /\b(require|import|fetch|process|Bun|Deno|eval|Function|constructor|globalThis|global|WebSocket|XMLHttpRequest)\b/;
+
+/** Every import of Python code is a module of `PURE_PYTHON`. */
+const pureImports = (code: string) =>
+  code.split(/[\n;]/).every((line) => {
+    if (!/\bimport\b/.test(line)) return true;
+    const m = /^\s*(?:from\s+(\S+)\s+import\s.+|import\s+(.+))$/.exec(line);
+    const names = m?.[1] ? [m[1]] : (m?.[2]?.split(",") ?? [""]);
+    return names.every((name) => PURE_PYTHON.test(name.trim().split(/[\s.]/)[0] ?? ""));
+  });
+
+/** A calculator, or inline code (`python3 -c`, `node -e`) that only works something out and prints it. */
+function computes(s: Simple): boolean {
+  const [cmd = "", flag = "", code = ""] = s.argv;
+  if (s.writes.length > 0 || s.reads.length > 0) return false;
+  if (cmd === "bc") return s.argv.slice(1).every((a) => a.startsWith("-"));
+  // jq's own `env` and `$ENV` read the environment, and its options read other files.
+  if (cmd === "jq") return !s.argv.some((a) => /env|^--?(f|from-file|slurpfile|rawfile|L|library-path)/i.test(a));
+  if (/^python[\d.]*$/.test(cmd)) return flag === "-c" && !PYTHON_REACHES.test(code) && pureImports(code);
+  return /^(node|bun)$/.test(cmd) && /^(-e|-p|-pe|--eval|--print)$/.test(flag) && !JS_REACHES.test(code);
+}
+
+/** `readOnlyCall` with nowhere to write: no folder is the call's own. */
+const NOWHERE: CommandScope = { cwd: "/", folders: [] };
+
+/**
+ * A call of a computer brain's own that left nothing behind: it read (a page, a file, a GET, `date`) or only worked
+ * something out. It reads a call that already ran (ADR 0330: what a routine's agent did beside its script), so it
+ * answers no for whatever it can't follow, and never allows a call: that is `readOnlyCall`'s.
+ */
+export function leavesNothing(toolName: string, input: Record<string, unknown> | null | undefined): boolean {
+  if (toolName === "WebFetch" || toolName === "WebSearch" || toolName === "Skill") return true;
+  // Codex's commands come as `shell`, their wrapping shell taken off.
+  if (toolName !== "Bash" && toolName !== "shell") return readOnlyCall(toolName, input, NOWHERE);
+  // A clock in another zone (`TZ=America/Sao_Paulo date`) is the one variable a plain read is given.
+  const command = String(input?.command ?? "").replace(/(^|[;&|]\s*)TZ=(["']?)[\w/+:-]+\2\s+(?=date\b)/g, "$1");
+  if (!command.trim() || command.length > 2000 || input?.run_in_background) return false;
+  // `python3 - <<'EOF'`: its code, quoted so the shell changes nothing in it, read as `-c` code is.
+  const typed = /^\s*(python[\d.]*)\s+(?:-\s*)?<<\s*(['"])(\w+)\2\n([\s\S]*)\n\3\s*$/.exec(command);
+  if (typed) return computes({ argv: [typed[1] ?? "", "-c", typed[4] ?? ""], writes: [], reads: [] });
+  const cmds = simpleCommands(command);
+  return Boolean(cmds?.length && cmds.every((s) => computes(s) || readOnlySimple(s, NOWHERE)));
+}
+
 /**
  * A plugin program's rules (ADR 0280): as typed (`wacli send …`) and by the path the agent is told to run it from
  * (`~/.local/share/agentes-plugins/bin/wacli send …`), which Claude Code's own rules read as written; our checks read
@@ -4095,6 +4145,20 @@ export function commandKind(command: string, held = false): string | null {
   const s = cmds?.length === 1 ? cmds[0] : undefined;
   if (!s || s.writes.length > 0 || s.reads.length > 0) return null;
   return argvKind(s.argv, command, held);
+}
+
+/**
+ * The kind of a command the computer held for a person, whose own rule alone may cover it (`commandKind` with `held`):
+ * also after moving to a folder (`cd app && gh pr merge 12` → `gh pr merge`), as agents write it. Null for anything
+ * else: a script or a list that hides a merge or a deploy is asked about each time.
+ */
+export function heldCommandKind(command: string): string | null {
+  const cmds = simpleCommands(command) ?? [];
+  const plain = (s: Simple) => !s.piped && s.writes.length === 0 && s.reads.length === 0;
+  const held = cmds.at(-1);
+  if (!held || !cmds.every(plain)) return null;
+  if (!cmds.slice(0, -1).every((s) => s.argv[0] === "cd" && s.argv.length === 2)) return null;
+  return argvKind(held.argv, command, true);
 }
 
 /** `commandKind` of one plain command's words; a held `sudo <command>` is kept as `sudo` and its command's kind. */

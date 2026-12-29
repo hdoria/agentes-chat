@@ -7,6 +7,7 @@
  */
 import { writesInFlight } from "@agenteschat/client";
 import { lastInputAt, onScreenKeyboard, onSight, recordingVoice, type Sight, sight } from "@agenteschat/ui";
+import { boxes } from "./composer-files";
 import { STORAGE_KEYS, sessionStore } from "./storage";
 
 /** How often an open tab asks, besides on focus and after the realtime socket reconnects (a deploy). */
@@ -144,8 +145,8 @@ export function onVersionReload(watcher: () => void) {
 }
 
 /**
- * A page's code or styles from before a deploy are gone from the server (Vite's `vite:preloadError`): the app
- * reloads into the new version, at most once a minute. True when it reloads.
+ * A page's code or styles from before a deploy are gone from the server (`reloadForMissingFile`): the app reloads
+ * into the new version, at most once a minute. True when it reloads.
  */
 export function reloadForNewVersion(now = Date.now()): boolean {
   if (now - Number(sessionStore.get(STORAGE_KEYS.versionReload)) < VERSION_RELOAD_MS) return false;
@@ -191,6 +192,17 @@ export async function reloadFresh() {
 
 let holds = 0;
 
+/**
+ * A file of the app didn't come (`vite:preloadError`): a deploy took it away, so the app reloads into the new version
+ * (`reloadForNewVersion`). Never offline, where it is the connection that is gone and a reload would leave the
+ * browser's own error page; nor over a hold or a write on its way, which a file fetched ahead must not cut (an
+ * upload). True when it reloads.
+ */
+export function reloadForMissingFile(now = Date.now()): boolean {
+  if (navigator.onLine === false || holds > 0 || writesInFlight() > 0) return false;
+  return reloadForNewVersion(now);
+}
+
 /** Something a reload would cut (control of a computer, an import's copy) holds the tab on its version. Returns the release. */
 export function holdReload(): () => void {
   holds++;
@@ -224,10 +236,11 @@ const textOf = (field: Element) =>
 
 /**
  * A reload now would lose something: text the person typed and hasn't sent or cleared (a composer, a dialog's
- * field), an open dialog, a write on its way (a message, an upload), a voice note being recorded, or a hold.
+ * field), files of any conversation's box that its draft doesn't have, an open dialog, a write on its way (a message, an
+ * upload), a voice note being recorded, or a hold.
  */
 export function reloadWouldCut(doc: Document = document): boolean {
-  if (holds > 0 || writesInFlight() > 0 || recordingVoice()) return true;
+  if (holds > 0 || writesInFlight() > 0 || recordingVoice() || boxes.any((f) => !f.kept)) return true;
   for (const layer of doc.querySelectorAll(OPEN_DIALOG)) if (layer.checkVisibility?.() !== false) return true;
   for (const field of typed) {
     if (!field.isConnected) typed.delete(field);

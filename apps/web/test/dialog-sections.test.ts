@@ -28,9 +28,10 @@ const WRAPPERS = new Set(["form", "Suspense", "Locked", "DialogHeadContext.Provi
  * their list and section, each on the dialog's inset).
  */
 const OWN_INSET =
-  /\b(ac-dialog__\w+|cflow__steps|ac-steps|pu-drawer__body|consult-dialog__list|consult-dialog__choice|cmp-body|settings--dialog)\b/;
+  /\b(ac-dialog__\w+|ac-steps|pu-drawer__body|consult-dialog__list|consult-dialog__choice|cmp-body|settings--dialog)\b/;
 /** Components from other files that render sections (checked where they are defined). */
 const SECTION_COMPONENTS = new Set([
+  "WhoChoice",
   "ConnectFlow",
   "ConnectedDone",
   "ConnectedRepos",
@@ -47,6 +48,8 @@ const SECTION_COMPONENTS = new Set([
   "FlowFooter",
   "JoinRequestForm",
   "Joined",
+  // With `onRecord`, as the microphone's dialog renders it: its body and its foot (`voice-setup.test.tsx`).
+  "VoiceEngine",
 ]);
 
 /** What lies under the dialog's sections and holds nothing of its own (the full screen's night, ADR 0058 §19). */

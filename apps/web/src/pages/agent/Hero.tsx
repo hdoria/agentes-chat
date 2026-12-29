@@ -1,4 +1,4 @@
-import { useAgentDetail } from "@agenteschat/client";
+import { useAgentDetail, useAiStatus } from "@agenteschat/client";
 import { startsDm } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type AgentColor, Button, Icon, MenuItem, MenuSeparator, MoreMenu } from "@agenteschat/ui";
@@ -7,11 +7,12 @@ import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentPicturePopover } from "@/components/AgentPicture";
+import { useAgentCopy } from "@/components/entity-menus";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { AgentCover } from "@/components/Sky";
 import { UsageQueueChip } from "@/components/UsageQueue";
-import { ownsOrManages } from "@/lib/agent-edit";
+import { type AgentTab, ownsOrManages } from "@/lib/agent-edit";
 import { useToast } from "@/lib/toast";
 import { useStreams } from "@/realtime/context";
 import { useAgentEdit } from "./context";
@@ -51,12 +52,14 @@ function useLiveRun(agentId: string) {
 
 /** `panel` / `onExpand`: in the panel beside its DM, where "Conversar" is the conversation next to it (its × is the panel's). */
 export function AgentHero({
+  tab,
   onArchive,
   onPictureSaving,
   identity,
   panel,
   onExpand,
 }: {
+  tab: AgentTab;
   onArchive: () => void;
   onPictureSaving: (saving: boolean) => void;
   identity?: ReactNode;
@@ -73,6 +76,8 @@ export function AgentHero({
   latestLook.current = edits.look;
   const detail = useAgentDetail(org.id, agent.id);
   const live = useLiveRun(agent.id);
+  const copy = useAgentCopy();
+  const stopped = useAiStatus(org.id).data?.agents.find((a) => a.agentId === agent.id)?.signedOut;
   const busy = Boolean(live && live.status !== "waiting_approval");
   const name = draft.name.trim() || agent.name;
   const role = draft.role.trim() || agent.role;
@@ -83,7 +88,7 @@ export function AgentHero({
   const face = useRef<HTMLSpanElement>(null);
   const acts = useRef<HTMLDivElement>(null);
   return (
-    <header className="agp-hero" id={identity ? "agp-profile" : undefined} tabIndex={identity ? -1 : undefined}>
+    <header className="agp-hero">
       {/* Open sky: the cover edge to edge, the agent on its bottom edge, no card. */}
       <section className="agp-idcard" aria-label={name}>
         <div className="agp-cover" data-busy={busy || undefined}>
@@ -120,6 +125,11 @@ export function AgentHero({
                   }}
                 >
                   {t("agent.editIdentity")}
+                </MenuItem>
+              )}
+              {copy.allowed(agent) && (
+                <MenuItem icon="copy" disabled={copy.pending} onSelect={() => copy.run(agent)}>
+                  {t("agentPage.duplicate", g)}
                 </MenuItem>
               )}
               <MenuItem icon="book" onSelect={() => goTo("memory")}>
@@ -205,7 +215,8 @@ export function AgentHero({
                 <HandleLine>{handleLine}</HandleLine>
               </>
             )}
-            <NoAiChip agentId={agent.id} />
+            {/* Its account signed out or on hold is the line over the overview, with its way back. */}
+            {!(tab === "overview" && stopped) && <NoAiChip agentId={agent.id} />}
             <UsageQueueChip agentId={agent.id} />
           </div>
         </div>

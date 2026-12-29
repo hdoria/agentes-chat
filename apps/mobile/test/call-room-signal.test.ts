@@ -71,6 +71,8 @@ const handlers = {
   onData: () => {},
   onStatus: (s: string) => void statuses.push(s),
   onMicOff: () => {},
+  onLink: () => {},
+  onMicTrouble: () => {},
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -80,7 +82,7 @@ afterEach(() => {
 });
 
 test("the phone's call: its signal gone past the grace, media still up, shows Reconnecting; back, connected", async () => {
-  const control = await connectRoom("wss://media.example.com", "t", false, handlers);
+  const control = await connectRoom({ url: "wss://media.example.com", token: "t", mic: false, muted: false }, handlers);
   const room = FakeRoom.last as FakeRoom;
   expect(statuses).toEqual(["connected"]);
   room.emit(mediaLib.RoomEvent.SignalReconnecting);
@@ -94,7 +96,7 @@ test("the phone's call: its signal gone past the grace, media still up, shows Re
 });
 
 test("the phone's call: a signal blip shorter than the grace shows nothing", async () => {
-  const control = await connectRoom("wss://media.example.com", "t", false, handlers);
+  const control = await connectRoom({ url: "wss://media.example.com", token: "t", mic: false, muted: false }, handlers);
   const room = FakeRoom.last as FakeRoom;
   room.emit(mediaLib.RoomEvent.SignalReconnecting);
   await wait(100);
@@ -105,7 +107,7 @@ test("the phone's call: a signal blip shorter than the grace shows nothing", asy
 });
 
 test("the phone's call: switching camera restarts the track facing the other way (its saved constraints, kept through off and on)", async () => {
-  const control = await connectRoom("wss://media.example.com", "t", false, handlers);
+  const control = await connectRoom({ url: "wss://media.example.com", token: "t", mic: false, muted: false }, handlers);
   const room = FakeRoom.last as FakeRoom;
   await control.setFacing("environment");
   expect(room.camera.restarts).toEqual([{ facingMode: "environment" }]);
@@ -114,10 +116,13 @@ test("the phone's call: switching camera restarts the track facing the other way
 
 test("the phone's call: faces and captions count only from an agent; a person's packets are dropped", async () => {
   const heard: string[] = [];
-  const control = await connectRoom("wss://media.example.com", "t", false, {
-    ...handlers,
-    onData: (topic: string, from: string) => void heard.push(`${topic}:${from}`),
-  });
+  const control = await connectRoom(
+    { url: "wss://media.example.com", token: "t", mic: false, muted: false },
+    {
+      ...handlers,
+      onData: (topic: string, from: string) => void heard.push(`${topic}:${from}`),
+    },
+  );
   const room = FakeRoom.last as FakeRoom;
   const bytes = new TextEncoder().encode("{}");
   room.emit(mediaLib.RoomEvent.DataReceived, bytes, { identity: "a:ada" }, undefined, "captions");
@@ -129,7 +134,27 @@ test("the phone's call: faces and captions count only from an agent; a person's 
 
 test("the phone's call: a join that fails after connecting leaves the room, quietly", async () => {
   FakeRoom.micFails = true;
-  await expect(connectRoom("wss://media.example.com", "t", true, handlers)).rejects.toThrow("mic busy");
+  await expect(
+    connectRoom({ url: "wss://media.example.com", token: "t", mic: true, muted: false }, handlers),
+  ).rejects.toThrow("mic busy");
   expect((FakeRoom.last as FakeRoom).disconnects).toBe(1);
   expect(statuses).toEqual([]);
+});
+
+test("the phone's call: a mute made here (the call on hold) isn't told as an admin's; an admin's is, once", async () => {
+  let muted = 0;
+  const control = await connectRoom(
+    { url: "wss://media.example.com", token: "t", mic: true, muted: false },
+    { ...handlers, onMicOff: () => void muted++ },
+  );
+  const room = FakeRoom.last as FakeRoom;
+  const mic = { source: mediaLib.Track.Source.Microphone };
+  await control.setMic(false);
+  room.emit(mediaLib.RoomEvent.TrackMuted, mic, room.localParticipant);
+  expect(muted).toBe(0);
+  await control.setMic(true);
+  room.emit(mediaLib.RoomEvent.TrackMuted, mic, room.localParticipant);
+  room.emit(mediaLib.RoomEvent.TrackMuted, mic, room.localParticipant);
+  expect(muted).toBe(1);
+  await control.disconnect();
 });

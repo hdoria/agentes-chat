@@ -116,6 +116,11 @@ async function startApp(path: string, options: ScreenOptions, globals: StoryCont
   await options.prepare?.(api);
   const i18n = await loadI18n(locale);
   openInDesktopApp(options.desktop, i18n, state);
+  // Whether it is agentes.chat Cloud is asked in more than one read: a story's answers agree.
+  state.authConfig = {
+    cloud: state.instance?.cloud ?? state.edition !== "selfhost",
+    ...state.authConfig,
+  };
   const toasts = createToastStore();
   const queryClient = createQueryClient({
     onUnauthorized: () => {},
@@ -163,6 +168,13 @@ export function serverSays(context: { loaded: Record<string, unknown> }, scope: 
     if (socket.url.includes("/api/ws")) socket.push({ type: "event", scope, event });
 }
 
+/** The server tells a conversation something as it happens (an agent's step), as its socket would. */
+export function channelHears(context: { loaded: Record<string, unknown> }, channelId: string, event: object) {
+  const { sockets } = context.loaded.app as App;
+  for (const socket of sockets.sockets)
+    if (socket.url.includes("/api/ws")) socket.push({ type: "event", channelId, event: { channelId, ...event } });
+}
+
 /** Goes to another page of the app, as the sidebar would where it is open (a phone's is closed). */
 export async function goTo(context: { loaded: Record<string, unknown> }, path: string) {
   await (context.loaded.app as App).router.navigate({ to: path });
@@ -178,12 +190,21 @@ const clock = performance.now.bind(performance);
  */
 const STILL_AT = 1000;
 
-/** A picture on screen still downloading (an `<img loading="lazy">` below the fold never starts). */
+/** A picture on screen still downloading (an `<img loading="lazy">` out of the window, or of a list's, never starts). */
 const imageLoading = () =>
   [...document.images].some((img) => {
     if (img.complete) return false;
+    if (img.loading !== "lazy") return true;
     const box = img.getBoundingClientRect();
-    return img.loading !== "lazy" || (box.bottom > 0 && box.top < window.innerHeight);
+    let top = 0;
+    let bottom = window.innerHeight;
+    for (let el = img.parentElement; el && el !== document.body; el = el.parentElement)
+      if (getComputedStyle(el).overflowY !== "visible") {
+        const clip = el.getBoundingClientRect();
+        top = Math.max(top, clip.top);
+        bottom = Math.min(bottom, clip.bottom);
+      }
+    return box.bottom > top && box.top < bottom;
   });
 
 /**

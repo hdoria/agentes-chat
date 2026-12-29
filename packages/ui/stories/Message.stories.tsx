@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Avatar } from "../src/components/Avatar";
 import { Mention } from "../src/components/Mention";
 import {
@@ -10,6 +10,7 @@ import {
   MessageLookContext,
   type MessageProps,
   MessageText,
+  MessageTimeUnder,
 } from "../src/components/Message";
 import { Card } from "../src/components/Surfaces";
 import { VoicePlayer, type VoicePlayerLabels } from "../src/components/VoicePlayer";
@@ -41,7 +42,7 @@ const inLook = (value: MessageLook) => (Story: () => ReactNode) => (
 const meta = {
   title: "Kit/Chat/Message",
   component: Message,
-  subcomponents: { MessageText, MessageBubbleEnd, DayDivider, MessageLookContext },
+  subcomponents: { MessageText, MessageTimeUnder, MessageBubbleEnd, DayDivider, MessageLookContext },
   parameters: { layout: "padded" },
   decorators: [
     (Story) => (
@@ -150,6 +151,28 @@ export const WithNoteAndMark: Story = {
     foot: "Edited",
   },
 };
+const edited = { label: "Edited", onOpen: () => {} };
+/** On the name's line; after the words of a row that shows no time. */
+export const Edited: Story = {
+  render: (args) => (
+    <>
+      <Message {...args} edited={edited} />
+      <Message {...args} edited={edited} grouped />
+    </>
+  ),
+};
+/** Under my last row, beside its time. */
+export const EditedMine: Story = { args: { own: true, edited } };
+export const EditedInABubble: Story = {
+  decorators: [inLook(look("bubbles"))],
+  render: (args) => (
+    <>
+      <Message {...args} timeText="9:41 AM" edited={edited} />
+      <Message {...args} timeText="9:41 AM" edited={edited} own aside={readMark} />
+    </>
+  ),
+};
+export const EditedInCompact: Story = { args: { edited }, decorators: [inLook(look("compact"))] };
 export const StatusOnHead: Story = {
   name: "Status on the header line",
   args: { agent: true, avatar: ada, author: "Ada", status: { icon: "clock", label: "Searching the drive…" } },
@@ -163,7 +186,9 @@ export const Stacked: Story = {
     children: (
       <>
         <MessageText>I need your approval to merge this change.</MessageText>
-        <div style={{ border: "1px solid var(--line)", padding: 12, borderRadius: 8 }}>Approval card goes here</div>
+        <div className="ac-msgcard" style={{ padding: 12 }}>
+          Approval card goes here
+        </div>
       </>
     ),
   },
@@ -264,6 +289,53 @@ export const CardInBubbles: Story = {
       </Reactions>
     </Message>
   ),
+};
+
+export const FileInBubbles: Story = {
+  name: "A file with no words, its time under it",
+  decorators: [inLook(look("bubbles", { tone: "ink" }))],
+  render: (args) => (
+    <Message {...args} author="João" timeText="9:45 AM" bare timeUnder>
+      <Card style={{ padding: "var(--space-3)", width: "var(--bubble-w)" }}>
+        <strong>plan.pdf</strong>
+      </Card>
+      <MessageTimeUnder />
+    </Message>
+  ),
+};
+
+/**
+ * A card's time shows on hover in the margin across from it: beside the longest time a language writes, beside a part
+ * wider than a card, and beside mine. The narrowest column gives that room to the card and shows no time.
+ */
+export const CardTimesInBubbles: Story = {
+  name: "Cards with no words, their time beside them",
+  decorators: [inLook(look("bubbles", { tone: "ink", names: false, faces: false }))],
+  parameters: { pseudo: { hover: [".ac-msg"] } },
+  render: (args) => {
+    const card = (words: string, style?: CSSProperties) => (
+      <Card className="ac-msgcard" style={{ padding: "var(--space-3)", ...style }}>
+        <strong>{words}</strong>
+      </Card>
+    );
+    const row = (width: number, props: Partial<MessageProps>) => (
+      <div style={{ maxWidth: width }}>
+        <Message {...args} bare {...props} />
+      </div>
+    );
+    return (
+      <div style={{ display: "grid", gap: "var(--space-4)" }}>
+        {row(440, { time: "12:48 AM", children: card("Share the Acme renewal plan with the whole finance team?") })}
+        {row(440, { time: "오전 12:48", children: card("Share the Acme renewal plan with the whole finance team?") })}
+        {row(560, {
+          time: "12:48 AM",
+          children: card("Renewals by month", { width: "100%", maxWidth: "var(--msg-card-w)" }),
+        })}
+        {row(440, { own: true, time: "12:48 AM", children: card("plan.pdf", { width: 240 }) })}
+        {row(340, { time: "12:48 AM", children: card("Share the Acme renewal plan with the whole finance team?") })}
+      </div>
+    );
+  },
 };
 
 export const LookBubblesNeutral: Story = {

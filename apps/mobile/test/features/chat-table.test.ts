@@ -1,17 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   blockGap,
   fitTableColumns,
+  PAGE_TEXT_RHYTHM,
   TABLE_LINK_MAX,
   TABLE_LINK_MIN,
   TABLE_TEXT_MIN,
   TEXT_RHYTHM,
 } from "../../src/features/chat/logic";
-import { weightOn, weights } from "../../src/ui/type-scale";
 
-const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 const sum = (widths: number[]) => widths.reduce((a, b) => a + b, 0);
 
 describe("a table fits its box before it scrolls", () => {
@@ -49,23 +46,6 @@ describe("a table fits its box before it scrolls", () => {
     expect(big.widths).toEqual([TABLE_TEXT_MIN * 1.5, TABLE_TEXT_MIN * 1.5]);
     expect(fitTableColumns([90, 300], ["short", "link"], 0).widths).toEqual([90, TABLE_LINK_MAX]);
   });
-
-  test("the table's first column stands still and a scroll rests at a column's start", () => {
-    const spans = src("features/chat/MessageSpans.tsx");
-    expect(spans).toContain('const standing = scrolls ? (kinds[0] === "index" && header.length > 2 ? 2 : 1) : 0;');
-    expect(spans).toContain("snapToOffsets={snaps}");
-    expect(spans).toContain("const fitted = fitTableColumns(widths, kinds, frame, fontScale);");
-  });
-
-  test("a message's table lies flat on its words, with copy, full screen and its first rows", () => {
-    const card = src("features/chat/TableCard.tsx");
-    expect(card).toContain('<CopyButton text={tsv} label={t("mobile.table.copy")} plate />');
-    expect(card).toContain("<FullScreenButton onPress={open} plate />");
-    expect(card).toContain("rows.slice(0, TABLE_PREVIEW_ROWS)");
-    expect(src("features/chat/MessageText.tsx")).toContain(
-      "<TableCard header={b.header} rows={b.rows} align={b.align} />",
-    );
-  });
 });
 
 describe("a message's text has room by what each block follows", () => {
@@ -80,27 +60,13 @@ describe("a message's text has room by what each block follows", () => {
     expect(blockGap("table", "paragraph")).toBe(TEXT_RHYTHM.block);
   });
 
-  test("a lighter bold, code on the plate and someone's bubble holding a table out to the screen's margin", () => {
-    const spans = src("features/chat/MessageSpans.tsx");
-    // Semibold on iOS, Material's medium on Android, which has no semibold: bold words and mentions, and the pills in the
-    // words (a message's, a file's, an id's, a known site's address), raw text the kit's own text never reaches.
-    expect(spans).toContain("bold: { fontWeight: weightOn(os, weights.semibold) },");
-    for (const file of ["IdRefText", "FileRefText"])
-      expect(src(`features/chat/${file}.tsx`)).toContain(
-        "ref: { fontWeight: weightOn(os, weights.semibold), borderRadius: 4 },",
-      );
-    expect(src("ui/InlineChip.tsx")).toContain("fontWeight: weightOn(os, weights.semibold),");
-    expect(src("features/chat/LinkPillText.tsx")).toContain(
-      "pill: { fontWeight: weightOn(os, weights.semibold), borderRadius: 4 },",
-    );
-    expect([weightOn("ios", weights.semibold), weightOn("android", weights.semibold)]).toEqual(["600", "500"]);
-    expect(spans).toContain("{ backgroundColor: c.plate, color: c.ink2 }");
-    const row = src("features/chat/MessageRow.tsx");
-    expect(row).toContain("const wide = bubbled && rowWideOf(m, t, language, names);");
-    // Worked out once for the message's words (a parse of the whole text), not on every mount.
-    expect(src("features/chat/row-text.ts")).toContain(
-      "entry.wide ??= Boolean(entry.words.body) && hasWideBlock(entry.words.body);",
-    );
-    expect(row).toContain('wideBubble: { alignSelf: "stretch" },');
+  test("a page, whose lines stand further apart, takes the same steps a little wider", () => {
+    expect(blockGap(undefined, "paragraph", true)).toBe(0);
+    expect(blockGap("paragraph", "bullet", true)).toBe(PAGE_TEXT_RHYTHM.intoList);
+    for (const step of Object.keys(TEXT_RHYTHM) as (keyof typeof TEXT_RHYTHM)[])
+      expect(PAGE_TEXT_RHYTHM[step]).toBeGreaterThan(TEXT_RHYTHM[step]);
+    // Still one text: what a heading opens stays closer to it than any two blocks.
+    expect(PAGE_TEXT_RHYTHM.underHeading).toBeLessThan(PAGE_TEXT_RHYTHM.item);
+    expect(PAGE_TEXT_RHYTHM.item).toBeLessThan(PAGE_TEXT_RHYTHM.block);
   });
 });

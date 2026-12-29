@@ -869,6 +869,7 @@ test("no buttons for a listed act with an argument its text doesn't know, or one
     letter({ body: undefined }),
     letter({ in_reply_to: "m1" }),
     letter({ attachments: ["file-1"] }),
+    letter({ file_ids: [crypto.randomUUID()] }),
   ];
   for (const values of cases) expect([values.params, await textOf(values)]).toEqual([values.params, null]);
 });

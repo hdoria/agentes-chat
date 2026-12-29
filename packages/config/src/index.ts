@@ -122,6 +122,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (new Set(extraTokens).size !== extraTokens.length || extraTokens.some((t) => otherTokens.includes(t))) {
     throw new ConfigError(["SURFACES: every token must differ from the others and from every other token"]);
   }
+  const agentMail = [
+    "AGENT_MAIL_API_KEY",
+    "AGENT_MAIL_API_URL",
+    "AGENT_MAIL_WEBHOOK_SECRET",
+    "AGENT_MAIL_DOMAIN",
+  ] as const;
+  const missingMail = agentMail.filter((name) => !config[name]);
+  if (missingMail.length > 0 && missingMail.length < agentMail.length) {
+    throw new ConfigError([`${agentMail.join(", ")} go together: set ${missingMail.join(", ")} too, or none`]);
+  }
   const voiceSet = [config.VOICE_SERVICE_URL, config.VOICE_SERVICE_TOKEN, config.VOICE_BRIDGE_TOKEN].filter(Boolean);
   if (voiceSet.length > 0 && voiceSet.length < 3) {
     throw new ConfigError([
@@ -143,6 +153,23 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new ConfigError([
       "VOICE_REPLY_STYLE needs VOICE_REPLY_URL, VOICE_REPLY_API_KEY, VOICE_REPLY_MODEL and VOICE_REPLY_PRICES",
     ]);
+  }
+  if (Boolean(config.VOICE_TALK_MODEL) !== Boolean(config.VOICE_TALK_PRICES)) {
+    throw new ConfigError(["VOICE_TALK_MODEL and VOICE_TALK_PRICES go together: set both or none"]);
+  }
+  if (config.VOICE_TALK_MODEL && replySet.length === 0) {
+    throw new ConfigError([
+      "VOICE_TALK_MODEL needs VOICE_REPLY_URL, VOICE_REPLY_API_KEY, VOICE_REPLY_MODEL and VOICE_REPLY_PRICES",
+    ]);
+  }
+  for (const [address, key] of [
+    ["MEETING_CALENDAR_ADDRESS", "MEETING_CALENDAR_KEY"],
+    ["MEETING_GOOGLE_ADDRESS", "MEETING_GOOGLE_KEY"],
+  ] as const) {
+    if (Boolean(config[address]) !== Boolean(config[key])) {
+      throw new ConfigError([`${address} and ${key} go together: set both or none`]);
+    }
+    if (config[address] && !config.VOICE_SERVICE_URL) throw new ConfigError([`${address} needs VOICE_SERVICE_URL`]);
   }
   // Each token opens one door: equal to another, the voice service could walk through that one too.
   for (const other of [
@@ -245,6 +272,36 @@ export function productAnalyticsOf(
   };
 }
 
+/** Agents' own email addresses as this server runs them (`AGENT_MAIL_*`, ADR 0333); null: none. */
+export function agentMailOf(
+  config: Pick<
+    Config,
+    | "AGENT_MAIL_API_KEY"
+    | "AGENT_MAIL_API_URL"
+    | "AGENT_MAIL_WEBHOOK_SECRET"
+    | "AGENT_MAIL_DOMAIN"
+    | "AGENT_MAIL_ONLY_ORGS"
+    | "AGENT_MAIL_NEW_ADDRESSES"
+    | "AGENT_MAIL_OWN_DOMAIN_ORGS"
+  >,
+) {
+  const { AGENT_MAIL_API_KEY, AGENT_MAIL_API_URL, AGENT_MAIL_WEBHOOK_SECRET, AGENT_MAIL_DOMAIN } = config;
+  if (!AGENT_MAIL_API_KEY || !AGENT_MAIL_API_URL || !AGENT_MAIL_WEBHOOK_SECRET || !AGENT_MAIL_DOMAIN) return null;
+  const ownDomainOrgs = config.AGENT_MAIL_OWN_DOMAIN_ORGS;
+  return {
+    apiKey: AGENT_MAIL_API_KEY,
+    baseUrl: AGENT_MAIL_API_URL,
+    webhookSecret: AGENT_MAIL_WEBHOOK_SECRET,
+    domain: AGENT_MAIL_DOMAIN,
+    /** The only workspaces that have it; null: every one. */
+    onlyOrgs: config.AGENT_MAIL_ONLY_ORGS ?? null,
+    /** Agents get an address by themselves. */
+    newAddresses: config.AGENT_MAIL_NEW_ADDRESSES === "on",
+    /** The workspaces that may have a domain of their own; null: every one. */
+    ownDomainOrgs: ownDomainOrgs.includes("*") ? null : ownDomainOrgs,
+  };
+}
+
 const ANALYTICS_SETTINGS = [
   "ANALYTICS_API_URL",
   "ANALYTICS_API_KEY",
@@ -337,6 +394,19 @@ export function configFacts(config: Config): Record<string, string> {
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   facts["config.publicUrl"] = loopback ? "loopback" : url.protocol === "https:" ? "https" : "http";
   return facts;
+}
+
+/** The largest file people and agents may add, in bytes (`MAX_FILE_MB`, ADR 0328). */
+export function maxFileBytes(
+  config: Pick<
+    Config,
+    "MAX_FILE_MB" | "FILES_DIR" | "S3_ENDPOINT" | "S3_BUCKET" | "S3_ACCESS_KEY_ID" | "S3_SECRET_ACCESS_KEY"
+  >,
+): number {
+  const bucket = config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY;
+  // In Postgres a file weighs on every backup and on the database's own disk.
+  const mb = config.MAX_FILE_MB ?? (bucket || config.FILES_DIR ? 10 * 1024 : 1024);
+  return mb * 1024 * 1024;
 }
 
 /**

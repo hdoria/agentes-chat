@@ -53,7 +53,7 @@ export function ConversationSwitcher({
   const leading = (r: Conversation) =>
     r.kind === "channel" ? (
       r.face ? (
-        <GroupFace agentIds={r.face.agentIds} personIds={r.face.personIds} count={r.face.count} size={30} />
+        <GroupFace agentIds={r.face.agentIds} personIds={r.face.personIds} size={30} />
       ) : (
         <ChannelTile channelId={r.channelId} size={30} />
       )
@@ -75,17 +75,13 @@ export function ConversationSwitcher({
       <SearchField value={q} onChangeText={setQ} placeholder={t("mobile.chat.switchSearch")} autoCorrect={false} />
       {groups.length === 0 ? (
         // Nothing matches what was typed: said, with the way back to every conversation.
-        <EmptyState
-          size="inline"
-          title={t("mobile.chat.switchNone")}
-          {...(q.trim()
-            ? {
-                action: (
-                  <Button variant="secondary" size="sm" label={t("filters.clearSearch")} onPress={() => setQ("")} />
-                ),
-              }
-            : {})}
-        />
+        q.trim() ? (
+          <EmptyState
+            size="inline"
+            title={t("common.noMatch", { q: q.trim() })}
+            action={<Button variant="secondary" size="sm" label={t("filters.clearSearch")} onPress={() => setQ("")} />}
+          />
+        ) : null
       ) : (
         groups.map((g) => (
           <View key={g.key}>

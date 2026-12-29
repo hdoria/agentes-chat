@@ -3,10 +3,12 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { readFileSync } from "node:fs";
+import { duplicatesAgent } from "@agenteschat/client/lib/audience";
+import { applyStyles, styleOf } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { read } from "./ratchet";
+import { renderApp, routineRow, screen, settle } from "./render";
 
 /**
  * The right click (and Shift+F10, the menu key) on the things that have their own menu, in the browser: one list of
@@ -174,7 +176,7 @@ const withDms = () => {
 };
 
 describe("an agent", () => {
-  test("Shift+F10 on its row: talk, profile, favorite, copy @, edit (owner or admin), link, archive, delete, id", async () => {
+  test("Shift+F10 on its row: talk, profile, favorite, hide, copy @, sections, edit (owner or admin), link, archive, delete, id", async () => {
     await go(undefined, withDms());
     const row = within(nav()).getByRole("link", { name: /^Ada/ });
     row.focus();
@@ -184,9 +186,12 @@ describe("an agent", () => {
       "Mensagem direta",
       "Ver perfil",
       "Adicionar aos favoritos",
+      "Esconder desta lista",
       "Copiar @ada",
       "Marcar como não lida",
+      "Nova seção",
       "Editar agente",
+      "Duplicar Ada",
       "Copiar link",
       "Arquivar agente",
       "Apagar agente",
@@ -194,6 +199,30 @@ describe("an agent", () => {
     ]);
     await pick("Copiar @ada");
     expect(copied.at(-1)).toBe("@ada");
+  });
+
+  test("Duplicar: the copy's page opens; the right hand and who may not create agents have no such item", async () => {
+    const state = withDms();
+    const { router } = await go(undefined, state);
+    await rightClick(within(nav()).getByRole("link", { name: /^Ada/ }));
+    await pick("Duplicar Ada");
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "agents.duplicate")?.args).toEqual([ORG_ID, ADA_ID, "Ada (cópia)"]);
+    const copy = state.agents.find((a) => a.name === "Ada (cópia)");
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${copy?.id}`);
+    expect(screen().getByRole("heading", { level: 1, name: "Ada (cópia)" })).toBeTruthy();
+    // Its page's "…" has it too.
+    await act(async () => fireEvent.keyDown(screen().getByRole("button", { name: "Mais ações" }), { key: "Enter" }));
+    await settle(2);
+    expect(screen().getByRole("menuitem", { name: "Duplicar Ada (cópia)" })).toBeTruthy();
+
+    const org = { permissions: ["create_agents"] };
+    const mine = { ownerUserId: "u-1", ownerRoleId: null, canManage: false };
+    expect(duplicatesAgent(org, mine, "u-1")).toBe(true);
+    expect(duplicatesAgent(org, mine, "u-2")).toBe(false);
+    expect(duplicatesAgent(org, { ...mine, canManage: true }, "u-2")).toBe(true);
+    expect(duplicatesAgent({ permissions: [] }, mine, "u-1")).toBe(false);
+    expect(duplicatesAgent(org, { ...mine, builtin: "right_hand" }, "u-1")).toBe(false);
   });
 
   test("Arquivar agente: asks first, then out of the sidebar at once, off its open conversation, and Desfazer brings it back there", async () => {
@@ -297,7 +326,7 @@ describe("lists of things", () => {
 
   test("a routine: run, pause, then its … (edit, runs, duplicate, delete); the … lists the same", async () => {
     await go("routines");
-    await rightClick(screen().getByRole("article", { name: "Resumo da semana" }));
+    await rightClick(routineRow("Resumo da semana"));
     const fromRightClick = items();
     expect(fromRightClick).toEqual(
       expect.arrayContaining(["Rodar agora", "Pausar", "Editar", "Ver execuções", "Apagar"]),
@@ -375,7 +404,7 @@ describe("dragging in the sidebar", () => {
     await act(async () => fireEvent.dragEnd(grip, { dataTransfer }));
   });
 
-  test("the agents' ghost is never the header of a sector listed inside them", async () => {
+  const inSections = () => {
     const state = seedState();
     const org = state.me?.organizations[0];
     if (org) {
@@ -383,7 +412,11 @@ describe("dragging in the sidebar", () => {
       org.chatPrefs = { agentList: "sections" };
     }
     state.agentGroups = [{ id: "g-1", name: "Produto", agentIds: [ADA_ID] }];
-    await go(`c/${ENG_ID}`, state);
+    return state;
+  };
+
+  test("the agents' ghost is never the header of a sector listed inside them", async () => {
+    await go(`c/${ENG_ID}`, inSections());
     const images: Element[] = [];
     const dataTransfer = { setData: () => {}, setDragImage: (el: Element) => void images.push(el) };
     const block = nav().querySelector('[data-section="agents"]') as HTMLElement;
@@ -394,25 +427,17 @@ describe("dragging in the sidebar", () => {
     await act(async () => fireEvent.dragEnd(grip, { dataTransfer }));
   });
 
-  test("one mark where a drag lands, the same for sections, channels, categories and agents", () => {
-    const css = readFileSync(new URL("../src/layout.css", import.meta.url), "utf8");
-    const rule = (selector: string) => {
-      const start = css.indexOf(`${selector} {`);
-      return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
-    };
-    // The line: the accent at reduced strength, 2px, round ends, from the names' column.
-    const line = rule('.sidebar :is([data-drop="before"], [data-drop="after"])::after,\n.sidebar__drop-line');
-    expect(line).toContain("height: 2px");
-    expect(line).toContain("border-radius: 999px");
-    expect(line).toContain("color-mix(in srgb, var(--agent) 60%, transparent)");
-    expect(line).toContain("left: var(--drop-inset, 36px)");
-    // No second line in ink stacked on it (a section's box once drew both).
-    expect(css).not.toMatch(/data-drop[^{]*\{[^}]*inset 0 -?2px 0 var\(--ink\)/);
-    expect(rule(".sidebar__block[data-drop]::after")).not.toContain("background");
-    expect(rule(".sidebar__drop-line")).not.toContain("var(--ink)");
-    // The desktop app lets the section's grip (a draggable button) start its drag.
-    const desktop = readFileSync(new URL("../src/desktop.css", import.meta.url), "utf8");
-    expect(desktop).toContain('button:not([draggable="true"])');
+  test("in the desktop app a section's grip starts its drag, where any other button is held still", async () => {
+    await go(`c/${ENG_ID}`, inSections());
+    document.documentElement.dataset.desktop = "mac";
+    const unstyle = applyStyles(read("apps/web/src/desktop.css"));
+    const drag = (el: Element | null) => styleOf(el as Element, "-webkit-user-drag");
+    const grips = nav().querySelectorAll(".sidebar__grip");
+    expect(grips.length).toBeGreaterThan(0);
+    for (const grip of grips) expect(drag(grip)).not.toBe("none");
+    expect(drag(nav().querySelector('button:not([draggable="true"])'))).toBe("none");
+    delete document.documentElement.dataset.desktop;
+    unstyle();
   });
 });
 

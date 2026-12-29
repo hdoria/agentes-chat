@@ -165,17 +165,17 @@ describe("background tasks (ADR 0029)", () => {
     await runner.hello(paired.token);
     const events = f.listen(f.general.id);
 
-    const ask = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev build the app",
     });
     await drainOutbox(f.db, f.handlers);
     expect(runner.started).toHaveLength(1);
     const start = runner.started[0] as TaskStartRequest;
-    // Claude Code by default, in this conversation's session, for this agent's folder.
+    // Claude Code by default, in a session of its own (named by the task), for this agent's folder.
     expect(start).toMatchObject({
       executor: "claude",
       prompt: "Build the mobile app",
-      session: ask.id,
+      session: start.taskId,
       agent: { id: f.agent.id, handle: "dev" },
     });
     expect(start.resume).toBeUndefined();
@@ -185,10 +185,10 @@ describe("background tasks (ADR 0029)", () => {
       status: "running",
       title: "Build the app",
       channelId: f.general.id,
-      // Asked in the channel: the task reports to the main timeline; the session is the conversation's.
+      // Asked in the channel: the task reports to the main timeline; the session is its own.
       threadRootId: null,
       requestedByUserId: f.owner.id,
-      sessionId: ask.id,
+      sessionId: start.taskId,
     });
     // The tool answered right away, telling the agent not to poll.
     expect(JSON.stringify(f.provider.calls[1]?.request.messages)).toContain("you will be woken in this conversation");
@@ -242,6 +242,58 @@ describe("background tasks (ADR 0029)", () => {
     await drainOutbox(f.db, f.handlers);
     expect(f.provider.calls).toHaveLength(3);
     expect((await taskRow(start.taskId))?.wokeAt).not.toBeNull();
+  });
+
+  test("tasks started in the same turn each run in a session of their own, and resume their own after a restart", async () => {
+    f = await setup({
+      machines: true,
+      reply: (_req, n) =>
+        n === 1
+          ? {
+              chunks: ["Starting both."],
+              toolUses: [
+                { name: "start_task", input: { title: "API", prompt: "Fix the API tests in api/" } },
+                { name: "start_task", input: { title: "Screens", prompt: "Polish the screens in web/" } },
+                { name: "start_task", input: { title: "Docs", prompt: "Update the docs", executor: "codex" } },
+              ],
+            }
+          : { chunks: ["Started."] },
+    });
+    const paired = await pairedMachine();
+    const hub = f.machineHub as MachineHub;
+    const runner = taskRunner(hub);
+    await runner.hello(paired.token);
+    const ask = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev fix the API and polish the screens",
+    });
+    await drainOutbox(f.db, f.handlers);
+    expect(runner.started.map((s) => s.prompt)).toEqual([
+      "Fix the API tests in api/",
+      "Polish the screens in web/",
+      "Update the docs",
+    ]);
+    // Each one a new session, named by its own task: none takes the conversation's or another task's history.
+    expect(runner.started.map((s) => s.session)).toEqual(runner.started.map((s) => s.taskId));
+    for (const start of runner.started) {
+      expect(start.session).toBe(start.taskId);
+      expect(start.session).not.toBe(ask.id);
+      expect(start.resume).toBeUndefined();
+      expect(await taskRow(start.taskId)).toMatchObject({ sessionId: start.taskId, status: "running" });
+    }
+
+    // The computer restarts while they run: each Claude Code task resumes its own session, not the other's.
+    const [api, screens] = runner.started as [TaskStartRequest, TaskStartRequest];
+    await runner.disconnect();
+    await drainOutbox(f.db, f.handlers);
+    const back = taskRunner(hub);
+    await back.hello(paired.token, { tasks: [] });
+    const resumed = Object.fromEntries(back.started.map((s) => [s.session, s]));
+    expect(back.started).toHaveLength(2);
+    expect(resumed[api.taskId]).toMatchObject({ executor: "claude", resume: true });
+    expect(resumed[screens.taskId]).toMatchObject({ executor: "claude", resume: true });
+    for (const start of back.started) {
+      expect(await taskRow(start.taskId)).toMatchObject({ sessionId: start.session, resumedFromId: start.session });
+    }
   });
 
   test("a background task's push the computer holds: it says why and how to ask; with why it asks in the chat, and the approved task starts", async () => {
@@ -414,6 +466,72 @@ describe("background tasks (ADR 0029)", () => {
     expect(await taskRow((await tasks()).find((t) => t.title === "More")?.id ?? "")).toMatchObject({
       status: "failed",
     });
+  });
+
+  test("a task of the agent's own from another conversation says where it is; another agent's stays unknown", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    const paired = await pairedMachine();
+    const runner = taskRunner(f.machineHub as MachineHub);
+    await runner.hello(paired.token);
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev oi",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await f.db.select().from(schema.agentRuns);
+    if (!run) throw new Error("no run");
+    const ctx = {
+      db: f.db,
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      runId: run.id,
+      channelId: f.general.id,
+      threadRootId: run.threadRootId,
+      triggerMessageId: msg.id,
+    };
+    const call = async (name: string, taskId: string) => {
+      const outcome = await f.tools?.invoke(ctx, { toolUseId: crypto.randomUUID(), name, input: { task_id: taskId } });
+      if (outcome?.type !== "result") throw new Error(`expected a result, got ${outcome?.type}`);
+      return outcome.output;
+    };
+    const [design] = await f.db.insert(schema.channels).values({ orgId: f.org.id, name: "design" }).returning();
+    const [dm] = await f.db
+      .insert(schema.channels)
+      .values({ orgId: f.org.id, name: "dm-secret-name", kind: "dm", dmKey: "a:x|u:y" })
+      .returning();
+    const task = async (values: { channelId: string; agentId?: string; threadRootId?: string }) => {
+      const [row] = await f.db
+        .insert(schema.machineTasks)
+        .values({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          machineId: paired.machineId,
+          title: "Build",
+          executor: "shell",
+          ...values,
+        })
+        .returning();
+      if (!row) throw new Error("no task");
+      return row.id;
+    };
+    if (!design || !dm) throw new Error("no channels");
+
+    const elsewhere = await task({ channelId: design.id, threadRootId: crypto.randomUUID() });
+    for (const tool of ["task_status", "cancel_task"]) {
+      const out = await call(tool, elsewhere);
+      expect(out).toMatchObject({ isError: true, data: { code: "task.other_conversation" } });
+      expect(out.content).toContain(`belongs to another conversation: #design, in a thread there.`);
+      expect(out.content).toContain("start a new task here");
+    }
+    expect(await taskRow(elsewhere)).toMatchObject({ canceledBy: null });
+
+    const inDm = await call("task_status", await task({ channelId: dm.id }));
+    expect(inDm.content).toContain("belongs to another conversation: a DM of yours.");
+    expect(inDm.content).not.toContain("dm-secret-name");
+
+    // Another agent's task, even in this very channel, is unknown here.
+    const bia = await createAgent(f.db, f.owner.id, f.org.id, { name: "Bia", handle: "bia" }, NEW_AGENT_DEFAULTS);
+    const theirs = await call("task_status", await task({ channelId: f.general.id, agentId: bia.id }));
+    expect(theirs).toEqual({ content: "No such task of yours in this conversation.", isError: true });
   });
 
   test("task_status says what becomes of an interrupted task: it resumes only when its computer resumes tasks", async () => {
@@ -790,6 +908,54 @@ describe("background tasks (ADR 0029)", () => {
     expect(ended("Build")?.body).toBe("“Build” terminou no MacBook.");
     expect(ended("Build")?.meta.machineTask).toMatchObject({ locale: "pt-BR" });
     expect(ended("Lint")?.body).toBe("“Lint” finished on MacBook.");
+  });
+
+  test("a clean exit's summary skips the CLI's own log line for the report; a failure keeps its error line", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    const paired = await pairedMachine();
+    const hub = f.machineHub as MachineHub;
+    const runner = taskRunner(hub);
+    await runner.hello(paired.token);
+    const start = (title: string) =>
+      startMachineTask(
+        { db: f.db, pubsub: f.pubsub, call: hub.call },
+        {
+          orgId: f.org.id,
+          agent: { id: f.agent.id, handle: "dev" },
+          machineId: paired.machineId,
+          protocol: 4,
+          machineName: "MacBook",
+          channelId: f.general.id,
+          threadRootId: null,
+          runId: null,
+          requestedByUserId: f.owner.id,
+          title,
+          executor: "shell",
+          command: "make",
+        },
+      );
+    const error = "ERROR codex_core::client: stream disconnected before completion";
+    const clean = await start("Build");
+    const failed = await start("Test");
+    await runner.frame({
+      type: "task.done",
+      taskId: clean.id,
+      exitCode: 0,
+      seconds: 23,
+      result: "Updated the pricing table.\nDetails follow.",
+      lastLine: "ERROR codex_core::session: failed to record rollout items",
+    });
+    // With no report the result is the output tail, oldest line first: its first line is not the cause.
+    await runner.frame({
+      type: "task.done",
+      taskId: failed.id,
+      exitCode: 1,
+      seconds: 23,
+      result: ["Running: make install", "Command failed (exit 1): make test", error].join("\n"),
+      lastLine: error,
+    });
+    expect((await taskRow(clean.id))?.lastLine).toBe("Updated the pricing table.");
+    expect((await taskRow(failed.id))?.lastLine).toBe(error);
   });
 
   test("a shell task's offline notice says it comes back after a restart; the grace's end tells open apps", async () => {

@@ -21,7 +21,7 @@
 }
 .dv-status[data-status="offline"],
 .dv-status[data-status="paused"] {
-  color: var(--ink-muted);
+  color: var(--ink2);
 }
 /* On a computer's page a phone's pill carries its detail in a tip (`StatusTip`): a button when it opens the fix, else a
    stop for the keys. Only the pill shows, its ring round the pill. */
@@ -61,15 +61,14 @@ html:not([data-pointer]) .dv-status-tip:focus-visible {
 }
 
 /* ---------- Device row (on .ac-list__row) -------------------------------------------
-   portrait · name over kind · status pill over its detail · who can use it (an icon, whose it is in its hint) · ⋯
+   portrait · name over what it is and who can use it · status pill over its detail · ⋯
    Computer and phone badges stay on the name's first line, even when it wraps. The two controls centre in the row. */
 .ac-list__row.dv-row {
   --dv-lead: 48px;
   --dv-col-status: 148px;
-  --dv-col-people: 24px;
   --dv-lines: calc(22px + 2px + 18px);
   display: grid;
-  grid-template-columns: var(--dv-lead) minmax(0, 1fr) var(--dv-col-status) var(--dv-col-people) var(--control-h-sm);
+  grid-template-columns: var(--dv-lead) minmax(0, 1fr) var(--dv-col-status) var(--control-h-sm);
   align-items: start;
   column-gap: var(--space-3);
   position: relative;
@@ -86,7 +85,7 @@ html:not([data-pointer]) .dv-status-tip:focus-visible {
   display: flex;
   align-items: center;
   min-height: 22px;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -104,45 +103,18 @@ a.dv-row__detail {
   font-size: var(--text-sm);
   line-height: 18px;
 }
-/* Keep the access hint and settings on the same centre, even when the name wraps. */
-.dv-row__people,
+/* Keep the menu on the row's centre, even when the name wraps. */
 .dv-row__end {
   display: flex;
   align-self: center;
   align-items: center;
   justify-content: center;
 }
-.dv-access__line {
-  display: block;
-}
-/* In All, browser names line up with computer names. The Browsers filter already says what they are,
-   and their badges need only their own width, leaving the rest for the name. */
-.dv-row.dv-row--browser {
-  grid-template-columns: minmax(0, 1fr) var(--dv-col-people) var(--control-h-sm);
-  align-items: center;
-}
-.dv-list[data-filter="browsers"] .dv-row--browser {
-  --dv-lead: 24px;
-  --dv-col-status: max-content;
-}
-.dv-list[data-filter="browsers"] .dv-row__kind {
-  display: none;
-}
-.dv-browser-identity {
-  min-width: 0;
-  gap: var(--space-3);
-}
-.dv-browser-identity > .dv-pic {
-  width: var(--dv-lead);
-  height: auto;
-}
-.dv-browser-line {
-  flex: 1;
-  gap: var(--space-1) var(--space-3);
-}
-.dv-browser-line .dv-row__name {
-  line-height: inherit;
-  text-wrap: balance;
+/* "Other browsers": the heading over the browsers whose computer isn't known, 8 above its list. */
+.dv-others {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 .dv-row.dv-row--phone {
   --dv-lead: 24px;
@@ -151,12 +123,14 @@ a.dv-row__detail {
   width: var(--dv-lead);
   overflow: hidden;
 }
+/* A browser's globe is a glyph, not a drawing: it centres on its name's line, which needs no rise. */
+.dv-row--browser > .dv-pic {
+  align-items: flex-start;
+}
 @media (width > 640px) {
-  /* Narrower, the action line puts the badge under the name when the two no longer fit side by side. */
-  .dv-browser-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--dv-col-status);
-    justify-items: start;
+  /* The name's line starts 4 down: its lines' 3 under the row's 48, and the 22 name box's 1 over its 20 line. */
+  .dv-row--browser > .dv-pic {
+    padding-block-start: var(--space-1);
   }
   .dv-row:not(.dv-row--ask) > .dv-row__main,
   .dv-row__status {
@@ -205,16 +179,12 @@ a.dv-row__detail {
 
 /* Phone width: the name beside the 48 portrait, its capitals at the portrait's top, and the status pill with its detail
    under both at the row's full width (a portrait never owns a column of three lines). A phone's narrow drawing owns
-   no wide column: its pill and detail stack under its name, beside it. Kind and people live on the device's page.
+   no wide column: its pill and detail stack under its name, beside it.
    Phones indent less, the elbow keeps its 4.5 gap to the phone. */
 @media (width <= 640px) {
   .ac-list__row.dv-row {
     grid-template-columns: var(--dv-lead) minmax(0, 1fr) var(--control-h-sm);
     row-gap: var(--space-2);
-  }
-  .dv-row__kind,
-  .dv-row__people {
-    display: none;
   }
   .dv-row__name {
     min-height: 0;
@@ -234,13 +204,8 @@ a.dv-row__detail {
   .dv-row.dv-row--phone {
     row-gap: 2px;
   }
-  .dv-row.dv-row--browser {
-    --dv-lead: 24px;
-    grid-template-columns: minmax(0, 1fr) var(--control-h-sm);
-  }
-  .dv-browser-identity,
-  .dv-browser-line {
-    column-gap: var(--space-2);
+  .dv-row--browser > .dv-pic {
+    height: 20px;
   }
   .dv-row--phone > .dv-pic,
   .dv-row--phone > .dv-row__end {
@@ -280,7 +245,7 @@ a.dv-row__detail {
 .dv-statusline__text {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink2);
   overflow-wrap: anywhere;
@@ -343,7 +308,7 @@ a.dv-row__detail {
   grid-area: title;
   min-width: 0;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -824,7 +789,7 @@ a.dv-row__detail {
 }
 .dv-qr__line {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink);
   font-weight: 600;
@@ -860,6 +825,18 @@ a.dv-row__detail {
 }
 .dv-wide > .ac-btn {
   flex: none;
+}
+/* A connected computer and what it still needs: its button under the words, from their edge. */
+.dv-need {
+  cursor: default;
+  align-items: flex-start;
+}
+.dv-need:active {
+  transform: none;
+}
+.dv-need__act:not(:empty) {
+  display: flex;
+  margin-top: var(--space-2);
 }
 .dv-option__logos {
   vertical-align: middle;
@@ -901,7 +878,7 @@ a.dv-row__detail {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -938,7 +915,7 @@ a.dv-row__detail {
 }
 .dv-cmd > .machine-command__code {
   padding-inline-end: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -963,14 +940,14 @@ a.dv-row__detail {
   min-width: 0;
 }
 .dv-fact > dt {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   font-weight: 600;
   color: var(--ink-muted);
 }
 .dv-fact > dd {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -1005,7 +982,7 @@ a.dv-row__detail {
   gap: var(--space-1);
   align-items: center;
   flex-wrap: nowrap;
-  font-size: 18px;
+  font-size: var(--text-h3);
   line-height: 24px;
 }
 .dv-title > h2 {
@@ -1137,7 +1114,7 @@ a.dv-chiplink:hover {
 /* ---------- Narrow screens: no picture owns a column of three lines -------------------------
    The chooser's line, a connected device's facts and the page header's chips drop under the picture at the full
    width; what stays beside it (a title, a name) centres on it. */
-@media (width <= 480px) {
+@media (width <= 640px) {
   .ac-faceline:has(> .dv-connected__text) {
     flex-wrap: wrap;
   }
@@ -1237,7 +1214,7 @@ html:not([data-pointer]) .dv-screen:focus-visible {
 .dv-screen__keys {
   justify-content: center;
 }
-@media (width <= 480px) {
+@media (width <= 640px) {
   .dv-screen {
     padding: var(--space-3);
   }

@@ -3,7 +3,7 @@ import { appCreatedLine } from "@agenteschat/client/lib/apps";
 import { newSignInLine } from "@agenteschat/client/lib/devices";
 import { formatUsd } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { restrictionOf, workspaceHeadline } from "@agenteschat/client/lib/notifications";
+import { headlineName, restrictionOf, workspaceHeadline } from "@agenteschat/client/lib/notifications";
 import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
@@ -77,7 +77,11 @@ export function useNoticeTitle(n: AppNotification) {
                 person: NAMES,
                 name: (n.source.agentId && dir.nameOf({ type: "agent", id: n.source.agentId })) || n.source.label || "",
               })
-            : null);
+            : n.kind === "routine_stalled" && n.latest.reason === "waiting_ai"
+              ? t("routines.outcome.waitingAi")
+              : n.kind === "mail_unanswered"
+                ? t("agentEmail.unansweredNotice", { name: NAMES, count: n.count })
+                : null);
   // A widget's alert or failure, an agent asking to publish a dashboard (ADR 0135): the dashboards' own words.
   const template = held
     ? t("standing.notification.agentHold", { name: NAMES })
@@ -89,15 +93,21 @@ export function useNoticeTitle(n: AppNotification) {
           ? appCreatedLine(t, n)
           : isDashboardNotice(n.kind)
             ? t(`mobile.dashboards.notice.${n.kind}`, { names: NAMES, count: who.total, defaultValue: NAMES })
-            : n.kind === "skill_update" || n.kind === "agents_no_internet"
-              ? t(workspaceHeadline(n) ?? "skills.notice.updated", { name: n.source.label ?? "" })
+            : n.kind === "skill_update" ||
+                n.kind === "agents_no_internet" ||
+                n.kind === "mail_paused" ||
+                n.kind === "mail_domain"
+              ? t(workspaceHeadline(n) ?? "skills.notice.updated", { name: headlineName(n) ?? "" })
               : t(`mobile.activity.kind.${kind}`, {
                   names: NAMES,
                   // `catch_up_closed`: the conversations it skipped; `proposal_applied`: the changes applied.
                   count: n.kind === "catch_up_closed" || n.kind === "proposal_applied" ? n.count : who.total,
-                  // `plan_reset_unknown`: the plan's name (`plan_lent`, `plan_model_dropped`: in `plan`).
+                  // `plan_reset_unknown`: the plan's name (`plan_lent`, `plan_model_dropped`, `plan_near_limit`: in `plan`).
                   plan:
-                    (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_model_dropped"
+                    (n.kind === "plan_lent" ||
+                    n.kind === "plan_serves" ||
+                    n.kind === "plan_model_dropped" ||
+                    n.kind === "plan_near_limit"
                       ? n.latest.plan
                       : n.latest.title) ?? "",
                   // `plan_model_dropped`: the model that left the plan's list and what runs now.
@@ -120,7 +130,8 @@ export function useNoticeTitle(n: AppNotification) {
                         service: n.latest.title ?? "",
                       }
                     : {}),
-                  defaultValue: NAMES,
+                  // A kind from a server newer than this app: who did it, else what lets the person read it.
+                  defaultValue: who.first ? NAMES : t("mobile.activity.kind.unknown"),
                 });
   // Agents that failed for one cause close together: one line for all, who they are under it.
   const failed = runFailedLines(t, n, (id) => dir.nameOf({ type: "agent", id }));

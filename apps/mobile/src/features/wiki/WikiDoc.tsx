@@ -1,9 +1,10 @@
 import type { WikiPageSummary } from "@agenteschat/client";
 import { resolveWikiLink } from "@agenteschat/client/lib/wiki";
 import { memo, useMemo } from "react";
-import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { RADIUS } from "@/ui/radius";
+import { TapText } from "@/ui/TapText";
 import { parseInline } from "../chat/logic";
 import { Spans, Table } from "../chat/MessageSpans";
 import { useColors } from "../shared/hooks";
@@ -67,7 +68,7 @@ function Block({
       );
     case "bullet":
       return (
-        <View style={styles.item}>
+        <View style={[styles.item, nested(b.level)]}>
           <Text variant="body" tone="faint" style={styles.mark}>
             {b.ordinal ? `${b.ordinal}.` : "•"}
           </Text>
@@ -78,7 +79,7 @@ function Block({
       );
     case "task":
       return (
-        <View style={styles.item}>
+        <View style={[styles.item, nested(b.level)]}>
           <Pressable
             onPress={
               onToggleTask
@@ -91,6 +92,10 @@ function Block({
             disabled={!onToggleTask}
             hitSlop={10}
             accessibilityRole="checkbox"
+            accessibilityLabel={b.runs
+              .flatMap((run) => (run.kind === "link" ? run.label : run.inline))
+              .map((span) => span.text)
+              .join("")}
             accessibilityState={{ checked: b.done, disabled: !onToggleTask }}
             // Ink, as a task's criteria check: blue is the agents' color, and a fixed white broke on dark.
             style={({ pressed }) => [
@@ -140,6 +145,11 @@ function Block({
   }
 }
 
+/** An item nested under the ones above it: its marker under their words. */
+const nested = (level: number) => (level > 0 ? { marginLeft: level * NEST } : undefined);
+/** A level's step in: a marker's width and its gap. */
+const NEST = 24;
+
 /** A line's runs: words with the chat's marks, links pressable inline. */
 function Runs({
   runs,
@@ -155,10 +165,10 @@ function Runs({
     <>
       {runs.map((r, i) => {
         // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
-        if (r.kind === "text") return <Spans key={i} inline={parseInline(r.text)} />;
+        if (r.kind === "text") return <Spans key={i} inline={r.inline} />;
         const page = resolveWikiLink(pages, r.title);
         return (
-          <RNText
+          <TapText
             // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
             key={i}
             accessibilityRole="link"
@@ -169,8 +179,8 @@ function Runs({
                 : [styles.missing, { color: c.faint, textDecorationColor: c.faint }]
             }
           >
-            {r.label}
-          </RNText>
+            <Spans inline={[r.label]} />
+          </TapText>
         );
       })}
     </>

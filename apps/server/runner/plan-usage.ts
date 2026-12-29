@@ -9,6 +9,7 @@ import {
   type PlanWindowKind,
 } from "@agenteschat/adapters/machine-protocol";
 import { type PlanId, planOf } from "@agenteschat/providers/plans";
+import { CODEX_NO_PLUGINS } from "./codex-plugins";
 import { endTree } from "./exec";
 import { cliSpawn } from "./executors";
 
@@ -116,17 +117,25 @@ export function withRateLimit(prev: PlanUsage | undefined, info: unknown, now = 
       read.set(windowKey(at), planWindow(at, usedOf(reading), w.resetsAt));
   }
   if (read.size === 0 && limited === Boolean(prev?.limited)) return null;
-  // A window this event didn't name keeps the time it was read: a week Claude restarted early must look old, not fresh.
-  const windows = (prev?.windows ?? [])
-    .filter((w) => !read.has(windowKey(w)))
-    .map((w) => (prev && !w.at && prev.at < iso(now) ? { ...w, at: prev.at } : w));
-  windows.push(...read.values());
+  const windows = keptWindows(prev, [...read.values()], now);
   return {
     windows: windows.slice(-PLAN_USAGE_LIMITS.windows),
     ...(limited ? { limited: true } : {}),
     source: "turn",
     at: iso(now),
   };
+}
+
+/**
+ * A turn's reading over what was known: `read` replaces its windows, and a window it didn't name keeps the time it
+ * was read (a week the provider restarted early must look old, not fresh).
+ */
+function keptWindows(prev: PlanUsage | undefined, read: PlanWindow[], now: number): PlanWindow[] {
+  const named = new Set(read.map(windowKey));
+  const kept = (prev?.windows ?? [])
+    .filter((w) => !named.has(windowKey(w)))
+    .map((w) => (prev && !w.at && prev.at < iso(now) ? { ...w, at: prev.at } : w));
+  return [...kept, ...read];
 }
 
 /** When a reading was read, as of its oldest window (a turn that named only some windows leaves the others older); 0: none. */
@@ -203,11 +212,17 @@ function codexCredits(
   };
 }
 
+/** The bucket `account/rateLimits/read`'s single-bucket `rateLimits` mirrors: the plan's own limits. */
+const CODEX_PLAN_LIMIT = "codex";
+
 /**
  * Codex's `rateLimits` (`account/rateLimits/read`, `account/rateLimits/updated`):
  * `primary` and `secondary` windows, told apart by their length (300 minutes,
  * 10080), else primary is the 5 hours and secondary the week; and the plan's
- * credits (`codexCredits`, over the last reading's, `prev`).
+ * credits (`codexCredits`, over the last reading's, `prev`). A turn's update is
+ * sparse and per bucket (`limitId`, Codex 0.169's `AccountRateLimitsUpdatedNotification`):
+ * one of another bucket (a model with limits of its own) says nothing of the
+ * plan's windows, and a window the update leaves out keeps its last reading.
  */
 export function codexUsage(
   rateLimits: unknown,
@@ -216,6 +231,9 @@ export function codexUsage(
   prev?: PlanUsage,
 ): PlanUsage | null {
   if (!isObj(rateLimits)) return null;
+  // ponytail: another bucket's windows are dropped; show them as their model's own once people ask for them.
+  const otherBucket = typeof rateLimits.limitId === "string" && rateLimits.limitId !== CODEX_PLAN_LIMIT;
+  if (otherBucket && source === "turn") return null;
   const windows: PlanWindow[] = [];
   const add = (w: unknown, fallback: PlanWindowKind) => {
     const used = isObj(w) ? finite(w.usedPercent) : undefined;
@@ -231,8 +249,8 @@ export function codexUsage(
   };
   add(rateLimits.primary, "five_hour");
   add(rateLimits.secondary, "seven_day");
-  const usage = snapshot(windows, source, now);
-  const full = windows.some((w) => w.usedPercent >= 100);
+  const usage = snapshot(source === "turn" && windows.length ? keptWindows(prev, windows, now) : windows, source, now);
+  const full = (usage?.windows ?? []).some((w) => w.usedPercent >= 100);
   const credits = codexCredits(rateLimits, source, full, prev?.credits);
   return usage && credits ? { ...usage, credits } : usage;
 }
@@ -531,7 +549,7 @@ export function checkClaudeToken(p: UsageProbe, prev: PlanUsage | undefined): Pr
 export function probeCodexUsage(p: UsageProbe, prev?: PlanUsage): Promise<PlanUsage | null> {
   return jsonLines(
     p,
-    ["app-server"],
+    ["app-server", ...CODEX_NO_PLUGINS],
     (send) => send({ id: 1, method: "initialize", params: { clientInfo: { name: "agentes_runner", version: "1" } } }),
     (msg, send) => {
       if (msg.id === 1) {

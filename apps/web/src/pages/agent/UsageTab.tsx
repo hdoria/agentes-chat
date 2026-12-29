@@ -14,7 +14,6 @@ import {
   CardFooter,
   HintLine,
   Icon,
-  InfoHint,
   Meter,
   PlanMeter,
   ProviderLogo,
@@ -108,28 +107,7 @@ function Month({ data, tones }: { data: AgentPlanUsage; tones: Map<string, CSSPr
       ) : (
         <>
           <p className="plan-sentence">
-            {t("usageViews.agent.sentence", {
-              ...g,
-              month,
-              tokens: formatTokensShort(t, i18n.language, data.tokens),
-              parts: joinNames(
-                used.map((s) => usageSourcePart(t, i18n.language, s)),
-                t,
-              ),
-            })}
-            {typeof data.equivalentUsd === "number" && data.equivalentUsd > 0 && (
-              <>
-                {" "}
-                <span className="ac-hintline">
-                  <span>
-                    {t("usageViews.agent.equivalent", { amount: formatUsd(i18n.language, data.equivalentUsd) })}
-                  </span>
-                  <InfoHint name={t("common.about", { label: t("usageViews.apiPrice") })}>
-                    {t("usageViews.apiPriceHint")}
-                  </InfoHint>
-                </span>
-              </>
-            )}
+            {t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, data.tokens) })}
           </p>
           <div>
             <UsageDays days={columns} label={t("usageViews.agent.daysLabel", { month })} />
@@ -143,7 +121,7 @@ function Month({ data, tones }: { data: AgentPlanUsage; tones: Map<string, CSSPr
             {used.map((s) => (
               <span key={s.key} className="plan-legend__item">
                 <UsageSwatch style={tones.get(s.key)} />
-                {usageSourceName(t, s)}
+                {usageSourcePart(t, i18n.language, s)}
               </span>
             ))}
           </div>
@@ -224,9 +202,7 @@ function BySource({ data }: { data: AgentPlanUsage }) {
                 : s.budgetPercent !== undefined
                   ? t("usageViews.budgetShare", { percent: formatPercent(i18n.language, s.budgetPercent) })
                   : null
-              : typeof s.equivalentUsd === "number"
-                ? t("usageViews.equivalent", { amount: formatUsd(i18n.language, s.equivalentUsd) })
-                : t("usageViews.agent.ofMonth", { percent: formatPercent(i18n.language, s.share) });
+              : t("usageViews.agent.ofMonth", { percent: formatPercent(i18n.language, s.share) });
           return (
             <div key={s.key} className="plan-source">
               {s.account ? (
@@ -266,17 +242,7 @@ function BySource({ data }: { data: AgentPlanUsage }) {
               />
               <span className="plan-source__n">
                 <b>{formatTokensShort(t, i18n.language, s.tokens)}</b>
-                {money &&
-                  (s.type !== "api" && typeof s.equivalentUsd === "number" ? (
-                    <small className="ac-hintline">
-                      <span>{money}</span>
-                      <InfoHint name={t("common.about", { label: t("usageViews.apiPrice") })}>
-                        {t("usageViews.apiPriceHint")}
-                      </InfoHint>
-                    </small>
-                  ) : (
-                    <small>{money}</small>
-                  ))}
+                {money && <small>{money}</small>}
               </span>
             </div>
           );

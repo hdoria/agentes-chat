@@ -3,6 +3,7 @@ import {
   answeredFirst,
   type ChoiceDraft,
   choiceDetail,
+  choiceFailure,
   choiceSummary,
   emptyDraft,
   moveStep,
@@ -10,15 +11,16 @@ import {
   pickChoice,
 } from "@agenteschat/client/lib/choices";
 import { whenAt } from "@agenteschat/client/lib/format";
-import { MAX_MESSAGE_LENGTH, tooLongRefusal } from "@agenteschat/client/lib/message-length";
+import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { Button, CloseButton, codeAndBold, overLimit, Spinner, Textarea } from "@agenteschat/ui";
 import { type KeyboardEvent, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./blocks.css";
@@ -116,6 +118,14 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
           ) : undefined
         }
         answer={how}
+        // In a conversation it folds to one line: what was picked for one question, how many for several.
+        receipt={
+          several
+            ? by
+              ? t("choices.receiptBy", { name: by, count: questions.length })
+              : t("choices.receipt", { count: questions.length })
+            : how.text
+        }
         what={a.title}
       />
     );
@@ -153,8 +163,10 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     if (next.send)
       answer.mutate(next.send, {
         onError: (e) => {
-          if (!answeredFirst(e))
-            toast.show(tooLongRefusal(t, i18n.language, e, t("choices.tooLongFix")) ?? t("choices.failed"), "error");
+          if (!answeredFirst(e)) {
+            const words = { failed: t("choices.failed"), fix: t("choices.tooLongFix") };
+            toast.show(choiceFailure(t, i18n.language, e, words), "error");
+          }
           void query.refetch();
         },
       });

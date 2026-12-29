@@ -41,10 +41,33 @@ test("routines API: parse, create, run now, history, pause", async () => {
   await api(`/routines/${routine.id}/run`, { json: {} });
   await t.drain();
   const runs = (await (await api(`/routines/${routine.id}/runs`)).json()) as { runs: { status: string }[] };
-  // Background work that handed nothing off: silent (nothing posted in the channel).
-  expect(runs.runs.map((r) => r.status)).toEqual(["silent"]);
+  // Started by hand, it answers even though its work handed nothing off.
+  expect(runs.runs.map((r) => r.status)).toEqual(["reported"]);
   const paused = await api(`/routines/${routine.id}`, { method: "PATCH", json: { active: false } });
   expect(await paused.json()).toMatchObject({ active: false, nextRunAt: null });
+});
+
+test("a routine's own model: offered from its agent's AI, saved, refused when it isn't one, and cleared", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}/routines${path}`, init);
+  const created = await api("", {
+    json: {
+      agentId,
+      prompt: "Confira a fila.",
+      target: { type: "channel", channelId },
+      trigger: { type: "schedule", phrase: "dias úteis às 9h" },
+    },
+  });
+  const routine = (await created.json()) as { id: string; model: unknown };
+  expect(routine.model).toBeNull();
+  expect(await (await api(`/${routine.id}/model`)).json()).toMatchObject({ brain: "model", provider: "anthropic" });
+  const set = (model: unknown) => api(`/${routine.id}`, { method: "PATCH", json: { model } });
+  expect(await (await set("claude-haiku-5-5")).json()).toMatchObject({ model: { value: "claude-haiku-5-5" } });
+  expect((await set("no-such-model")).status).toBe(400);
+  expect(await (await set(null)).json()).toMatchObject({ model: null });
 });
 
 test("webhooks: signature checked; a GitHub PR opened fires the routine listening to it", async () => {

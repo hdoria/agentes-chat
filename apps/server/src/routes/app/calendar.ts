@@ -1,13 +1,16 @@
 import {
   type CalendarDeps,
   calendarRange,
+  composioConnectorsOf,
   confirmCalendarProposal,
   createCalendarEvent,
   deleteCalendarEvent,
   dismissCalendarProposal,
+  externalCalendar,
   respondToEvent,
   updateCalendarEvent,
 } from "@agenteschat/engine";
+import { LOCATION_MAX } from "@agenteschat/ui/meeting-link";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
@@ -82,7 +85,15 @@ const CalendarEvent = z
       .openapi({ description: "Occurrences of a series: send it back to edit or delete this one / the next ones." }),
     participants: z.array(Actor),
     rsvp: z.array(Actor.extend({ status: z.enum(["needs_action", "accepted", "declined"]) })),
-    channelId: z.uuid().nullable(),
+    channelId: z.uuid().nullable().openapi({ description: "Null too for a channel you may not see." }),
+    call: z.boolean().openapi({ description: "Held as a call in `channelId`, which Join opens." }),
+    inCall: z.array(Actor).openapi({
+      description: "Who is in the channel's live call, from 5 minutes before the event starts until it ends.",
+    }),
+    joinError: z.string().nullable().openapi({
+      description:
+        "Why Lodi couldn't join this date's outside meeting (the code sending it from a channel would be refused with); null: it did, or has yet to.",
+    }),
     issueId: z.uuid().nullable(),
     createdBy: Actor,
   })
@@ -99,6 +110,9 @@ const Proposal = z
     note: z.string().nullable(),
     status: z.enum(["pending", "confirmed", "dismissed"]),
     rule: EventRule.nullable(),
+    location: z.string().nullable().openapi({ description: "Its place; null when it holds a meeting's link." }),
+    meeting: z.enum(["meet", "teams"]).nullable().openapi({ description: "The outside meeting it would be held in." }),
+    callChannelId: z.uuid().nullable().openapi({ description: "The channel it would be held in as a call." }),
   })
   .openapi("CalendarProposal");
 
@@ -107,7 +121,12 @@ export function calendarRoutes(deps: AppDeps) {
   const { db, adapters, config } = deps;
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
-  const calendar: CalendarDeps = { db, pubsub: adapters.pubsub, publicUrl: config.PUBLIC_URL };
+  const calendar: CalendarDeps = {
+    db,
+    pubsub: adapters.pubsub,
+    publicUrl: config.PUBLIC_URL,
+    calls: deps.extras?.calls,
+  };
 
   app.openapi(
     createRoute({
@@ -167,6 +186,46 @@ export function calendarRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/calendar/external",
+      tags,
+      security,
+      summary: "My own Google Calendar between from and to, through the account I connected; nobody else sees it",
+      request: { params: OrgParams, query: z.object({ from: z.string(), to: z.string() }) },
+      responses: {
+        200: json(
+          z.object({
+            events: z.array(
+              z.object({
+                id: z.string(),
+                title: z.string(),
+                start: z.string(),
+                end: z.string(),
+                allDay: z.boolean(),
+                startDate: Day.nullable().openapi({ description: "All-day events: first day." }),
+                endDate: Day.nullable().openapi({ description: "All-day events: last day (inclusive)." }),
+                location: z.string().nullable(),
+                meetUrl: z.string().nullable().openapi({
+                  description: "The Google Meet it is held in, where its location names no meeting.",
+                }),
+                url: z.string().nullable().openapi({ description: "Its page at Google." }),
+              }),
+            ),
+            reconnectId: z.uuid().nullable().openapi({ description: "The connection to sign in to again." }),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { from, to } = c.req.valid("query");
+      const external = { db, composio: composioConnectorsOf(adapters.mail), log: deps.log };
+      return c.json(await externalCalendar(external, c.get("user").id, c.req.valid("param").orgId, from, to), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "post",
       path: "/organizations/{orgId}/calendar/events",
       tags,
@@ -186,9 +245,10 @@ export function calendarRoutes(deps: AppDeps) {
             timezone: z.string().max(64).optional(),
             recurrence: Recurrence.optional(),
             rule: EventRule.nullable().optional(),
-            location: z.string().max(300).nullable().optional(),
+            location: z.string().max(LOCATION_MAX).nullable().optional(),
             participants: z.array(Actor).max(100),
             channelId: z.uuid().nullable().optional(),
+            call: z.boolean().optional().openapi({ description: "Hold it as a call in `channelId`." }),
             issueId: z.uuid().nullable().optional(),
           }),
         ),
@@ -231,7 +291,9 @@ export function calendarRoutes(deps: AppDeps) {
             participants: z.array(Actor).max(100).optional(),
             recurrence: Recurrence.optional(),
             rule: EventRule.nullable().optional(),
-            location: z.string().max(300).nullable().optional(),
+            location: z.string().max(LOCATION_MAX).nullable().optional(),
+            channelId: z.uuid().nullable().optional().openapi({ description: "Null: in no channel, and no call." }),
+            call: z.boolean().optional(),
           }),
         ),
       },

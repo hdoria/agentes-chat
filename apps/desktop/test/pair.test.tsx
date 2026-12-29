@@ -20,9 +20,12 @@ import { createDesktopI18n } from "../src/i18n";
 import { Settings } from "../src/layer/settings/Settings";
 import { ToastProvider } from "../src/ui/Toast";
 import { WindowView } from "../src/WindowView";
+import { noRelease } from "./release";
 import { until } from "./until";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+noRelease();
 
 /** The app layer (ADR 0265) on `route` (This computer's settings by default), with `view` drawn in it. */
 async function mount(
@@ -196,7 +199,7 @@ describe("pairing from the app", () => {
     expect(nextOffer(list, signedOut, { loaded: false, homes: [] }, [])).toBeNull();
   });
 
-  test("Get this Mac ready: what agents get here in four rows, each one's meaning behind its ⓘ, no switch and no checkbox; it pairs, opens at login and goes on to Prepare", () => {
+  test("Get this Mac ready: what agents get here in five rows, each one's meaning behind its ⓘ, no switch and no checkbox; it pairs, opens at login and goes on to Prepare", () => {
     const target: PairTarget = { server: FAKE_SERVER, orgId: "o-norte", name: "Estúdio Norte", logo: null };
     return mount({ screen: "pairOffer", target }, layer, async (el, host, store) => {
       await until(() => el.querySelector("h1")?.textContent === "Get this Mac ready for Estúdio Norte's agents?");
@@ -207,13 +210,14 @@ describe("pairing from the app", () => {
       await until(() => el.querySelector(".dk-sh__step")?.textContent === "This Mac · 1 of 2");
       // A server this Mac only opens: lending it is optional. The workspace's name never breaks across lines.
       expect(el.querySelector(".dk-sh__lead")?.textContent).toBe(
-        "Only if you want this Mac to do agents' work too. With Not now you still use Estúdio\u00a0Norte here as usual.",
+        "Optional. You can use Estúdio\u00a0Norte here without it.",
       );
-      // The four rows, the coding tools found here by name (behind the ⓘ, still read by screen readers).
+      // The five rows, the coding tools found here by name (behind the ⓘ, still read by screen readers).
       await until(() => el.textContent?.includes("Claude Code and Codex, already here."));
       const lines = [...el.querySelectorAll(".dk-sh__rows > .dk-crow")];
       expect(lines.map((row) => row.textContent)).toEqual([
-        "The agents' own browserWithout your logins and passwords.",
+        "The agents' own browserWithout your logins and passwords. Connect your own Chrome in Devices for them to use when you ask.",
+        "Your apps, when no browser canAgents use them through the system's accessibility, never your mouse or keyboard.",
         "Commands and coding toolsClaude Code and Codex, already here. They run as your user.",
         "Your folders only with your OKEach request shows in the chat and in the menu bar.",
         "Opens by itself when the Mac startsSo agents come back without you having to remember.",
@@ -248,7 +252,7 @@ describe("pairing from the app", () => {
         const tools = norte()?.access?.tools;
         return tools?.claude === true && tools.codex === false && tools.commands === true && tools.browser === false;
       });
-      await until(() => el.querySelector("h1")?.textContent === "macOS asks three things, once");
+      await until(() => el.querySelector("h1")?.textContent === "macOS asks four things, once");
     });
   });
 
@@ -304,10 +308,10 @@ describe("pairing from the app", () => {
     );
   });
 
-  test("Prepare: three rows between hairlines, read live; notifications and Screen Recording asked once, then System Settings with the wait under the row", () =>
+  test("Prepare: four rows between hairlines, read live; notifications and Screen Recording asked once, then System Settings with the wait under the row", () =>
     mount(SETTINGS, layer, async (el, host) => {
       await act(async () => host.showLayer({ screen: "prepare", org: "Estúdio Norte", server: FAKE_SERVER }));
-      await until(() => el.querySelector("h1")?.textContent === "macOS asks three things, once");
+      await until(() => el.querySelector("h1")?.textContent === "macOS asks four things, once");
       expect(el.querySelector(".dk-sh__step")?.textContent).toBe("This Mac · 2 of 2");
       expect(el.querySelector(".dk-sh__lead")).toBeNull();
       // Kept from the start: macOS quitting the app now brings it back here.
@@ -315,14 +319,15 @@ describe("pairing from the app", () => {
       expect(host.mac.setup).toMatchObject({ step: "prepare", org: "Estúdio Norte", server: FAKE_SERVER });
       const end = (title: string) => rowOf(el, title)?.querySelector(".dk-crow__end")?.textContent;
       const waits = (title: string) => rowOf(el, title)?.querySelector(".dk-sh__wait")?.textContent ?? null;
-      await until(() => end("Screen Recording") === "Allow");
+      await until(() => end("Screen Recording") === "Turn on");
       // Rows, not a card in the card; Local Network is asked only when an Android phone pairs over Wi-Fi.
       expect(el.querySelector(".dk-sh .dk-card")).toBeNull();
-      expect(el.querySelectorAll(".dk-sh__rows > .dk-crow").length).toBe(3);
+      expect(el.querySelectorAll(".dk-sh__rows > .dk-crow").length).toBe(4);
       expect([...el.querySelectorAll(".dk-crow__title")].map((n) => n.textContent)).toEqual([
         "Notifications",
         "Screen Recording",
         "Full Disk Access",
+        "Accessibility",
       ]);
       // Why each is asked, behind its ⓘ: no line under the names.
       expect(el.querySelector(".dk-crow__text small")).toBeNull();
@@ -330,38 +335,39 @@ describe("pairing from the app", () => {
         "About Notifications",
         "About Screen Recording",
         "About Full Disk Access",
+        "About Accessibility",
       ]);
-      expect(end("Notifications")).toBe("Allow");
-      expect(end("Full Disk Access")).toBe("Allow");
+      expect(end("Notifications")).toBe("Turn on");
+      expect(end("Full Disk Access")).toBe("Turn on");
       expect(el.querySelector(".dk-sh__wait")).toBeNull();
       expect(el.querySelector(".dk-sh__help")).toBeNull();
       expect(button(el, "Do it later")).toBeTruthy();
-      // The rows' glyphs in the sheets' picture column, no tile; each Allow bordered: Continue is the one primary.
-      expect(el.querySelectorAll(".dk-sh__rows > .dk-crow > .dk-sh__icon").length).toBe(3);
+      // The rows' glyphs in the sheets' picture column, no tile; each Turn on bordered: Continue comes, as the one primary, once all are on.
+      expect(el.querySelectorAll(".dk-sh__rows > .dk-crow > .dk-sh__icon").length).toBe(4);
       expect(el.querySelector(".dk-sh .dk-logo")).toBeNull();
-      expect([...el.querySelectorAll(".dk-sh .ac-btn--primary")].map((b) => b.textContent)).toEqual(["Continue"]);
+      expect([...el.querySelectorAll(".dk-sh .ac-btn--primary")].map((b) => b.textContent)).toEqual([]);
 
       // Notifications: the system's prompt once, read back at once; nothing to wait on in System Settings.
-      await act(async () => button(rowOf(el, "Notifications"), "Allow")?.click());
+      await act(async () => button(rowOf(el, "Notifications"), "Turn on")?.click());
       await until(() => end("Notifications") === "On");
       expect(host.mac.notifyAsks).toBe(1);
       expect(host.mac.panes).toEqual([]);
       expect(waits("Notifications")).toBeNull();
 
       // Screen Recording: the system's prompt first (it sends the person to System Settings), and the row waits.
-      await act(async () => button(rowOf(el, "Screen Recording"), "Allow")?.click());
+      await act(async () => button(rowOf(el, "Screen Recording"), "Turn on")?.click());
       await until(() => waits("Screen Recording") !== null);
       expect(waits("Screen Recording")).toBe(
         "In the System Settings that opened, turn on agentes.chat in the list." +
           "When macOS asks to Quit & Reopen, choose it. agentes.chat opens again right here.",
       );
       expect(host.mac.panes).toEqual([]);
-      // Asked once: Allow now opens its pane.
-      await act(async () => button(rowOf(el, "Screen Recording"), "Allow")?.click());
+      // Asked once: Turn on now opens its pane.
+      await act(async () => button(rowOf(el, "Screen Recording"), "Turn on")?.click());
       expect(host.mac.panes).toEqual(["screen"]);
 
       // Full Disk Access has no prompt: its pane, and the wait moves under it.
-      await act(async () => button(rowOf(el, "Full Disk Access"), "Allow")?.click());
+      await act(async () => button(rowOf(el, "Full Disk Access"), "Turn on")?.click());
       expect(host.mac.panes).toEqual(["screen", "disk"]);
       await until(() => waits("Full Disk Access") !== null);
       expect(waits("Screen Recording")).toBeNull();
@@ -375,8 +381,17 @@ describe("pairing from the app", () => {
       host.mac.screen = true;
       await until(() => end("Screen Recording") === "On", 8000);
       expect(el.querySelector(".dk-sh__wait")).toBeNull();
+      // Accessibility: its pane, and the wait under it with no Quit & Reopen (it applies at once).
+      await act(async () => button(rowOf(el, "Accessibility"), "Turn on")?.click());
+      expect(host.mac.panes).toEqual(["screen", "disk", "accessibility"]);
+      await until(() => waits("Accessibility") !== null);
+      expect(waits("Accessibility")).toBe("In the System Settings that opened, turn on agentes.chat in the list.");
+      host.mac.accessibility = true;
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await until(() => end("Accessibility") === "On");
       // All on: Continue alone.
       expect(button(el, "Do it later")).toBeUndefined();
+      expect([...el.querySelectorAll(".dk-sh .ac-btn--primary")].map((b) => b.textContent)).toEqual(["Continue"]);
       expect(host.mac.networkAsks).toBe(0);
 
       await act(async () => button(el, "Continue")?.click());
@@ -391,8 +406,8 @@ describe("pairing from the app", () => {
       async (el, host) => {
         await act(async () => host.showLayer({ screen: "prepare", org: "Estúdio Norte", server: FAKE_SERVER }));
         const end = (title: string) => rowOf(el, title)?.querySelector(".dk-crow__end")?.textContent;
-        await until(() => end("Notifications") === "Allow");
-        await act(async () => button(rowOf(el, "Notifications"), "Allow")?.click());
+        await until(() => end("Notifications") === "Turn on");
+        await act(async () => button(rowOf(el, "Notifications"), "Turn on")?.click());
         expect(host.mac.panes).toEqual(["notifications"]);
         expect(host.mac.notifyAsks).toBe(0);
         await until(() => rowOf(el, "Notifications")?.querySelector(".dk-sh__wait"));
@@ -419,7 +434,7 @@ describe("pairing from the app", () => {
       { screen: "prepare", org: "Estúdio Norte", server: FAKE_SERVER, resumed: true },
       layer,
       async (el, host) => {
-        await until(() => el.querySelector("h1")?.textContent === "macOS asks three things, once");
+        await until(() => el.querySelector("h1")?.textContent === "macOS asks four things, once");
         const end = (title: string) => rowOf(el, title)?.querySelector(".dk-crow__end")?.textContent;
         await until(() => end("Screen Recording") === "On");
         expect(rowOf(el, "Screen Recording")?.querySelector(".dk-sh__on")).toBeTruthy();
@@ -427,7 +442,7 @@ describe("pairing from the app", () => {
           () => el.querySelector(".dk-sh__help")?.textContent === "agentes.chat opened again with your changes.",
         );
         expect(el.textContent).not.toContain("When macOS asks to Quit & Reopen");
-        await act(async () => button(el, "Continue")?.click());
+        await act(async () => button(el, "Do it later")?.click());
         expect(host.mac.setup).toBeNull();
       },
       {
@@ -496,13 +511,42 @@ describe("pairing from the app", () => {
       { macReady: true },
     ));
 
+  test("a pair link to a workspace this Mac works for already: said at once, and no second computer is made", () =>
+    mount({ screen: "pairLink", server: FAKE_SERVER, code: FAKE_LINKS.here }, layer, async (el, host, store) => {
+      await until(() => el.querySelector("h1")?.textContent === "This Mac is already connected to Acme");
+      expect(el.querySelector(".dk-sh__lead")?.textContent).toBe("Its agents can work on this Mac now.");
+      expect(button(el, "Connect")).toBeUndefined();
+      const homes = store.getSnapshot().homes.length;
+      await act(async () => button(el, "Close")?.click());
+      expect(host.layer.route).toBeNull();
+      expect(store.getSnapshot().homes).toHaveLength(homes);
+    }));
+
+  test("a pair link on a processor agents can't work on: said at once, with nothing to try", () =>
+    mount(
+      { screen: "pairLink", server: FAKE_SERVER, code: FAKE_LINKS.live },
+      layer,
+      async (el) => {
+        await until(() => el.querySelector("h1")?.textContent === "This Mac's processor is too old");
+        expect(el.querySelector(".dk-sh__lead")?.textContent).toStartWith("Agents can't work on this Mac.");
+        expect(button(el, "Connect")).toBeUndefined();
+        expect(button(el, "Try again")).toBeUndefined();
+      },
+      {
+        host: (host) => {
+          const read = host.localServer;
+          host.localServer = async () => ({ ...(await read()), oldProcessor: true });
+        },
+      },
+    ));
+
   test("a pair link on a Mac with a permission off: once it's in, Prepare follows as its own route", () =>
     mount({ screen: "pairLink", server: FAKE_SERVER, code: FAKE_LINKS.live }, layer, async (el, host) => {
       await until(() => button(el, "Connect"));
       await act(async () => button(el, "Connect")?.click());
       await until(() => host.layer.route?.screen === "prepare");
       expect(host.layer.route).toEqual({ screen: "prepare", org: "Estúdio Norte", server: FAKE_SERVER });
-      await until(() => el.querySelector("h1")?.textContent === "macOS asks three things, once");
+      await until(() => el.querySelector("h1")?.textContent === "macOS asks four things, once");
     }));
 
   test("a pair link cancelled while waiting: the runner stops asking and nothing joins", () =>
@@ -560,6 +604,19 @@ describe("pairing from the app", () => {
       expect(el.querySelector(".dk-sh__lead")?.textContent).toBe("Check the connection and try again.");
       expect(button(el, "Cancel")).toBeTruthy();
     });
+    // Failed only once Connect was pressed: the same ways out.
+    await mount({ screen: "pairLink", server: FAKE_SERVER, code: FAKE_LINKS.live }, layer, async (el, host) => {
+      await until(() => button(el, "Connect"));
+      const send = host.send;
+      host.send = async (home, line) => {
+        if (JSON.parse(line).type === "pair.start") throw new Error("Offline");
+        await send(home, line);
+      };
+      await act(async () => button(el, "Connect")?.click());
+      await until(() => button(el, "Try again"));
+      expect(button(el, "Cancel")).toBeTruthy();
+      expect(button(el, "Not now")).toBeUndefined();
+    });
   });
 
   test("Settings › This Mac › Overview: the permissions' row turns each on again; asking for the screen keeps Settings to reopen", async () => {
@@ -567,21 +624,21 @@ describe("pairing from the app", () => {
     await mount(SETTINGS, <Settings />, async (_el, host) => {
       // This Mac is the kit's dialog, drawn in a portal.
       const el = document.body;
-      await until(() => button(perms(el), "Allow"));
+      await until(() => button(perms(el), "Turn on"));
       expect(perms(el)?.querySelector("small")?.textContent).toBe(
         "Still off: Notifications, Screen Recording, and Full Disk Access.",
       );
       expect(el.textContent).not.toContain("agentes.chat opened again");
       // Notifications first: the system's prompt once, never a Quit & Reopen.
-      await act(async () => button(perms(el), "Allow")?.click());
+      await act(async () => button(perms(el), "Turn on")?.click());
       await until(
         () => perms(el)?.querySelector("small")?.textContent === "Still off: Screen Recording and Full Disk Access.",
       );
       expect(host.mac.notifyAsks).toBe(1);
       expect(host.mac.setup).toBeNull();
       // Screen Recording next: kept for macOS quitting the app, and what to do when it asks.
-      await until(() => button(perms(el), "Allow") && !button(perms(el), "Allow")?.disabled);
-      await act(async () => button(perms(el), "Allow")?.click());
+      await until(() => button(perms(el), "Turn on") && !button(perms(el), "Turn on")?.disabled);
+      await act(async () => button(perms(el), "Turn on")?.click());
       await until(() => host.mac.setup?.step === "prefs");
       await until(() => el.textContent?.includes("When macOS asks to Quit & Reopen"));
     });
@@ -605,7 +662,7 @@ describe("pairing from the app", () => {
     await mount(SETTINGS, <Settings />, async (_el) => {
       // This Mac is the kit's dialog, drawn in a portal.
       const el = document.body;
-      await until(() => button(perms(el), "Allow"));
+      await until(() => button(perms(el), "Turn on"));
       expect(el.textContent).not.toContain("Local network");
     });
   });

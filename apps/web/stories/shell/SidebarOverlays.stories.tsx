@@ -155,19 +155,22 @@ export const ArchivedChannels: StoryObj = {
   tags: ["narrow"],
 };
 
-/** Edit profile from the account menu, then Change photo there: the face to build or a picture to upload. */
+/** Your profile, from your name on top of the account menu, then Change photo there: the face to build or a picture. */
 export const ChangePhoto: StoryObj = screen(HOME, {
   play: async () => {
     await openNav();
     await userEvent.click(await visible(/^Account: /));
-    await userEvent.click(await page().findByRole("menuitem", { name: "Edit profile" }, { timeout: 5000 }));
+    await userEvent.click(await page().findByRole("menuitem", { name: /Walter/ }, { timeout: 5000 }));
     const profile = await dialogOpen("Your profile in this workspace");
     await userEvent.click(within(profile).getByRole("button", { name: "Change photo" }));
     await dialogOpen("How do you want to appear?");
   },
 });
 
-/** Direct messages' ⋯: who the part shows, and where the agents are listed, with the people or apart by department. */
+/**
+ * Direct messages' ⋯: who the part shows, and where the agents are listed, with the people or apart by department,
+ * and the way to everything unread.
+ */
 export const DirectMessagesOptions: StoryObj = screen(HOME, {
   play: async () => {
     await openNav();

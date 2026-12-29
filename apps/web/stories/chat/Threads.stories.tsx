@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, fireEvent, userEvent, within } from "storybook/test";
 import { PHONE_QUERY } from "@/components/NavDrawer";
 import { type FakeState, seedDm } from "../../test/fake-api";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen, storyI18n } from "../app";
-import { plateGone } from "../plays";
+import { cardMenuItem, onPage, plateGone } from "../plays";
 import { workConversation, workInThread } from "./background-work";
+import { openLine } from "./open-line";
 import { said } from "./said";
 import { listStill } from "./still";
 
@@ -113,6 +114,24 @@ export const ThreadPanel: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}?thread=m
   },
 });
 
+/** Replies in the thread that are for me: its line under the message wears the red count. */
+export const ThreadUnread: StoryObj = {
+  ...screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
+    prepare: async (api) => {
+      await api.chat.post(ORG_ID, ENG_ID, { threadId: "m-1", body: "Checking now.", openThread: true });
+      const inChannel = api.threads.inChannel.bind(api.threads);
+      api.threads.inChannel = async (...args) => {
+        const page = await inChannel(...args);
+        return { ...page, threads: page.threads.map((t) => ({ ...t, unread: 2 })) };
+      };
+    },
+    play: async () => {
+      await expect(await page().findByRole("img", { name: "2 for you" }, { timeout: 5000 })).toBeVisible();
+    },
+  }),
+  tags: ["narrow"],
+};
+
 const threadLink = {
   layout: "fullscreen",
   covers: { route: "/org/$orgId/threads/$threadId" },
@@ -132,27 +151,27 @@ export const ThreadLink: StoryObj = {
   parameters: threadLink,
 };
 
-/** One actionable question in the selected thread. Its owner can take the same job back. */
+/** One actionable question in the selected thread. Whoever asked can have the job post in the chat again. */
 export const WorkInThread: StoryObj = {
   ...screen(`/org/${ORG_ID}/threads/schedule`, {
     state: workInThread,
     play: async (context) => {
       const { t } = storyI18n(context);
-      const button = await page().findByRole("button", { name: t("work.backToMain") }, { timeout: 5000 });
-      const panel = button.closest("aside");
-      if (!panel) throw new Error("The return action must be inside the selected thread");
-      await expect(button).toBeVisible();
-      await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
+      await openLine('aside [data-message-id="schedule"]');
+      const panel = (await onPage("aside .task-line")).closest("aside") as HTMLElement;
       await expect(await within(panel).findByText("Who should get the announcement?")).toBeVisible();
       await expect(document.querySelectorAll('[data-message-id="recipients"]')).toHaveLength(1);
       await plateGone();
+      const item = await cardMenuItem(t("work.postInMain"), "aside");
+      await expect(item).toBeVisible();
+      await expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth + 1);
     },
   }),
   parameters: threadLink,
   tags: ["long-text", "phone-widths", "mid-width"],
 };
 
-/** Reading the earlier discussion and moving the open question back into it are distinct actions. */
+/** Reading the earlier discussion is on the card. Having the job post there is in the card's menu. */
 export const WorkWithHistory: StoryObj = {
   ...screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
     state: workConversation,
@@ -161,11 +180,12 @@ export const WorkWithHistory: StoryObj = {
     },
     play: async (context) => {
       const { t } = storyI18n(context);
-      const button = await page().findByRole("button", { name: t("work.continueInThisThread") }, { timeout: 5000 });
-      await expect(button).toBeVisible();
-      await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
-      await expect(page().getByText("Who should get the announcement?")).toBeVisible();
+      await openLine('[data-message-id="schedule"]');
+      await expect(await page().findByText("Who should get the announcement?", {}, { timeout: 5000 })).toBeVisible();
       await plateGone();
+      const item = await cardMenuItem(t("work.postInThread"));
+      await expect(item).toBeVisible();
+      await expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth + 1);
     },
   }),
   tags: ["long-text", "phone-widths", "mid-width"],
@@ -185,6 +205,23 @@ export const MissionThread: StoryObj = {
   }),
   parameters: threadLink,
 };
+
+/** The ended missions couldn't be read: the active one stays, what happened and Try again under it. */
+export const MissionsEndedFailed: StoryObj = screen(`/org/${ORG_ID}/threads?tab=missions`, {
+  prepare: async (api) => {
+    await api.missions.create(ORG_ID, {
+      agentId: ADA_ID,
+      title: "Fix the login refresh",
+      goal: "Find why login answers 401 after the deploy and fix the token refresh.",
+      channelId: ENG_ID,
+    });
+    const list = api.missions.list;
+    api.missions.list = async (orgId, query) => {
+      if (query?.status === "closed") throw new Error("offline");
+      return list(orgId, query);
+    };
+  },
+});
 
 /** A link to a thread that is gone, or not this person's to read. */
 export const ThreadGone: StoryObj = {
@@ -252,5 +289,20 @@ export const ChannelThreadsPopover: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID
     );
     await userEvent.click(threads as HTMLElement);
     await expect(await page().findByRole("dialog", { name: "Threads in #eng" }, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+export const SideThreadMenu: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
+  prepare: async (api) => {
+    await api.chat.post(ORG_ID, ENG_ID, { threadId: "m-1", body: "Checking now.", openThread: true });
+    await api.threads.update(ORG_ID, "m-1", { title: "Login after deployment" });
+  },
+  play: async () => {
+    if (window.matchMedia(PHONE_QUERY).matches) return;
+    const section = await page().findByRole("region", { name: "Threads" }, { timeout: 5000 });
+    const row = await within(section).findByRole("button", { name: /Login after deployment/ });
+    const bounds = row.getBoundingClientRect();
+    fireEvent.contextMenu(row, { clientX: bounds.left + 60, clientY: bounds.bottom });
+    await expect(await page().findByRole("menuitem", { name: "Close" })).toBeVisible();
   },
 });

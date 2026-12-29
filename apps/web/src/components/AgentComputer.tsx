@@ -14,7 +14,7 @@ import { maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
-  computerKind,
+  computerShape,
   computerState,
   computerStateText,
   folderName,
@@ -40,7 +40,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { LoadingLine } from "@/components/Loading";
+import { ErrorState, LoadingLine } from "@/components/Loading";
 import { MachineChip } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { ReconnectThisMacButton, useIsThisMac } from "@/components/ThisMac";
@@ -124,7 +124,7 @@ function TargetPortrait({ target }: { target: Extract<ComputerTarget, { kind: "m
   return (
     <ComputerPortrait
       className="agp-pc__logo"
-      kind={computerKind(m?.os)}
+      kind={computerShape(m)}
       state={m ? computerState(m) : target.online ? "online" : "offline"}
     />
   );
@@ -267,6 +267,8 @@ export function AgentComputersCard() {
       <CardHeader id="sec-agent-computers" title={t("computers.agents.title")} />
       {agents.isLoading || machines.isLoading ? (
         <LoadingLine width={240} />
+      ) : agents.isError && !agents.data ? (
+        <ErrorState error={agents.error} onRetry={() => void agents.refetch()} />
       ) : list.length === 0 ? (
         <p className="small muted">{t("computers.agents.empty")}</p>
       ) : (
@@ -314,7 +316,7 @@ function AgentComputerRow({
     id === NO_COMPUTER && none ? (
       <NoComputerIcon choice={none} />
     ) : (
-      <ComputerIcon kind={computerKind(machines.find((m) => m.id === id)?.os)} size={16} />
+      <ComputerIcon kind={computerShape(machines.find((m) => m.id === id))} size={16} />
     );
   const host = t("machines.host.label");
   const nameOf = (id: string) => {

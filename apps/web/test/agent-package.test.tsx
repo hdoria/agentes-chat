@@ -17,8 +17,9 @@ import {
   studioApps,
   studioVideo,
 } from "../stories/chat/agent-package";
-import { toastAction, whoCheck } from "./catalog";
+import { openMenu, toastAction, whoCheck } from "./catalog";
 import { createFakeApi, LODI_ID, meWithRole, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
+import { pick } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -118,8 +119,8 @@ test("the Lodi package shows its avatars, reviews everything with a box and an e
   // Totals describe the whole package. They belong below its contents, away from the selected portrait.
   expect(group().queryByRole("term")).toBeNull();
   const install = group().getByRole("button", { name: "Instalar pacote" });
-  expect(install.matches(".ac-btn--primary.ac-btn--block")).toBe(true);
-  expect(group().getByRole("button", { name: "Descartar" })).toBeTruthy();
+  expect(install.matches(".ac-btn--primary")).toBe(true);
+  expect(group().getByRole("button", { name: "Mais opções" })).toBeTruthy();
   const portrait = (name: string) => group().getByRole("button", { name });
   expect(portrait("Luma").getAttribute("aria-pressed")).toBe("true");
   await click(portrait("Cadu"));
@@ -151,7 +152,7 @@ test("the Lodi package shows its avatars, reviews everything with a box and an e
   await click(review.getByRole("button", { name: "Ver o texto de Manual" }));
   expect(review.getByText("<b>conteúdo</b>")).toBeTruthy();
   // Testing Library reads a no-break space as a space: the day and its time stay together all the same.
-  expect(review.getByText("@luma · seg. 09:00 (America/Sao_Paulo)").textContent).toContain("seg.\u00a009:00");
+  expect(review.getByText("@luma · seg. 09:00 · horário de Brasília").textContent).toContain("seg.\u00a009:00");
   await click(review.getByRole("checkbox", { name: "Incluir Manual" }));
   // Cadu renamed where he stands: his @ follows his name, in his task's line and in Luma's instructions too.
   await click(review.getAllByRole("button", { name: "Editar" })[1] as HTMLElement);
@@ -160,6 +161,15 @@ test("the Lodi package shows its avatars, reviews everything with a box and an e
   expect(review.getByText("Montagem · @beto")).toBeTruthy();
   await click(review.getByRole("button", { name: "Ver o texto de Luma" }));
   expect(review.getByText("Siga o guia e peça o corte ao @beto.")).toBeTruthy();
+  // With Luma out, Beto is the last one in: his line says why his box can't be unchecked.
+  const luma = review.getByRole("checkbox", { name: "Incluir Luma" });
+  await click(luma);
+  const items = () => [...document.querySelectorAll(".agent-package__item")].map((item) => item.textContent ?? "");
+  expect(items().filter((item) => item.includes("Um pacote precisa de ao menos um agente"))).toEqual([
+    expect.stringContaining("Beto"),
+  ]);
+  await click(luma);
+  expect(items().join()).not.toContain("ao menos um agente");
   expect(decisions).toHaveLength(0);
   await click(review.getByRole("button", { name: "Fechar" }));
   // The card shows the package as chosen, and its button installs it so.
@@ -211,6 +221,21 @@ const show = async (
   };
 };
 
+test("a package's agents answer only the sender, until they pick everyone on the card or in the review", async () => {
+  const { decided } = await show(bundle);
+  const card = within(screen().getByRole("group", { name: "Pacote de agentes" }));
+  const who = card.getByRole("combobox", { name: "Quem pode falar" });
+  expect(who.textContent).toBe("Só você, por enquanto");
+  await click(card.getByRole("button", { name: "Conferir conteúdo" }));
+  const review = within(screen().getByRole("dialog", { name: "Video studio" }));
+  await pick(review.getByRole("combobox", { name: "Quem pode falar" }), "Todos do workspace");
+  expect(who.textContent).toBe("Todos do workspace");
+  await click(review.getByRole("button", { name: "Instalar pacote" }));
+  expect(decided[0]?.at(-1)).toEqual({
+    audience: { mode: "everyone", userIds: [], roleIds: [], consultable: false },
+  });
+});
+
 test("an agent left out fades on the card, takes its routine, leaves its task to no one, and the last one stays", async () => {
   const { decided } = await show(bundle);
   const card = within(screen().getByRole("group", { name: "Pacote de agentes" }));
@@ -244,7 +269,8 @@ test("a larger package keeps the position with the arrows as the selected agent 
   expect(card.getByText("Copywriting")).toBeTruthy();
   expect(card.queryByText("pacing")).toBeNull();
   expect(card.queryByRole("term")).toBeNull();
-  await click(card.getByRole("button", { name: "Descartar" }));
+  await openMenu("Mais opções", screen().getByRole("group", { name: "Pacote de agentes" }));
+  await click(screen().getByRole("menuitem", { name: "Agora não" }));
   expect(screen().getByText(/Pacote descartado/)).toBeTruthy();
   expect(screen().queryByRole("button", { name: "Instalar pacote" })).toBeNull();
 });

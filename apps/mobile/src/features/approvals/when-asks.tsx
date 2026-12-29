@@ -1,15 +1,16 @@
-import { type Approval, useChangeWhenAsks, useUndoWhenAsks } from "@agenteschat/client";
+import { type Approval, useAskedMeansApproved, useChangeWhenAsks, useUndoWhenAsks } from "@agenteschat/client";
 import {
   APPROVALS_LEVELS,
   approvalsLevelOf,
+  approvalsLevelText,
   changesWhenAsks,
   followsWorkspace,
 } from "@agenteschat/client/lib/approvals-level";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Text, useToast } from "@/ui";
+import { Pressable, Text, useToast } from "@/ui";
 import { useFailed } from "../routines/hooks";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -34,6 +35,7 @@ export function useWhenAsks(approval: Approval | undefined) {
   const failed = useFailed();
   const change = useChangeWhenAsks(orgId);
   const undo = useUndoWhenAsks(orgId);
+  const asked = useAskedMeansApproved();
   const agent = approval ? dir.agentById.get(approval.agentId) : undefined;
   const shown = Boolean(approval && agent && changesWhenAsks(agent, approval));
   const open = async () => {
@@ -47,7 +49,7 @@ export function useWhenAsks(approval: Approval | undefined) {
         key: value,
         label: t(`approvalsLevel.${value}.title`),
         // Whole: "Never"'s exception is part of the choice.
-        sub: t(`approvalsLevel.${value}.text`),
+        sub: approvalsLevelText(t, value, asked),
         subLines: 0,
       })),
       // The workspace's level reaches private agents too: owners and administrators only (ADR 0085 addendum of
@@ -86,7 +88,7 @@ export function useWhenAsks(approval: Approval | undefined) {
     note: follows ? t("approvalsLevel.likeWorkspace") : undefined,
     /** The choice as the picker words it ("Só o arriscado") and what it does, for a row of its own (its details). */
     title: t(`approvalsLevel.${level}.title`),
-    text: t(`approvalsLevel.${level}.text`),
+    text: approvalsLevelText(t, level, asked),
     follows,
     open: () => void open(),
     pending: change.isPending || undo.isPending,

@@ -66,13 +66,16 @@ import { SERVER_PLACE_ICON } from "@agenteschat/client/lib/server";
 import { inSidebarList, offeredTools, sidebarItemOrder, sidebarPlace } from "@agenteschat/client/lib/sidebar-items";
 import {
   addSection,
+  favoriteKey,
   moveChannelBy,
   moveSectionBy,
+  parseFavorite,
   placeInSection,
   removeSection,
   renameSection,
   SIDEBAR_SECTION_NAME_MAX,
   sectionOfChannel,
+  showAgent,
   sortAgents,
   splitPinned,
 } from "@agenteschat/client/lib/sidebar-view";
@@ -124,6 +127,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useCallState } from "@/calls/CallProvider";
+import { GuestCalls } from "@/calls/GuestCalls";
 import { InCallLine, useInCallLine } from "@/calls/presence";
 import { VoiceConnectionPanel } from "@/calls/VoicePanel";
 import { VoiceRoster } from "@/calls/VoiceRoster";
@@ -185,6 +189,7 @@ import { SidebarGrip } from "./SidebarGrip";
 import { ListLines, RowLabel, RowName } from "./SidebarLines";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
 import { SIDEBAR_TOOLS, SidebarSetupDialog, ToolList } from "./SidebarSetup";
+import { SidebarUnreadHint } from "./SidebarUnreadHint";
 import { MenuSky, SidebarHorizon, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
 import { closeTabletSidebar, NEW_CHANNEL_EVENT, TABLET_QUERY, useSidebarCollapsed } from "./sidebar-state";
@@ -193,7 +198,6 @@ import { useLocalServerHere } from "./ThisMac";
 // the open conversation before showing Drive or Calendar. Both pages' code stays lazy.
 import "./view-options.css";
 import "../pages/drive.css";
-import "./calendar/agenda.css";
 import "../pages/calendar.css";
 
 // The account's dialogs come when one first opens: every workspace page holds the sidebar, and these bring the profile
@@ -457,17 +461,19 @@ export const Sidebar = memo(function Sidebar() {
   const { view, setView, pins } = favorites;
 
   // Who works now: a run this tab hears, or the agents' list (work handed off in two agents' DM too). Who waits on
-  // someone or is in line.
+  // someone or is in line, and of them who waits on me.
   const running = useStreams((st) => [...runningAgents(st)]);
-  const { busy, waits } = useMemo(() => {
+  const { busy, waits, waitsOnMe } = useMemo(() => {
     const busy = new Set(running);
     const waits = new Set<string>();
+    const waitsOnMe = new Set<string>();
     for (const { agentId, work } of agentStatuses ?? []) {
       if (!work || work.state === "later") continue;
       if (work.state === "working") busy.add(agentId);
       else waits.add(agentId);
+      if (work.state === "you") waitsOnMe.add(agentId);
     }
-    return { busy, waits };
+    return { busy, waits, waitsOnMe };
   }, [running, agentStatuses]);
   // How many of the workspace's agents are working now: the sky at the bottom rises with it.
   const working = dir.agents.filter((a) => busy.has(a.id)).length;
@@ -490,8 +496,14 @@ export const Sidebar = memo(function Sidebar() {
     !dir.loading,
     orgId,
   );
+  // One I took off my list is back in its place while something of theirs waits for me, or their DM is the open page.
+  const openHiddenId = useRouterState({
+    select: (s) => [...favorites.hidden].find((id) => s.location.pathname.endsWith(`/dm/agent/${id}`)),
+  });
+  const offMyList = (a: Agent) =>
+    favorites.hidden.has(a.id) && a.id !== openHiddenId && !dmOf.get(a.id)?.unread && !waitsOnMe.has(a.id);
   const shownAgents = [...dir.agentById.values()].filter(
-    (a) => !isRightHand(a) && (canTalk(a) || dmHoldsMessages(dmOf.get(a.id) ?? {})),
+    (a) => !isRightHand(a) && (canTalk(a) || dmHoldsMessages(dmOf.get(a.id) ?? {})) && !offMyList(a),
   );
   const shownIds = new Set(shownAgents.map((a) => a.id));
   // Only subscribe to whether `#general` is open in a solo personal workspace so clicking any other conversation never
@@ -510,14 +522,7 @@ export const Sidebar = memo(function Sidebar() {
     (c) => !dmChannels.has(c.id) && !(personal && alone && quietGeneral(c)),
   );
   const isFavorite = (kind: "agent" | "channel" | "person", id: string) => !personal && favorites.isFavorite(kind, id);
-  const channelRows = useChannelSections({
-    channels: listedChannels.filter((c) => !isFavorite("channel", c.id)),
-    loading: channels.isLoading,
-    // A personal workspace keeps its favorite conversations on top of its list (ADR 0159), with no sections.
-    pinned: personal ? pins.channels : [],
-    onPrefetch: prefetch,
-  });
-  const agentRow = (a: Agent, opts: { move?: HTMLAttributes<HTMLAnchorElement> } = {}) => {
+  const agentRow = (a: Agent, opts: AgentRowOpts = {}) => {
     const dm = dmOf.get(a.id);
     const unread = dm?.unread ?? 0;
     return (
@@ -537,15 +542,27 @@ export const Sidebar = memo(function Sidebar() {
           waitingFor={waitingFor.get(a.id)}
           noInternet={noInternet.get(a.id)}
           live={busy.has(a.id) || waits.has(a.id) || waitingFor.has(a.id) || noInternet.has(a.id) || unread > 0}
+          waitsOnMe={waitsOnMe.has(a.id)}
           dm={dm}
           onPrefetch={() => prefetchAgentDm(a.id)}
           onOpen={() => markOpen(dm?.channelId ?? a.id)}
           drag={opts.move}
+          entries={opts.entries}
           rail={rail}
         />
       </ErrorBoundary>
     );
   };
+  const channelRows = useChannelSections({
+    channels: listedChannels.filter((c) => !isFavorite("channel", c.id)),
+    agents: shownAgents.filter((a) => !isFavorite("agent", a.id)),
+    agentRow,
+    unreadOf: (agentId) => dmOf.get(agentId)?.unread ?? 0,
+    loading: channels.isLoading,
+    // A personal workspace keeps its favorite conversations on top of its list (ADR 0159), with no sections.
+    pinned: personal ? pins.channels : [],
+    onPrefetch: prefetch,
+  });
   const personRow = (m: Member, move?: HTMLAttributes<HTMLAnchorElement>) => {
     const dm = dmOf.get(m.userId);
     return (
@@ -602,8 +619,6 @@ export const Sidebar = memo(function Sidebar() {
 
   // A personal workspace's order of its parts (SidebarOrder.tsx); a part with nothing to show leaves no line.
   const sectionOrder = useSectionOrder(orgId, personal);
-  const sectionMenu = (id: SectionKey) =>
-    entityMenu(() => [{ kind: "header", label: sectionName(t, id, personal) }, ...sectionOrder.entries(id)]);
   // What the headers' + and the sidebar's own menu (right click on its empty space) create, each as far as the role allows.
   const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
     kind: "item",
@@ -612,6 +627,18 @@ export const Sidebar = memo(function Sidebar() {
     icon,
     run,
   });
+  const unreadsItem = item(
+    "unreads",
+    t("unreads.title"),
+    "unreads",
+    () => void navigate({ to: "/org/$orgId/unreads", params: { orgId } }),
+  );
+  const sectionMenu = (id: SectionKey) =>
+    entityMenu(() => [
+      { kind: "header", label: sectionName(t, id, personal) },
+      ...(id === "people" ? [unreadsItem, { kind: "separator" as const }] : []),
+      ...sectionOrder.entries(id),
+    ]);
   const newChannelItem = can(org, "create_channels")
     ? [item("new-channel", t(modeKey(org, "shell.sidebarMenu.newChannel")), "channel", () => setCreatingChannel(true))]
     : [];
@@ -636,7 +663,8 @@ export const Sidebar = memo(function Sidebar() {
     ...createAgentItem,
     ...(invites ? [item("invite", t("sidebarDms.invite"), "personAdd", () => invite?.open())] : []),
     item("team", t("shell.team"), "agent", () => void navigate({ to: "/org/$orgId/team", params: { orgId } })),
-    ...(personal ? [{ kind: "separator" as const }, sectionOrder.restore] : []),
+    // With nobody else in it, a personal workspace has no Mensagens diretas to open Não lidas from.
+    ...(personal ? [unreadsItem, { kind: "separator" as const }, sectionOrder.restore] : []),
   ]);
   const channelsPart = channelsShown && (
     <SidebarChannels
@@ -711,7 +739,6 @@ export const Sidebar = memo(function Sidebar() {
           )}
           {dir.loading && team.length === 0 && <SidebarSkeleton count={2} avatar label={t("common.loadingList")} />}
           {ownAgents.top.map((a) => agentRow(a))}
-          {ownAgents.top.length > 0 && ownAgents.rest.length > 0 && <hr className="sidebar__pins-end" />}
           {ownAgents.rest.map((a) => agentRow(a))}
           {createAgentItem.length > 0 &&
             (rail ? <CreateAgentTile onOpen={newAgent} /> : <NewAgentRow onOpen={newAgent} />)}
@@ -727,43 +754,50 @@ export const Sidebar = memo(function Sidebar() {
     ),
     // A personal workspace lists people only once someone else is a member (a family, ADR 0159).
     people: !alone && (
-      <SidebarSection
-        id="people"
-        label={t("shell.directMessages")}
-        sections={sections}
-        className="sidebar__section--part"
-        headProps={sectionMenu("people")}
-      >
-        {dir.members.filter((m) => m.userId !== me.user.id).map((m) => personRow(m))}
-      </SidebarSection>
+      <>
+        <GuestCalls />
+        <SidebarSection
+          id="people"
+          label={t("shell.directMessages")}
+          sections={sections}
+          className="sidebar__section--part"
+          headProps={sectionMenu("people")}
+        >
+          {dir.members.filter((m) => m.userId !== me.user.id).map((m) => personRow(m))}
+        </SidebarSection>
+      </>
     ),
   };
 
   // ── A team's list (ADR 0260): Inbox, Favoritos, Canais, Mensagens diretas ──
-  const favoriteDrag = useListDrag(favorites.list, favorites.place, favorites.move);
   const channelById = new Map(listedChannels.map((c) => [c.id, c]));
-  const favoriteRows = personal
-    ? []
-    : favorites.list.flatMap((key) => {
-        const f = favorites.parse(key);
-        if (!f) return [];
-        const move = favoriteDrag.row(key);
-        if (f.kind === "agent") {
-          const a = dir.agentById.get(f.id);
-          return a && (startsDm(org, a) || dmHoldsMessages(dmOf.get(a.id) ?? {})) ? [agentRow(a, { move })] : [];
-        }
-        if (f.kind === "person") {
-          const m = f.id === me.user.id ? undefined : dir.memberById.get(f.id);
-          return m ? [personRow(m, move)] : [];
-        }
-        const c = channelById.get(f.id);
-        return c ? [channelRows.row(c, { favorite: move })] : [];
-      });
-  // Mensagens diretas: everyone in the workspace and the agents that talk to me, together (`dmList`), less Favoritos.
-  // Apart (`agentsApart`): Agentes, then a part per sector.
+  /** What draws a favorite's row; null for one the sidebar doesn't show now. */
+  const favoriteRow = (key: string): ((move: HTMLAttributes<HTMLAnchorElement>) => ReactNode) | null => {
+    const f = favorites.parse(key);
+    if (f?.kind === "agent") {
+      const a = dir.agentById.get(f.id);
+      return a && (startsDm(org, a) || dmHoldsMessages(dmOf.get(a.id) ?? {})) && !offMyList(a)
+        ? (move) => agentRow(a, { move })
+        : null;
+    }
+    if (f?.kind === "person") {
+      const m = f.id === me.user.id ? undefined : dir.memberById.get(f.id);
+      return m ? (move) => personRow(m, move) : null;
+    }
+    const c = f && channelById.get(f.id);
+    return c ? (move) => channelRows.row(c, { favorite: move }) : null;
+  };
+  const favoriteDrag = useListDrag(favorites.list, favorites.place, (key, step) =>
+    favorites.move(key, step, (k) => favoriteRow(k) !== null),
+  );
+  const favoriteRows = personal ? [] : favorites.list.flatMap((key) => favoriteRow(key)?.(favoriteDrag.row(key)) ?? []);
+  // Mensagens diretas: everyone in the workspace and the agents that talk to me, together (`dmList`), less Favoritos
+  // and the agents in a section of mine. Apart (`agentsApart`): Agentes, then a part per sector.
   const agentListed: (DmListed & { member?: Member; agent?: Agent })[] = [
     ...(rightHand ? [{ kind: "agent" as const, id: rightHand.id, name: rightHand.name, agent: rightHand }] : []),
-    ...shownAgents.map((a) => ({ kind: "agent" as const, id: a.id, name: a.name, agent: a })),
+    ...shownAgents
+      .filter((a) => !channelRows.holdsAgent(a.id))
+      .map((a) => ({ kind: "agent" as const, id: a.id, name: a.name, agent: a })),
   ].filter((l) => !isFavorite(l.kind, l.id));
   const dmPeople: (DmListed & { member?: Member; agent?: Agent })[] = [
     ...(agentsApart ? [] : agentListed),
@@ -805,23 +839,25 @@ export const Sidebar = memo(function Sidebar() {
           onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
         />
       ) : (
-        agentRow(l.agent)
+        agentRow(l.agent, channelRows.ownPlace(l.agent))
       )
     ) : (
       l.member && personRow(l.member)
     );
   // Shrunk to its column, a team's sidebar keeps its conversations under the tools, as a personal one's rail does:
-  // Favoritos, the channels by their initials, Mensagens diretas; the counts stay on the faces.
+  // Favoritos, the channels by their initials, my sections' agents, Mensagens diretas; the counts stay on the faces.
+  const railAgents = rail ? [...channelRows.sections.flatMap((s) => s.agentRows), ...agentRows.map(dmRowOf)] : [];
   const railList = !personal && rail && (
     <div className="sidebar__col-list">
       {favoriteRows.length > 0 && <hr className="sidebar__col-line" />}
       {favoriteRows}
       <hr className="sidebar__col-line" />
       {listedChannels.filter((c) => !isFavorite("channel", c.id)).map((c) => channelRows.row(c))}
+      <GuestCalls />
       <hr className="sidebar__col-line" />
-      {agentRows.length > 0 && (
+      {railAgents.length > 0 && (
         <>
-          {agentRows.map(dmRowOf)}
+          {railAgents}
           <hr className="sidebar__col-line" />
         </>
       )}
@@ -836,7 +872,7 @@ export const Sidebar = memo(function Sidebar() {
     </Link>
   );
   const newAgentRow = createAgentItem.length > 0 && (
-    <AddRow icon="plus" label={t("sidebarAgents.newAgent")} onClick={newAgent} />
+    <AddRow icon="plus" label={t("shell.createAgent")} onClick={newAgent} />
   );
   // Mensagens diretas' ⋯ (apart, Agentes' too): "Mostrar" filters agents and people alike; "Agentes na lista" lists the
   // agents with the people or apart, by sector, here where it shows rather than only in Aparência (ADR 0260, addendum of
@@ -865,6 +901,8 @@ export const Sidebar = memo(function Sidebar() {
         }}
         options={CHAT_AGENT_LISTS.map((value) => ({ value, label: t(`settings.account.chat.agents_${value}`) }))}
       />
+      <MenuSeparator />
+      <MenuEntries entries={[unreadsItem]} />
     </MoreMenu>
   );
   // Apart (`agentsApart`): the agents in no sector, the right hand first, then each sector's, as Mensagens diretas
@@ -880,6 +918,7 @@ export const Sidebar = memo(function Sidebar() {
             className="sidebar__section--part"
             summary={unreadIn(looseAgents) > 0 && <UnreadCount count={unreadIn(looseAgents)} />}
             action={listMenu(t("agentGroups.options", { name: t("shell.agents") }))}
+            drop={channelRows.looseAgents}
           >
             {looseAgents.map(dmRowOf)}
             {newAgentRow}
@@ -913,6 +952,7 @@ export const Sidebar = memo(function Sidebar() {
         {channelsPart}
       </div>
       {agentParts}
+      <GuestCalls />
       <div className="sidebar__block" data-section="people">
         <SidebarSection
           id="people"
@@ -920,6 +960,7 @@ export const Sidebar = memo(function Sidebar() {
           sections={sections}
           className="sidebar__section--part"
           summary={dmsUnread > 0 && <UnreadCount count={dmsUnread} />}
+          drop={channelRows.looseAgents}
           action={
             <>
               {listMenu(t("sidebarDms.options"))}
@@ -1035,6 +1076,7 @@ export const Sidebar = memo(function Sidebar() {
               .map((id) => sectionOrder.block(id, personalBlocks[id], !rail))
           : teamList}
       </div>
+      <SidebarUnreadHint listRef={navRef} />
 
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight; on the rail,
           Help under it. */}
@@ -1164,7 +1206,7 @@ function NewAgentRow({ onOpen }: { onOpen: () => void }) {
       <span className="sidebar__new-agent-face" aria-hidden="true">
         <Icon name="plus" size={16} />
       </span>
-      <RowLabel>{t("sidebarAgents.newAgent")}</RowLabel>
+      <RowLabel>{t("shell.createAgent")}</RowLabel>
     </button>
   );
 }
@@ -1247,10 +1289,10 @@ function SidebarSection({
   defaultOpen?: boolean;
   summary?: ReactNode;
   action?: ReactNode;
-  /** It takes a drop: channels dragged into a section, or out of one onto Canais. */
+  /** It takes a drop: a row dragged into a section, or out of one onto the part it came from. */
   drop?: HTMLAttributes<HTMLDivElement> & { "data-drop"?: string | boolean };
   className?: string;
-  /** A section's header: its right click and the drop of a channel. */
+  /** A section's header: its right click and the drop of a row. */
   headProps?: HTMLAttributes<HTMLDivElement>;
   /** On its toggle: a section's Alt+Shift+↑/↓. */
   toggleProps?: HTMLAttributes<HTMLButtonElement> & { "aria-keyshortcuts"?: string };
@@ -1388,24 +1430,52 @@ function useListDrag(
   };
 }
 
+/**
+ * A row drawn again only when something it shows changed (`shows`, compared one by one): the list is drawn on every
+ * message and every channel opened, and it may be hundreds of rows long.
+ */
+const KeptRow = memo(
+  function KeptRow({ draw }: { shows: readonly unknown[]; draw: () => ReactNode }) {
+    return draw();
+  },
+  (a, b) => a.shows.length === b.shows.length && a.shows.every((x, i) => Object.is(x, b.shows[i])),
+);
+
+/** What an agent's row gets where it sits: how it moves, and its menu's own items there. */
+interface AgentRowOpts {
+  move?: HTMLAttributes<HTMLAnchorElement>;
+  entries?: () => MenuEntry[];
+}
+
 const SECTION_KEY = "section:";
-/** Canais' own key among the drop marks: the channels in no section. */
+/** Canais' own key among the drop marks, and the agents' parts': what is in no section. */
 const LOOSE = "loose";
+const LOOSE_AGENTS = "loose-agents";
 
 /**
  * Canais (ADR 0260): the channels in none of the person's sections, in the workspace's order, then each section of
- * theirs with its channels. A channel dragged onto one in none makes a section of both (its name field open); onto a
- * channel in a section or a section's header it moves there; onto Canais' header it goes back. The keyboard's way: the
- * row's menu (Mover para a seção) and Alt+Shift+↑/↓ inside a section, on a section's header among the sections.
- * A personal workspace (ADR 0159) has no sections: its favorite conversations sit on top (`pinned`).
+ * theirs with its channels and agents. A channel or an agent dragged onto a channel in none makes a section of both (its
+ * name field open); onto a row in a section or a section's header it moves there; onto Canais' header a channel goes
+ * back, onto Mensagens diretas an agent does. The keyboard's way: the row's menu (Mover para a seção) and
+ * Alt+Shift+↑/↓ inside a section, on a section's header among the sections. A section knows a channel by its id and an
+ * agent by its `favoriteKey`. A personal workspace (ADR 0159) has no sections: its favorite conversations sit on top
+ * (`pinned`).
  */
 function useChannelSections({
   channels: all,
+  agents,
+  agentRow,
+  unreadOf,
   loading,
   pinned,
   onPrefetch,
 }: {
   channels: Channel[];
+  /** The agents that may sit in a section: listed for the person, in no Favoritos, never the right hand. */
+  agents: Agent[];
+  agentRow: (a: Agent, opts: AgentRowOpts) => ReactNode;
+  /** The unread messages of an agent's DM. */
+  unreadOf: (agentId: string) => number;
   loading: boolean;
   pinned: readonly string[];
   onPrefetch: (channelId: string) => void;
@@ -1430,11 +1500,16 @@ function useChannelSections({
   );
   useArrivals();
   const byId = new Map(channels.map((c) => [c.id, c]));
+  const agentByKey = new Map(agents.map((a) => [favoriteKey("agent", a.id), a]));
+  const itemOf = (key: string) => {
+    const a = agentByKey.get(key);
+    if (a) return [{ agent: true, unread: unreadOf(a.id), row: () => agentRow(a, ownPlace(a)) }];
+    const c = byId.get(key);
+    return c ? [{ agent: false, unread: c.mentionCount ?? 0, row: () => row(c) }] : [];
+  };
   const saved = personal ? [] : (view.sections ?? []);
-  // A section shows the channels the person still sees; one with none left shows nothing.
-  const shown = saved
-    .map((s) => ({ ...s, channels: s.channelIds.flatMap((id) => byId.get(id) ?? []) }))
-    .filter((s) => s.channels.length > 0);
+  // A section shows the channels and agents the person still sees; one with none left shows nothing.
+  const shown = saved.map((s) => ({ ...s, items: s.channelIds.flatMap(itemOf) })).filter((s) => s.items.length > 0);
   const sectioned = new Set(shown.flatMap((s) => s.channelIds));
   // The workspace's order (ADR 0080 §3), a channel still in a sector after the ones in none.
   const loose = [
@@ -1443,12 +1518,17 @@ function useChannelSections({
   ];
   const save = (change: (now: SidebarChannelSection[]) => SidebarChannelSection[]) =>
     setView((now) => ({ ...now, sections: change(now.sections ?? []) }));
-  const sectionOf = (channelId: string) => sectionOfChannel(saved, channelId);
+  /** `save` for a row put in a section: a hidden agent placed by hand is wanted in sight again. */
+  const put = (key: string, change: (now: SidebarChannelSection[]) => SidebarChannelSection[]) => {
+    const placed = parseFavorite(key);
+    setView((now) => ({ ...(placed ? showAgent(now, placed.id) : now), sections: change(now.sections ?? []) }));
+  };
+  const sectionOf = (key: string) => sectionOfChannel(saved, key);
   // The section whose name field is open: a new one, or one being renamed.
   const [renaming, setRenaming] = useState<string | null>(null);
-  const create = (channelIds: string[]) => {
-    const made = addSection(saved, t("sidebarSections.newName"), channelIds);
-    save(() => made.sections);
+  const create = (key: string, first: string[] = []) => {
+    const made = addSection(saved, t("sidebarSections.newName"), [...first, key]);
+    put(key, () => made.sections);
     setRenaming(made.id);
   };
 
@@ -1469,18 +1549,21 @@ function useChannelSections({
     e.stopPropagation();
     if (mark) setMark(null);
   };
-  const overChannel = (e: DragEvent, c: Channel) => {
+  const overRow = (e: DragEvent, key: string) => {
     const id = drag.current;
     if (!id || personal) return;
-    if (id === c.id) return still(e);
-    // Onto a channel in none: a new section of both. Onto one in a section: its place there.
-    over(e, `channel:${c.id}`, sectionOf(c.id) ? half(e) : "into");
+    if (id === key) return still(e);
+    // Onto a channel in none: a new section of both. Onto a row in a section: its place there.
+    over(e, key, sectionOf(key) ? half(e) : "into");
   };
-  const into = (e: DragEvent, sectionId: string | null) => {
+  const into = (e: DragEvent, zoneKey: string) => {
     const id = drag.current;
     if (!id || personal) return;
-    if (sectionOf(id) === sectionId) return still(e);
-    over(e, sectionId ? `${SECTION_KEY}${sectionId}` : LOOSE, "into");
+    const sectionId = zoneKey.startsWith(SECTION_KEY) ? zoneKey.slice(SECTION_KEY.length) : null;
+    // Out of a section, a channel goes back to Canais and an agent to the agents' part, never one to the other's.
+    const elsewhere = !sectionId && zoneKey !== (parseFavorite(id) ? LOOSE_AGENTS : LOOSE);
+    if (elsewhere || sectionOf(id) === sectionId) return still(e);
+    over(e, zoneKey, "into");
   };
   const drop = (e: DragEvent) => {
     const id = drag.current;
@@ -1489,29 +1572,30 @@ function useChannelSections({
     if (!id || !m) return;
     e.preventDefault();
     e.stopPropagation();
-    if (m.key === LOOSE) return save((now) => placeInSection(now, id, null));
-    if (m.key.startsWith(SECTION_KEY)) return save((now) => placeInSection(now, id, m.key.slice(SECTION_KEY.length)));
-    const target = m.key.slice("channel:".length);
+    if (m.key === LOOSE || m.key === LOOSE_AGENTS) return save((now) => placeInSection(now, id, null));
+    if (m.key.startsWith(SECTION_KEY))
+      return put(id, (now) => placeInSection(now, id, m.key.slice(SECTION_KEY.length)));
+    const target = m.key;
     const to = sectionOf(target);
-    if (!to) return create([target, id]);
+    if (!to) return create(id, [target]);
     const list = saved.find((s) => s.id === to)?.channelIds ?? [];
     const next = m.where === "before" ? target : (list[list.indexOf(target) + 1] ?? null);
     if (next === id) return;
-    save((now) => placeInSection(now, id, to, next));
+    put(id, (now) => placeInSection(now, id, to, next));
   };
   const dropMark = (key: string) => (mark?.key === key ? mark.where : undefined);
-  /** A section's header and body, or Canais': a channel dropped there goes to its end (Canais: out of sections). */
-  const zone = (sectionId: string | null) => ({
-    "data-drop": dropMark(sectionId ? `${SECTION_KEY}${sectionId}` : LOOSE),
-    onDragOver: (e: DragEvent<HTMLDivElement>) => into(e, sectionId),
+  /** A section's header and body, Canais' or the agents' part: a row dropped there goes to its end, or out of sections. */
+  const zone = (key: string) => ({
+    "data-drop": dropMark(key),
+    onDragOver: (e: DragEvent<HTMLDivElement>) => into(e, key),
     onDrop: (e: DragEvent<HTMLDivElement>) => drop(e),
   });
 
-  // ── Menus: a channel's right click (lib/entity-menu.ts) with its "Mover para a seção" ──
+  // ── Menus: a row's right click (lib/entity-menu.ts) with its "Mover para a seção" ──
   const channelEntries = useChannelMenu();
-  const sectionEntries = (c: Channel): MenuEntry[] => {
+  const sectionEntries = (key: string): MenuEntry[] => {
     if (personal) return [];
-    const current = sectionOf(c.id);
+    const current = sectionOf(key);
     return [
       { kind: "separator" },
       ...(saved.length ? [{ kind: "header" as const, label: t("sidebarSections.moveTo") }] : []),
@@ -1522,10 +1606,10 @@ function useChannelSections({
           label: s.name,
           icon: "layers",
           disabled: s.id === current,
-          run: () => save((now) => placeInSection(now, c.id, s.id)),
+          run: () => put(key, (now) => placeInSection(now, key, s.id)),
         }),
       ),
-      { kind: "item", id: "new-section", label: t("sidebarSections.new"), icon: "plus", run: () => create([c.id]) },
+      { kind: "item", id: "new-section", label: t("sidebarSections.new"), icon: "plus", run: () => create(key) },
       ...(current
         ? ([
             {
@@ -1533,46 +1617,73 @@ function useChannelSections({
               id: "out-of-section",
               label: t("sidebarSections.takeOut"),
               icon: "undo",
-              run: () => save((now) => placeInSection(now, c.id, null)),
+              run: () => save((now) => placeInSection(now, key, null)),
             },
           ] satisfies MenuEntry[])
         : []),
     ];
   };
 
+  const step = (key: string, delta: -1 | 1) =>
+    save((now) => moveChannelBy(now, key, delta, (other) => itemOf(other).length > 0));
+  // What a row's handlers do, read when they run: a row that stays as it was (`KeptRow`) still acts on today's list.
+  const live = useRef({ overRow, drop, step, onPrefetch, entries: channelEntries, sectionEntries });
+  live.current = { overRow, drop, step, onPrefetch, entries: channelEntries, sectionEntries };
+
+  /** What moves a channel's or an agent's row: the drag, and Alt+Shift+↑/↓ inside its section. */
+  const movesOf = (key: string): HTMLAttributes<HTMLAnchorElement> & { "data-drop"?: string } => {
+    if (personal) return {};
+    const inSection = sectionOf(key);
+    return {
+      "data-drop": dropMark(key),
+      draggable: true,
+      "aria-keyshortcuts": inSection ? "Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined,
+      onKeyDown: (e: ReactKeyboardEvent) => {
+        const delta = moveStep(e);
+        if (!delta || !inSection) return;
+        e.preventDefault();
+        live.current.step(key, delta);
+      },
+      onDragStart: (e: DragEvent) => {
+        drag.current = key;
+        e.dataTransfer.effectAllowed = "move";
+        // Firefox starts a drag only with some data set. Not text, or a text field it's dropped on types the id.
+        e.dataTransfer.setData("application/x-agentes-channel", key);
+      },
+      onDragEnd: endDrag,
+      // An agent in no section takes no drop of its own: its part does (`looseAgents`).
+      ...(inSection || !parseFavorite(key)
+        ? {
+            onDragOver: (e: DragEvent) => live.current.overRow(e, key),
+            onDrop: (e: DragEvent) => live.current.drop(e),
+          }
+        : {}),
+    };
+  };
+  /** An agent's row where a section may take it: how it moves, and its menu's way there. */
+  const ownPlace = (a: Agent): AgentRowOpts => {
+    const key = favoriteKey("agent", a.id);
+    return { move: movesOf(key), entries: () => sectionEntries(key) };
+  };
+
   const row = (c: Channel, opts: { top?: boolean; favorite?: HTMLAttributes<HTMLAnchorElement> } = {}) => {
-    // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only a mention of me
-    // gets the red one. Muted, it rests dim whatever comes, but a mention still shows.
+    const draw = () => drawRow(c, opts);
+    // A favorite's own handlers come with it, new each time.
+    if (opts.favorite) return <Fragment key={c.id}>{draw()}</Fragment>;
+    const lands = arrivalProps(arrived, c.id);
+    const shows = [c, opts.top, org, me.user.id, t, sectionOf(c.id), dropMark(c.id), lands];
+    return <KeptRow key={c.id} shows={shows} draw={draw} />;
+  };
+  const drawRow = (c: Channel, opts: { top?: boolean; favorite?: HTMLAttributes<HTMLAnchorElement> }) => {
+    // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only what is for me
+    // (a mention of me, a reply in a thread I follow: `mentionCount`) gets the red one. Muted, it rests dim whatever
+    // comes, but what is for me still shows.
     const unread = looksUnread(c);
     const mentions = c.mentionCount ?? 0;
     const outer = { "data-channel-row": c.id, ...arrivalProps(arrived, c.id) };
     const plain = !managesChannel(c, me.user.id, org);
-    const inSection = sectionOf(c.id);
-    const moves: HTMLAttributes<HTMLAnchorElement> & { "data-drop"?: string } =
-      opts.favorite ??
-      (personal || opts.top
-        ? {}
-        : {
-            "data-drop": dropMark(`channel:${c.id}`),
-            draggable: true,
-            "aria-keyshortcuts": inSection ? "Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined,
-            onKeyDown: (e: ReactKeyboardEvent) => {
-              const step = moveStep(e);
-              if (!step || !inSection) return;
-              e.preventDefault();
-              save((now) => moveChannelBy(now, c.id, step));
-            },
-            onDragStart: (e: DragEvent) => {
-              drag.current = c.id;
-              e.dataTransfer.effectAllowed = "move";
-              // Firefox starts a drag only with some data set. Not text, or a text field it's dropped on types the id.
-              e.dataTransfer.setData("application/x-agentes-channel", c.id);
-            },
-            onDragEnd: endDrag,
-            onDragOver: (e: DragEvent) => overChannel(e, c),
-            onDrop: drop,
-          });
-    const menu = entityMenu(() => channelEntries(c, opts.favorite ? [] : sectionEntries(c)));
+    const moves = opts.favorite ?? (opts.top ? {} : movesOf(c.id));
+    const menu = entityMenu(() => live.current.entries(c, opts.favorite ? [] : live.current.sectionEntries(c.id)));
     const link = (
       <Link
         key={c.id}
@@ -1584,9 +1695,9 @@ function useChannelSections({
         data-unread={unread}
         data-muted={c.muted || undefined}
         {...moves}
-        onMouseEnter={() => onPrefetch(c.id)}
-        onPointerDown={() => onPrefetch(c.id)}
-        onFocus={() => onPrefetch(c.id)}
+        onMouseEnter={() => live.current.onPrefetch(c.id)}
+        onPointerDown={() => live.current.onPrefetch(c.id)}
+        onFocus={() => live.current.onPrefetch(c.id)}
         onClick={() => markOpen(c.id)}
         onContextMenu={menu.onContextMenu}
         onKeyDown={keysInTurn(moves.onKeyDown, menu.onKeyDown)}
@@ -1634,18 +1745,16 @@ function useChannelSections({
       </div>,
     );
   };
-  /** Canais' own rows: a personal workspace's favorite conversations on top, a thin line, the rest. */
+  /** Canais' own rows: a personal workspace's favorite conversations on top, then the rest, evenly spaced. */
   const looseRows = () => {
     const { top, rest } = splitPinned(loose, pinned, (c) => c.id);
-    return [
-      ...top.map((c) => row(c, { top: true })),
-      ...(top.length && rest.length ? [<hr key="pins-end" className="sidebar__pins-end" />] : []),
-      ...rest.map((c) => row(c)),
-    ];
+    return [...top.map((c) => row(c, { top: true })), ...rest.map((c) => row(c))];
   };
+  const stepSection = (id: string, delta: -1 | 1) =>
+    save((now) => moveSectionBy(now, id, delta, (other) => shown.some((s) => s.id === other)));
   /** A section's header menu: rename, move, delete. */
   const sectionMenu = (s: SidebarChannelSection): MenuEntry[] => {
-    const i = saved.findIndex((x) => x.id === s.id);
+    const i = shown.findIndex((x) => x.id === s.id);
     return [
       { kind: "header", label: s.name },
       { kind: "item", id: "rename", label: t("sidebarSections.rename"), icon: "edit", run: () => setRenaming(s.id) },
@@ -1655,15 +1764,15 @@ function useChannelSections({
         label: t("contextMenu.moveUp"),
         icon: "chevronUp",
         disabled: i <= 0,
-        run: () => save((now) => moveSectionBy(now, s.id, -1)),
+        run: () => stepSection(s.id, -1),
       },
       {
         kind: "item",
         id: "move-down",
         label: t("contextMenu.moveDown"),
         icon: "chevronDown",
-        disabled: i >= saved.length - 1,
-        run: () => save((now) => moveSectionBy(now, s.id, 1)),
+        disabled: i >= shown.length - 1,
+        run: () => stepSection(s.id, 1),
       },
       { kind: "separator" },
       {
@@ -1682,18 +1791,24 @@ function useChannelSections({
     others: all.filter((c) => !channels.includes(c)),
     looseRows,
     row,
-    loose: zone(null),
+    loose: zone(LOOSE),
+    /** The part the agents in no section sit in takes one dragged out of a section; undefined with no section. */
+    looseAgents: shown.length > 0 ? zone(LOOSE_AGENTS) : undefined,
+    holdsAgent: (agentId: string) => sectioned.has(favoriteKey("agent", agentId)),
+    ownPlace,
     sections: shown.map((s) => ({
       ...s,
-      rows: s.channels.map((c) => row(c)),
-      unread: s.channels.reduce((n, c) => n + (c.mentionCount ?? 0), 0),
-      head: zone(s.id) as HTMLAttributes<HTMLDivElement>,
+      rows: s.items.map((i) => i.row()),
+      agentRows: s.items.flatMap((i) => (i.agent ? [i.row()] : [])),
+      unread: s.items.reduce((n, i) => n + i.unread, 0),
+      agentUnread: s.items.reduce((n, i) => n + (i.agent ? i.unread : 0), 0),
+      head: zone(`${SECTION_KEY}${s.id}`) as HTMLAttributes<HTMLDivElement>,
       menu: () => sectionMenu(s),
       onKeyDown: (e: ReactKeyboardEvent) => {
         const step = moveStep(e);
         if (!step) return;
         e.preventDefault();
-        save((now) => moveSectionBy(now, s.id, step));
+        stepSection(s.id, step);
       },
     })),
     renaming,
@@ -1765,7 +1880,10 @@ function SidebarChannels({
   const navigate = useNavigate();
   const mayCreate = can(org, "create_channels");
   const others = rows.others;
-  const mentions = rows.channels.reduce((n, c) => n + (c.isMember ? (c.mentionCount ?? 0) : 0), 0);
+  // Closed, Canais hides my sections with it, so its count has their agents' messages too.
+  const mentions =
+    rows.channels.reduce((n, c) => n + (c.isMember ? (c.mentionCount ?? 0) : 0), 0) +
+    rows.sections.reduce((n, s) => n + s.agentUnread, 0);
   return (
     <>
       <SidebarSection
@@ -1945,7 +2063,7 @@ function MoreTools({
             onCustomize();
           }}
         >
-          <Icon name="settings" />
+          <Icon name="sliders" />
           <span className="ac-menu__label">{t("shell.customizeSidebar")}</span>
         </button>
       </Popover>
@@ -1979,10 +2097,12 @@ function AgentRow({
   waitingFor,
   noInternet,
   live,
+  waitsOnMe,
   dm,
   onPrefetch,
   onOpen,
   drag,
+  entries,
   rail = false,
 }: {
   agent: Agent;
@@ -1994,11 +2114,15 @@ function AgentRow({
   /** Its computer has no internet now (`noInternetAgents`). */
   noInternet?: "offline" | "reconnecting";
   live?: boolean;
+  /** It waits on me: a closed section keeps its row in sight. */
+  waitsOnMe?: boolean;
   /** Its own DM, for its last message and any return scheduled here. */
   dm?: DirectMessage;
   onPrefetch: () => void;
   onOpen: () => void;
   drag?: HTMLAttributes<HTMLAnchorElement>;
+  /** Its menu's own items here: the sections it may move to. */
+  entries?: () => MenuEntry[];
   rail?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -2027,7 +2151,7 @@ function AgentRow({
       : workLine(t, i18n.language, work, { agentName: (id) => dir.agentById.get(id)?.name, channelName }, clock);
   const navigate = useNavigate();
   const agentEntries = useAgentMenu();
-  const rowMenu = entityMenu(() => agentEntries(a));
+  const rowMenu = entityMenu(() => agentEntries(a, entries?.(), undefined, true));
   // Its owner and who manages it (ADR 0085 addendum of 2026-11-17): its settings on hover, like a channel's.
   const edits = managesAgent(a) || ownsAgentAs(a, me.user.id, dir.rolesOf(me.user.id));
   // Working: its face wears its aura (what it is on is in the row's title), so the row never changes height; the aura
@@ -2101,6 +2225,7 @@ function AgentRow({
       className="sidebar__row"
       data-agent-row={a.id}
       data-live={live || work?.state === "later" || undefined}
+      data-waits-on-me={waitsOnMe || undefined}
       data-acts={edits ? 1 : undefined}
       {...arrival}
     >
@@ -2144,7 +2269,7 @@ function AgentRow({
                   {waitTip}
                 </span>
               ) : (
-                <LastLine last={lastLine} />
+                lastLineOf(lastLine)
               )
             }
           />
@@ -2239,7 +2364,7 @@ function RightHandRow({
           name={a.name}
           tag={label}
           time={lastLine?.time}
-          line={inCall ? <InCallLine text={inCall} className="sidebar__preview" /> : <LastLine last={lastLine} />}
+          line={inCall ? <InCallLine text={inCall} className="sidebar__preview" /> : lastLineOf(lastLine)}
         />
       ) : (
         <>
@@ -2311,7 +2436,7 @@ function PersonRow({
         badge={count.badge}
       />
       {list === "detailed" ? (
-        <ListLines name={m.name} time={lastLine?.time} line={<LastLine last={lastLine} />} />
+        <ListLines name={m.name} time={lastLine?.time} line={lastLineOf(lastLine)} />
       ) : (
         <>
           <RowLabel>{m.name}</RowLabel>
@@ -2354,22 +2479,14 @@ function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
   };
 }
 
-/** The last message under a name ("You: …" when it is mine), or a word that nothing was said yet. */
-function LastLine({ last }: { last: ReturnType<typeof useLastLine> }) {
-  const { t } = useTranslation();
-  return (
+/** The last message under a name ("You: …" when it is mine). */
+const lastLineOf = (last: ReturnType<typeof useLastLine>) =>
+  last && (
     <span className="sidebar__preview" data-tip-whole="">
-      {last ? (
-        <>
-          {last.lead && <span className="sidebar__preview-lead">{`${last.lead}: `}</span>}
-          {last.text}
-        </>
-      ) : (
-        t("sidebarDms.noMessages")
-      )}
+      {last.lead && <span className="sidebar__preview-lead">{`${last.lead}: `}</span>}
+      {last.text}
     </span>
   );
-}
 
 function AddRow({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
@@ -2401,8 +2518,8 @@ function useFaceCount(count: number) {
 }
 
 /**
- * The number on a row: in red what calls on me (a DM's unread messages, mentions of me in a channel), as Discord
- * counts; a channel's other unread messages in the kit's neutral count (`quiet`).
+ * The number on a row: in red what calls on me (a DM's unread messages; in a channel, mentions of me and replies in
+ * threads I follow), as Discord counts; elsewhere other unread in the kit's neutral count (`quiet`).
  */
 export function UnreadCount({
   count,
@@ -2416,7 +2533,7 @@ export function UnreadCount({
   const { t } = useTranslation();
   const props = {
     role: "img",
-    "aria-label": t(mentions ? "shell.unreadMentions" : "shell.unread", { count }),
+    "aria-label": t(mentions ? "shell.unreadForYou" : "shell.unread", { count }),
     children: badgeCount(count),
   };
   return quiet ? (
@@ -2670,7 +2787,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
       </Menu>
       <SetStatusDialog open={statusOpen} onClose={() => setStatusOpen(false)} />
       <Suspense fallback={null}>
-        {mounted.profile && <ProfileDialog focus={profile ? "name" : null} onClose={() => setProfile(false)} />}
+        {mounted.profile && <ProfileDialog open={profile} onClose={() => setProfile(false)} />}
         {mounted.phone && (
           <OpenOnPhoneDialog
             open={phone}
@@ -3038,7 +3155,7 @@ function WorkspaceMenu({ summary, compact }: { summary: string | null; compact: 
         </MenuItem>
       )}
       <MenuItem icon="members" onSelect={settings("members")}>
-        {t("shell.members")}
+        {t("settings.section.membersPersonal")}
       </MenuItem>
       <MenuItem icon="apps" onSelect={settings("connectors")}>
         {t("settings.section.connectors")}

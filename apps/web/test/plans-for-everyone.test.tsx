@@ -5,6 +5,7 @@ setupDom();
 
 import { type AiAccounts, type AiComputer, ApiError } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { accountRows, rowMain, rowState, rowTitle, rowUses } from "./ai-rows";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle, showIn } from "./render";
@@ -51,7 +52,7 @@ const click = async (el: Element) => {
   await settle(4);
 };
 
-describe("IA e uso › Contas de IA: who may use each account", () => {
+describe("IA e uso › Contas: who may use each account", () => {
   test("one only its owner uses says so; its owner chooses who can put agents on it, anyone else sees it and can't", async () => {
     const state = seedState();
     const api = createFakeApi(state);
@@ -70,22 +71,25 @@ describe("IA e uso › Contas de IA: who may use each account", () => {
     });
     await renderApp(`/org/${ORG_ID}/settings/usage?tab=accounts`, { api });
     await settle(6);
-    const plans = screen().getByRole("region", { name: "Contas" });
-    const rows = [...plans.querySelectorAll(".plan-row")] as HTMLElement[];
     // The viewer's own, with the automatic name and no email: unnamed. Someone else's goes by its maker, never
     // the automatic "Claude 2".
-    const mine = rows.find((r) => r.textContent?.includes("Conta sem nome")) as HTMLElement;
-    const joao = rows.find((r) => r.textContent?.includes("Só João usa")) as HTMLElement;
-    expect(joao.textContent).not.toContain("Claude 2");
-    expect(joao.querySelector(".aa-state")?.textContent).toBe("Só João usa");
-    expect(mine.querySelector(".aa-state")).toBeNull();
+    const [mine, joao] = accountRows();
+    expect([mine, joao].map(rowTitle)).toEqual(["Conta sem nome", "Claude"]);
+    expect([mine, joao].map(rowState)).toEqual(["", "Só João usa"]);
+    // Only an account the viewer may use asks who uses it.
+    expect(rowUses(mine).textContent).toBe("Adicionar agentes");
+    expect(rowUses(joao)).toBeNull();
+    // Inside a sentence the unnamed one goes by its maker.
+    await click(rowUses(mine));
+    const who = screen().getByRole("dialog", { name: "Quem usa Claude?" });
+    await click(within(who).getByRole("button", { name: "Cancelar" }));
     // João's, opened: its permissions in sight, none that opens to change.
-    await click(joao.querySelector(".plan-row__head") as HTMLElement);
+    await click(rowMain(joao));
     const his = screen().getByRole("dialog", { name: "Claude" });
     expect(his.textContent).toContain("Quem pode colocar agentes");
     expect(within(his).queryByRole("button", { name: /^Quem pode colocar agentes/ })).toBeNull();
     await click(within(his).getByRole("button", { name: "Fechar" }));
-    await click(mine.querySelector(".plan-row__head") as HTMLElement);
+    await click(rowMain(mine));
     const row = within(screen().getByRole("dialog", { name: "Conta sem nome" })).getByRole("button", {
       name: /^Quem pode colocar agentes/,
     });
@@ -112,8 +116,7 @@ describe("IA e uso › Contas de IA: who may use each account", () => {
     });
     await renderApp(`/org/${ORG_ID}/settings/usage?tab=accounts`, { api });
     await settle(6);
-    const plans = screen().getByRole("region", { name: "Contas" });
-    await click(plans.querySelector(".plan-row__head") as HTMLElement);
+    await click(rowMain(accountRows()[0]));
     await click(
       within(screen().getByRole("dialog", { name: "Conta sem nome" })).getByRole("button", { name: /^Agentes/ }),
     );
@@ -165,7 +168,7 @@ describe("Sua conta: the account's e-mail (ADR 0088 §2, addendum 2026-11-13)", 
     expect(dialog.textContent).toContain(`Mandamos para ${me}. Vale por 10 minutos.`);
     expect(within(dialog).getByRole("button", { name: "Enviar outro em 1:00" }).hasAttribute("disabled")).toBe(true);
     expect(change().hasAttribute("disabled")).toBe(true);
-    await type(within(dialog).getByLabelText("Código do email"), "123 456");
+    await type(within(dialog).getByLabelText("Código do e-mail"), "123 456");
     await click(change());
     expect(changes(state).at(-1)).toEqual({ newEmail: "walter@novo.example.com", code: "123456" });
     expect(dialog.textContent).toContain("Enviamos um link para walter@novo.example.com.");
@@ -177,12 +180,12 @@ describe("Sua conta: the account's e-mail (ADR 0088 §2, addendum 2026-11-13)", 
     await type(within(dialog).getByLabelText("Novo e-mail"), "walter@novo.example.com");
     await click(within(dialog).getByRole("button", { name: "Mudar e-mail" }));
     state.emailChangeError = new ApiError(400, "reauth.code_wrong", "That code isn't right.");
-    await type(within(dialog).getByLabelText("Código do email"), "111111");
+    await type(within(dialog).getByLabelText("Código do e-mail"), "111111");
     await click(within(dialog).getByRole("button", { name: "Mudar e-mail" }));
     expect(dialog.textContent).toContain("Código errado. Tente de novo.");
-    expect((within(dialog).getByLabelText("Código do email") as HTMLInputElement).value).toBe("");
+    expect((within(dialog).getByLabelText("Código do e-mail") as HTMLInputElement).value).toBe("");
     await type(within(dialog).getByLabelText("Novo e-mail"), "walter@outro.example.com");
-    expect(within(dialog).queryByLabelText("Código do email")).toBeNull();
+    expect(within(dialog).queryByLabelText("Código do e-mail")).toBeNull();
   });
 
   test("can't open that inbox: a sign-in again instead, which comes back to the dialog with the address typed", async () => {
@@ -199,7 +202,7 @@ describe("Sua conta: the account's e-mail (ADR 0088 §2, addendum 2026-11-13)", 
     await click(within(dialog).getByRole("button", { name: "Mudar e-mail" }));
     await click(within(dialog).getByRole("button", { name: "Não consegue abrir esse e-mail?" }));
     expect(dialog.textContent).toContain("Entre de novo e troque sem o código. Você volta para cá.");
-    expect(within(dialog).queryByLabelText("Código do email")).toBeNull();
+    expect(within(dialog).queryByLabelText("Código do e-mail")).toBeNull();
     // The browser's address is the page's (the tests' router keeps its own).
     window.history.replaceState(null, "", router.state.location.href);
     await click(within(dialog).getByRole("button", { name: "Entrar de novo" }));
@@ -235,7 +238,7 @@ describe("Sua conta: the account's e-mail (ADR 0088 §2, addendum 2026-11-13)", 
     await type(within(dialog).getByLabelText("Novo e-mail"), "walter@novo.example.com");
     await click(within(dialog).getByRole("button", { name: "Mudar e-mail" }));
     expect(dialog.textContent).toContain("Entre de novo para confirmar que é você.");
-    expect(within(dialog).queryByLabelText("Código do email")).toBeNull();
+    expect(within(dialog).queryByLabelText("Código do e-mail")).toBeNull();
     window.history.replaceState(null, "", router.state.location.href);
     await click(within(dialog).getByRole("button", { name: "Entrar de novo" }));
     expect(router.state.location.pathname).toBe("/login");
@@ -312,23 +315,23 @@ describe("“Não fui eu”: the page the old address's notice opens", () => {
     expect(state.calls.filter((c) => c.method === "account.undoEmailChange").map((c) => c.args)).toEqual([
       ["tok-undo-1"],
     ]);
-    expect(screen().getByRole("heading", { name: "Seu e-mail voltou" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Seu e-mail voltou." })).toBeTruthy();
     expect(document.body.textContent).toContain("walter@example.com voltou a ser o e-mail da sua conta");
     expect(screen().getByRole("link", { name: "Entrar" }).getAttribute("href")).toBe(
       "/login?email=walter%40example.com",
     );
   });
 
-  test("a link used, run out or broken says so, with the way to sign in", async () => {
+  test("a link used, run out or broken says so, with the way into the app", async () => {
     const state = seedState({ me: null });
     state.undoError = new ApiError(404, "email.undo_gone", "This link expired or was already used");
     await renderApp("/email-undo?token=tok-old", { api: createFakeApi(state) });
     await click(screen().getByRole("button", { name: /Trazer de volta/ }));
-    expect(screen().getByRole("heading", { name: "Este link não vale mais" })).toBeTruthy();
-    expect(screen().getByRole("link", { name: "Entrar" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Este link não vale mais." })).toBeTruthy();
+    expect(screen().getByRole("link", { name: "Abrir o agentes.chat" })).toBeTruthy();
     cleanup();
     await renderApp("/email-undo", { api: createFakeApi(seedState({ me: null })) });
-    expect(screen().getByRole("heading", { name: "Este link não vale mais" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Este link não vale mais." })).toBeTruthy();
     expect(screen().queryByRole("button", { name: /Trazer de volta/ })).toBeNull();
   });
 

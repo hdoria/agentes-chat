@@ -1,6 +1,6 @@
 /** A disposable workspace. Script the model, leaving routing, tools, jobs and delivery to the server. */
 import assert from "node:assert/strict";
-import { and, eq, schema } from "@agenteschat/db";
+import { and, eq, ne, schema } from "@agenteschat/db";
 import { grantScopes, type ToolSource } from "@agenteschat/engine";
 import type { FakeReply as Answer } from "@agenteschat/providers/testing";
 import { browser, createTestServer, seedOrg, signUp } from "./harness";
@@ -135,13 +135,45 @@ export async function workConversation(origin: string, webDir?: string) {
     const script = (...answers: Answer[]) => {
       queue.push(...answers);
     };
+    let draining: number | null = null;
     const drain = async () => {
-      await t.drain();
+      draining = Date.now();
+      await t.drain().finally(() => {
+        draining = null;
+      });
       assert.deepEqual(unexpected, [], "an extra agent turn ran");
       assert.equal(queue.length, 0, `missing model call for ${JSON.stringify(queue[0])}`);
     };
+    /** What the server was doing, for the report of a step that never ended. */
+    const state = async () => {
+      const held = async () => ({
+        runs: await t.db
+          .select({ status: schema.agentRuns.status, error: schema.agentRuns.error, since: schema.agentRuns.createdAt })
+          .from(schema.agentRuns)
+          .where(eq(schema.agentRuns.orgId, orgId)),
+        works: (await jobs()).map(({ title, status }) => ({ title, status })),
+        queued: await t.db
+          .select({
+            kind: schema.outbox.kind,
+            status: schema.outbox.status,
+            attempts: schema.outbox.attempts,
+            due: schema.outbox.nextAttemptAt,
+            error: schema.outbox.lastError,
+          })
+          .from(schema.outbox)
+          .where(ne(schema.outbox.status, "done")),
+      });
+      return {
+        drainingForMs: draining && Date.now() - draining,
+        modelAnswersLeft: queue.length,
+        unexpected,
+        // One connection: a transaction that never ends holds these reads too.
+        ...(await Promise.race([held(), Bun.sleep(3000).then(() => ({ database: "no answer in 3 s" }))])),
+      };
+    };
     return {
       t,
+      state,
       owner,
       executed,
       cookie: owner.cookie(),

@@ -3,6 +3,7 @@ import {
   type Approval,
   type ApprovalsLevel,
   useAgents,
+  useAskedMeansApproved,
   useChangeWhenAsks,
   useSettings,
   useSetWorkspaceApprovalsLevel,
@@ -11,11 +12,12 @@ import {
 import {
   APPROVALS_LEVELS,
   approvalsLevelOf,
+  approvalsLevelText,
   changesWhenAsks,
   ownApprovalsCount,
 } from "@agenteschat/client/lib/approvals-level";
 import { can } from "@agenteschat/client/lib/permissions";
-import { Button, Checkbox, Dialog, DialogBody, OptionList, SettingRow } from "@agenteschat/ui";
+import { Button, Checkbox, Dialog, DialogBody, HintLine, OptionList, SettingRow } from "@agenteschat/ui";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -24,7 +26,7 @@ import { useToast } from "@/lib/toast";
 /**
  * The three approvals levels in a dialog (ADR 0173): an agent's page, Settings' workspace row and an approval's
  * "Mudar quando perguntar" all choose here. A choice saves at once; `children` go under the choices. With no `value`
- * none is chosen, so every one of them saves. `agentName`: the agent a choice changes, after the title; the workspace's
+ * none is chosen, so every one of them saves. `agentName`: the agent a choice changes, under the title; the workspace's
  * dialog has none.
  */
 export function ApprovalsLevelDialog({
@@ -45,12 +47,14 @@ export function ApprovalsLevelDialog({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const asked = useAskedMeansApproved();
   const title = t("approvalsLevel.title");
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={agentName ? `${title} · ${agentName}` : title}
+      title={title}
+      description={agentName}
       closeLabel={t("common.close")}
       size="sm"
     >
@@ -63,9 +67,16 @@ export function ApprovalsLevelDialog({
           options={APPROVALS_LEVELS.map((level) => ({
             value: level,
             title: t(`approvalsLevel.${level}.title`),
-            description: t(`approvalsLevel.${level}.text`),
+            description: level === "never" ? t("approvalsLevel.never.short") : approvalsLevelText(t, level, asked),
           }))}
         />
+        <HintLine
+          className="small muted"
+          name={t("approvalsLevel.never.exceptionLine")}
+          hint={t("approvalsLevel.never.exception")}
+        >
+          {t("approvalsLevel.never.exceptionLine")}
+        </HintLine>
         {children}
       </DialogBody>
     </Dialog>

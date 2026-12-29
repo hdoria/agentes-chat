@@ -2,9 +2,9 @@
 
 @AGENTS.md
 
-This file loads into every request: with `AGENTS.md` it stays under 12 KB (`bun run check:boundaries` fails past it). A feature's details go on its line in `docs/map/`.
+Keep this file and `AGENTS.md` under 12 KiB together (`bun run check:boundaries`).
 
-Product name in code and docs: **agentes.chat**. Package scope `@agenteschat/*`. Bun + Hono + Drizzle on the server, Vite + React + TanStack on the web, Bun's native WebSocket, Better Auth (ADR 0011). AGPL-3.0-only, outside contributions under the same license, no `ee/` directory (ADR 0002); `packages/setup` is the one MIT package. Self-hosting is docker-compose and free (`SELF_HOSTING.md`); agentes.chat Cloud runs this same image, configured by env vars.
+Use **agentes.chat** in code and docs and `@agenteschat/*` for packages. See `AGENTS.md` for the stack, plus TanStack, Bun WebSocket and Better Auth (ADR 0011). Only `packages/setup` is MIT. No `ee/` (ADR 0002). Free self-hosting (`SELF_HOSTING.md`, Docker Compose) and Cloud use the same image with different env vars.
 
 ## Concepts
 
@@ -13,7 +13,7 @@ Product name in code and docs: **agentes.chat**. Package scope `@agenteschat/*`.
 - Provider credentials live at the organization level, encrypted; an agent points at one (or at the platform key).
 - Router: a cheap, fixed model decides who answers (0 to 2 agents). It never grants permissions.
 - Connectors in two layers: the organization connects an MCP server once; each agent gets a subset of its scopes.
-- Sensitive actions (merge, deploy, rollback) become a human approval request in the chat, except for an agent whose Approvals are set to "Nunca perguntar" (Never ask), which asks for nothing, and for a kind of action a person approved for good with "Aprovar sempre" (ADR 0173).
+- Sensitive actions (merge, deploy, rollback) need human approval in chat unless the agent uses "Nunca perguntar" or the person chose "Aprovar sempre" for that action (ADR 0173).
 
 ## Non-negotiables
 
@@ -25,10 +25,9 @@ Product name in code and docs: **agentes.chat**. Package scope `@agenteschat/*`.
 - Env vars only in `packages/config/src/schema.ts`, then `bun run docs:env` (regenerates `.env.example`).
 - Committed migrations are immutable: any change goes in a new migration (`bun run db:generate <name>`). Import Drizzle operators from `@agenteschat/db`, never `drizzle-orm`.
 - Real credentials go only in `.env`. Local development uses its own `DATABASE_URL`, never a production one. Tests use the fake model provider (`@agenteschat/providers/testing`), never a real one.
-- Every file is public, comments included: cite the ADR or state the reason itself, never an internal planning id, prototype screen or internal name (`bun run check:boundaries` fails on them).
-- A new architecture decision, or a change to one, gets an ADR in `docs/adr/`.
+- Public comments must cite an ADR or give the reason. Omit internal names, planning ids and prototype screens.
 
-## Security rules a change can break without noticing
+## Security rules
 
 - **Outside text** (web, mail, files, databases) reaches a model only inside an envelope over `neutralizeUntrusted`: `untrustedBlock` (`packages/engine/src/untrusted.ts`), or the browser's, mail's and databases' own. The apps never load an address an agent wrote (ADR 0217). An outside SVG is rebuilt by `sanitizeSvg`; a web picture comes through `fetchWebPicture`, which guards every hop.
 - **Whose words count** (ADR 0250): `ownTyped` in `message-origin.ts` is the one rule for what may teach an agent or grant anything. A new path that posts as a person from outside our apps passes its `origin`.
@@ -47,13 +46,9 @@ Product name in code and docs: **agentes.chat**. Package scope `@agenteschat/*`.
 - "Who has access" is `AccessDialog` (`packages/ui`) on web and desktop, `AccessList` on the phone: reuse them.
 - Every UI change follows `.claude/skills/ui-polish`, with the break-ui skill on worst-case data and Impeccable's audit (report only) if installed.
 
-## The map: read it before you change a feature
+## Feature map
 
-`docs/map/` says where every piece lives, which ADR decided it and what it must keep, one long line per feature. Search it by file name, symbol or ADR instead of reading a whole file. Where it and the code disagree, the code is right: fix the line.
-
-    grep -rn "wake_wanted\|machine-wake" docs/map
-
-Do it before you change the server, the engine, a package or an app's feature. When you add, move or remove a piece, change its line in the same commit; a new feature gets a line in its file. After a merge from upstream, `bun scripts/port-map.ts` brings its map edits here.
+Before editing, search `docs/map/` by file, symbol or ADR, e.g. `grep -rn machine-wake docs/map`. Update the feature's line in the same commit. Add a line for a new feature. If a line disagrees with the code, correct it. During an upstream merge, keep this file and run `bun scripts/port-map.ts upstream/main` before committing. Place any unmatched edits by hand.
 
 | File in `docs/map/` | What it covers |
 | --- | --- |
@@ -61,10 +56,10 @@ Do it before you change the server, the engine, a package or an app's feature. W
 | `operator.md` | operator API (events, review, reveal, replies, standing, provisioning), billing holds and limits, referrals, connector and work analytics, session screening, daily stall report |
 | `people.md` | several accounts, invitations, outside collaborators, accent, deleting a workspace or account, roles, agent rights, who sees what, presence, start page |
 | `agents.md` | message to run to ending, delivery, `ask_agent`/`tell_agent`, right hand, message origin, first agents and onboarding, tools, approvals, router, confidential results, task manager, team actions, audit log, search and memory |
-| `routines.md` | what a routine may do, its scripts ("habit"), routines on connecting an app, webhooks |
-| `ai-accounts.md` | credentials and crypto, model catalog, coding plans, plan usage, usage views, AI accounts on computers |
+| `routines.md` | authority, scripts ("habit"), model, app connection, webhooks |
+| `ai-accounts.md` | credentials and crypto, model catalog, adding AI, coding plans, plan usage, usage views, AI accounts on computers |
 | `connectors.md` | GitHub App, git hosts, integration apps, databases, Vault, mailboxes, plugins |
-| `computers.md` | runner and protocol, agent browser, desktop use, desktops and terminals, a person's own apps, the screen on web and phone |
-| `files.md` | live blocks and polls, file conversations, documents, pictures, comments, dashboards and widgets, canvas screens |
-| `messages.md` | inbox, notifications, sounds, Dynamic Island, browser push, GIFs and stickers, voice messages, emails |
+| `computers.md` | runner and protocol, agent browser, coding apps, desktops and terminals, a person's own apps, the screen on web and phone |
+| `files.md` | live blocks and polls, file conversations, multipart uploads, documents, pictures, comments, dashboards and widgets, canvas screens |
+| `messages.md` | inbox, notifications, sounds, Dynamic Island, browser push, GIFs and stickers, voice, forwarding, email, agent addresses |
 | `apps.md` | phone app and its push, iPhone Duo, Apple Watch, installable web app, desktop window, logos, portraits, agents' pictures, frontend rules, a brand of one's own |

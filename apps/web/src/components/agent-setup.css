@@ -25,13 +25,13 @@
   padding: 16px 16px 10px;
 }
 .setup-cl__head b {
-  font-size: 15px;
+  font-size: var(--text-base);
 }
 .setup-cl__head small {
   flex: none;
   margin-left: auto;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -44,7 +44,7 @@
   --glyph-air: calc(var(--control-icon-sm) * 5.2 / 20);
   flex: none;
   align-self: flex-start;
-  font-size: 15px;
+  font-size: var(--text-base);
 }
 @supports (top: 1lh) {
   .setup-cl__close {
@@ -96,14 +96,14 @@
   color: var(--ok);
 }
 .setup-row__title {
-  font-size: 14.5px;
+  font-size: var(--text-md);
 }
 .setup-row[data-done] .setup-row__title {
   font-weight: 500;
   color: var(--ink2);
 }
-.setup-row__text > span {
-  font-size: 13px;
+.setup-row > .setup-row__text {
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--ink-muted);
 }
@@ -114,7 +114,7 @@
 .setup-row__link {
   all: unset;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--ink-muted);
   text-decoration: underline;
@@ -132,10 +132,6 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
 .setup-row__act .ac-btn {
   min-width: 104px;
   justify-content: center;
-}
-/* A row's own field ends as far from the row's edge as its name's line starts: the head's own offset, mirrored. */
-.setup-row__form {
-  padding-block-end: max(0px, calc((var(--mediarow-axis) - 20px) / 2));
 }
 /* A row's own field (the people row's address and Enviar): one height side by side, the dialog's link under them. */
 .setup-invite {
@@ -155,10 +151,10 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
   flex: 1;
   min-width: 0;
   height: var(--control-h-sm);
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .setup-invite__error {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--danger);
   overflow-wrap: anywhere;
 }
@@ -166,7 +162,7 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 @keyframes setup-row-pop {
   from {
@@ -193,7 +189,7 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
   border-top: 1px solid var(--line);
 }
 .setup-cl__foot b {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .setup-cl__tasks {
   display: flex;
@@ -213,7 +209,7 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
   min-height: 40px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  font-size: 14px;
+  font-size: var(--text-md);
   color: var(--ink2);
 }
 .setup-task .ac-icon {
@@ -233,7 +229,7 @@ html:not([data-pointer]) .setup-task:focus-visible {
 
 .setup-tag {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--ink-muted);
 }
@@ -279,22 +275,17 @@ html:not([data-pointer]) .setup-task:focus-visible {
   gap: 1px;
 }
 .setup-check__text b {
-  font-size: 14.5px;
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 20px;
 }
 .setup-check__text > span {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--ink-muted);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.setup-dlg__people {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 .setup-dlg__instr {
   min-height: 132px;

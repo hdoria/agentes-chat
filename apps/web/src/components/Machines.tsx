@@ -1,5 +1,6 @@
 import type { Machine, MachineAccessReduce, MachinePause, MachineToolName } from "@agenteschat/client";
 import {
+  opensComputer,
   profilesApply,
   useAllAgents,
   useAskMachineFolder,
@@ -21,6 +22,7 @@ import {
   canReduceAccess,
   codexSandboxNote,
   computerKind,
+  computerShape,
   computerState,
   folderName,
   hostDescKey,
@@ -40,6 +42,7 @@ import {
   CardHeader,
   Chip,
   ComputerPortrait,
+  cx,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -59,7 +62,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenComputer } from "@/components/computer/open";
 import { MachineToolButton, useToolOneClick } from "@/components/devices/ToolOneClick";
@@ -68,6 +71,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { OpenThisMacButton, ToolsOffHereNote, useIsThisMac } from "@/components/ThisMac";
+import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
 import { BrowserProfilesCard } from "./browser/BrowserProfiles";
 import { MachineBrowserCard } from "./browser/MachineBrowserCard";
@@ -153,7 +157,7 @@ function MachineRow({
   return (
     <div className="ac-list__row machine-row ac-mediarow">
       <span className="machine-row__pic ac-mediarow__face">
-        <ComputerPortrait kind={computerKind(m.os)} state={computerState(m)} />
+        <ComputerPortrait kind={computerShape(m)} state={computerState(m)} />
       </span>
       <span className="ac-mediarow__head">
         <span className="list-title">
@@ -493,30 +497,32 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
         </p>
       ) : (
         <List aria-label={t("machines.access.folders")}>
-          <div className="ac-list__row machine-folder">
-            <span className="machine-row__icon">
+          <div className="ac-list__row ac-mediarow ac-mediarow--row machine-folder">
+            <span className="ac-mediarow__face">
               <Icon name="lock" />
             </span>
-            <span className="list-col" style={{ flex: "1 1 220px", minWidth: 0 }}>
-              <span className="machine-folder__name">{t("machines.access.ownFolder")}</span>
-              <span className="small muted">{t("machines.access.ownFolderText")}</span>
+            <span className="ac-mediarow__head">
+              <b>{t("machines.access.ownFolder")}</b>
             </span>
+            <span className="ac-mediarow__body small muted">{t("machines.access.ownFolderText")}</span>
           </div>
           {shared && (
-            <div className="ac-list__row machine-folder" data-shared-folder>
-              <span className="machine-row__icon">
+            <div className="ac-list__row ac-mediarow ac-mediarow--row machine-folder" data-shared-folder>
+              <span className="ac-mediarow__face">
                 <Icon name="members" />
               </span>
-              <span className="list-col" style={{ flex: "1 1 220px", minWidth: 0 }}>
-                <span className="machine-folder__name">{t("machines.shared.title")}</span>
-                <span className="small muted">{t("machines.shared.text")}</span>
+              <span className="ac-mediarow__head">
+                <b>{t("machines.shared.title")}</b>
+              </span>
+              <span className="ac-mediarow__body small muted">
+                <span>{t("machines.shared.text")}</span>
                 <code className="machine-folder__path">{shared}</code>
-                <span className="small muted">{sharedFolderFacts(t, i18n.language, m.disk)}</span>
+                <span>{sharedFolderFacts(t, i18n.language, m.disk)}</span>
               </span>
             </div>
           )}
           {folders.length === 0 && (
-            <div className="ac-list__row machine-folder">
+            <div className="ac-list__row">
               <span className="small muted">{t("machines.access.noFolders")}</span>
             </div>
           )}
@@ -524,16 +530,26 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
             const folder = folderName(f.path);
             const label = t("machines.access.folderActions", { folder });
             return (
-              <div key={f.path} className="ac-list__row machine-folder" data-folder={f.path}>
-                <span className="machine-row__icon">
+              <div
+                key={f.path}
+                className={cx(
+                  "ac-list__row ac-mediarow ac-mediarow--row machine-folder",
+                  canReduceAccess(m) && "ac-mediarow--control",
+                )}
+                data-folder={f.path}
+              >
+                <span className="ac-mediarow__face">
                   <Icon name="drive" />
                 </span>
-                <span className="list-col" style={{ flex: "1 1 220px", minWidth: 0 }}>
-                  <span className="machine-folder__name">{folder}</span>
-                  <code className="machine-folder__path">{f.path}</code>
+                <span className="ac-mediarow__head">
+                  <b>{folder}</b>
                 </span>
-                <span className="machine-folder__tail ac-captail">
-                  {f.agents.length > 0 ? (
+                <span className="ac-mediarow__body small muted">
+                  <code className="machine-folder__path">{f.path}</code>
+                  {f.agents.length === 0 && <span>{t("machines.access.nobody")}</span>}
+                </span>
+                <span className="ac-mediarow__end">
+                  {f.agents.length > 0 && (
                     <span className="machine-folder__agents">
                       <span className="ac-visually-hidden">
                         {t("machines.access.usedBy", { folder })}: {joinNames(f.agents.map(nameOf), t)}
@@ -544,8 +560,6 @@ function FoldersCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r:
                         ))}
                       </AvatarStack>
                     </span>
-                  ) : (
-                    <span className="small muted">{t("machines.access.nobody")}</span>
                   )}
                   {canReduceAccess(m) && (
                     <MoreMenu label={label}>
@@ -639,7 +653,7 @@ function ToolsCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r: R
                 </span>
               </span>
               {warn && <span className="ac-mediarow__body small muted">{t("machines.access.commandsWarn")}</span>}
-              <span className="machine-tool__tail ac-mediarow__end ac-mediarow__end--wrap">
+              <span className="ac-mediarow__end">
                 {action ?? (
                   <Chip icon={on ? "check" : "dash"}>{on ? t("machines.access.on") : t("machines.access.off")}</Chip>
                 )}
@@ -761,7 +775,7 @@ function OpenComputerButton({ agentId, name, shown }: { agentId: string; name: s
   const openComputer = useOpenComputer();
   // Inside the row of the right hand's shared place (`SeatContext`), it is that place this asks about and opens.
   const seat = useSeat(agentId);
-  if (!useDesktopStatus(org.id, agentId).isSuccess) return null;
+  if (!opensComputer(useDesktopStatus(org.id, agentId))) return null;
   return (
     <Button
       size="sm"
@@ -974,14 +988,11 @@ export function MachinePage({ machineId }: { machineId: string }) {
       {back}
       <Card aria-labelledby="sec-machine">
         <div className="row machine-page__head">
-          <ComputerPortrait
-            className="machine-page__icon"
-            kind={computerKind(m.os)}
-            state={computerState(m)}
-            size={96}
-          />
+          <ComputerPortrait className="machine-page__icon" kind={computerShape(m)} state={computerState(m)} size={96} />
           <span className="list-col machine-page__title">
-            {managed ? <ComputerTitle name={title}>{heading}</ComputerTitle> : heading}
+            <span className="row dv-title ac-captop">
+              {managed ? <ComputerTitle name={title}>{heading}</ComputerTitle> : heading}
+            </span>
             {/* One status word: paused outranks online. */}
             <span className="row" style={{ gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               {paused ? (

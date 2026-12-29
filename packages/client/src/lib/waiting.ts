@@ -84,7 +84,7 @@ export function waitingAway(
       // Show a link, never the other timeline's question by the input. A DM and its threads
       // share a channel id, so testing only that id would also leave a return to the DM unnamed.
       ...(!here && { question: "" }),
-      ...((origin !== channelId || (!root && (!here || approval))) && { fromChannel: channel }),
+      ...((origin !== channelId || (!root && !here)) && { fromChannel: channel }),
       ...(root && root !== threadId && { fromThread: root }),
       ...(approval?.canDecide && approval.messageId === messageId && { review: approval }),
     });
@@ -156,12 +156,12 @@ export function waitingBarOf(item: WaitingItem): { kind: WaitingBarKind; agentId
 }
 
 /** The kinds whose card is a message of the conversation: "See" opens that message, never the kind's own page. */
-const AT_MESSAGE = new Set<NotificationKind>(["approval", "agent_question", "secret_request"]);
+const AT_MESSAGE = new Set<NotificationKind>(["approval", "agent_question", "secret_request", "change_request"]);
 
 /**
  * A waiting item as "See" on the line above the composer opens it: a request whose card is a message (an approval, a
- * question, a secret) opens at that message, in the thread it is in or in the conversation, as an agent's reply
- * there opens, and not on its kind's own page (an approval's would be the Approvals page, away from the work it
+ * question, a secret, a change to apply) opens at that message, in the thread it is in or in the conversation, as an
+ * agent's reply there opens, and not on its kind's own page (an approval's would be the Approvals page, away from the work it
  * belongs to). Anything else opens as its inbox row.
  */
 export function waitingOpen(item: WaitingItem): AppNotification {

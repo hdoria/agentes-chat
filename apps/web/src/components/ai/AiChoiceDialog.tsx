@@ -8,7 +8,7 @@ import { TeamScene } from "@/components/arrival/TeamScene";
 import { FootNote } from "@/components/FootNote";
 import { useOrg } from "@/components/org-context";
 import { BrainLine } from "@/pages/agent/brain/pieces";
-import { AiChoiceFields, rowOfChoice } from "./AiChoice";
+import { type AiChoiceExtra, AiChoiceFields, rowOfChoice } from "./AiChoice";
 import "@/pages/agent/brain/brain-dialog.css";
 
 /** A line under the picker that leads elsewhere ("Mais opções", connecting another AI). */
@@ -22,8 +22,9 @@ export interface AiChoiceLink {
 /**
  * "Quem pensa" as one dialog for an agent's header and for Lodi: the agent under its sky with the AI's mark at the
  * trail's end, the title, the one picker (Conta, Modelo, Esforço; each change saved at once), a line or two that lead
- * elsewhere, and who the choice is for in the footer. The account list's foot: "Adicionar conta" where the caller has a
- * way to add one (`onAdd`, after this dialog closes), and "Gerenciar contas" (Settings, Contas de IA).
+ * elsewhere, and who the choice is for in the footer. The account list's foot: "Adicionar IA" where the caller has a
+ * way to add one (`onAdd`, after this dialog closes), and "Gerenciar contas" (Settings, IA e uso).
+ * `list`, `extra`: `AiChoiceFields`' `open` and `extra`.
  */
 export function AiChoiceDialog({
   open,
@@ -34,7 +35,11 @@ export function AiChoiceDialog({
   note,
   links = [],
   disabled = false,
+  list = false,
+  extra,
+  accountNote,
   onAdd,
+  onAgain,
   children,
 }: {
   open: boolean;
@@ -47,8 +52,14 @@ export function AiChoiceDialog({
   links?: readonly AiChoiceLink[];
   /** Nothing changes for now (a billing hold). */
   disabled?: boolean;
-  /** "Adicionar conta": where an account is added for this choice, once this dialog has closed. */
+  /** "Adicionar IA": where one is added for this choice, once this dialog has closed. */
   onAdd?: () => void;
+  /** One of the viewer's accounts that signed out, picked: its sign-in again, once this dialog has closed. */
+  onAgain?: (accountId: string) => void;
+  list?: boolean;
+  extra?: readonly AiChoiceExtra[];
+  /** Under the account: what stops it now, with its way out. */
+  accountNote?: ReactNode;
   /** Notes over the picker (a billing hold, what the AI can't do now). */
   children?: ReactNode;
 }) {
@@ -70,8 +81,12 @@ export function AiChoiceDialog({
           note={note}
           links={links}
           disabled={disabled}
+          list={list}
+          accountNote={accountNote}
           onClose={onClose}
+          {...(extra ? { extra } : {})}
           {...(onAdd ? { onAdd } : {})}
+          {...(onAgain ? { onAgain } : {})}
         >
           {children}
         </Body>
@@ -87,8 +102,12 @@ function Body({
   note,
   links,
   disabled,
+  list,
+  extra,
+  accountNote,
   onClose,
   onAdd,
+  onAgain,
   children,
 }: {
   agent: { id: string; name: string };
@@ -97,8 +116,12 @@ function Body({
   note: string | undefined;
   links: readonly AiChoiceLink[];
   disabled: boolean;
+  list: boolean;
+  extra?: readonly AiChoiceExtra[];
+  accountNote?: ReactNode;
   onClose: () => void;
   onAdd?: () => void;
+  onAgain?: (accountId: string) => void;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -139,6 +162,18 @@ function Body({
             <AiChoiceFields
               state={state}
               disabled={disabled}
+              open={list}
+              accountNote={accountNote}
+              {...(extra ? { extra } : {})}
+              {...(onAgain
+                ? {
+                    onAgain: ({ account }) => {
+                      if (!account) return;
+                      onClose();
+                      onAgain(account.id);
+                    },
+                  }
+                : {})}
               {...(onAdd
                 ? {
                     onAdd: () => {

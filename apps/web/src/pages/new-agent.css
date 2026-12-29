@@ -14,6 +14,8 @@
   min-height: 44px;
 }
 .newag__marks > .imp-mark {
+  width: 28px;
+  height: 28px;
   margin: 0;
   box-shadow:
     inset 0 0 0 1px var(--line),
@@ -51,13 +53,26 @@
   gap: var(--space-2);
   min-height: var(--rv-line);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .newag__rv-v {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+}
+/* The name beside its face, as it was picked: the row centres on the face. */
+.newag__rv:has(.newag__rv-who) {
+  align-items: center;
+}
+.newag__rv-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.newag__rv-who > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* A narrow review (a phone, or the flow beside the app's sidebar and its own preview on a laptop): the name of what is
    reviewed and its Editar (or switch) on one line, the value under them at the row's whole width, never a column
@@ -84,7 +99,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   color: var(--ink2);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   white-space: pre-line;
 }
 /* The preview: the agent, live. It comes in with the first role picked, in the column `.newag__work` keeps for it from
@@ -172,7 +187,7 @@
 }
 .newag__pv-name > span {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .newag__pv-role {
   display: none;
@@ -187,7 +202,7 @@
   overflow: hidden;
   margin: 0;
   color: var(--ink2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .newag__pv-sec {
   display: flex;
@@ -196,21 +211,21 @@
 }
 .newag__pv-label {
   color: var(--faint);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .newag__empty {
   color: var(--faint);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 .newag__asks {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 /* The created moment: the agent on its own sky */
 .newag--done .newag__main {

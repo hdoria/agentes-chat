@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { systemText, textOf } from "@agenteschat/providers";
-import { heldReplyRead } from "../src/continuation";
+import { heldReplyRead, UNPOSTED_NUDGE } from "../src/continuation";
 import { deliverNotice } from "../src/delivery";
+import { UNHEARD_NOTE } from "../src/executor";
+import { UNPOSTED_ASK } from "../src/hand-off";
 import type { Judge } from "../src/judge";
-import { closeWorlds, type World, world } from "./autonomy/harness";
+import { closeWorlds, type Turn, type World, world } from "./autonomy/harness";
 import { assertInvariants } from "./autonomy/invariants";
+import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
 // The turn-end controller (ADR 0097, addendum 2026-11-10) never loses a reply it held back, never makes a person wait
 // on an extra turn for a reply it already wrote, and never nudges a promise something already keeps. On the autonomy harness: the real engine, the fake provider, scripted judgments.
@@ -21,7 +24,10 @@ const requestsOf = (w: World, handle: string) =>
     .filter((c) => new RegExp(`You are [^\\n]*? \\(@${handle}\\)`).test(systemText(c.request.system)))
     .map((c) => c.request.messages);
 
-describe("a reply judged untried in a person's conversation goes out at once", () => {
+/** A first turn that calls a tool: the run tried something before the reply the judge reads. */
+const LOOKED = { calls: [{ name: "remember", input: { content: "Vendas são lidas no Stripe.", kind: "fact" } }] };
+
+describe("a reply judged untried in a person's conversation, after a tool call, goes out at once", () => {
   const SALES =
     "Vendas de novembro no Stripe: R$ 48.200 brutos em 312 cobranças, R$ 1.150 em reembolsos, R$ 47.050 líquidos. A API não separa por produto.";
   const NOTHING_TO_ADD = "Sem nada a acrescentar: a consulta já foi respondida acima.";
@@ -44,6 +50,7 @@ describe("a reply judged untried in a person's conversation goes out at once", (
             ],
           },
           { text: "A consulta do Stripe ainda está processando; volto em uns 3 minutos." },
+          LOOKED,
           { text: SALES },
           { text: NOTHING_TO_ADD, calls: [{ name: "pass", input: { reason: "" } }] },
         ],
@@ -78,7 +85,7 @@ describe("a reply judged untried in a person's conversation goes out at once", (
         followThrough: salesUntried,
         heldReply: (s) => (String(s.reply).startsWith("Sem nada") ? "held" : "reply"),
       },
-      script: { rui: [{ text: SALES }, { text: NOTHING_TO_ADD }] },
+      script: { rui: [LOOKED, { text: SALES }, { text: NOTHING_TO_ADD }] },
     });
     await w.say("@rui quanto vendemos em novembro no Stripe?");
     await w.settle();
@@ -95,11 +102,59 @@ describe("a reply judged untried in a person's conversation goes out at once", (
     const w = await world({
       agents: ["rui"],
       judge: { followThrough: salesUntried, heldReply: () => "both" },
-      script: { rui: [{ text: SALES }, { text: more }] },
+      script: { rui: [LOOKED, { text: SALES }, { text: more }] },
     });
     await w.say("@rui quanto vendemos em novembro no Stripe?");
     await w.settle();
     expect((await w.posts("rui")).map((p) => p.body)).toEqual([SALES, more]);
+    await assertInvariants(w);
+  });
+});
+
+describe("a reply judged untried before any tool call is held while the run tries again", () => {
+  const GIVE_UP = "Não tenho como consultar o Stripe daqui.";
+  const ANSWER = "Vendas de novembro no Stripe: R$ 47.050 líquidos.";
+  const giveUpUntried = (s: Record<string, unknown>) => (s.reply === GIVE_UP ? "untried" : "done");
+
+  test("the retry calls a tool and answers: only the answer is posted", async () => {
+    const w = await world({
+      agents: ["rui"],
+      judge: { followThrough: giveUpUntried, heldReply: () => "both" },
+      script: { rui: [{ text: GIVE_UP }, LOOKED, { text: ANSWER }] },
+    });
+    await w.say("@rui quanto vendemos em novembro no Stripe?");
+    await w.settle();
+    expect((await w.posts("rui")).map((p) => p.body)).toEqual([ANSWER]);
+    expect(await nudges(w, "untried")).toBe(1);
+    // The turn after the nudge read its reply as unseen.
+    const nudged = requestsOf(w, "rui")[1] ?? [];
+    expect(textOf(nudged.at(-1)?.content ?? "")).toContain("Not posted yet: nobody has seen your reply above.");
+    await assertInvariants(w);
+  });
+
+  test("the retry calls a tool but adds nothing: the held reply is posted, not its 'nothing to add'", async () => {
+    const NOTHING = "Nada a acrescentar ao que disse acima.";
+    const w = await world({
+      agents: ["rui"],
+      judge: { followThrough: giveUpUntried, heldReply: (s) => (s.reply === NOTHING ? "held" : "both") },
+      script: { rui: [{ text: GIVE_UP }, LOOKED, { text: NOTHING }] },
+    });
+    await w.say("@rui quanto vendemos em novembro no Stripe?");
+    await w.settle();
+    expect((await w.posts("rui")).map((p) => p.body)).toEqual([GIVE_UP]);
+    await assertInvariants(w);
+  });
+
+  test("the retry does nothing more: the held reply is posted once", async () => {
+    const w = await world({
+      agents: ["rui"],
+      judge: { followThrough: giveUpUntried },
+      script: { rui: [{ text: GIVE_UP }, { text: GIVE_UP }] },
+    });
+    await w.say("@rui quanto vendemos em novembro no Stripe?");
+    await w.settle();
+    expect((await w.posts("rui")).map((p) => p.body)).toEqual([GIVE_UP]);
+    expect(await nudges(w, "untried")).toBe(1);
     await assertInvariants(w);
   });
 });
@@ -196,8 +251,65 @@ test("work asked out loud in a call: a line promising the work is held back, and
   await assertInvariants(w);
 });
 
+describe("work asked out loud in a call, asked for more as its answer is written: the run's next words are all it hears", () => {
+  const MARCH = "Março teve doze pedidos.";
+  /** Rui, asked `then` while he writes `MARCH`. The judge would join any two replies. */
+  const asked = async (then: string, next: string | Turn) => {
+    let second: Promise<unknown>;
+    const w: World = await world({
+      agents: ["rui"],
+      setup: { toolSources: [fakeGithub().source] },
+      judge: { heldReply: () => "both" },
+      script: {
+        rui: ({ n }) => {
+          if (n > 1) return typeof next === "string" ? { text: next } : next;
+          second = askInCall(w, then);
+          return { text: MARCH, hold: second };
+        },
+      },
+    });
+    await w.grant(
+      "rui",
+      ALL_GITHUB_SCOPES.map((s) => s.scope),
+    );
+    await askInCall(w, "Quantos pedidos teve março?");
+    await w.settle();
+    expect(await w.runs("rui")).toHaveLength(1);
+    const read = textOf(requestsOf(w, "rui")[1]?.at(-1)?.content ?? "");
+    expect(read.indexOf(UNHEARD_NOTE)).toBeGreaterThanOrEqual(0);
+    expect(read.indexOf(then)).toBeGreaterThan(read.indexOf(UNHEARD_NOTE));
+    await assertInvariants(w);
+    return (await w.posts("rui")).map((p) => p.body);
+  };
+
+  test("a correction: the first answer is never told", async () => {
+    const APRIL = "Abril teve vinte pedidos.";
+    expect(await asked("Eu disse abril, não março.", APRIL)).toEqual([APRIL]);
+  });
+
+  test("another request: the one reply answers both, once", async () => {
+    const BOTH = "Março teve doze pedidos, e a reunião é às três.";
+    expect(await asked("E que horas é a reunião?", BOTH)).toEqual([BOTH]);
+  });
+
+  test("nothing to add: the first answer goes out as it was", async () => {
+    expect(await asked("Isso, só isso mesmo.", "")).toEqual([MARCH]);
+  });
+
+  test("another request that stops for an approval: what it writes there goes before the card, however short", async () => {
+    const input = { repo: "acme/app", pr: 42, why: "The tests passed and Ana asked for the merge in the call." };
+    const [said, card, ...rest] = await asked("E faz o merge do 42.", {
+      text: MARCH,
+      calls: [{ name: "github_merge_pr", input }],
+    });
+    expect(said).toBe(MARCH);
+    expect(card).toBeDefined();
+    expect(rest).toEqual([]);
+  });
+});
+
 /** Rui asked out loud in a call, as the voice service hands it over (`voiceHandoff`). */
-const askInCall = (w: World) =>
+const askInCall = (w: World, words = "Como fechou novembro?") =>
   w.db.transaction((tx) =>
     deliverNotice(tx, {
       orgId: w.org.id,
@@ -209,8 +321,8 @@ const askInCall = (w: World) =>
       notice: {
         kind: "call_ask",
         from: "Ana",
-        text: 'Ana asked you this out loud just now: "Como fechou novembro?"',
-        refs: { personId: w.owner.id, callId: crypto.randomUUID(), words: "Como fechou novembro?" },
+        text: `Ana asked you this out loud just now: "${words}"`,
+        refs: { personId: w.owner.id, callId: crypto.randomUUID(), words },
       },
     }),
   );
@@ -464,6 +576,47 @@ describe("a run its own follow-up woke", () => {
     expect((await w.runs("otto")).length).toBe(4);
     expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED, OTHER]);
     expect(w.judgedAs("no_news").map((j) => j.state.last)).toEqual([STARTED, STARTED]);
+    await assertInvariants(w);
+  });
+});
+
+describe("asking people to approve what they can't see", () => {
+  const WHY = "O plano da campanha precisa do seu ok antes de qualquer envio aos clientes.";
+  const PLAN =
+    "Plano da campanha: semana 1, e-mail aos clientes ativos; semana 2, post no blog e nas redes; semana 3, desconto de 10% para quem não abriu. Aprova?";
+
+  test("a reply that only points to its own notes is held, and the plan goes out whole in its place", async () => {
+    const w = await world({
+      agents: ["ada"],
+      judge: { followThrough: (s) => (String(s.reply).startsWith("Plano da") ? "done" : "unposted") },
+      script: { ada: [{ text: "Montei o plano da campanha nas minhas notas: aprova?" }, { text: PLAN }] },
+    });
+    await w.say("@ada monta o plano da campanha de dezembro e me traz pra aprovar");
+    await w.settle();
+    expect((await w.posts("ada")).map((p) => p.body)).toEqual([PLAN]);
+    expect(await nudges(w, "unposted")).toBe(1);
+    const nudged = requestsOf(w, "ada").at(-1) ?? [];
+    expect(textOf(nudged.at(-1)?.content ?? "")).toContain(UNPOSTED_NUDGE);
+    await assertInvariants(w);
+  });
+
+  test("a question card that only names the plan is asked once more, after the plan is posted", async () => {
+    const w = await world({
+      agents: ["ada"],
+      judge: { ask: (s) => (String(s.reply ?? "").includes("semana 1") ? "person" : "unposted") },
+      script: {
+        ada: [
+          { calls: [{ name: "ask_user", input: { question: "Aprova o plano da campanha que montei?", why: WHY } }] },
+          { text: PLAN, calls: [{ name: "ask_user", input: { question: "Posso seguir com esse plano?", why: WHY } }] },
+        ],
+      },
+    });
+    await w.say("@ada monta o plano da campanha de dezembro e me traz pra aprovar");
+    await w.settle();
+    const results = (await w.steps((await w.runs("ada")).map((r) => r.id))).filter((s) => s.kind === "tool_result");
+    expect(results.some((s) => String(s.data.content).includes(UNPOSTED_ASK))).toBe(true);
+    const questions = await w.f.db.select().from(schema.agentQuestions);
+    expect(questions.map((q) => q.text)).toEqual(["Posso seguir com esse plano?"]);
     await assertInvariants(w);
   });
 });

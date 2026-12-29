@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { browserNeeded, MACHINE_PROTOCOL_VERSION } from "@agenteschat/adapters/machine-protocol";
+import { CHROME_NEEDED, MACHINE_PROTOCOL_VERSION } from "@agenteschat/adapters/machine-protocol";
 import { findChrome } from "../../runner/browser";
 import { RUNNER_VERSION } from "../../runner/errors";
 import { acquireLock, LOCK_FILE } from "../../runner/lock";
@@ -77,6 +77,27 @@ test("device flow: pending, slow_down (+5 s), then the token", async () => {
     body: { name: "Notebook", os: "darwin", arch: "arm64", hostname: "nb", version: "0.9.0" },
   });
   expect(server.calls.slice(1).every((c) => (c.body as { deviceCode: string }).deviceCode === "dc_secret")).toBe(true);
+});
+
+test("a certificate nobody here vouches for says so, and what usually answers with one", async () => {
+  const code = "SELF_SIGNED_CERT_IN_CHAIN";
+  const info = { name: "Notebook", os: "darwin", arch: "arm64", hostname: "nb", version: "0.9.0" };
+  const said = async (err: Error) => {
+    const failed = await requestDeviceCode(SERVER, info, { fetch: () => Promise.reject(err) }).catch((e: unknown) => e);
+    expect(failed).toMatchObject({ code: "network" });
+    return (failed as Error).message;
+  };
+  const why = "self signed certificate in certificate chain";
+  // Bun puts the code on the error, Node on its cause.
+  for (const err of [
+    Object.assign(new Error(why), { code }),
+    new TypeError("fetch failed", { cause: Object.assign(new Error(why), { code }) }),
+  ]) {
+    expect(await said(err)).toContain(`doesn't trust the certificate that answered for ${SERVER}`);
+  }
+  expect(await said(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }))).toBe(
+    `Couldn't reach ${SERVER}: refused`,
+  );
 });
 
 test("device flow: expired and denied stop with their own code; a network blip is retried", async () => {
@@ -460,10 +481,10 @@ test("update: the new runner is a step done, and a service that won't start is t
     const lines = stdout.trimEnd().split("\n");
     expect(lines.slice(0, 2)).toEqual(["agentes.chat update", `◇  Updated ${script}.`]);
     expect(lines[2]).toMatch(/^■ {2}(systemctl --user daemon-reload failed|launchctl couldn't load)/);
-    // The new runner drives the computer's own Google Chrome (Chromium on Linux on ARM): one without it is told
-    // where to get it.
-    if (findChrome(dir)) expect(stdout).not.toContain(browserNeeded());
-    else expect(`${stdout}${await new Response(proc.stderr).text()}`).toContain(browserNeeded());
+    // The new runner drives the computer's own Google Chrome: a Linux one without it is told how to get it (elsewhere
+    // the runner installs it from Google itself).
+    if (process.platform !== "linux" || findChrome(dir)) expect(stdout).not.toContain(CHROME_NEEDED);
+    else expect(`${stdout}${await new Response(proc.stderr).text()}`).toContain(CHROME_NEEDED);
   } finally {
     server.stop(true);
   }

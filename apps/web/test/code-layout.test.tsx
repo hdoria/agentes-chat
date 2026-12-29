@@ -464,7 +464,7 @@ describe("the arrangement, as the page keeps it", () => {
     spyOn(window, "matchMedia").mockImplementation(
       (q: string) =>
         ({
-          matches: q === "(max-width: 600px)",
+          matches: q === "(max-width: 640px)",
           media: q,
           addEventListener() {},
           removeEventListener() {},
@@ -610,7 +610,7 @@ describe("the session panel", () => {
 
   test("a click on a card's line ('See on Screen') calls show() with no argument", async () => {
     const show = mock((..._args: unknown[]) => {});
-    const panel: SessionPanel = { show, showPhone: () => {}, openMedia: () => {} };
+    const panel: SessionPanel = { show, showPhone: () => {}, openMedia: () => {}, front: () => {} };
     const { services } = await renderPage(
       <ScreenPanelContext.Provider value={panel}>
         <ScreenLine icon="computer" text="Opened example.com" detail="example.com" onShow={panel.show} />

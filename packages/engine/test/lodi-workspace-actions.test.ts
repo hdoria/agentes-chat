@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createFakeMillionSend, createFakeVoiceService } from "@agenteschat/adapters";
 import { and, eq, isNull, schema } from "@agenteschat/db";
 import {
   type ActionServices,
+  AGENT_MAIL_DOMAIN_JOB,
   actionsFor,
   addChannelMember,
   createCalendarEvent,
@@ -14,12 +16,15 @@ import {
   createToolGateway,
   createWikiPage,
   decideWorkspaceAction,
+  drainOutbox,
+  forgetVoiceConfig,
   insertMessage,
   linkRunActions,
   openPersonAgentDm,
   postPersonMessage,
   RIGHT_HAND,
   saveSkill,
+  setAgentMailServer,
   type ToolContext,
   undoAgentAction,
   undoMessageActions,
@@ -367,6 +372,45 @@ describe("the workspace", () => {
     expect((await org())?.accent).toBeNull();
   });
 
+  test("the agents' own email domain: asked for, used and stopped at once with Undo; removing it is a card", async () => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "usa example.org para o e-mail dos agentes");
+    const mail = (input: Record<string, unknown>) => act(f, ctx, { action: "set_email_domain", input });
+    expect((await mail({ op: "add", domain: "example.org" })).content).toContain("no email domain of its own");
+    const ms = createFakeMillionSend();
+    setAgentMailServer(ms.mail, null, { orgs: null, appHost: "chat.example.net", dns: ms.resolver });
+    try {
+      expect((await mail({ op: "show" })).content).toContain("no domain of its own");
+      expect((await mail({ op: "use" })).isError).toBe(true);
+      // Refused before the change is tried, with the name to use instead.
+      ms.dns.mx.set("example.edu", [{ host: "mx.mail.example.info", priority: 1 }]);
+      expect((await mail({ op: "add", domain: "example.edu" })).content).toContain("agents.example.edu");
+      expect((await mail({ op: "add", domain: "example.org" })).content).toContain("Done at once");
+      // The provider is asked by a job: the change could still be rolled back with its receipt.
+      expect(ms.calls.some((c) => c.method === "POST")).toBe(false);
+      await drainOutbox(f.db, { [AGENT_MAIL_DOMAIN_JOB]: f.handlers[AGENT_MAIL_DOMAIN_JOB] as never });
+      const { records } = JSON.parse((await mail({ op: "show" })).content);
+      ms.publish(records);
+      expect((await mail({ op: "use" })).content).toContain("not all there");
+      await f.db.update(schema.agentMailDomains).set({ checkedAt: null });
+      expect(JSON.parse((await mail({ op: "check" })).content).state).toBe("ready");
+      expect((await mail({ op: "use" })).content).toContain("Done at once");
+      const now = async () => (await f.db.select().from(schema.agentMailDomains))[0];
+      expect((await now())?.inUse).toBe(true);
+      expect((await mail({ op: "remove" })).content).toContain("Posted a card");
+      expect(await now()).toBeDefined();
+      const posted = await lastCard(f);
+      await undoAll(f, ctx);
+      expect(await now()).toBeUndefined();
+      // Its domain went meanwhile: the card's click changes nothing.
+      await expect(
+        decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, posted?.id ?? "", "apply"),
+      ).rejects.toThrow();
+    } finally {
+      setAgentMailServer(null);
+    }
+  });
+
   test("their own cover and handle at once; a card of theirs is applied by them alone", async () => {
     f = await setup({ rightHand: true });
     const lia = await addMember(f.db, f.org.id, "member", "Lia Teste");
@@ -487,6 +531,39 @@ describe("knowledge", () => {
     expect(del.content).toContain("Posted a card");
   });
 
+  test("an event becomes a call with an agent, named on its receipt, and Undo takes the call and the guest back", async () => {
+    f = await setup({ rightHand: true });
+    forgetVoiceConfig();
+    const services: ActionServices = { calls: { voice: createFakeVoiceService() } };
+    const made = await createCalendarEvent({ db: f.db }, f.owner.id, f.org.id, {
+      title: "Planning",
+      start: "2030-01-07T13:00:00Z",
+      end: "2030-01-07T14:00:00Z",
+      participants: [],
+    });
+    const ctx = await lodiRun(f, f.owner.id, "faz o planning numa chamada no geral com o dev");
+    const input = { op: "update", event: made.id, call: `#${f.general.name}`, participants: [`@${f.agent.handle}`] };
+    const held = await act(f, ctx, { action: "calendar_event", input }, services);
+    expect(held.content).toContain("Done at once, with Undo");
+    const [receipt] = await f.db.select().from(schema.agentActions).where(eq(schema.agentActions.runId, ctx.runId));
+    expect(JSON.stringify(receipt)).toContain(`Planning (@${f.agent.handle})`);
+    const live = async () => {
+      const [e] = await f.db.select().from(schema.calendarEvents).where(eq(schema.calendarEvents.id, made.id));
+      const guests = await f.db
+        .select({ id: schema.calendarAttendees.attendeeId })
+        .from(schema.calendarAttendees)
+        .where(eq(schema.calendarAttendees.eventId, made.id));
+      return { call: e?.call, channelId: e?.channelId, guests: guests.map((g) => g.id).sort() };
+    };
+    expect(await live()).toEqual({
+      call: true,
+      channelId: f.general.id,
+      guests: [f.owner.id, f.agent.id].sort(),
+    });
+    await undoAll(f, ctx, services);
+    expect(await live()).toEqual({ call: false, channelId: null, guests: [f.owner.id] });
+  });
+
   test("someone else's limited task or event is never named on a card; what nothing undoes is a card", async () => {
     f = await setup({ rightHand: true });
     const nina = await addMember(f.db, f.org.id, "member", "Nina Teste");
@@ -516,5 +593,36 @@ describe("knowledge", () => {
     const { link } = await createInviteLink(f.db, "test-secret-not-real", f.owner.id, f.org.id, { maxUses: 1 });
     const renewed = await act(f, ctx, { action: "invite_link", input: { op: "renew", link: link.id } });
     expect(renewed.content).toContain("Posted a card");
+  });
+});
+
+describe("dashboard widgets on the person's Home board", () => {
+  test.each(["", "home"])("remove_widget resolves %j to the person's Home board", async (target) => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "remove the widget from my Home board");
+    const [home] = await f.db
+      .insert(schema.dashboards)
+      .values({ orgId: f.org.id, kind: "home", title: "", ownerUserId: f.owner.id })
+      .returning();
+    const [widget] = await f.db
+      .insert(schema.dashboardWidgets)
+      .values({ orgId: f.org.id, dashboardId: home!.id, agentId: f.agent.id, title: "Despesas" })
+      .returning();
+    const out = await act(f, ctx, {
+      action: "dashboard",
+      input: { dashboard: target, op: "remove_widget", widget: "Despesas" },
+    });
+    expect(out.content).toContain("Posted a card");
+    const posted = await lastCard(f);
+    expect(posted?.card.params.input).toMatchObject({
+      dashboardId: home!.id,
+      widgetId: widget!.id,
+      op: "remove_widget",
+    });
+    expect(posted?.card.params.words).toMatchObject({ name: "Home", widget: "Despesas" });
+    await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, posted?.id ?? "", "apply");
+    expect(await f.db.select().from(schema.dashboardWidgets).where(eq(schema.dashboardWidgets.id, widget!.id))).toEqual(
+      [],
+    );
   });
 });

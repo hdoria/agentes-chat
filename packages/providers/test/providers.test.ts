@@ -70,6 +70,45 @@ describe("pricing", () => {
     ]);
   });
 
+  test("Opus 5.6: Opus 5.5's prices and limits, chosen only by people", () => {
+    const perMTok = [usage(1e6, 0), usage(0, 0, 1e6), usage(0, 0, 0, 1e6), usage(0, 1e6)].map(
+      (u) => costNanoUsd("claude-opus-5-6", u) / 1e9,
+    );
+    expect(perMTok).toEqual([4, 0.2, 5, 20]);
+    const written = { ...usage(0, 0, 0, 1_000_000), cacheWriteLongTokens: 1_000_000 };
+    expect(costNanoUsd("claude-opus-5-6", written)).toBe(usdToNanoUsd(8));
+    const opus = MODEL_CATALOG["claude-opus-5-6"];
+    expect(opus).toMatchObject({
+      provider: "anthropic",
+      contextWindow: 1_000_000,
+      maxOutputTokens: 128_000,
+      serverSideFallback: true,
+    });
+    expect([opus?.tier, opus?.recommended, opus?.cheap, opus?.router]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  test("Sonnet 5.6: Sonnet 5.5's prices and limits, chosen only by people", () => {
+    const perMTok = [usage(1e6, 0), usage(0, 0, 1e6), usage(0, 0, 0, 1e6), usage(0, 1e6)].map(
+      (u) => costNanoUsd("claude-sonnet-5-6", u) / 1e9,
+    );
+    expect(perMTok).toEqual([2, 0.1, 2.5, 10]);
+    const written = { ...usage(0, 0, 0, 1_000_000), cacheWriteLongTokens: 1_000_000 };
+    expect(costNanoUsd("claude-sonnet-5-6", written)).toBe(usdToNanoUsd(4));
+    const sonnet = MODEL_CATALOG["claude-sonnet-5-6"];
+    expect(sonnet).toMatchObject({ contextWindow: 1_000_000, maxOutputTokens: 128_000, serverSideFallback: true });
+    expect([sonnet?.tier, sonnet?.recommended, sonnet?.cheap, sonnet?.router]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   test("1-hour cache writes cost twice the input price, and reservations allow for them", () => {
     // Opus 5.5: $4 input, $5 per million for 5-minute writes, $8 for 1-hour ones.
     const written = { ...usage(0, 0, 0, 1_000_000), cacheWriteLongTokens: 800_000 };
@@ -480,6 +519,25 @@ describe("providerCause", () => {
     [429, "daily quota used up at the provider", undefined, "no_credit"],
   ] as const)("%s %s (%s) is %s", (status, message, said, expected) => {
     expect(cause(status, message, said)).toBe(expected);
+  });
+
+  test.each([
+    // llama.cpp, then vLLM, then Ollama
+    ["request (9000 tokens) exceeds the available context size (4096 tokens), try increasing it", "small_context"],
+    [
+      "This model's maximum context length is 8192 tokens. However, your prompt contains 9000 input tokens, which exceeds this limit even without any output tokens.",
+      "small_context",
+    ],
+    [
+      "the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length",
+      "small_context",
+    ],
+    // A long conversation over a large window
+    ["request (140000 tokens) exceeds the available context size (131072 tokens), try increasing it", null],
+    ["This model's maximum context length is 200000 tokens. However, you requested 210000 tokens.", null],
+    ["prompt is too long: 215000 tokens > 200000 maximum", null],
+  ] as const)("a window too small for an agent has a cause of its own: %s", (said, expected) => {
+    expect(cause(400, `provider rejected the request (400): ${said}`, said)).toBe(expected);
   });
 
   test("a refusal that names no cause stays the provider's to say", () => {

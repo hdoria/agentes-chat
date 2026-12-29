@@ -20,7 +20,9 @@ export type RoutinePausedReason =
   | "agent_archived"
   | "agent_not_in_channel"
   | "audience"
-  | "failing";
+  | "failing"
+  /** Its agent ended it: the one thing it waited for happened (`hand_off`'s `end_routine`). */
+  | "done";
 
 /** Failed runs in a row that pause a routine (`failing`). */
 export const ROUTINE_FATIGUE_LIMIT = 5;
@@ -36,18 +38,22 @@ export const ROUTINE_CODE_TEXT: Record<string, string> = {
   agent_not_in_channel: "The agent isn't in the conversation it reports to",
   audience: "The routine's creator can no longer talk to the agent",
   failing: "It failed several times in a row",
+  done: "Ended by its agent: what it waited for happened",
   previous_running: "Skipped: the previous run was still working",
   previous_waiting: "Skipped: the previous run is waiting for a person",
   waiting_computer: "Replaced: it was waiting for the agent's computer",
+  waiting_ai: "Replaced: the agent's AI couldn't run on its computer",
   waiting_plan: "Replaced: it was waiting for the agent's plan to reset",
   waiting_budget: "Replaced: it was waiting for the agent's budget to renew",
   superseded: "Replaced by the next run",
   stale: "Missed: the computer came back too late",
   waiting_plan_late: "Missed: the plan reset too late",
   waiting_budget_late: "Missed: the budget renewed too late",
+  ai_late: "Missed: the agent still had no AI",
   stopped: "Stopped",
   declined: "Not run this time: the plan's owner said no",
   stalled: "Released: nothing moved in it for 20 minutes",
+  ahead_lapsed: "An action approved for its time didn't run",
   no_report: "Ended without a report",
   auto_report: "Reported its final answer",
   handoff_blocked: "Its report could not be delivered",
@@ -63,7 +69,8 @@ export const routineCodeText = (code: string | null | undefined) => (code && ROU
 export const routineJobAlive = (routineRunId: typeof routineRuns.id | SQL) => {
   // Always the outer row's id: a bare "id" inside the subquery would be the job's own.
   const id = routineRunId === routineRuns.id ? sql.raw(`"routine_runs"."id"`) : routineRunId;
-  // Its job, or a later one of a run queued behind another routine of its agent (`queueBehindAgentRoutine`).
+  // Its job, or a later one of a run queued behind another routine of its agent (`queueBehindAgentRoutine`) or that
+  // waits for its AI (`holdForAi`).
   const key = sql`('routine.run:' || ${id}::text)`;
   // A LIKE on a pattern made per row reads no index: it scanned the whole outbox, millions of rows, under the routine's
   // lock. As a byte range (`~>=~`, `~<~`: `text_pattern_ops`, as `outbox_open_dedupe2_idx` is built; ';' comes right

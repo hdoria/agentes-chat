@@ -11,6 +11,7 @@ import {
   createVideos,
   insertMessage,
   type ModelGateway,
+  removeChannelMember,
   requestVideo,
   runVideoCheck,
   type ToolContext,
@@ -281,6 +282,18 @@ describe("a clip from start to post", () => {
 });
 
 describe("a clip that isn't made", () => {
+  test("an agent taken out of the channel meanwhile isn't woken there", async () => {
+    await gemini();
+    script = () => ({ fail: videoBlockedError("the prompt names a real person") });
+    const started = await requestVideo(deps, ctxOf(await runFor()), { prompt: "someone famous dancing" });
+    await removeChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: f.agent.id });
+    const runs = () => f.db.select().from(schema.agentRuns);
+    const before = (await runs()).length;
+    await runVideoCheck(deps, f.org.id, started.id);
+    expect((await agentMessages()).filter((m) => noticeOf(m)?.kind === "video_result")).toHaveLength(1);
+    expect(await runs()).toHaveLength(before);
+  });
+
   test("refused by the provider: nothing billed, the request failed, the agent told why", async () => {
     await gemini();
     script = () => ({ fail: videoBlockedError("the prompt names a real person") });

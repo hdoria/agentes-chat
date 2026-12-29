@@ -1,4 +1,5 @@
 import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, schema, sql } from "@agenteschat/db";
+import { sameLook, validateWidgetLook, type WidgetLook, widgetLookOf } from "@agenteschat/ui/widgets/look";
 import {
   clipText,
   DASHBOARDS_MAX,
@@ -39,6 +40,7 @@ import {
   requireWidget,
   viewerOf,
 } from "./access";
+import { widgetAllows } from "./allow";
 import { publishDashboardChanged, publishWidgetChanged, widgetEvent } from "./events";
 import { forgetWidgetRecipe } from "./recipe-store";
 import { dropWidgetRoutine, refreshWidgetNow, syncWidgetRoutine } from "./refresh";
@@ -73,9 +75,11 @@ import {
   WIDGET_FAILURES,
   WIDGET_PROMPT_MAX,
   WIDGET_TITLE_MAX,
+  type WidgetAllowView,
   type WidgetDetailView,
   type WidgetFormat,
   type WidgetLastRunView,
+  type WidgetPressView,
   type WidgetRow,
   type WidgetSchedule,
   type WidgetSize,
@@ -286,6 +290,7 @@ function toWidgetView(
   lastFailureCode: string | null = null,
   step: WidgetStepView | null = null,
   last: LastSlot | null = null,
+  allow: WidgetAllowView[] = [],
 ): WidgetView {
   const schedule: WidgetSchedule = isWidgetSchedule(row.schedule) ? row.schedule : "manual";
   const status: WidgetStatus = isStatus(row.status) ? row.status : "building";
@@ -298,6 +303,7 @@ function toWidgetView(
     format: isWidgetFormat(row.format) ? row.format : "auto",
     kind: isWidgetKind(row.kind) ? row.kind : null,
     spec: row.spec ? widgetSpecOf(row.spec) : null,
+    look: widgetLookOf(row.look),
     sources: row.sources,
     layout: { position: row.position, w: fitWidth(row.w), h: fitHeight(row.h) },
     schedule,
@@ -309,6 +315,7 @@ function toWidgetView(
             code: row.failureCode ?? WIDGET_FAILURES.error,
             detail: row.failureDetail ?? null,
             ...(row.failureCode === "failing" && lastFailureCode ? { cause: lastFailureCode } : {}),
+            ...(allow.length > 0 ? { allow } : {}),
           }
         : null,
     wait: status === "building" || status === "updating" ? wait : null,
@@ -442,6 +449,7 @@ export async function widgetViews(
       .filter((r) => r.routineId && (r.status === "building" || r.status === "updating"))
       .map(async (r) => steps.set(r.id, await widgetStep(db, r.orgId, r, viewer?.userId ?? null))),
   );
+  const allows = await widgetAllows(db, rows, viewer ?? null);
   const who = viewer?.membership ? { userId: viewer.userId, membership: viewer.membership } : null;
   return Promise.all(
     rows.map(async (r) => {
@@ -468,6 +476,7 @@ export async function widgetViews(
         lastFailure.get(r.id) ?? null,
         steps.get(r.id) ?? null,
         r.routineId ? (lastSlot.get(r.routineId) ?? null) : null,
+        allows.get(r.id),
       );
     }),
   );
@@ -1064,6 +1073,13 @@ function scheduleOf(raw: unknown): WidgetSchedule {
   return raw;
 }
 
+/** A look as given (null: the standard look), or a 400 that says what a look is. */
+function lookOf(raw: unknown): WidgetLook | null {
+  const checked = validateWidgetLook(raw);
+  if (!checked.ok) throw new ValidationError(checked.error, DASHBOARD_ERRORS.invalidLook);
+  return checked.look;
+}
+
 function sizeOf(raw: unknown): WidgetSize | undefined {
   if (raw === undefined) return undefined;
   if (!isWidgetSize(raw)) throw new ValidationError("Unknown size");
@@ -1159,6 +1175,8 @@ export async function insertWidget(
     createdByRunId?: string | null;
     routineCreatorUserId?: string | null;
     titleSetByUser?: boolean;
+    /** How it is drawn (ADR 0324): an agent's choice, checked here. */
+    look?: WidgetLook | null;
     draft?: boolean;
   },
 ): Promise<WidgetRow> {
@@ -1171,6 +1189,7 @@ export async function insertWidget(
     if (!checked.ok) throw new ValidationError(checked.error);
     spec = checked.spec;
   }
+  const look = lookOf(input.look);
   const format: WidgetFormat = isWidgetFormat(input.format) ? input.format : "auto";
   const schedule = draft ? "manual" : scheduleOf(input.schedule);
   const layout = sizeToLayout(input.size ?? defaultSize(format === "auto" ? (spec?.kind ?? null) : format));
@@ -1196,6 +1215,7 @@ export async function insertWidget(
         format,
         kind: spec ? spec.kind : format === "auto" ? null : format,
         spec: spec ? (spec as unknown as Record<string, unknown>) : null,
+        look: look as Record<string, unknown> | null,
         sources: (input.sources ?? []).slice(0, 20),
         position: fill.next,
         w: layout.w,
@@ -1233,9 +1253,9 @@ export async function insertWidget(
 }
 
 /**
- * Title, instructions, schedule, alert (its recipient becomes the person who changed it), size, or another board the
- * person edits (editors). A schedule change goes through `syncWidgetRoutine`. Whoever writes its instructions or
- * moves it becomes its person (`createdByUserId`).
+ * Title, instructions, schedule, alert (its recipient becomes the person who changed it), size, look (kept from then
+ * on, ADR 0324 §2), or another board the person edits (editors). A schedule change goes through `syncWidgetRoutine`.
+ * Whoever writes its instructions or moves it becomes its person (`createdByUserId`).
  */
 export async function updateWidget(
   deps: DashboardDeps,
@@ -1288,6 +1308,12 @@ export async function updateWidget(
     const layout = sizeToLayout(size);
     set.w = layout.w;
     set.h = layout.h;
+  }
+  if (patch.look !== undefined) {
+    // A person's look stays: its agent never changes it again (ADR 0324 §2), even when it is the standard one.
+    const look = lookOf(patch.look);
+    if (!sameLook(look, widgetLookOf(widget.look))) set.look = look as Record<string, unknown> | null;
+    if (!widget.lookSetByUser) set.lookSetByUser = true;
   }
   if (patch.agentId !== undefined && patch.agentId !== widget.agentId) {
     await requireReachableAgent(deps.db, orgId, patch.agentId, actorId, membership);
@@ -1608,6 +1634,15 @@ async function widgetStep(
   };
 }
 
+/** A press as its history row keeps it (ADR 0324 §5), or null for an agent's update. */
+function pressOf(raw: unknown, by: { id: string; name: string } | null): WidgetPressView | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.button === "string") return { by, button: r.button };
+  if (typeof r.check === "string") return { by, check: r.check, done: r.done === true };
+  return null;
+}
+
 /** A widget's latest updates, newest first (at most `WIDGET_HISTORY_KEPT`). No access check: callers check. */
 export async function widgetHistory(
   db: Executor,
@@ -1616,13 +1651,14 @@ export async function widgetHistory(
   limit = WIDGET_HISTORY_KEPT,
 ): Promise<WidgetUpdateView[]> {
   const rows = await db
-    .select()
+    .select({ update: dashboardWidgetUpdates, byName: users.name })
     .from(dashboardWidgetUpdates)
+    .leftJoin(users, eq(users.id, dashboardWidgetUpdates.pressedByUserId))
     .where(and(eq(dashboardWidgetUpdates.orgId, orgId), eq(dashboardWidgetUpdates.widgetId, widgetId)))
     .orderBy(desc(dashboardWidgetUpdates.createdAt), desc(dashboardWidgetUpdates.id))
     .limit(Math.max(1, Math.min(limit, WIDGET_HISTORY_KEPT)));
   return rows.map(
-    (r): WidgetUpdateView => ({
+    ({ update: r, byName }): WidgetUpdateView => ({
       id: r.id,
       at: r.createdAt.toISOString(),
       status: r.status === "failed" ? "failed" : "ok",
@@ -1631,6 +1667,7 @@ export async function widgetHistory(
       failureCode: r.failureCode,
       change: r.change,
       costUsd: r.costNanoUsd > 0 ? r.costNanoUsd / 1e9 : null,
+      press: pressOf(r.press, r.pressedByUserId && byName ? { id: r.pressedByUserId, name: byName } : null),
     }),
   );
 }

@@ -4,7 +4,7 @@ import { standingActive } from "@agenteschat/client/lib/billing";
 import { firstName, joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
-import { providerLabel } from "@agenteschat/client/lib/providers";
+import { makerName } from "@agenteschat/client/lib/providers";
 import { isRightHand, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { firstRunRowState } from "@agenteschat/client/lib/setup-checklist";
@@ -86,14 +86,8 @@ export function WelcomeWizard({ onDone }: { onDone: (handOff: boolean) => void }
     role: mine[0]?.role.trim() ?? "",
     personal,
   };
-  const left = board.rows.filter((r) => !r.done).length;
-  const readyText = !board.ready
-    ? ""
-    : board.ownNoAi && own
-      ? t("arrival.welcome.ready.noAi", agentGrammar(own.name))
-      : left === 0
-        ? ""
-        : t("arrival.welcome.ready.left", { count: left });
+  const left = board.ready ? board.rows.filter((r) => !r.done).length : 0;
+  const readyText = board.ready && board.ownNoAi && own ? t("arrival.welcome.ready.noAi", agentGrammar(own.name)) : "";
   const words: Record<WelcomeStep, { title: string; text: string }> = {
     hello: {
       title: first
@@ -112,7 +106,10 @@ export function WelcomeWizard({ onDone }: { onDone: (handOff: boolean) => void }
     },
     memory: { title: t("arrival.welcome.memory.title"), text: t("arrival.welcome.memory.text") },
     routines: { title: t("arrival.welcome.routines.title"), text: t("arrival.welcome.routines.text") },
-    ready: { title: t("arrival.welcome.ready.title"), text: readyText },
+    ready: {
+      title: left > 0 ? t("arrival.welcome.ready.left", { count: left }) : t("arrival.welcome.ready.title"),
+      text: readyText,
+    },
   };
   const step = STEPS[at] ?? "hello";
   const last = at === STEPS.length - 1;
@@ -361,7 +358,7 @@ function aiName(t: TFunction, agent: Agent, mark: string | null | undefined): st
   const brain = agent.brain;
   if (brain && brain.kind !== "model")
     return planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null }));
-  return mark ? providerLabel(mark) : null;
+  return makerName(mark);
 }
 
 function Board({ rows, delivery }: { rows: BoardRow[]; delivery: FirstDelivery | null }) {

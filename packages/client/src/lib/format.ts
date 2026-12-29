@@ -69,6 +69,10 @@ export function formatPercent(locale: string, value: number) {
   return fmt(value, value < 10 ? 1 : 0);
 }
 
+/** A share (0.05 is 5%) where small ones matter: one decimal, two under 1% ("4.3%", "0.06%"). */
+export const formatShare = (locale: string, share: number) =>
+  numberFormat(locale, { style: "percent", maximumFractionDigits: share < 0.01 ? 2 : 1 }).format(share);
+
 /** "1.240" */
 export const formatInt = (locale: string, value: number) => numberFormat(locale).format(Math.round(value));
 
@@ -106,15 +110,14 @@ export const clockAt = (locale: string, iso: string, now = new Date()) =>
 
 /**
  * "12 out", "Oct 12", "10月12日", with the year when asked ("12 out 2025", "Oct 12, 2025"): each language's own order,
- * the short month without its period and without the "de" Portuguese and Spanish put around it.
+ * the short month without its period and without the "de" Portuguese and Spanish put around it. Read from the whole
+ * date: Hermes on iOS cuts `formatToParts` at every space, which left "31 de dez." there.
  */
 export const formatShortDate = (locale: string, iso: string, year = false, timeZone?: string) =>
   dateFormat(locale, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), ...inZone(timeZone) })
-    .formatToParts(new Date(iso))
-    .map((p) =>
-      p.type === "month" ? p.value.replace(/\.$/, "") : p.type === "literal" ? p.value.replace(/^ de $/, " ") : p.value,
-    )
-    .join("");
+    .format(new Date(iso))
+    .replace(/([^\d\s]{2})\./, "$1")
+    .replace(/ de /g, " ");
 
 /**
  * When a conversation last moved, as a list of conversations says it (the phone's home and the web's sidebar): the
@@ -203,6 +206,10 @@ export const lowerFirst = (s: string, locale?: string) =>
 export const formatWeekday = (locale: string, iso: string) =>
   capitalize(dateFormat(locale, { weekday: "long" }).format(new Date(iso)));
 
+/** A moment in the days ahead, by its weekday and time ("Friday 9:00 PM"). */
+export const formatWeekdayTime = (locale: string, iso: string) =>
+  dateFormat(locale, { weekday: "long", hour: clockHour(locale), minute: "2-digit" }).format(new Date(iso));
+
 /** Day divider label: "Hoje", "Ontem", a weekday within the week ("Segunda-feira"), "12 out", "12 out 2025". */
 export function dayLabel(t: TFunction, locale: string, iso: string, now = new Date()) {
   const days = daysBetween(iso, now);
@@ -211,6 +218,10 @@ export function dayLabel(t: TFunction, locale: string, iso: string, now = new Da
   if (days > 1 && days < 7) return formatWeekday(locale, iso);
   return formatShortDate(locale, iso, new Date(iso).getFullYear() !== now.getFullYear());
 }
+
+/** A moment past, its day and its time: "Today · 9:50 PM", "12 out · 21:50". */
+export const dayAndTime = (t: TFunction, locale: string, iso: string, now = new Date()) =>
+  `${dayLabel(t, locale, iso, now)} · ${formatTime(locale, iso)}`;
 
 /** Intl.RelativeTimeFormat's own words, for engines without it (the phone's Hermes has only Collator, DateTimeFormat and NumberFormat). */
 const RELATIVE_DAYS: Record<AppLocale, readonly [string, string, string]> = {
@@ -348,6 +359,12 @@ export function upcomingAt(t: TFunction, locale: string, iso: string, now = new 
       .format(new Date(iso))
       .replace(/\.$/, "")} ${time}`;
   return formatShortDate(locale, iso, false, timeZone);
+}
+
+/** When something is set for, whether it is still coming or went by: "today 18:30", "tomorrow 09:00", else its day. */
+export function setFor(t: TFunction, locale: string, iso: string, now = new Date()) {
+  const days = -daysBetween(iso, now);
+  return days === 0 || days === 1 ? upcomingAt(t, locale, iso, now) : nextLabel(locale, iso);
 }
 
 /** Time left: "24 h", "5 dias", "45 min", to the nearest unit shown, so a fresh day reads "24 h" (at least 1 min). */

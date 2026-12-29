@@ -24,7 +24,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupIntro, useSetupSettled, useSetupSteps } from "@/components/AgentSetup";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerButton, type ModelPickerForm } from "@/components/ai/ModelPicker";
-import { DmMoreMenu } from "@/components/ConversationMenu";
+import { DmMoreMenu, type HeaderOpeners } from "@/components/ConversationMenu";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
 import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
@@ -40,6 +40,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useLineFit } from "@/hooks/useLineFit";
 import { useAgentPresence } from "@/hooks/usePresence";
 import { usePageTitle } from "@/lib/page-title";
+import { prefetchConversation } from "@/lib/prefetch";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
@@ -57,6 +58,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       const res = await api.dms.open(org.id, target);
       // A DM opened for the first time is in the DM list from its own answer: its search holds to it.
       if (res.dm) addDm(qc, org.id, res.dm);
+      // Its messages now, not once the page has everyone's names too.
+      prefetchConversation(qc, api, org.id, res.channelId);
       return res;
     },
     staleTime: Number.POSITIVE_INFINITY,
@@ -117,7 +120,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const role = agent ? agent.role || `@${agent.handle}` : "";
   // A read-only DM keeps its history and offers the agent's channel in place of the composer.
   const noDm = Boolean(agent) && !writesDm(org, agent);
-  // The right hand (ADR 0137) says what it is in place of an owner.
+  // The right hand (ADR 0137) says what it is in place of an owner; its first message says how it works.
   const agentLine = agent
     ? rightHand
       ? t("rightHand.label")
@@ -178,19 +181,44 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             {agent && <AgentTasksPill counts={form.counts} />}
             {agent &&
               (rightHand ? (
-                <RightHandMinePicker agent={agent} header form={form.brain} />
+                <RightHandMinePicker agent={agent} header form={form.brain} opener={form.menu?.model} />
               ) : (
-                <ModelPickerButton agent={agent} className="channel__brain" saysNoAi form={form.brain} />
+                <ModelPickerButton
+                  agent={agent}
+                  className="channel__brain"
+                  saysNoAi
+                  form={form.brain}
+                  opener={form.menu?.model}
+                />
               ))}
             {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its
                 public card gets the sidebar's head alone, so the way in stays for one who may still watch it. */}
-            {agent && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
-            {!noDm && <CallButton channelId={dm.data.channelId} name={name} />}
+            {agent && (
+              <ComputerButton
+                agent={agent}
+                queueOnly={side?.docked && seesDetails(agent)}
+                opener={form.menu?.computer}
+              />
+            )}
+            {!noDm && canTalk(agent) && <CallButton channelId={dm.data.channelId} name={name} agentId={agent?.id} />}
             {/* The same field as a channel's, held to this DM. */}
-            <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
+            <HeaderSearch
+              channelId={dm.data.channelId}
+              onOpen={onSearch}
+              searching={searching}
+              dm
+              inMenu={Boolean(agent && form.menu)}
+            />
             {/* Its own list, as its right click elsewhere, with this conversation's background. */}
-            <DmMoreMenu channelId={dm.data.channelId} name={name} agent={agent} person={person} />
-            {side && (
+            <DmMoreMenu
+              channelId={dm.data.channelId}
+              name={name}
+              agent={agent}
+              person={person}
+              header={agent ? form.menu : undefined}
+              side={side}
+            />
+            {side && !(agent && form.menu) && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -248,7 +276,13 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             // Its audience takes me, but its plan answers only its owner: why, and the way out, before I write.
             <PlanOwnerOnlyNote agent={agent} />
           ) : undefined,
-        emptyText: agent ? t("dm.emptyAgent", agentGrammar(agent.name)) : undefined,
+        emptyText: agent ? (
+          <>
+            {t("dm.emptyAgent", agentGrammar(agent.name))}
+            <br />
+            {t("dm.onlyYou")}
+          </>
+        ) : undefined,
         emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name)) : t("chat.sayHiPerson", { name }),
         suggestions: agent && !noDm ? greetingSuggestions(t, agent.role) : [],
       }}
@@ -271,6 +305,8 @@ const HEAD_FORMS: readonly HeadForm[] = [
 interface HeadForm {
   brain: ModelPickerForm;
   counts: boolean;
+  /** On a phone an agent's header keeps its tasks, the call and the ⋯, which holds the rest. */
+  menu?: HeaderOpeners;
 }
 
 /**
@@ -310,10 +346,18 @@ function DmHeadLine({
   const phone = useMediaQuery(COMPACT_QUERY);
   const step = useLineFit(ref, fit ? HEAD_FORMS.length : 1, fitKey, headFits);
   const form = HEAD_FORMS[step] ?? { brain: "full", counts: false };
+  const model = useRef<(() => void) | null>(null);
+  const computer = useRef<(() => void) | null>(null);
   return (
     <div ref={ref} className="ac-actline channel__line">
       {who}
-      <div className="channel__acts">{acts({ brain: form.brain, counts: phone || form.counts })}</div>
+      <div className="channel__acts">
+        {acts({
+          brain: form.brain,
+          counts: phone || form.counts,
+          ...(phone ? { menu: { model, computer } } : {}),
+        })}
+      </div>
     </div>
   );
 }

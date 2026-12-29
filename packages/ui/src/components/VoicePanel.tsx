@@ -95,20 +95,27 @@ export function VoiceToggle({
   );
 }
 
+/** How often the meter shows the level (ms): the call measures it as often. */
+export const VOICE_LEVEL_MS = 50;
+
 /**
  * A microphone's level as a thin bar, so a person sees their voice reach it before anyone says they can't hear them.
- * Read from `level` every frame and drawn straight to the bar: never React state.
+ * Read from `level` every `VOICE_LEVEL_MS` and drawn straight to the bar: never React state.
  */
+
 export function VoiceLevel({ level, label }: { level: { current: number }; label: string }) {
   const bar = useRef<HTMLSpanElement>(null);
+  // At the pace the level is measured, and only when it moved: a style written on every display frame keeps the
+  // page restyling and compositing for a bar that reads the same.
   useEffect(() => {
-    let frame = 0;
-    const draw = () => {
-      bar.current?.style.setProperty("--level", String(Math.max(0, Math.min(1, level.current))));
-      frame = requestAnimationFrame(draw);
-    };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    let shown = "";
+    const timer = setInterval(() => {
+      const next = Math.max(0, Math.min(1, level.current)).toFixed(2);
+      if (next === shown) return;
+      shown = next;
+      bar.current?.style.setProperty("--level", next);
+    }, VOICE_LEVEL_MS);
+    return () => clearInterval(timer);
   }, [level]);
   return (
     <span className="ac-voice-level" role="img" aria-label={label} title={label}>

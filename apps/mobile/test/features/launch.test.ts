@@ -1,119 +1,117 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
-  agentAt,
-  FACES,
-  FOUND,
-  FOUND_TOTAL,
+  bankAt,
+  bankOf,
+  cloudsGo,
+  dipAt,
+  FOLDED,
   faceAt,
-  glassAt,
-  jumpAt,
-  LAUNCH,
+  feetOf,
+  foldTick,
+  goesWith,
+  LANDS,
   LOGO,
-  SHARDS,
-  shardAt,
+  leapAt,
+  OFF,
+  openedAt,
+  pageAt,
+  type Stage,
+  skyAsks,
+  skyAt,
+  UNFOLDED,
   waitLine,
 } from "../../src/features/launch/logic";
+import { CLOUD_ART, SKY_CLOUDS } from "../../src/sky/pixel-sky";
 
-const source = (path: string) => readFileSync(join(import.meta.dir, "../..", path), "utf8");
+const SCREENS: Stage[] = [
+  { width: 402, height: 874, bar: 118 },
+  { width: 360, height: 780, bar: 80 },
+  { width: 820, height: 1180, bar: 80 },
+];
 
-describe("launch splash: hide and seek", () => {
-  test("starts on the native image: the app's agent (its body 400 of 512 px at 120 pt) on the app's background", () => {
-    expect(LOGO).toBeCloseTo(93.75, 5);
-    const config = source("app.config.ts");
-    expect(config).toContain('image: "./assets/images/splash-icon.png",');
-    expect(config).toContain('backgroundColor: "#ffffff",');
-    expect(config).toContain('dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#0f0f0e" },');
-    const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain(
-      "drawAgent(asCtx(rec), PAD, PAD, LOGO, { color: LOGO_LOOK.color, eyes: LOGO_LOOK.eyes, pose });",
-    );
-    expect(splash).toContain(
-      "style={[styles.mark, { left: width / 2 - BOX / 2, top: height / 2 - BOX / 2 }, agentStyle]}",
-    );
-    // The screen's plain color over the glass at first, going as the glass fogs in over the app.
-    expect(splash).toContain("const plain = useSharedValue(reduced ? 0 : 1);");
-    expect(splash).toContain("plain.set(withTiming(0, { duration: LAUNCH.fogIn * 1000 }));");
+test("one line only once it's late: why it waits", () => {
+  expect(waitLine(false, true)).toBeNull();
+  expect(waitLine(true, false)).toBe("slow");
+  expect(waitLine(true, true)).toBe("offline");
+});
+
+describe("the sky the app opens on", () => {
+  /** Where the top of a cloud is once the fold is over, `up` or not as it began. */
+  const ends = (stage: Stage, { y, depth }: (typeof SKY_CLOUDS)[number], bar: number | null, up: number) =>
+    openedAt(y, depth, stage) + skyAt(FOLDED, up, goesWith(depth, skyAsks(stage)), cloudsGo(depth, stage, bar));
+
+  test("folds into the home's: every cloud ends where the home draws it, whatever its bar measures", () => {
+    for (const stage of SCREENS)
+      for (const bar of [stage.bar, stage.bar - 2, stage.bar + 26])
+        for (const up of [0, 1])
+          for (const cloud of SKY_CLOUDS) expect(ends(stage, cloud, bar, up)).toBeCloseTo(bar + cloud.y, 6);
   });
 
-  test("the app shows faintly behind a fogged glass: a real blur on iOS, the screen's color alone elsewhere", () => {
-    const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain('const blurred = Platform.OS === "ios";');
-    expect(splash).toContain("<BlurView");
-    expect(splash).toContain("backgroundColor: withAlpha(c.bg, blurred ? FOG_BLURRED : FOG_PLAIN)");
-  });
-
-  test("one line only once it's late: why it waits", () => {
-    expect(waitLine(false, true)).toBeNull();
-    expect(waitLine(true, false)).toBe("slow");
-    expect(waitLine(true, true)).toBe("offline");
-  });
-
-  test("it counts with its eyes closed, then finds you: wide eyes, a jump, a smile, and it goes", () => {
-    expect(FACES[0]?.expression).toBe("closed");
-    expect(FACES[1]?.expression).toBe("surprised");
-    expect(FACES[2]?.expression).toBe("happy");
-    expect(faceAt(0.5, false)).toBe(0);
-    expect(faceAt(0, true)).toBe(1);
-    expect(faceAt(FOUND.smileAt + 0.01, true)).toBe(2);
-    expect(jumpAt(0)).toBe(0);
-    expect(jumpAt(FOUND.jump / 2)).toBeCloseTo(FOUND.height, 5);
-    expect(jumpAt(FOUND.jump)).toBe(0);
-    expect(agentAt(FOUND.fadeAt)).toBe(1);
-    expect(agentAt(FOUND_TOTAL)).toBe(0);
-    // It may find you only once the app is ready and it has counted a moment.
-    expect(LAUNCH.counting).toBeGreaterThanOrEqual(0.8);
-    const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain("if (ready && counted && !found) setFound(true);");
-    // Counted from the moment it is in view, never under the native image.
-    expect(splash).toMatch(
-      /onShown\(\);\s*count\.current = setTimeout\(\(\) => setCounted\(true\), LAUNCH\.counting \* 1000\);/,
-    );
-  });
-
-  test("the glass bursts into pixels that fly off and are gone before the agent is", () => {
-    expect(glassAt(0)).toBe(1);
-    expect(glassAt(FOUND.glass)).toBe(0);
-    expect(SHARDS.length).toBeGreaterThan(40);
-    for (const shard of SHARDS) {
-      expect(shardAt(shard, 0)).toBeNull();
-      expect(shardAt(shard, FOUND.burst)).toBeNull();
-      const mid = shardAt(shard, FOUND.burst / 2);
-      expect(mid).not.toBeNull();
-      expect(Math.hypot(mid?.dx ?? 0, mid?.dy ?? 0)).toBeLessThanOrEqual(shard.reach);
+  test("over any other screen it leaves nothing behind, the agent on its cloud included", () => {
+    for (const stage of SCREENS) {
+      for (const cloud of SKY_CLOUDS) {
+        const tall = CLOUD_ART[cloud.shape].length * 4;
+        expect(ends(stage, cloud, null, 0) + tall).toBeLessThanOrEqual(0);
+      }
+      const away = bankAt(FOLDED, 0, 0, cloudsGo("hero", stage, null));
+      expect(feetOf(stage) + away).toBeLessThanOrEqual(0);
+      expect(bankOf(stage) + CLOUD_ART.bank.length * 4 + away).toBeLessThanOrEqual(0);
     }
-    expect(FOUND.burst).toBeLessThanOrEqual(FOUND_TOTAL);
+  });
+});
+
+describe("the fold's clock", () => {
+  /** What it says after each of these frames, so many ms long. */
+  const after = (frames: number[]) => {
+    let tick = UNFOLDED;
+    return frames.map((frame) => {
+      tick = foldTick(tick, frame);
+      return tick.f;
+    });
+  };
+
+  test("starts once the screen under it is drawn, however long the frame that drew it took", () => {
+    expect(after([17, 2000, 17, 17, 17])).toEqual([-1, -1, -1, 0, 17]);
   });
 
-  test("the game runs on one clock on the UI thread; the app in view from the find; reduced motion fades", () => {
-    const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain(
-      "exit.set(withTiming(FOUND_TOTAL, { duration: FOUND_TOTAL * 1000, easing: Easing.linear }, end));",
-    );
-    // Back on the JS thread only through a function of that thread (never one made on the UI thread).
-    expect(splash).toContain("if (finished) scheduleOnRN(finish);");
-    expect(splash).not.toContain("scheduleOnRN(() =>");
-    const exit = splash.slice(splash.indexOf("if (!found) return;"));
-    expect(exit.indexOf("markRevealed();")).toBeLessThan(exit.indexOf("if (reduced) {"));
-    expect(splash).toContain("shown.set(withTiming(0, { duration: LAUNCH.reducedExit * 1000 }, end));");
-    // Touches reach the app as soon as it finds you.
-    expect(splash).toContain('pointerEvents={found ? "none" : "auto"}');
-    expect(source("src/features/launch/launched.ts")).toMatch(
-      /markRevealed\(\): void \{\s*if \(revealed\) return;[^}]*markInView\(\);/,
-    );
-    // Nothing waits for the brand fonts: they are in the app's build.
-    const root = source("app/_layout.tsx");
-    expect(root).toContain("const ready = !session.pending && (!signedIn || !org.loading) && down === null;");
-    expect(root).not.toContain("useAppFonts");
-    // Conversas is in place under the splash: nothing arrives over it; the right hand still wakes once in view.
-    expect(source("src/features/chats/ChatsScreen.tsx")).not.toContain("<Arrive");
-    expect(source("src/features/chats/HomeEntrance.tsx")).toContain("const inView = useRevealed();");
+  test("starts all the same on a phone whose frames never come on time", () => {
+    const slow = after(Array(20).fill(120));
+    expect(slow.indexOf(0)).toBeLessThan(5);
   });
 
-  test("waiting on the person the agent goes up and the panel comes in", () => {
-    const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain("const asking = Boolean(waiting) && !found;");
-    expect(splash).toContain('pointerEvents={asking ? "auto" : "none"}');
+  test("is held by a long frame, never taken past what it was to show, and ends where the home rests", () => {
+    const [, start, held, on] = after([17, 17, 900, 17]);
+    expect(start).toBe(0);
+    expect(held).toBeLessThanOrEqual(60);
+    expect(on).toBe((held ?? 0) + 17);
+    expect(after(Array(60).fill(17)).at(-1)).toBe(FOLDED);
+  });
+});
+
+describe("the agent that opens the app", () => {
+  const from = { x: 201, feet: 484, size: LOGO };
+  const to = { x: 42, feet: 155, size: 20 };
+
+  test("leaps from the launch image to exactly where the right hand's face is, which shows once it is there", () => {
+    expect(leapAt(0, from, to)).toMatchObject(from);
+    const landed = leapAt(LANDS, from, to);
+    expect(landed.x).toBeCloseTo(to.x, 6);
+    expect(landed.feet).toBeCloseTo(to.feet, 6);
+    expect(landed.size).toBeCloseTo(to.size, 6);
+    expect(faceAt(LANDS - 1)).toBe(0);
+    expect(faceAt(LANDS)).toBeGreaterThan(0.5);
+  });
+
+  test("its cloud, before its feet until it is off it, never comes up over its face as it leaps", () => {
+    for (const stage of SCREENS) {
+      const stands = { x: stage.width / 2, feet: feetOf(stage), size: LOGO };
+      const goes = cloudsGo("hero", stage, stage.bar);
+      for (let f = 0; f <= OFF; f += 5)
+        expect(bankAt(f, 0, 0, goes) + dipAt(f)).toBeGreaterThanOrEqual(leapAt(f, stands, to).feet - stands.feet - 1);
+    }
+  });
+
+  test("a home nobody is opening the app on has its face, and its page in its place", () => {
+    for (const f of [-1, FOLDED, FOLDED + 50]) expect([faceAt(f), pageAt(f)]).toEqual([1, 0]);
   });
 });

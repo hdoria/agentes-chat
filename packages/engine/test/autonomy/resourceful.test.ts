@@ -10,6 +10,7 @@ import {
   usageSummary,
   WEB_USAGE_PROVIDER,
 } from "../../src";
+import { NUDGE_LANGUAGE_LINE } from "../../src/continuation";
 import { routineDeps, routineRow, routineRunRow } from "../routine-fixtures";
 import { closeWorlds, type World, world } from "./harness";
 import { assertInvariants } from "./invariants";
@@ -49,7 +50,7 @@ async function fireRoutine(w: World, handle: string, prompt: string) {
     target: { type: "channel", channelId: w.channelId },
     trigger: { type: "schedule", phrase: "a cada hora" },
   });
-  const queued = await queueRoutineRun({ db: w.db }, await routineRow(w.f, routine.id), new Date(), "manual");
+  const queued = await queueRoutineRun({ db: w.db }, await routineRow(w.f, routine.id), new Date(), "schedule");
   if (!queued) throw new Error("not queued");
   await executeRoutineRun(routineDeps(w.f), queued.id);
   await w.settle();
@@ -94,6 +95,8 @@ scenario(
     // The held report answers with the nudge, naming the web among its means.
     expect(calls[0]?.result).toContain("Not posted yet");
     expect(calls[0]?.result).toContain("web_search");
+    // A routine's run has no language line of its own: the hold ends with the rule, so its report keeps the people's.
+    expect(calls[0]?.result).toContain(`\n\n${NUDGE_LANGUAGE_LINE}`);
     expect(calls[1]?.result).toContain("https://news.example.com/banco-azul");
     // The judge read what the run really has.
     const [held] = w.judgedAs("follow_through");

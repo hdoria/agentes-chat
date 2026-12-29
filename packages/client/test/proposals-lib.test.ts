@@ -3,6 +3,7 @@ import { resources } from "@agenteschat/i18n";
 import i18next, { type TFunction } from "i18next";
 import type { Proposal } from "../src/api/types";
 import {
+  accessLines,
   addedWords,
   appLabel,
   cardHead,
@@ -219,6 +220,23 @@ describe("a card of proposals", () => {
     expect(appLabel(t, { id: "connector:c1", label: "Linear", on: true, level: "read" })).toBe(
       "Linear · access.level.read",
     );
+    // Tools one by one: each its own line, on or off, never only that there is a choice of them.
+    const stripe = {
+      id: "connector:c2",
+      label: "Stripe",
+      on: true,
+      tools: [
+        { name: "zap_frob", on: true },
+        { name: "zap_quux", on: false },
+      ],
+    };
+    const lines = accessLines([{ id: "browser:use", label: "Use a browser", on: true }, stripe]);
+    expect(lines.map((l) => [l.on, appLabel(t, l)])).toEqual([
+      [true, "scopes.browser_use.label=Use a browser"],
+      [true, "Stripe · Zap frob"],
+      [false, "Stripe · Zap quux"],
+    ]);
+    expect(new Set(lines.map((l) => l.id)).size).toBe(3);
   });
 
   test("the head: what one row changes, how many agents several change, or one agent's changes", () => {
@@ -337,6 +355,7 @@ describe("the review's line as people read it (ADR 0219)", () => {
 
   test("the server's own lines from before read in the reader's language, on any change", () => {
     const lines: [string, string][] = [
+      ["It couldn't be reviewed now, so it wasn't applied.", "proposals.reviewLine.noReviewLegacy"],
       ["The review gave no answer.", "proposals.reviewLine.noAnswer"],
       ["Left out after review.", "proposals.reviewLine.leftOut"],
       ["The rule it made was refused by the content checks.", "proposals.reviewLine.ruleRefused"],

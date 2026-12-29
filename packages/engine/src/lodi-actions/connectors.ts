@@ -4,6 +4,7 @@ import { deleteBrowserProfile, renameBrowserProfile, setBrowserProfileAgents } f
 import { moveConnectionToTeam, renameConnection, revokeConnection } from "../connectors/connections";
 import { saveCustomTools, type ToolDecision } from "../connectors/custom";
 import { removeOwnOAuthClient } from "../connectors/own-client";
+import { activeService } from "../connectors/transport";
 import { DB_ACTIONS, revokeDatabaseConnection, updateDatabaseConnection } from "../databases/connections";
 import { NotFoundError, ValidationError } from "../errors";
 import { deleteIntegrationApp, updateIntegrationApp } from "../integrations/apps";
@@ -37,8 +38,7 @@ async function connectionNamed(ctx: Ctx, person: string, name: string) {
     .from(connectorConnections)
     .where(
       and(
-        eq(connectorConnections.orgId, ctx.orgId),
-        isNull(connectorConnections.revokedAt),
+        activeService(ctx.orgId),
         or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, person)),
       ),
     );

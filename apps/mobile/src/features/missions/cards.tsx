@@ -15,7 +15,7 @@ import {
 import { plainInline } from "@agenteschat/client/lib/markdown";
 import { lastLines } from "@agenteschat/client/lib/missions";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Text as RNText, StyleSheet, View } from "react-native";
 import {
   Button,
   CHROME_MAX_SCALE,
@@ -26,6 +26,7 @@ import {
   LineIcon,
   MESSAGE_CARD_X,
   PlanTrack,
+  Pressable,
   Text,
   useTheme,
   useToast,
@@ -316,6 +317,7 @@ export function ReviewCardView({ review: r, mission }: { review: MissionReview; 
                     title={t("mobile.mission.review.whatChange")}
                     placeholder={t("mobile.mission.review.changesPlaceholder")}
                     submitLabel={t("mobile.mission.review.sendChanges")}
+                    keep={`mission-changes:${r.id}`}
                     onSubmit={(note) =>
                       act.mutateAsync({ outcome: "changes", note }).then(
                         () => {
@@ -326,7 +328,10 @@ export function ReviewCardView({ review: r, mission }: { review: MissionReview; 
                             ...(agentId ? { agentId } : {}),
                           });
                         },
-                        () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+                        () => {
+                          toast({ title: t("mobile.app.failed"), icon: "x" });
+                          return false;
+                        },
                       )
                     }
                   />,
@@ -556,6 +561,7 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
                     title={t("mobile.mission.plan.changeTitle")}
                     placeholder={t("mobile.mission.plan.changePlaceholder")}
                     submitLabel={t("mobile.app.send")}
+                    keep={`mission-plan:${m.id}`}
                     onSubmit={(text) =>
                       api.missions.message(orgId, m.id, text).then(
                         (out) => {
@@ -567,7 +573,10 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
                             agentId: m.agentId,
                           });
                         },
-                        () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+                        () => {
+                          toast({ title: t("mobile.app.failed"), icon: "x" });
+                          return false;
+                        },
                       )
                     }
                   />,

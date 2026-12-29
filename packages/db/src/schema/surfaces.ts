@@ -131,6 +131,12 @@ export const surfaceCalls = pgTable(
     userId: text(),
     orgId: uuid(),
     externalHash: text(),
+    /**
+     * A posted message of a sender with several places (ADR 0326): `judge` when the judge picked where it went (the
+     * current place or another), `current` when it stayed where the sender was. `switched`: the judge moved it, and the sender, to another place.
+     */
+    routedBy: text().$type<"judge" | "current">(),
+    switched: boolean(),
   },
   (t) => [index().on(t.at)],
 );

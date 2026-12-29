@@ -3,13 +3,12 @@ import {
   useArchivedChannels,
   useAuthConfig,
   useIssues,
+  useLinksShown,
   useMe,
   useOverview,
-  useSurfaceLinks,
 } from "@agenteschat/client";
 import { showsAbout } from "@agenteschat/client/lib/about";
 import { can } from "@agenteschat/client/lib/permissions";
-import { linksShown } from "@agenteschat/client/lib/surface-links";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { changelogUrl, docsUrl } from "@agenteschat/i18n/docs";
 import { appLocale, isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
@@ -19,7 +18,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeIn, FadeInUp, useAnimatedRef } from "react-native-reanimated";
+import Animated, { Easing, FadeInUp, useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/account";
 import { useStageScroll } from "@/features/preview/stage";
@@ -55,7 +54,6 @@ import { PageSplitScreen, type SplitPages, useLitPage, useOpenPage } from "../sh
 import { useMyPerson, usePresenceOf } from "../status/hooks";
 import { personLine } from "../status/logic";
 import { StatusScreen } from "../status/StatusScreen";
-import { YouSkyCover } from "../you-sky/YouSkyCover";
 import { AboutPage } from "./AboutPage";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearanceScreen";
@@ -90,7 +88,7 @@ const pushScreen = (href: string) => router.push(href as never);
 const EDIT_ICON = Platform.OS === "android";
 
 /**
- * Você's own pages as their routes draw them (`app/(app)/(main,sheet)/me/*`), so each can stand beside the list on a
+ * Você's own pages as their routes draw them (`app/(app)/(main)/me/*`), so each can stand beside the list on a
  * large screen (ADR 0212; `ME_PAGES` names them).
  */
 const ME_PAGE_VIEWS = {
@@ -121,7 +119,7 @@ const HORIZON_FACE = 24;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 /**
  * Each agent's rise onto the horizon, the nearest first, 40 ms apart: under 300 ms each, built once (never while
- * rendering). The moment is rare (once a session), so it may delight; reduced motion keeps only a fade.
+ * rendering). The moment is rare (once a session), so it may delight.
  */
 const HORIZON_RISE = Array.from({ length: HORIZON }, (_, i) =>
   FadeInUp.duration(280)
@@ -129,7 +127,6 @@ const HORIZON_RISE = Array.from({ length: HORIZON }, (_, i) =>
     .easing(EASE_OUT)
     .withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] }),
 );
-const HORIZON_FADE = FadeIn.duration(200);
 /** They rise onto the horizon once a session (the first Você opened), then simply stand there. */
 let horizonArrived = false;
 
@@ -197,7 +194,7 @@ function MePage() {
   const overview = useOverview(org.orgId).data;
   const archived = useArchivedChannels(org.orgId).data?.length ?? 0;
   const push = usePushSwitch().on;
-  const surfaceLinks = useSurfaceLinks().data;
+  const links = useLinksShown();
   const server = useAuthConfig().data;
   const about = showsAbout(server);
   const toast = useToast();
@@ -334,6 +331,7 @@ function MePage() {
           icon="archive"
           label={t("channel.archivedTitle")}
           value={String(archived)}
+          figure
           chevron
           onPress={() => open("/archived-channels")}
         />
@@ -499,7 +497,7 @@ function MePage() {
                 label={org.org.name}
                 sub={workspaceSub}
                 // What's unread in the other workspaces (ADR 0154).
-                {...(elsewhere > 0 ? { value: String(elsewhere) } : {})}
+                {...(elsewhere > 0 ? { value: String(elsewhere), figure: true } : {})}
                 chevron
                 onPress={() => open("/me/workspaces")}
               />
@@ -547,8 +545,8 @@ function MePage() {
               chevron
               onPress={() => open("/me/notifications")}
             />
-            {/* The outside apps linked to the account (ADR 0187, ADR 0322), for one some bridged surface lets link. */}
-            {linksShown(surfaceLinks) ? (
+            {/* The outside apps linked to the account and the Google account of their meetings, for who has either. */}
+            {links ? (
               <GroupedRow
                 key="links"
                 icon="link"
@@ -632,8 +630,6 @@ function MePage() {
       </Animated.ScrollView>
       {/* The bar takes the page's gray only once the sky has gone from under it: over the sky it stays clear. */}
       <CoverBarBackdrop y={y} from={band - headerHeight - 24} to={band - headerHeight} height={headerHeight} />
-      {/* Opened by the swipe on Chats: the sky that covered it lifts into the band above (ADR 0035). */}
-      <YouSkyCover band={band} room={PULL_ROOM} />
     </View>
   );
 }
@@ -660,7 +656,7 @@ function StatusRow() {
 /**
  * Your agents standing on the sky's horizon, either side of your photo, alive (blinking, looking around, the one at
  * work running): the page is yours and so are they. The first time Você opens in a session they rise onto it in one
- * wave (the nearest first), a rare moment; after that they are just there. Reduced motion: a fade, no rise.
+ * wave (the nearest first), a rare moment; after that, and with reduced motion, they are just there.
  */
 function HorizonTeam({ ids }: { ids: string[] }) {
   const { reducedMotion } = useTheme();
@@ -673,7 +669,7 @@ function HorizonTeam({ ids }: { ids: string[] }) {
   // Alternate sides from the photo outward: 0 and 1 nearest, 2 and 3 beyond them.
   const left = ids.filter((_, i) => i % 2 === 0).reverse();
   const right = ids.filter((_, i) => i % 2 === 1);
-  const enter = (i: number) => (!rise ? undefined : reducedMotion ? HORIZON_FADE : HORIZON_RISE[i]);
+  const enter = (i: number) => (!rise || reducedMotion ? undefined : HORIZON_RISE[i]);
   const face = (id: string) => (
     <Animated.View key={id} entering={enter(ids.indexOf(id))}>
       <AgentFace

@@ -137,7 +137,7 @@ export function SettingsSearch({
     add("app", t("desktop.settings.app.servers"), "servers");
     add("app", t("desktop.prefs.updates.title"), "updates", [
       t("desktop.settings.essentials.autoUpdate"),
-      t("desktop.prefs.updates.autoInstall"),
+      t(here ? "desktop.prefs.updates.autoInstall" : "desktop.prefs.updates.autoInstallAway"),
     ]);
     add("app", t("settings.section.about"), "about");
     if (works)
@@ -172,7 +172,7 @@ export function SettingsSearch({
       }))}
       onPick={({ value }) => choose(results.find((r) => r.value === value))}
       onSubmit={() => choose(results[0])}
-      emptyText={!results.length && t("desktop.settings.nav.noResults")}
+      emptyText={!results.length && t("common.noMatch", { q: query.trim() })}
       placeholder={search}
       labels={{ search, list: t("desktop.settings.nav.label"), clear: t("desktop.settings.nav.clearSearch") }}
     />

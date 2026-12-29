@@ -1,18 +1,28 @@
-import type { PubSub } from "@agenteschat/adapters";
+import { createMemoryPubSub, type PubSub } from "@agenteschat/adapters";
 import { and, type Database, desc, eq, gt, gte, isNull, ne, or, schema, sql } from "@agenteschat/db";
-import { actionsFor, actionView, noteOnMessage, publishMessageActions, UNDO_WINDOW_MS } from "./agent-actions";
+import {
+  actionsFor,
+  actionView,
+  noteOnMessage,
+  publishMessageActions,
+  ROUTINE_END_UNDO_MS,
+  SCHEDULED_APPROVAL,
+  UNDO_WINDOW_MS,
+} from "./agent-actions";
 import { getAgent } from "./agents";
+import { cancelRoutineAhead, withdrawAhead } from "./approvals";
 import { editsAgent, managesAgent, ownsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { addChannelMember, archiveChannel, removeChannelMember, unarchiveChannel } from "./channels";
+import { notForgottenSql } from "./context/items";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { getIssue, type IssueView, setCriterion, updateIssue, type WorkActor } from "./issues";
 import { updateChannel } from "./management";
 import { announceMessageMemories } from "./message-memories";
 import { assertActiveMembership, can, getMembership } from "./organizations";
 import { hookMethodsOf, routineHookKeys } from "./routine-hooks";
-import { nextRoutineTime, requireTrustSetter } from "./routines";
+import { nextRoutineTime, requireHearingsOwner, requireTrustSetter, updateRoutine } from "./routines";
 import { enqueueIndex } from "./search";
 import { revertSettings } from "./settings-proposals";
 import { restoreSkillSnapshot, type SkillSnapshot } from "./skill-updates";
@@ -168,7 +178,7 @@ async function memoryItem(db: Database, orgId: string, id: unknown) {
   const [row] = await db
     .select()
     .from(contextItems)
-    .where(and(eq(contextItems.orgId, orgId), eq(contextItems.id, id)));
+    .where(and(eq(contextItems.orgId, orgId), eq(contextItems.id, id), notForgottenSql()));
   return row ?? null;
 }
 
@@ -185,7 +195,7 @@ async function setMemory(
       await tx
         .update(contextItems)
         .set({ status: c.status, supersededBy: c.supersededBy, updatedAt: new Date() })
-        .where(and(eq(contextItems.orgId, orgId), eq(contextItems.id, c.id)));
+        .where(and(eq(contextItems.orgId, orgId), eq(contextItems.id, c.id), notForgottenSql()));
       await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: c.id });
     }
   });
@@ -215,11 +225,15 @@ const ROUTINE_FIELDS = [
   "access",
   "report",
   "ownActions",
+  "model",
 ] as const;
 
-/** The fields a routine change can touch (what undo restores). */
+/** The fields a routine change can touch (what undo restores). A one-off's moment is on no other field. */
 export function routineSnapshot(r: RoutineRow): Record<string, unknown> {
-  return Object.fromEntries(ROUTINE_FIELDS.map((k) => [k, r[k]]));
+  return {
+    ...Object.fromEntries(ROUTINE_FIELDS.map((k) => [k, r[k]])),
+    nextRunAt: r.triggerType === "once" ? (r.nextRunAt?.toISOString() ?? null) : null,
+  };
 }
 
 export async function routineRow(db: Database, orgId: string, id: string) {
@@ -230,14 +244,24 @@ export async function routineRow(db: Database, orgId: string, id: string) {
   return row ?? null;
 }
 
-async function setRoutine(db: Database, row: RoutineRow, values: Record<string, unknown>, deleted?: boolean) {
+async function setRoutine(
+  db: Database,
+  row: RoutineRow,
+  { nextRunAt: at, ...values }: Record<string, unknown>,
+  deleted?: boolean,
+) {
   const next = { ...row, ...values } as RoutineRow;
+  const onceAt = typeof at === "string" ? new Date(at) : row.nextRunAt;
   const nextRunAt =
     !next.active || deleted
       ? null
       : next.triggerType === "schedule"
         ? nextRoutineTime(next, new Date())
-        : row.nextRunAt;
+        : next.triggerType === "once"
+          ? onceAt
+          : null;
+  if (typeof at === "string" && nextRunAt === onceAt && onceAt && onceAt <= new Date())
+    throw new ValidationError("Pick a moment in the future", "schedule.in_the_past");
   await db
     .update(routines)
     .set({
@@ -295,6 +319,27 @@ async function knownWikiVersion(db: Database, a: Row) {
     if (Number.isFinite(known)) v = Math.max(v, known);
   }
   return v;
+}
+
+/** A receipt of a routine its agent ended (`hand_off`'s `end_routine`). */
+const endsRoutine = (a: Row) => a.kind === "routine.updated" && obj(a.params).ended === true;
+
+/** Whether the routine ended again after this receipt's end (or its Redo). */
+async function endedSince(db: Database, a: Row) {
+  const [last] = await db
+    .select({ id: agentActions.id })
+    .from(agentActions)
+    .where(
+      and(
+        eq(agentActions.orgId, a.orgId),
+        eq(agentActions.kind, a.kind),
+        eq(agentActions.targetId, a.targetId),
+        sql`${agentActions.params}->>'ended' = 'true'`,
+      ),
+    )
+    .orderBy(desc(sql`coalesce(${agentActions.redoneAt}, ${agentActions.createdAt})`))
+    .limit(1);
+  return last?.id !== a.id;
 }
 
 const handlers: Record<string, Handler> = {
@@ -371,15 +416,35 @@ const handlers: Record<string, Handler> = {
     return undefined;
   },
 
-  async "routine.created"(deps, a, _userId, direction) {
+  async "routine.created"(deps, a, userId, direction) {
     const row = await routineRow(deps.db, a.orgId, a.targetId);
     if (!row) throw new NotFoundError("The routine is gone", "action.target_gone");
     if (direction === "undo") {
-      if (row.deletedAt || !same(routineSnapshot(row), a.after)) throw changedSince();
+      const ahead = { db: deps.db, pubsub: deps.pubsub ?? createMemoryPubSub() };
+      const set = obj(a.after)[SCHEDULED_APPROVAL];
+      if (typeof set === "string") {
+        // The action alone, whatever became of its routine's name or text; one already out can't be taken back. Its
+        // routine goes with it unless something else is set for that run.
+        const [withdrawn] = await withdrawAhead(ahead, eq(schema.approvals.id, set), userId, true);
+        if (!withdrawn) throw changedSince();
+        const left = await routineRow(deps.db, a.orgId, row.id);
+        if (left && !left.active) await setRoutine(deps.db, left, {}, true);
+        return undefined;
+      }
+      // By the fields the receipt holds: one written before a field existed says nothing of it.
+      const now = routineSnapshot(row);
+      if (row.deletedAt || Object.entries(obj(a.after)).some(([k, v]) => !same(now[k], v))) throw changedSince();
+      // What was set for its runs never goes out.
+      await cancelRoutineAhead(ahead, a.orgId, row.id, userId);
       await setRoutine(deps.db, row, {}, true);
     } else {
       if (!row.deletedAt) throw changedSince();
-      await setRoutine(deps.db, row, { active: obj(a.after).active !== false }, false);
+      await setRoutine(
+        deps.db,
+        row,
+        { active: obj(a.after).active !== false, nextRunAt: obj(a.after).nextRunAt },
+        false,
+      );
     }
     return undefined;
   },
@@ -389,7 +454,12 @@ const handlers: Record<string, Handler> = {
     if (!row) throw new NotFoundError("The routine is gone", "action.target_gone");
     if (direction === "undo") {
       if (!row.deletedAt) throw changedSince();
-      await setRoutine(deps.db, row, { active: obj(a.before).active !== false }, false);
+      await setRoutine(
+        deps.db,
+        row,
+        { active: obj(a.before).active !== false, nextRunAt: obj(a.before).nextRunAt },
+        false,
+      );
     } else {
       if (row.deletedAt) throw changedSince();
       await setRoutine(deps.db, row, {}, true);
@@ -400,12 +470,19 @@ const handlers: Record<string, Handler> = {
   async "routine.updated"(deps, a, userId, direction) {
     const row = await routineRow(deps.db, a.orgId, a.targetId);
     if (!row || row.deletedAt) throw new NotFoundError("The routine is gone", "action.target_gone");
+    // Turned on again and paused since: that pause is someone's own, not the end this receipt undoes. Ended again
+    // since: that end is its own receipt's.
+    const ended = endsRoutine(a);
+    if (ended && direction === "undo" && (row.pausedReason !== "done" || (await endedSince(deps.db, a))))
+      throw changedSince();
     const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
     // The methods its webhook address answers, its grouping and its trust are kept with the address, not on the routine.
     const { methods: fromMethods, groupBy: fromGroupBy, trusted: fromTrusted, ...fromRow } = from;
     const { methods: toMethods, groupBy: toGroupBy, trusted: toTrusted, ...toRow } = to;
     const now = routineSnapshot(row);
     if (Object.keys(fromRow).some((k) => !same(now[k], fromRow[k]))) throw changedSince();
+    const { event, target } = { ...row, ...toRow } as typeof row;
+    await requireHearingsOwner(deps.db, userId, row, { event, target });
     if (Array.isArray(toMethods) || "groupBy" in to || "trusted" in to) {
       const hook = (await routineHookKeys(deps.db, [row.id])).get(row.id);
       if (Array.isArray(toMethods) && !same(hook?.methods, fromMethods)) throw changedSince();
@@ -423,7 +500,14 @@ const handlers: Record<string, Handler> = {
         })
         .where(eq(routineHooks.routineId, row.id));
     }
-    await setRoutine(deps.db, row, toRow);
+    // Turned on or off is more than its row: why it paused, its mailbox's trigger, its connector's webhook, its runs.
+    // A one-off's moment comes back only with its row.
+    if (deps.pubsub && Object.keys(toRow).join() === "active" && row.triggerType !== "once") {
+      const routineDeps = { ...deps.services?.routines, db: deps.db, pubsub: deps.pubsub };
+      await updateRoutine(routineDeps, userId, a.orgId, row.id, { active: toRow.active === true });
+      if (ended && direction === "redo")
+        await deps.db.update(routines).set({ pausedReason: "done" }).where(eq(routines.id, row.id));
+    } else await setRoutine(deps.db, row, toRow);
     return undefined;
   },
 
@@ -687,7 +771,13 @@ async function toggle(deps: AgentUndoDeps, userId: string, orgId: string, id: st
   const handler = handlers[a.kind];
   if (!handler) throw new ConflictError("This can't be undone", "action.not_undoable");
   // Claim first: two clicks never invert twice.
-  const until = new Date(now.getTime() + UNDO_WINDOW_MS);
+  // What Undo took back of an action set for later stays withdrawn: there is nothing to redo.
+  const window = obj(a.params).scheduledFor
+    ? 0
+    : direction === "redo" && endsRoutine(a)
+      ? ROUTINE_END_UNDO_MS
+      : UNDO_WINDOW_MS;
+  const until = new Date(now.getTime() + window);
   const claimed = await deps.db
     .update(agentActions)
     .set(

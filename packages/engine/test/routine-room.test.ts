@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
-import type { ModelRequest } from "@agenteschat/providers";
+import { type ModelRequest, systemText } from "@agenteschat/providers";
 import {
   addChannelMember,
   agentSearchChannels,
@@ -13,9 +13,11 @@ import {
   FOLLOW_UP_JOB,
   FOLLOW_UP_TOOL,
   openDm,
+  postPersonMessage,
   routineRoomKey,
   runAuthority,
   runRoutineNow,
+  searchVisible,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 import {
@@ -43,7 +45,7 @@ const seen = (req: ModelRequest) => JSON.stringify(req.messages);
 test("a routine fires in its own room: the brief by its creator, the agent alone, nothing in the conversation", async () => {
   f = await setup({ reply: () => ({ chunks: ["Nada novo: 0 avaliações."] }) });
   const routine = await channelRoutine(f);
-  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await fire(f, routine.id, new Date(), "schedule");
   await drainOutbox(f.db, f.handlers);
 
   const [brief] = await briefs(f);
@@ -74,7 +76,7 @@ test("a routine fires in its own room: the brief by its creator, the agent alone
       deliverTo: { channelId: f.general.id, threadId: null },
       access: "act",
       report: "when_new",
-      trigger: "manual",
+      trigger: "schedule",
       dueAt: rr.at.toISOString(),
     },
   });
@@ -91,9 +93,33 @@ test("a routine fires in its own room: the brief by its creator, the agent alone
   expect(rr.finishedAt).not.toBeNull();
 
   // The next firing uses the same room.
-  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await fire(f, routine.id, new Date(), "schedule");
   await drainOutbox(f.db, f.handlers);
   expect(new Set((await briefs(f)).map((b) => b.channelId))).toEqual(new Set([brief.channelId]));
+});
+
+test("a firing never reads an earlier firing's work as done", async () => {
+  const prompts: string[] = [];
+  f = await setup({
+    issueTools: true,
+    reply: (req: ModelRequest) => {
+      if (JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")) return { chunks: ["Conferi."] };
+      prompts.push(systemText(req.system ?? ""));
+      return { chunks: [], toolUses: [{ name: "list_issues", input: {} }] };
+    },
+  });
+  const routine = await channelRoutine(f);
+  const firing = async () => {
+    await fire(f, routine.id, new Date(), "schedule");
+    await drainOutbox(f.db, f.handlers);
+    return prompts.at(-1) ?? "";
+  };
+  await firing();
+  // The next day's: the first one's record, not its calls under "This really happened".
+  const next = await firing();
+  expect(prompts).toHaveLength(2);
+  expect(next).toContain("Conferi.");
+  expect(next).not.toContain("@dev list_issues →");
 });
 
 test("a routine's room is read only by its own runs: other runs' searches never reach it", async () => {
@@ -104,6 +130,28 @@ test("a routine's room is read only by its own runs: other runs' searches never 
   const room = brief?.channelId ?? "";
   expect(await agentSearchChannels(f.db, f.org.id, f.agent.id, f.general.id)).toEqual([f.general.id]);
   expect(await agentSearchChannels(f.db, f.org.id, f.agent.id, room)).toContain(room);
+});
+
+test("search leaves out a routine's own instructions, written again at every firing", async () => {
+  f = await setup();
+  const routine = await channelRoutine(f);
+  for (let i = 0; i < 2; i++) {
+    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await drainOutbox(f.db, f.handlers);
+  }
+  const said = await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
+    body: "As avaliações novas não abrem.",
+  });
+  await drainOutbox(f.db, f.handlers);
+  const copies = await briefs(f);
+  expect(copies).toHaveLength(2);
+  const hits = await searchVisible(f.context, {
+    orgId: f.org.id,
+    text: "avaliações novas",
+    kinds: ["message"],
+    visibleChannelIds: [f.general.id, copies[0]?.channelId ?? ""],
+  });
+  expect(hits.map((h) => h.sourceId)).toEqual([said.id]);
 });
 
 test("a routine's run reads the private conversation it reports to while its creator is in it, never another", async () => {
@@ -216,7 +264,8 @@ test("hand_off with wake_me delivers to the conversation the routine reports to,
       routineId: routine.id,
       routineRunId: rr?.id,
       routineName: "Avaliações",
-      report: "when_new",
+      // Started by hand: its answer is owed, whatever the routine's own policy is.
+      report: "always",
     },
   });
   expect(talk?.triggerMessageId).toBe(general[0]?.id);
@@ -299,7 +348,7 @@ test("hand_off re-checks the routine: paused, deleted or a creator who can't pos
     minutesFromNow(-5),
     "schedule",
   );
-  expect(paused).toMatchObject({ status: "skipped", code: "paused" });
+  expect(paused).toMatchObject({ status: "canceled", code: "paused" });
   const deleted = await run(
     (id) => f.db.update(schema.routines).set({ deletedAt: new Date() }).where(eq(schema.routines.id, id)),
     minutesFromNow(-4),
@@ -325,7 +374,7 @@ test("a manual run of a paused routine is live: its report is delivered", async 
     handOff: true,
     reply: (req) => {
       if (!isRoutine(req)) return { chunks: ["Aviso dado."] };
-      if (seen(req).includes("Handed off")) return { chunks: ["ok"] };
+      if (seen(req).includes("Posted.")) return { chunks: ["ok"] };
       return { chunks: [], toolUses: [{ name: "hand_off", input: { message: "Achei 1 erro novo." } }] };
     },
   });
@@ -367,6 +416,22 @@ test("report every time: a final text without hand_off is the report (auto_repor
   expect(await closeRoutineRun(deps, secondRun, { status: "done", text: "  " })).toMatchObject({ status: "failed" });
   expect(await routineRunRow(f, second.id)).toMatchObject({ status: "failed", code: "no_report" });
   expect(await notificationsOf(f, "routine_failed")).toHaveLength(1);
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, secondRun.id));
+
+  // Paused as it ended: closed as the pause closes its open runs, so the call it was given waits for a resume.
+  const third = await fire(f, routine.id, minutesFromNow(-1), "schedule");
+  const thirdRun = await agentRunRow(f, third.agentRunId);
+  await f.db
+    .update(schema.routineRuns)
+    .set({ event: { type: "webhook.received", summary: "", calls: [{ id: crypto.randomUUID(), body: "{}" }] } })
+    .where(eq(schema.routineRuns.id, third.id));
+  await f.db.update(schema.routines).set({ active: false }).where(eq(schema.routines.id, routine.id));
+  expect(await closeRoutineRun(deps, thirdRun, { status: "done", text: "Mais 2." })).toMatchObject({
+    status: "canceled",
+  });
+  expect(await routineRunRow(f, third.id)).toMatchObject({ status: "canceled", code: "paused" });
+  const waiting = await f.db.select().from(schema.routineRuns).where(eq(schema.routineRuns.status, "queued"));
+  expect(waiting.map((r) => r.event?.held)).toEqual([true]);
   // Only the first report reached the conversation.
   expect(await messagesIn(f, f.general.id)).toHaveLength(1);
 });

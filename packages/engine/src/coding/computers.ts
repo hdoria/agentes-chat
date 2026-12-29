@@ -1,4 +1,5 @@
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { codingApps, type DirectCodingAppId } from "@agenteschat/providers/coding";
 import { deviceComputerColumns } from "../device-resolve";
 import { audienceAllows, machineRule } from "../devices";
 import { ForbiddenError } from "../errors";
@@ -14,7 +15,7 @@ async function available(
   userId: string,
   agentId: string,
   machineId?: string,
-  knownOrca?: { preferred?: string },
+  known?: { provider: DirectCodingAppId; preferred?: string },
 ) {
   const rows = await db
     .select({
@@ -32,11 +33,11 @@ async function available(
         isNull(machines.deletedAt),
         isNull(machines.movedToMachineId),
         inArray(machines.os, ["linux", "darwin"]),
-        knownOrca
+        known
           ? sql`(
-          ${machines.id} = ${knownOrca.preferred ?? null}::uuid or nullif(${machines.executors}->'toolchains'->>(case when ${machines.os} = 'linux' then 'orca-ide' else 'orca' end), '') is not null
+          ${machines.id} = ${known.preferred ?? null}::uuid or nullif(${machines.executors}->'toolchains'->>(case when ${machines.os} = 'linux' then ${codingApps[known.provider].toolchains.linux}::text else ${codingApps[known.provider].toolchains.darwin}::text end), '') is not null
           or exists (select 1 from ${schema.codingTasks} ct where ct.org_id = ${machines.orgId}
-            and ct.agent_id = ${agents.id} and ct.provider = 'orca' and ct.target_id = ${machines.id} and ct.session is not null)
+            and ct.agent_id = ${agents.id} and ct.provider = ${known.provider} and ct.target_id = ${machines.id} and ct.session is not null)
         )`
           : undefined,
       ),
@@ -59,17 +60,18 @@ export async function codingComputers(db: Database, orgId: string, userId: strin
   return rows.map(({ id, name }) => ({ id, label: name }));
 }
 
-/** Listing tools never runs a command. On Linux `orca` is a screen reader. A
- * compatible host alone is a candidate only if the person explicitly requests Orca. */
-export async function orcaComputers(
+/** Discovery never runs a command. Only an explicit request can include a machine
+ * with neither an installation signal, a saved preference nor a prior session. */
+export async function installedCodingComputers(
   db: Database,
   orgId: string,
   userId: string,
   agentId: string,
+  provider: DirectCodingAppId,
   requested: boolean,
   preferred?: string,
 ) {
-  const rows = await available(db, orgId, userId, agentId, undefined, requested ? undefined : { preferred });
+  const rows = await available(db, orgId, userId, agentId, undefined, requested ? undefined : { provider, preferred });
   return rows.map(({ id, name }) => ({ id, label: name }));
 }
 

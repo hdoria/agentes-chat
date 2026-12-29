@@ -16,8 +16,10 @@ import {
   toggleRepo,
 } from "@agenteschat/client/lib/repos";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { setNavigateAway } from "@/lib/navigate";
+import { openMenu } from "./catalog";
+import { ADA_ID, createFakeApi, ENG_ID, meWithRole, ORG_ID, seedState } from "./fake-api";
+import { addAgentApp, agentAppRow, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -98,11 +100,9 @@ describe('"Pode fazer merge sem perguntar"', () => {
 
   test("under GitHub: nothing chosen says so; the picker saves at once, outside the save bar", async () => {
     const { state } = await go("?tab=access", withRepos(["acme/app", "acme/api"]));
-    const github = screen().getByRole("radiogroup", { name: "Nível em GitHub" });
-    await click(within(github).getByRole("radio", { name: "Ler e escrever" }));
-    const row = github.closest("li") as HTMLElement;
+    const row = await addAgentApp("GitHub");
     expect(row.textContent).toContain("Pode fazer merge sem perguntar");
-    expect(row.querySelectorAll(".agp-repos__line")[1]?.textContent).toContain("Nenhum repositórioEscolher");
+    expect(row.querySelectorAll(".agp-repos")[1]?.textContent).toContain("Nenhum repositórioEscolher");
     await click(within(row).getByRole("button", { name: "Escolher" }));
     const dialog = screen().getByRole("dialog", { name: "Onde Ada faz merge sem perguntar" });
     // Only what the agent uses.
@@ -119,11 +119,36 @@ describe('"Pode fazer merge sem perguntar"', () => {
 });
 
 describe("agent page: GitHub repositories", () => {
+  test("GitHub through the app alone: the picker says why others are missing, and connects an account", async () => {
+    const note = /^Do GitHub, só aparecem aqui os repositórios onde o app agentes\.chat está instalado/;
+    const pick = async (authType: string, permissions?: string[]) => {
+      cleanup();
+      const state = withRepos(["acme/app"]);
+      const [connection] = state.connections;
+      if (!connection) throw new Error("no GitHub");
+      connection.authType = authType as typeof connection.authType;
+      if (permissions) meWithRole(state, permissions);
+      await go("?tab=access", state);
+      await click(within(await addAgentApp("GitHub")).getByRole("button", { name: "Mudar" }));
+      return { state, dialog: screen().getByRole("dialog", { name: "Repositórios da Ada" }) };
+    };
+    expect(within((await pick("oauth")).dialog).queryByText(note)).toBeNull();
+    const member = within((await pick("github_app", ["manage_agents"])).dialog);
+    expect(member.getByText(note).textContent).toContain("peça a quem gerencia os apps");
+    expect(member.queryByRole("button", { name: "Conectar uma conta do GitHub" })).toBeNull();
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    const { state, dialog } = await pick("github_app");
+    expect(within(dialog).getByText(note)).toBeTruthy();
+    await click(within(dialog).getByRole("button", { name: "Conectar uma conta do GitHub" }));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "connectors.startOAuth")?.args.slice(0, 2)).toEqual([ORG_ID, "github"]);
+    expect(left[0]).toStartWith("https://github.com/login/oauth/authorize");
+  });
+
   test("under GitHub: the chips, Mudar opens the picker, Usar estes goes to the save bar, Salvar sends the list", async () => {
     const { state } = await go("?tab=access", withRepos(["acme/app"]));
-    const github = screen().getByRole("radiogroup", { name: "Nível em GitHub" });
-    await click(within(github).getByRole("radio", { name: "Ler e escrever" }));
-    const row = github.closest("li") as HTMLElement;
+    const row = await addAgentApp("GitHub");
     expect(row.textContent).toContain("Em quais repositórios");
     expect(row.textContent).toContain("acme/app");
 
@@ -142,7 +167,9 @@ describe("agent page: GitHub repositories", () => {
     expect(row.querySelector('[title="Começa por acme/app quando ninguém diz qual."]')?.textContent).toContain(
       "acme/app",
     );
+    await click(within(row).getByRole("button", { name: "Pronto" }));
     expect(saveBar()?.textContent).toContain("Repositórios do GitHub");
+    expect(agentAppRow("GitHub")?.textContent).toContain("Antes: ");
 
     await click(within(saveBar() as HTMLElement).getByRole("button", { name: /^Salvar/ }));
     await settle(8);
@@ -152,9 +179,7 @@ describe("agent page: GitHub repositories", () => {
 
   test("Só alguns with nothing chosen can't be saved; a repository that no longer exists says so", async () => {
     await go("?tab=access", withRepos(["acme/app", "acme/legacy"]));
-    const github = screen().getByRole("radiogroup", { name: "Nível em GitHub" });
-    await click(within(github).getByRole("radio", { name: "Ler" }));
-    const row = github.closest("li") as HTMLElement;
+    const row = await addAgentApp("GitHub");
     expect(row.textContent).toContain("acme/legacy não existe mais");
     await click(within(row).getByRole("button", { name: "Mudar" }));
     const dialog = screen().getByRole("dialog", { name: "Repositórios da Ada" });
@@ -162,8 +187,9 @@ describe("agent page: GitHub repositories", () => {
     // Nothing that still exists is chosen: the dialog's button says so and can't be used.
     expect(within(dialog).getByRole("button", { name: "Escolha pelo menos um" }).hasAttribute("disabled")).toBe(true);
     await click(within(dialog).getByRole("button", { name: "Cancelar" }));
-    // The one that no longer exists stays until someone removes it.
-    expect(row.textContent).toContain("acme/legacy não existe mais");
+    // The one that no longer exists stays until someone removes it, and its menu says what may have happened to it.
+    const gone = within(row).getByRole("button", { name: /^acme\/legacy não existe mais/ });
+    expect((await openMenu(gone)).textContent).toContain("saiu do GitHub conectado");
   });
 
   test("a refused repository in Atividade: Liberar opens the picker with it checked", async () => {

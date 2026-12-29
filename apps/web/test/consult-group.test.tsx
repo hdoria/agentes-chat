@@ -558,9 +558,9 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     expect(rowButton().getAttribute("aria-pressed")).toBe("true");
     // A row of one: no choice between agents, the dialog as it always was.
     expect(within(side).queryByRole("radio")).toBeNull();
-    // Read only: no composer there, a note instead.
+    // Read only: no composer there, only the button that talks to who asked.
     expect(within(side).queryByRole("combobox")).toBeNull();
-    expect(side.textContent).toContain("Só leitura.");
+    expect(within(side).getByRole("button", { name: "Falar com a Ada" })).toBeTruthy();
   });
 
   test("still out: the dialog says Atlas works on it; 'Falar com a Ada' closes it and mentions her", async () => {
@@ -795,7 +795,9 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     };
     await open(reachOf(ATLAS_ID, "atlas"));
     const reach = () => screen().getByRole("group", { name: "Quem a mensagem não chamou direto" });
-    expect(within(reach()).getByRole("button", { name: "Adicionar ao canal" }).className).toBe("ac-eventpill__action");
+    expect(within(reach()).getByRole("button", { name: "Adicionar ao canal" }).className).toContain(
+      "ac-eventpill__action",
+    );
     cleanup();
     await open(reachOf(LODI_ID, "lodi"));
     expect(reach().querySelector(".talk-line")).toBeTruthy();

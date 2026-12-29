@@ -1,6 +1,6 @@
 /**
  * The server here, when it runs on this computer: one row, its name and, unless it is up, its state in a word of its
- * colour, with Start or Try again at its end. Its `···`: Restart, Stop (how long: an hour, until Start, or not with
+ * colour, with Start it at its end. Its `···`: Restart, Stop (how long: an hour, until Start, or not with
  * the app; ADR 0158), the logs, details and help when it won't start, and its settings (inline, as the pause menu: the
  * popover is a window of its own size). `also`: the other workspaces using this computer. An update that went back
  * is its line, with the version behind its ⓘ, until dismissed. Whether the phone and the team reach it is an
@@ -14,8 +14,8 @@ import { useHost } from "../../app";
 import { hereBanner, type LocalServerStatus } from "../../control/local-server";
 import { MenuRow } from "../../ui/bits";
 import { CopyDetails } from "../../ui/here";
-import { useToast } from "../../ui/Toast";
-import { clock } from "../../ui/time";
+import { useFailed, useToast } from "../../ui/Toast";
+import { clock, logsFolder } from "../../ui/time";
 import { hereState } from "./state";
 
 /** The version whose "went back" note the person dismissed. */
@@ -24,9 +24,6 @@ export const BACK_SEEN_PREF = "hereBackSeen";
 /** Whether the "went back" note shows: an update went back to a version the person hasn't dismissed it for. */
 export const showsBack = (local: LocalServerStatus, seen: string) =>
   hereBanner(local) === "back" && local.backTo !== seen;
-
-/** Where the server here writes its log (`logs/server.log` in its folder), with the folder's own separator. */
-const logsFolder = (dir: string) => `${dir}${dir.includes("\\") ? "\\" : "/"}logs`;
 
 /**
  * `strong`: the first thing on the popover that needs the person, whose button is the one filled button there.
@@ -49,6 +46,7 @@ export function HereCard({
 }) {
   const { t, i18n } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const toast = useToast();
   const [more, setMore] = useState(false);
   const [stopMenu, setStopMenu] = useState(false);
@@ -69,6 +67,7 @@ export function HereCard({
   const state = hereState(local);
   const running = local.phase === "running" || state.busy;
   const failing = banner === "failing";
+  const tooOld = failing && local.oldProcessor;
   const wentBack = back;
   // Running, the row is its name alone: its state in a word only when it isn't up.
   const line = local.held
@@ -96,8 +95,15 @@ export function HereCard({
             </small>
           ) : (
             line && (
-              <small data-tone={local.held ? "warn" : state.tone} className={state.busy ? "dk-shimmer" : undefined}>
+              // The light running across the words is their colour: a tone on top would hide it.
+              <small
+                data-tone={local.held ? "warn" : state.busy ? undefined : state.tone}
+                className={state.busy && !local.held ? "dk-shimmer" : tooOld ? "ac-hintline" : undefined}
+              >
                 {line}
+                {tooOld && (
+                  <InfoHint name={t("common.about", { label: line })}>{t("desktop.oldProcessor.server")}</InfoHint>
+                )}
               </small>
             )
           )}
@@ -112,15 +118,15 @@ export function HereCard({
               onClick={onBackSeen}
             />
           )}
-          {!running && (
+          {!running && !local.oldProcessor && (
             <Button
               size="sm"
               variant={strong ? "primary" : "default"}
-              icon={failing ? "refresh" : "play"}
+              icon="play"
               loading={busy}
               onClick={act(() => host.startLocalServer())}
             >
-              {t(failing ? "desktop.common.retry" : "desktop.server.start")}
+              {t("desktop.server.start")}
             </Button>
           )}
           <Button
@@ -177,7 +183,7 @@ export function HereCard({
             </>
           )}
           {failing && (
-            <MenuRow icon="drive" onClick={() => void host.revealFolder(logsFolder(local.dir)).catch(() => {})}>
+            <MenuRow icon="drive" onClick={() => void host.revealFolder(logsFolder(local.dir)).catch(failed)}>
               {t("desktop.server.showLogs")}
             </MenuRow>
           )}
@@ -185,7 +191,7 @@ export function HereCard({
           {failing && (
             <MenuRow
               icon="question"
-              onClick={() => void host.openExternal(helpUrl("run-on-your-computer", i18n.language)).catch(() => {})}
+              onClick={() => void host.openExternal(helpUrl("run-on-your-computer", i18n.language)).catch(failed)}
             >
               {t("desktop.server.help")}
             </MenuRow>

@@ -2,7 +2,7 @@ import { and, type Executor, eq, schema } from "@agenteschat/db";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
 import type { AgentRun } from "./runs";
 
-const { messages } = schema;
+const { agentRuns, messages } = schema;
 
 export interface RoutineOfRun {
   routineId: string;
@@ -38,5 +38,15 @@ export async function routineBriefOfRun(
     .select({ meta: messages.meta })
     .from(messages)
     .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  return routineBriefOf(m?.meta);
+}
+
+/** `routineBriefOfRun` by the run's id alone; null when the run is gone or is no routine's. */
+export async function routineBriefByRunId(db: Executor, orgId: string, runId: string): Promise<RoutineBrief | null> {
+  const [m] = await db
+    .select({ meta: messages.meta })
+    .from(agentRuns)
+    .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
   return routineBriefOf(m?.meta);
 }

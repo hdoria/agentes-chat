@@ -23,7 +23,7 @@ import {
   RoleMark,
   SearchField,
 } from "@agenteschat/ui";
-import { type KeyboardEvent, type TouchEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, memo, type TouchEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { InCallLine, useInCallLine } from "@/calls/presence";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -327,7 +327,7 @@ function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
  * A person: their face with the badge, the crown on an owner outside the owner's group (`crowned`; in it, its heading
  * says so), and their line, or how they appear when they wrote none (`presenceLine`: "Disponível", "Ausente"…).
  */
-function PersonRow({
+const PersonRow = memo(function PersonRow({
   member: m,
   you,
   crowned,
@@ -389,13 +389,13 @@ function PersonRow({
       </span>
     </ProfileTrigger>
   );
-}
+});
 
 /**
  * An agent: its face, what it is doing (its work first: for whom or where, "aqui" for this conversation, what it waits
  * on, how long; then its line, its role, its presence), the orbit and the trail while it works, anywhere.
  */
-function AgentRow({
+const AgentRow = memo(function AgentRow({
   agent,
   channelId,
   busy,
@@ -415,7 +415,8 @@ function AgentRow({
   const work = workForConversation(shown?.work, channelId);
   // The name of where it works alone: the whole list moves with every message's unread count.
   const workChannel = useChannelName(org.id, work?.channelId);
-  const clock = useNow(work !== null, WORK_TICK_MS);
+  // Background work's line counts its minutes too.
+  const clock = useNow(work !== null || shown?.line?.kind === "work", WORK_TICK_MS);
   const now = workLine(
     t,
     i18n.language,
@@ -507,4 +508,4 @@ function AgentRow({
       </span>
     </ProfileTrigger>
   );
-}
+});

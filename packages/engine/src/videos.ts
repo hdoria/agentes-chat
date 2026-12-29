@@ -28,6 +28,7 @@ import type { ModelGateway } from "./gateway";
 import { readPictureFile } from "./live/assets";
 import { insertMessage, messageView } from "./messages";
 import { enqueue, type JobHandlers } from "./outbox";
+import { askedFromOutside } from "./outsider";
 import { type ProviderFailure, providerFailureOf, replyThreadOf } from "./runs";
 import { untrustedBlock } from "./untrusted";
 
@@ -123,6 +124,9 @@ const PROVIDER_CAUSES: Record<ProviderFailure["cause"], string> = {
   down: "It failed this time. Say so; try once more only if it matters.",
   timeout: "It took too long this time. Say so; try once more only if it matters.",
   unreachable: "It couldn't be reached this time. Say so; try once more only if it matters.",
+  // A call that lists no tools and holds no conversation: never these causes, worded for the type alone.
+  too_many_tools: "It refused the request. Say so, with its words.",
+  small_context: "It refused the request. Say so, with its words.",
   ours: "The server's own key was refused: nothing anyone here can fix. Say so.",
   said: "Say so, with its words. The same request again would fail the same way: change what it asks for, or say why it can't be made.",
 };
@@ -441,7 +445,7 @@ async function checkAgainLater(deps: VideoDeps, row: VideoRow, now: Date) {
   });
 }
 
-/** The agent's notice about a clip (`video_result`, only for it), in its run's conversation; it wakes the agent. */
+/** The agent's notice about a clip (`video_result`, only for it), in its run's conversation; it wakes the agent while it is there. */
 async function noticeTx(tx: Executor, row: VideoRow, text: string, refs: Record<string, string>) {
   return deliverNotice(tx, {
     orgId: row.orgId,
@@ -452,6 +456,7 @@ async function noticeTx(tx: Executor, row: VideoRow, text: string, refs: Record<
     stretchId: row.stretchId,
     notice: { kind: "video_result", text, refs: { videoRequestId: row.id, ...refs } },
     ...(row.runId ? { forRunId: row.runId } : {}),
+    wake: !(await askedFromOutside(tx, row)),
   });
 }
 

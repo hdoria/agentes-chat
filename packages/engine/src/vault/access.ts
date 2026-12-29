@@ -40,19 +40,14 @@ export interface AccessColumns {
 
 export const scopeOf = (ownerUserId: string | null): VaultScope => (ownerUserId ? "personal" : "team");
 
-/** The defaults: a personal item is for any agent its owner asks, a team one for everyone and no agent yet. */
+/**
+ * What a new item or connection starts with: every agent, for its owner (personal) or everyone in the workspace (team).
+ * A standing choice (`allAgents`), so an agent created later is in. The apps' `defaultAccess` mirrors it
+ * (`packages/client/src/lib/vault.ts`).
+ */
 export const DEFAULT_ACCESS: Record<VaultScope, VaultAccess> = {
   personal: { everyone: false, roleIds: [], userIds: [], allAgents: true, agentIds: [] },
-  team: { everyone: true, roleIds: [], userIds: [], allAgents: false, agentIds: [] },
-};
-
-/**
- * A connection made now: every agent, its owner's for a personal one. A standing choice (`allAgents`), so an agent
- * created later is in. Connections made before this keep what they had.
- */
-export const DEFAULT_CONNECTION_ACCESS: Record<VaultScope, VaultAccess> = {
-  personal: DEFAULT_ACCESS.personal,
-  team: { ...DEFAULT_ACCESS.team, allAgents: true },
+  team: { everyone: true, roleIds: [], userIds: [], allAgents: true, agentIds: [] },
 };
 
 /** The columns that decide an item's access now: its own, or its connection's while it follows it. */

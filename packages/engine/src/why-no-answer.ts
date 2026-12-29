@@ -1,9 +1,11 @@
+import type { Database } from "@agenteschat/db";
 import { type AiStatusDeps, agentAiStates } from "./ai-status";
 import { readableChannelIds } from "./channels";
 import { describeMessages, messageIdOf } from "./message-links";
 import { operatorExplainMessage } from "./operator-runs";
 import { personBehindCall } from "./requester";
 import { DEFAULT_CAP, UNDER_NEED_GATE } from "./router";
+import { stopsWork } from "./standing";
 import type { ToolDefinition } from "./tools/types";
 
 export const WHY_NO_ANSWER_TOOL = "why_no_answer";
@@ -70,18 +72,77 @@ export const aiWayOut = (state: { reason?: string | undefined }) =>
 
 type Explained = NonNullable<Awaited<ReturnType<typeof operatorExplainMessage>>>;
 
+/** Why no agent works in this workspace at all, when that is so. */
+const workspaceStop = ({ workspace, skipped }: Explained) => {
+  const held = workspace.deleting
+    ? "being deleted"
+    : workspace.billingHold
+      ? `on hold (${workspace.billingHold})`
+      : skipped === "workspace_paused" && stopsWork(workspace.standing)
+        ? "paused"
+        : null;
+  if (held) return `The workspace is ${held}: agents don't work until that is settled.`;
+  return workspace.agentsPaused ? ALL_PAUSED : null;
+};
+const ALL_PAUSED = "An admin paused all the agents of this workspace: none works until an admin resumes them.";
+
+/** What routing left on the message, by its verdict. */
+const VERDICT_WORDS: Partial<Record<Explained["verdict"], string>> = {
+  no_ai: "No agent here had an AI to think with.",
+  job_pending: "It is still waiting to be routed: give it a minute.",
+  job_failed: "Routing it failed on the server. Way out: mention the agent.",
+};
+
+/** What keeps an agent out of the message's conversation as things are now. */
+const agentStops = (now: Explained["agents"][number]["now"]) => [
+  ...(now.archived ? ["archived"] : []),
+  ...(now.held ? ["held by the operators"] : []),
+  ...(now.inChannel ? [] : ["not in this conversation"]),
+];
+
+/**
+ * Why no run answers a message, for the AI app that waits on it: the message's own facts and those of the agent it was
+ * sent to, never another agent's; whether its author may talk to that agent, only to the author. Null when nothing
+ * stored says.
+ */
+export async function noRunReason(
+  db: Database,
+  message: { id: string; authorUserId: string | null },
+  agentId: string | null,
+  readerId: string,
+): Promise<string | null> {
+  const found = await operatorExplainMessage(db, message.id, { maxHops: MAX_HOPS });
+  if (!found) return null;
+  const agent = found.agents.find((a) => a.agentId === agentId);
+  const words = markerWords();
+  const stops = agent ? agentStops(agent.now) : [];
+  if (agent?.now.mayTalk === false && message.authorUserId === readerId)
+    stops.push("not open to messages from the person who sent this");
+  return (
+    [
+      workspaceStop(found),
+      VERDICT_WORDS[found.verdict],
+      ...(found.routing?.reasonCodes ?? []).map((code) => words[code] && `${code}: ${words[code]}`),
+      agent && stops.length > 0 ? `@${agent.handle} is ${stops.join(", ")}.` : null,
+    ]
+      .filter(Boolean)
+      .join(" ") || null
+  );
+}
+
 /** The facts as lines the right hand turns into words for the person. */
 export function whyNoAnswerText(
   found: Explained,
   ai: Map<string, { state: string; reason?: string | undefined }>,
 ): string {
-  const { verdict, skipped, routing, workspace, message } = found;
+  const { verdict, skipped, routing, message } = found;
   const handle = (agentId: string) => `@${found.agents.find((a) => a.agentId === agentId)?.handle ?? agentId}`;
   const lines = [`Message ${message.id} (${message.authorType}'s, in a ${message.channelKind ?? "conversation"}).`];
   lines.push(`Verdict: ${verdict}${skipped ? ` (${skipped})` : ""}.`);
-  if (workspace.deleting || workspace.billingHold || skipped === "workspace_paused")
+  const stop = workspaceStop(found);
+  if (stop)
     lines.push(
-      `The workspace is ${workspace.deleting ? "being deleted" : workspace.billingHold ? `on hold (${workspace.billingHold})` : "paused"}: agents don't work until that is settled. Way out: offer_open_page to billing.`,
+      `${stop} Way out: ${stop === ALL_PAUSED ? "an admin presses Resume in the task manager" : "offer_open_page to billing"}.`,
     );
   if (routing) {
     const picked = routing.selectedAgentIds.map(handle);
@@ -97,9 +158,8 @@ export function whyNoAnswerText(
     const words = markerWords();
     for (const code of routing.reasonCodes) if (words[code]) lines.push(`- ${code}: ${words[code]}`);
   }
-  if (verdict === "no_ai") lines.push("No agent here had an AI to think with. Way out: offer_connect_ai.");
-  if (verdict === "job_pending") lines.push("It is still waiting to be routed: give it a minute.");
-  if (verdict === "job_failed") lines.push("Routing it failed on the server. Way out: mention the agent.");
+  const said = VERDICT_WORDS[verdict];
+  if (said) lines.push(verdict === "no_ai" ? `${said} Way out: offer_connect_ai.` : said);
   if (skipped === "direct_conversation") lines.push("A direct conversation: its agent answers without routing.");
   if (skipped === "no_candidates")
     lines.push("No agent here answers this person's messages that mention nobody (see each agent below).");
@@ -109,10 +169,8 @@ export function whyNoAnswerText(
     const out: string[] = [];
     if (a.mentioned) facts.push("mentioned");
     if (a.selected) facts.push("picked");
-    if (a.now.archived) facts.push("archived");
-    if (a.now.held) facts.push("held by the operators");
+    facts.push(...agentStops(a.now));
     if (!a.now.inChannel) {
-      facts.push("not in this conversation");
       out.push("add it to the channel (propose_settings_change)");
     } else if (a.now.autoReply === false) {
       facts.push("answers here only when mentioned");
@@ -136,7 +194,8 @@ export function whyNoAnswerText(
       facts.push(
         `run ${run.status}${run.errorCode ? ` (${run.errorCode})` : ""}${run.waitCode ? `, waiting on ${run.waitCode}` : ""}`,
       );
-      if (run.status === "failed") out.push("Continuar on its failed line, or mention it again");
+      if (run.status === "failed")
+        out.push("Continuar where its message there shows that button, else mention it again");
     }
     lines.push(
       `- @${a.handle}: ${facts.join(", ") || "nothing stands in its way"}${out.length ? `. Way out: ${out.join("; ")}` : ""}.`,

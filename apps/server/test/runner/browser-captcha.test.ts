@@ -638,11 +638,15 @@ describe("the form summary the page answers", () => {
     getAttribute: (name: string) => (patch.attributes as Record<string, string> | undefined)?.[name] ?? null,
     ...patch,
   });
-  const form = (elements: unknown[], attributes: Record<string, string> = {}) => ({
+  const form = (elements: unknown[], attributes: Record<string, string> = {}, frames: string[] = []) => ({
     tagName: "FORM",
     isConnected: true,
     elements,
     getAttribute: (name: string) => attributes[name] ?? null,
+    querySelectorAll: (selector: string) =>
+      selector === "iframe"
+        ? frames.map((src) => ({ getAttribute: (name: string) => (name === "src" ? src : null) }))
+        : [],
   });
   const g = globalThis as { document?: unknown };
   const before = g.document;
@@ -690,6 +694,17 @@ describe("the form summary the page answers", () => {
     }
   });
 
+  test("card fields a payment provider hosts in its own frames make a card form too; other frames don't", () => {
+    const fields = [control("INPUT", "email", { labels: [label("Email")] }), control("BUTTON", "submit")];
+    const cardForm = (frames: string[]) => summary(form(fields, {}, frames))?.cardFields;
+    expect(cardForm(["https://js.stripe.com/v3/elements-inner-card.html"])).toBe(true);
+    expect(cardForm(["https://assets.braintreegateway.com/web/3.97.2/html/hosted-fields-frame.min.html"])).toBe(true);
+    // The verification's own frame, a look-alike host, a frame with no address: no card form.
+    expect(cardForm(["https://challenges.cloudflare.com/cdn-cgi/challenge-platform/turnstile"])).toBe(false);
+    expect(cardForm(["https://js.stripe.com.pay.example.com/card.html"])).toBe(false);
+    expect(cardForm(["", "about:blank"])).toBe(false);
+  });
+
   test("no live form, or more controls than a summary lists, is no summary", () => {
     expect(summary(null)).toBeNull();
     expect(summary({ ...form([]), isConnected: false })).toBeNull();
@@ -721,6 +736,7 @@ describe("the in-page send through the chosen control", () => {
       isConnected: true,
       elements: [] as Record<string, unknown>[],
       getAttribute: (name: string) => (name === "method" ? "post" : null),
+      querySelectorAll: () => [],
       requestSubmit: (submitter?: unknown) => sent.push(submitter ?? null),
     };
     const element = (tagName: string, type: string, patch: Record<string, unknown>) => ({

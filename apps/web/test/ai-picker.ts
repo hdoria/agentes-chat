@@ -56,14 +56,17 @@ export async function chooseBrain(box: HTMLElement, name: RegExp) {
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const startsWith = (name: string | RegExp) => (typeof name === "string" ? new RegExp(`^${escaped(name)}`) : name);
 
-/**
- * Opens "Quem pensa" from the overview's Como trabalha (`button`: the row's name, its title first: the account's row
- * "Conta", or with no AI "Pensa com"). `name`: the dialog's name on the screen it opens on; at its limit that is "A
- * conta da … está no limite".
- */
-export async function brainDialog(name: string | RegExp = /^Quem pensa/, button: string | RegExp = /^Conta/) {
-  const work = screen().getByRole("region", { name: "Como trabalha" });
-  await clicked(within(work).getByRole("button", { name: button }));
+/** "Quem pensa" as every place opens it, from the account's row in the overview's Como trabalha. */
+export async function whoThinks(name: string | RegExp = /^Quem pensa/) {
+  const work = screen().getByRole("region", { name: "Como a Ada trabalha" });
+  await clicked(within(work).getByRole("button", { name: /^Conta/ }));
+  return screen().getByRole("dialog", { name });
+}
+
+/** Past "Quem pensa"'s "Mais opções", back on the page's own first screen: everything the agent's page knows of it. */
+export async function brainDialog(name: string | RegExp = /^Quem pensa/) {
+  await toScreen(await whoThinks(name), "Mais opções");
+  await toScreen(screen().getByRole("dialog"), "Voltar");
   return screen().getByRole("dialog", { name });
 }
 
@@ -99,7 +102,7 @@ export interface BrainListRow {
   still: boolean;
   /** The label over its group ("Em uso", "Suas", "Chaves do workspace", a maker…); "" where there is none. */
   group: string;
-  /** Its plan's limit as drawn on the row ("40%"); null where nothing says. */
+  /** Its plan's limit as drawn on the row ("5 horas 40% usado"); null where nothing says. */
   room: string | null;
   /** Its maker's mark ("claude", "openai", "zai"…); null for a key's plain icon or a model's row. */
   mark: string | null;
@@ -117,7 +120,7 @@ export function brainRows(d: HTMLElement): BrainListRow[] {
       off: r.hasAttribute("data-disabled"),
       still: r.hasAttribute("data-still"),
       group: label?.textContent ?? "",
-      room: r.querySelector(".arrival-have__pct")?.textContent ?? null,
+      room: r.querySelector(".aa-room")?.textContent ?? null,
       mark: r.querySelector(".ac-brand")?.getAttribute("data-mark") ?? null,
     };
   });
@@ -145,7 +148,7 @@ export const done = (d: HTMLElement, name = "Concluído") => clicked(within(d).g
 
 /*
  * The Conta field of "Quem pensa": one list of every way the agent can think (the accounts in their groups, its
- * computer's own sign-in, the keys), "Adicionar conta" and "Gerenciar contas" at its foot. Picking switches at once;
+ * computer's own sign-in, the keys), "Conectar uma IA" and "Gerenciar contas" at its foot. Picking switches at once;
  * the notes under the field say what happened, with "Desfazer".
  */
 
@@ -203,10 +206,19 @@ export async function pickAccount(d: HTMLElement, which: string | RegExp | ((o: 
   await clicked(option);
 }
 
-/** "Adicionar conta" at the foot of the Conta list: the dialog's own screen of AIs. */
-export async function addAccount(d: HTMLElement) {
+/** "Conectar uma IA" at the foot of the Conta list: the one flow, in the agent's dialog's place. */
+export async function addAi(d: HTMLElement) {
   await openAccounts(d);
-  await clicked(screen().getByRole("button", { name: /^Adicionar conta/ }));
+  await clicked(screen().getByRole("button", { name: /^Conectar uma IA.*Claude, ChatGPT/ }));
+  return screen().getByRole("dialog", { name: "Conectar uma IA" });
+}
+
+/** IA e uso's "Conectar uma IA" on its API key's step: the dialog, which stays the same one to its end. */
+export async function addKey() {
+  await clicked(screen().getByRole("button", { name: "Conectar uma IA" }));
+  const add = screen().getByRole("dialog", { name: "Conectar uma IA" });
+  await clicked(within(add).getByRole("button", { name: /^Chave de API/ }));
+  return add;
 }
 
 /** The notes the first screen shows (what a switch did, why it can't think now…), in order. */

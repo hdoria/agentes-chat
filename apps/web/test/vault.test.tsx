@@ -286,7 +286,7 @@ describe("Settings › Vault (ADR 0144)", () => {
     expect(within(card).getByRole("button", { name: t("vault.connections.syncNow") })).toBeTruthy();
   });
 
-  /** Its rows are what the layout check measures: a name of 45 characters, a line of 70, one of 300, both at once. */
+  /** The layout check sees long names with and without a subtitle, and lines of 70 and 300 characters. */
   test("long names and lines are listed whole", async () => {
     const long = (n: number) =>
       "Used by the billing agents when an invoice is late and needs a second look. ".repeat(4).slice(0, n);
@@ -297,6 +297,7 @@ describe("Settings › Vault (ADR 0144)", () => {
       vaultItem({ ...at, id: "vi-a", kind: "key", title: name, keyName: "PAY_KEY" }),
       vaultItem({ ...at, id: "vi-b", kind: "key", title: "Payments", keyName: "ACME_API_KEY", description: long(60) }),
       vaultItem({ ...at, id: "vi-c", kind: "contact", title: "Accounting", description: long(300) }),
+      vaultItem({ ...at, id: "vi-e", kind: "contact", title: "Accounting contacts for the Lisbon branch office" }),
       vaultItem({
         ...at,
         id: "vi-d",

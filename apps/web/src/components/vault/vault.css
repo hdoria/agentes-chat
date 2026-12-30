@@ -111,13 +111,17 @@ html:not([data-pointer]) .vlt-list .vlt-row:focus-visible {
   gap: 8px;
   min-width: 0;
 }
-/* With a line under the name, the tile's top is on the name's capitals (its line's room above them) however many lines
-   the name wraps to: centred on a name and its line it was already, and on a long name it would sink to its middle. A
-   name alone centres on the tile. */
+/* Long names and names with a subtitle rise to the top of the tile together, even when the columns change.
+   A short name alone centres on the tile. */
 @supports (top: 1lh) {
-  .vlt-list .vlt-row:has(> .vlt-row__text:not([data-long]) > .vlt-row__sub:not(:empty)) > .vlt-tile {
+  .vlt-list .vlt-row:has(.vlt-row__text[data-long], .vlt-row__sub) > .vlt-tile {
     align-self: start;
-    margin-block-start: calc(0.5lh - var(--cap-top));
+  }
+  /* A long name alone may still fit on one line. End it half a line below the tile's middle. */
+  .vlt-row__text[data-long]:not(:has(.vlt-row__sub)) {
+    align-self: start;
+    justify-content: flex-end;
+    min-height: calc(18px + 0.5lh);
   }
 }
 /* A name and an address wrap whole: their end is what tells two items apart. */
@@ -156,12 +160,6 @@ html:not([data-pointer]) .vlt-list .vlt-row:focus-visible {
 }
 .vlt-row__chev {
   color: var(--faint);
-}
-/* A long name rises to the tile's top (`.ac-captop`), so the tile starts there too. */
-@supports (top: 1lh) {
-  .vlt-list .vlt-row:has(> .vlt-row__text[data-long]) > .vlt-tile {
-    align-self: start;
-  }
 }
 /* Words too long for a name and one line beside who and when take their columns: who and when go under them, from the
    name's edge. From 800 the columns leave room for the shorter of those words (`data-long="some"`). */
@@ -207,10 +205,7 @@ html:not([data-pointer]) .vlt-list .vlt-row:focus-visible {
   .vlt-row__text[data-long] > .vlt-row__sub {
     grid-area: 2 / 1 / auto / -1;
   }
-  .vlt-row__text[data-long] > .vlt-row__sub:empty {
-    display: none;
-  }
-  .vlt-row__text[data-long]:has(> .vlt-row__sub:not(:empty)) + .vlt-row__meta {
+  .vlt-row__text[data-long]:has(> .vlt-row__sub) + .vlt-row__meta {
     margin-block-start: var(--space-1);
   }
   .vlt-row__meta {

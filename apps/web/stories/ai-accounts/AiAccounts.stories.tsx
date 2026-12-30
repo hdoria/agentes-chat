@@ -163,7 +163,7 @@ export const SignedOut: StoryObj = list({ prepare: signedOut });
 export const SignInAgain: StoryObj = list({
   prepare: signedOut,
   play: async () => {
-    await openDialog("Sign in again");
+    await openDialog("Sign in again", "Sign in to Claude again");
   },
 });
 

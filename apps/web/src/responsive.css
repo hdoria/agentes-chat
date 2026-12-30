@@ -487,6 +487,7 @@
 @container agp-side (max-width: 640px) {
   /* The tile above its card, the role's field the rest of its line and its list as wide as it (layout.css). */
   .agp-id {
+    flex-basis: auto;
     flex-direction: column;
   }
   .agp-id__fields {

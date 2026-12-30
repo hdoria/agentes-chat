@@ -11,13 +11,6 @@
   border-bottom-left-radius: 4px;
 }
 
-.home-ask__agent {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
 .home-sec {
   display: flex;
   flex-direction: column;

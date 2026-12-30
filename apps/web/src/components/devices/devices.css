@@ -116,6 +116,9 @@ a.dv-row__detail {
   flex-direction: column;
   gap: var(--space-2);
 }
+.dv-others > h3 {
+  margin: 0;
+}
 .dv-row.dv-row--phone {
   --dv-lead: 24px;
 }

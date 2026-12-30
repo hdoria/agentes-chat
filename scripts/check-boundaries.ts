@@ -1,5 +1,5 @@
 /**
- * Three rules for the public repository, run in CI via `bun run check:boundaries`:
+ * Rules for the public repository, run in CI via `bun run check:boundaries`:
  *
  * - The edition boundary (docs/adr/0002-editions-and-modules.md): open-source code under apps/ and
  *   packages/ must never import a Cloud-only package (`@agenteschat/cloud`) or an `@agenteschat/ee` module.
@@ -7,6 +7,7 @@
  * - No internal notes: every file is public, comments included, so none may point at the maintainers'
  *   private docs (planning decision ids, progress logs, prototype screens) or name the team's other
  *   projects, companies and repositories.
+ * - Agent instructions: keep the rules under 12 KiB and every feature map file in the index.
  */
 import { createHash } from "node:crypto";
 import { Glob } from "bun";
@@ -138,5 +139,6 @@ if (import.meta.main) {
     console.error(notes.join("\n"));
   }
   if (violations.length > 0 || tracked.length > 0 || notes.length > 0) process.exit(1);
+  await import("./check-agent-docs");
   console.log("boundaries ok");
 }

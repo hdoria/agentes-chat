@@ -6,7 +6,7 @@ import type {
   ApiClient,
   MachineAccount,
 } from "@agenteschat/client";
-import { expect, userEvent, within } from "storybook/test";
+import { userEvent, within } from "storybook/test";
 import {
   type FakeState,
   fakeAgentBrain,
@@ -16,6 +16,7 @@ import {
   ORG_ID,
   withRightHand,
 } from "../../test/fake-api";
+import { dialogOpen, press } from "../plays";
 
 export const MAC: AiComputer = {
   machineId: "machine_1",
@@ -108,15 +109,10 @@ export function noOwnSignIn(api: ApiClient) {
   };
 }
 
-/** Opens what a button named `name` opens, and waits for the dialog. */
-export async function openDialog(name: string | RegExp, within_: HTMLElement = document.body) {
-  const page = within(within_);
-  const [button] = await page.findAllByRole("button", { name }, { timeout: 5000 });
-  await userEvent.click(button as HTMLElement);
-  const dialogs = await within(document.body).findAllByRole("dialog", {}, { timeout: 5000 });
-  const dialog = dialogs.at(-1) as HTMLElement;
-  await expect(dialog).toBeVisible();
-  return dialog;
+/** Settings is a dialog too. Wait for the one the button opens over it. */
+export async function openDialog(name: string | RegExp, title = name) {
+  await press(name);
+  return dialogOpen(title);
 }
 
 /** Walter's agents have no AI: what opens the team's Connect an AI. */

@@ -52,7 +52,7 @@ type KindFilter = "all" | VaultItemKind;
  * The line under an item's name: where and as whom (login), the variable (key, certificate), the description (contact: the list
  * carries no contact's fields, only its page does, ADR 0144 §7).
  */
-function Subtitle({ item }: { item: VaultItem }) {
+function subtitle(item: VaultItem) {
   const parts: ReactNode[] =
     item.kind === "login"
       ? [hostOf(item.website), item.username]
@@ -65,6 +65,7 @@ function Subtitle({ item }: { item: VaultItem }) {
           ]
         : [item.description];
   const shown = parts.filter(Boolean);
+  if (!shown.length) return null;
   return (
     <span className="vlt-row__sub">
       {shown.map((p, i) => (
@@ -96,15 +97,17 @@ function VaultRow({ item, onOpen, picked }: { item: VaultItem; onOpen: () => voi
   const { t, i18n } = useTranslation();
   const agents = useAgentsShort()(item);
   const id = useId();
+  const long = longWords(item);
+  const sub = subtitle(item);
   const body = (
     <>
       <VaultTile kind={item.kind} website={item.website} />
-      <span className="vlt-row__text" data-long={longWords(item)}>
-        <span className={longWords(item) ? "vlt-row__name ac-captop" : "vlt-row__name"}>
+      <span className="vlt-row__text" data-long={long}>
+        <span className={long || sub ? "vlt-row__name ac-captop" : "vlt-row__name"}>
           <span className="vlt-row__title">{item.title}</span>
           <ItemChips item={item} />
         </span>
-        <Subtitle item={item} />
+        {sub}
       </span>
       {/* Who may use it and when it was last used: two columns of the list, or one line under the name when
           narrow or beside a long one. */}

@@ -29,6 +29,16 @@
   text-wrap: pretty;
 }
 @media (max-width: 640px) {
+  /* Keep the account address beside its chevron. Give the action a line of its own. */
+  .store-item--link:not(.store-item--step):has(> .store-item__open + button) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-bottom: var(--space-3);
+  }
+  .store-item--link:not(.store-item--step) > .store-item__open + button {
+    order: 2;
+    flex-basis: 100%;
+  }
   .store-item--step > .store-item__open {
     flex-basis: calc(100% - 32px);
   }

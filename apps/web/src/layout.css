@@ -11209,7 +11209,7 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 
 /* In Settings the profile's name, handle and role edit in place. */
 .agp-hero:has(.agp-id) .agp-idrow {
-  flex-flow: row wrap;
+  flex-wrap: wrap;
   column-gap: var(--space-4);
 }
 .agp-id {
@@ -11537,6 +11537,7 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
 /* On phones, the role editor and its list share the space below the name. */
 @media (max-width: 640px) {
   .agp-id {
+    flex-basis: auto;
     flex-direction: column;
   }
   .agp-id__fields {

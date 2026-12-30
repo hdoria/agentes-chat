@@ -333,6 +333,7 @@ function AskAgent({ agents }: { agents: Agent[] }) {
         pills={
           <Select
             size="sm"
+            wrap
             aria-label={t("home.ask.agent")}
             value={agent.id}
             onValueChange={setPicked}
@@ -341,14 +342,6 @@ function AskAgent({ agents }: { agents: Agent[] }) {
               label: a.name,
               leading: <AgentAvatar agentId={a.id} name={a.name} size="sm" />,
             }))}
-            renderValue={(o) => (
-              <span className="home-ask__agent">
-                {/* In its tile, as in the list it opens: a bare body's accessory reaches above its box, which the
-                    chosen value's line cuts. */}
-                <AgentAvatar agentId={o.value} name={o.label} size="xs" framed />
-                {o.label}
-              </span>
-            )}
           />
         }
       />
